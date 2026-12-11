@@ -398,3 +398,13 @@ html.fx .op[aria-pressed="true"] .t,html.fx .op.right .t{animation:ff-sweeptx va
 html.fx .tickdraw path{animation:ff-tick var(--d-base) var(--e-out) 120ms backwards}
 html.fx .op.wrong{animation:ff-shake var(--d-base) var(--e-inOut) 1}
 .op .tg{display:inline-flex;align-items:center;gap:6px}
+
+/* ---------- (g) Upload progress: a strip fills as each stage finishes and a small ticket travels along it; READY is stamped. A failure only returns the strip to the start, quietly. ---------- */
+.upl{container-type:inline-size;position:relative;height:18px;margin-top:10px}
+.upl::before{content:"";position:absolute;left:0;right:0;top:8px;height:2px;background:var(--line, var(--ink));opacity:.45}
+.upl .fill{position:absolute;left:0;top:7px;width:100%;height:4px;background:var(--accent);transform-origin:0 50%;transform:scaleX(var(--p,0));transition:transform var(--d-slow) var(--e-inOut)}
+.upl .mk{position:absolute;left:0;top:2px;width:22px;height:14px;background:var(--action);border-radius:2px;transform:translateX(calc(var(--p,0) * (100cqw - 22px)));transition:transform var(--d-slow) var(--e-inOut)}
+.upl .mk::after{content:"";position:absolute;left:14px;top:2px;bottom:2px;border-left:2px dashed var(--on-action)}
+@keyframes ff-pop{50%{scale:1.45}}
+html.fx .upl.done .mk{animation:ff-pop var(--d-base) var(--e-spring)}
+p[role="status"] .stamp{margin-left:10px;vertical-align:middle;color:var(--accent)}

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { io } from "socket.io-client"; import { manualScroll, pageChanged, stamp } from "./nav.js";
 import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { useAsync, GroundCtx, useGround } from "./hooks.js"; import { Bar, Dialog, Fail } from "./parts.jsx";
 import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as resumeRoom, myKey, subscribe as watchRoom, validRoom } from "./rooms.js";
-import Logo from "./Logo.jsx"; import { Count, Flag, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
+import Logo from "./Logo.jsx"; import { Count, Flag, Stamp, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
 import { GROUND_OF, isEvening } from "./tokens.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
 import { LENGTHS, sessionShape, whyToday, workFirst } from "./session.js";
@@ -198,7 +198,8 @@ function Materials() {
       <button type="button" className="lk" disabled={!url || working} onClick={() => { const fd = new FormData(); fd.append("url", url); send(fd); }} style={{ opacity: !url || working ? .5 : 1 }}>Add video link</button></div></section>
     <section style={{ paddingTop: 12 }}><h2 className="lab acc">Progress of your uploads</h2>
       <div className="rl" style={{ marginTop: 10 }} role="list" aria-label="Upload stages">{STAGE.map((n, i) => <div key={n} role="listitem" className="E" aria-current={i === stage ? "step" : undefined} style={{ fontSize: ".6875rem" }}><span className={i === stage ? "lb hl" : "lb"} style={i === stage ? { margin: 0 } : undefined}>{i < stage || stage === 3 ? `${n} ✓` : n}</span></div>)}</div>
-      <p className="small" role="status" style={{ marginTop: 8, minHeight: 24 }}>{stage < 0 ? "Nothing is being processed." : stage === 3 ? "Ready to review." : `Now: ${STAGE[stage].toLowerCase()}.`}</p>
+      <div className={"upl" + (stage === 3 ? " done" : "")} style={{ "--p": stage < 0 ? 0 : (stage + 1) / STAGE.length }} aria-hidden="true"><i className="fill" /><i className="mk" /></div>
+      <p className="small" role="status" style={{ marginTop: 8, minHeight: 24 }}>{stage < 0 ? "Nothing is being processed." : stage === 3 ? "Ready to review." : `Now: ${STAGE[stage].toLowerCase()}.`}{stage === 3 && <Stamp tone="acc" aria-hidden="true">Ready</Stamp>}</p>
       {err && <Fail m={err} />}
       <div style={{ marginTop: 10 }}>{decks.loading ? <Load>Loading…</Load> : decks.error ? <Fail m={decks.error} /> : !decks.data.length ? <p className="small">Nothing here yet. Add a file or a link on the left.</p> :
         decks.data.map(d => { const ready = d.status === "ready", failed = d.status === "failed", cov = d.coverage;
