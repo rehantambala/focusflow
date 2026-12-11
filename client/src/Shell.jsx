@@ -5,7 +5,7 @@ import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as re
 import Logo from "./Logo.jsx"; import { Count, Flag, Skeleton, Stamp, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
 import { GROUND_OF, isEvening } from "./tokens.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
-import { LENGTHS, planKey, sessionShape, whyToday, workFirst } from "./session.js";
+import { LENGTHS, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst } from "./session.js";
 import { cleanPoints } from "./points.js";
 
 const NAV = [["today", "Today"], ["plan", "Plan"], ["progress", "Progress"], ["materials", "Materials"]], DOCK = NAV.slice(0, 3);
@@ -157,6 +157,7 @@ function Practice() {
 /* ---------- Plan ---------- */
 function Plan() {
   const [tick] = useState(0), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [msg, setMsg] = useState(""), [local, setLocal] = useState(null), [sel, setSel] = useState(null), s = useAsync(() => api("/plan"), [tick]), u = session.user();
+  const decks = useAsync(() => api("/decks"), []), noMaterial = !!decks.data && !hasReadyMaterial(decks.data); // with nothing ready there is nothing to schedule
   const nowPlan = local || s.data, keyNow = planKey(nowPlan), [before, setBefore] = useState(null); // before: the earlier minutes by date, when the timetable was rebuilt since the last visit
   useEffect(() => {
     if (!keyNow) return;
@@ -167,8 +168,8 @@ function Plan() {
   if (s.loading) return <Load>Loading the timetable…</Load>; if (s.error) return <Fail m={s.error} />;
   const p = local || s.data, today = todayStr(), n = daysLeft(u?.examDate);
   async function build() { setBusy(true); setErr(""); try { setLocal(await api("/plan/initial", { method: "POST" })); } catch (e) { setErr(e.message); } setBusy(false); }
-  if (!p) return (<><Title>Plan</Title><div style={{ marginTop: 24 }}><Empty title="Your plan is not built yet." text="The plan is worked backwards from your exam date and the topics in your material. It is rebuilt from your results after each mock test."
-    actions={<><div className="tk-wrap" style={{ flex: "1 1 280px" }}><Ticket busy={busy} onClick={build}>{busy ? "Building…" : "Build my study plan"}</Ticket></div><a className="lk" href="#app/materials">Add study material</a></>} /></div>{err && <div style={{ marginTop: 16 }}><Fail m={err} /></div>}</>);
+  if (!p) return (<><Title>Plan</Title><div style={{ marginTop: 24 }}><Empty title="Your plan is not built yet." text={noMaterial ? "The plan is worked backwards from your exam date and the topics in your material. Add study material first, and the plan is built from it." : "The plan is worked backwards from your exam date and the topics in your material. It is rebuilt from your results after each mock test."}
+    actions={noMaterial ? <div className="tk-wrap" style={{ flex: "1 1 280px" }}><Ticket href="#app/materials">Add study material</Ticket></div> : <><div className="tk-wrap" style={{ flex: "1 1 280px" }}><Ticket busy={busy} onClick={build}>{busy ? "Building…" : "Build my study plan"}</Ticket></div><a className="lk" href="#app/materials">Add study material</a></>} /></div>{err && <div style={{ marginTop: 16 }}><Fail m={err} /></div>}</>);
   const week = weekOf(today), by = Object.fromEntries((p.days || []).map(d => [d.date, d])), chosen = sel || (by[today] ? today : week.find(d => by[d]?.tasks?.length) || week[0]), cur = by[chosen];
   const can = { complete: cur && !cur.rest && cur.status !== "done" && chosen <= today, defer: cur && !cur.rest && chosen >= today, shorten: cur && !cur.rest && chosen >= today && cur.minutes > 10, skip: cur && !cur.rest && chosen >= today };
   async function act(action) { setErr(""); setMsg(""); try { setLocal(await api("/plan/day", { method: "PATCH", json: { date: chosen, action } })); setMsg({ complete: "Marked complete.", defer: "Moved to the next day.", shorten: "Shortened.", skip: "Skipped. Nothing is counted as missed." }[action]); } catch (e) { setErr(e.message); } }
