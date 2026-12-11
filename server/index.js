@@ -2,7 +2,7 @@ import dotenv from "dotenv"; import { fileURLToPath } from "url"; dotenv.config(
 import express from "express"; import "express-async-errors"; import http from "http"; import cors from "cors"; import multer from "multer";
 import { Server } from "socket.io"; import mongoose from "mongoose"; import jwt from "jsonwebtoken"; import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library"; import { extractText, getDocumentProxy } from "unpdf"; import { YoutubeTranscript } from "youtube-transcript";
-import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3"; import { createEmptyCard, fsrs, generatorParameters } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, validGrade } from "./fsrs.js";
+import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3"; import { createEmptyCard, fsrs, generatorParameters } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, validGrade } from "./fsrs.js"; import { ruleFor, scoreTest } from "./exams.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./security.js";
 import { MongoStore } from "./ratestore.js";
@@ -82,11 +82,26 @@ const Result = mongoose.model("Result", resultSchema);
 // One row per answered question: what was chosen, how sure the student was, and the error type the student confirmed.
 const ERROR_TYPES = ["misconception", "slip", "guess", "missing-knowledge"];
 const Attempt = mongoose.model("Attempt", new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, topic: String, deck: String, qIndex: Number,
-  chosen: Number, right: Boolean, certainty: Number, errorType: String, kind: String, at: { type: Date, default: Date.now } }));
+  chosen: Number, right: Boolean, certainty: Number, errorType: String, kind: String, outcome: String, marks: Number, penalty: Number, at: { type: Date, default: Date.now } }));
+// The marks of one paper under the learner's exam rule. One document per attempt; written with an upsert, so a repeat changes nothing.
+const Score = mongoose.model("Score", new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, rule: String, exam: String, marks: Number, penalty: Number, net: Number, maxMarks: Number,
+  correct: Number, wrong: Number, unattempted: Number, at: { type: Date, default: Date.now } }));
 const cleanAnswers = list => (Array.isArray(list) ? list : []).slice(0, 200).filter(a => a && typeof a === "object").map(a => ({ topic: plain(a.topic, 120), deck: str(a.deck, 40),
   qIndex: Number.isFinite(+a.i) ? Math.floor(+a.i) : -1, chosen: Number.isFinite(+a.chosen) ? Math.floor(+a.chosen) : -1, right: !!a.right,
   certainty: [1, 2, 3].includes(+a.level) ? +a.level : 0, errorType: ERROR_TYPES.includes(a.errorType) ? a.errorType : undefined, kind: a.kind === "recall" ? "recall" : "mixed" })).filter(a => a.topic && a.certainty);
-const saveAnswers = (uid, attempt, list) => Attempt.insertMany(cleanAnswers(list).map(a => ({ ...a, user: uid, attempt })));
+const saveAnswers = (uid, attempt, list, extra = []) => Attempt.insertMany(cleanAnswers(list).map((a, i) => ({ ...a, ...(extra[i] || {}), user: uid, attempt })));
+// Marks a paper under the learner's exam rule. The right answer is read from the learner's own decks, not from what the browser says it was.
+async function scoreAnswers(me, answers) {
+  const list = cleanAnswers(answers), ids = [...new Set(list.filter(a => a.kind === "mixed" && oid(a.deck)).map(a => a.deck))];
+  const decks = ids.length ? await Deck.find({ user: me._id, _id: { $in: ids } }) : [], byId = new Map(decks.map(d => [String(d._id), d]));
+  const mixed = list.map((a, i) => [a, i]).filter(([a]) => a.kind === "mixed"), rule = ruleFor(me.exam);
+  const items = mixed.map(([a]) => { const m = byId.get(a.deck)?.mcqs?.[a.qIndex], response = a.chosen >= 0 ? a.chosen : null;
+    // A question that can no longer be found (its material was deleted) is scored from the answer the browser recorded.
+    return { q: m ? { type: m.type || "mcq", answer: m.answer, marks: m.marks } : { type: "mcq", answer: a.right ? a.chosen : -1 }, response, certainty: a.certainty }; });
+  const score = scoreTest(rule, items), extra = list.map(() => ({}));
+  mixed.forEach(([, i], k) => { const x = score.questions[k]; extra[i] = { outcome: x.outcome, marks: x.net, penalty: x.penalty }; });
+  return { list, score, extra, rule };
+}
 // Accuracy at each certainty level, and error types, from stored answers. The Analyst reads these, not only totals.
 const readAnswers = async uid => { const rows = await Attempt.find({ user: uid }).lean(), by = [1, 2, 3].map(l => ({ level: l, n: 0, right: 0 })), topics = {};
   rows.forEach(x => { const b = by[x.certainty - 1]; b.n++; b.right += x.right ? 1 : 0; const t = (topics[x.topic] = topics[x.topic] || { errorTypes: {}, byCertainty: [0, 0, 0].map(() => ({ n: 0, right: 0 })) });
@@ -99,7 +114,7 @@ const readAnswers = async uid => { const rows = await Attempt.find({ user: uid }
 const COOKIE = "ff_session", WEEK = 7 * 86400, now_s = () => Math.floor(Date.now() / 1000);
 const COOKIE_OPTIONS = { httpOnly: true, sameSite: "strict", secure: prod, path: "/" };
 const sign = (id, v, st) => jwt.sign({ uid: String(id), v: v || 0, st: st || now_s() }, SECRET, { algorithm: "HS256", expiresIn: WEEK });
-const profile = u => ({ email: u.email, name: u.name, examDate: u.examDate, exam: u.exam, language: u.language, timezone: u.timezone, hasPassword: !!u.hash });
+const profile = u => ({ email: u.email, name: u.name, examDate: u.examDate, exam: u.exam, language: u.language, timezone: u.timezone, hasPassword: !!u.hash, scoring: (({ id, label, line }) => ({ id, label, line }))(ruleFor(u.exam)) });
 const issue = (res, u, st) => { const t = sign(u.id, u.tokenVersion, st); res.cookie(COOKIE, t, { ...COOKIE_OPTIONS, maxAge: WEEK * 1000 }); return { token: t, user: profile(u) }; };
 async function who(raw) { const p = jwt.verify(String(raw || ""), SECRET, { algorithms: ["HS256"] });
   const u = oid(p.uid) ? await User.findById(p.uid).select("tokenVersion").lean() : null;
@@ -287,10 +302,10 @@ app.get("/api/session", guard, async (q, r) => { const now = new Date(), decks =
 // is running here, and a unique index on (user, attempt, topic) covers requests that reach different API processes.
 const inFlight = new Set();
 const claim = (route, uid, attempt) => { if (!attempt) return () => {}; const k = `${route}:${uid}:${attempt}`; if (inFlight.has(k)) return null; inFlight.add(k); return () => inFlight.delete(k); };
-async function storeAttempt(uid, attempt, topics, answers) { // "stored", or "duplicate" if this attempt is already there
+async function storeAttempt(uid, attempt, topics, answers, extra) { // "stored", or "duplicate" if this attempt is already there
   if (attempt && await Result.exists({ user: uid, attempt })) return "duplicate";
   try { await Result.insertMany(cleanTopics(topics).map(t => ({ ...t, user: uid, attempt }))); } catch (e) { if (attempt && dup(e)) return "duplicate"; throw e; }
-  await saveAnswers(uid, attempt, answers); return "stored"; }
+  await saveAnswers(uid, attempt, answers, extra); return "stored"; }
 const BUSY_ATTEMPT = { error: "That submission is already being saved." };
 app.post("/api/results", guard, async (q, r) => { const attempt = str(q.body.attempt, 60), release = claim("results", q.uid, attempt);
   if (!release) return r.status(409).json(BUSY_ATTEMPT);
@@ -322,12 +337,15 @@ app.post("/api/test/submit", guard, planLimit, async (q, r) => { const attempt =
   if (!release) return r.status(409).json(BUSY_ATTEMPT);
   try {
     const me = await User.findById(q.uid); if (!me?.examDate) return r.status(400).json({ error: "Set your exam date first." });
-    await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers);
+    const marked = await scoreAnswers(me, q.body.answers);
+    const stored = await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers, marked.extra);
+    const { questions: _perQuestion, ...total } = marked.score;
+    if (stored === "stored") await Score.updateOne({ user: me._id, attempt }, { $setOnInsert: { ...total, exam: me.exam, user: me._id, attempt, at: new Date() } }, { upsert: true });
     const read = await readAnswers(me._id);
     const all = await Result.aggregate([{ $match: { user: me._id } }, { $group: { _id: "$topic", correct: { $sum: "$correct" }, total: { $sum: "$total" }, confidentWrong: { $sum: "$confidentWrong" } } }]);
     me.plan = { source: "agents", ...await agents("/plan", { examDate: me.examDate.toISOString().slice(0, 10), today: localDate(me.timezone), language: me.language,
       topics: all.map(a => ({ topic: a._id, correct: a.correct, total: a.total, confidentWrong: a.confidentWrong, ...(read.topics[a._id] || {}) })), notes: (me.reflections || []).slice(-3).map(x => x.text) }) };
-    await me.save(); r.json(me.plan);
+    await me.save(); r.json({ ...me.plan, score: stored === "stored" ? { ...total, line: marked.rule.line } : null });
   } catch (e) { r.status(e instanceof UserError ? 502 : 500).json({ error: shown(e, "The test could not be saved or the plan could not be rebuilt. Try again.") }); }
   finally { release(); } });
 
@@ -374,7 +392,7 @@ async function housekeeping() {
   } catch (e) { console.warn("Upload clean-up skipped:", e.message); }
 }
 
-export { app, server, io, User, Deck, Result, Attempt, who, issue, housekeeping };
+export { app, server, io, User, Deck, Result, Attempt, Score, who, issue, housekeeping };
 if (!TEST) {
   server.listen(PORT, () => console.log("API on " + PORT));
   for (;;) {
