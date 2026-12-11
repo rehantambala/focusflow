@@ -70,11 +70,11 @@ label.fd{display:block;font-weight:700;font-size:1rem}
 .op{display:flex;align-items:center;gap:16px;width:100%;min-height:64px;border:0;border-bottom:2px solid var(--ink);background:transparent;text-align:left;font-size:1.25rem;color:var(--ink);padding:6px 6px;font-family:inherit}
 .op .l{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:2.125rem;color:var(--accent);min-width:26px;line-height:1}
 .op .t{min-width:0;overflow-wrap:anywhere}
-.op[aria-pressed="true"] .t{background:linear-gradient(transparent 12%,var(--hl) 12%,var(--hl) 88%,transparent 88%);color:var(--on-hl);font-weight:700;padding:0 6px;margin-left:-6px}
+.op[aria-pressed="true"] .t{background:var(--hl);color:var(--on-hl);font-weight:700;padding:2px 6px;margin-left:-6px}
 .op:hover .t{text-decoration:underline wavy var(--accent) 2px;text-underline-offset:6px}
 li.op,div.op{cursor:default}
-.op.right .t{background:linear-gradient(transparent 12%,var(--hl) 12%,var(--hl) 88%,transparent 88%);color:var(--on-hl);font-weight:700;padding:0 6px;margin-left:-6px}
-.op .tg{margin-left:auto;font-family:'Archivo Variable',sans-serif;font-stretch:125%;font-weight:800;font-size:.6875rem;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+.op.right .t{background:var(--hl);color:var(--on-hl);font-weight:700;padding:2px 6px;margin-left:-6px}
+.op .tg{flex:none;margin-left:auto;font-family:'Archivo Variable',sans-serif;font-stretch:125%;font-weight:800;font-size:.6875rem;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
 .op.wrong .tg{background:#B92C0E;color:#FBFAF4;padding:6px 10px}
 .op.right .tg{border:2px solid var(--ink);padding:4px 8px}
 .op.big{min-height:72px}.op.big .l{font-size:2.75rem;min-width:64px}
@@ -211,11 +211,11 @@ html[data-theme="evening"] .sess-why::before,html[data-theme="evening"] .sess-wh
 .topics{border-top:2px solid var(--ink);margin-top:16px}
 .topics button{display:block;width:100%;text-align:left;border:0;border-bottom:2px solid var(--ink);background:none;padding:10px 0;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:1.625rem;text-transform:uppercase;color:inherit}
 .topics button[aria-current="true"] span{background:linear-gradient(transparent 12%,var(--hl) 12%,var(--hl) 88%,transparent 88%);color:var(--on-hl);padding:0 6px;margin-left:-6px}
-.mm-root{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:1.25rem;text-transform:uppercase;border:3px solid var(--ink);padding:6px 10px;display:inline-block;margin-top:8px;overflow-wrap:anywhere}
-.mm-branches{border-left:3px solid var(--ink);margin:0 0 0 14px;padding:10px 0 0 14px;display:grid;gap:12px}
-.mm-node{font-weight:700;border-bottom:2px solid var(--accent);display:inline-block}
-.mm-leaves{margin:4px 0 0 4px;font-size:.9375rem;display:grid;gap:2px}
-.mm-leaves li::before{content:"– "}
+.kp{list-style:disc;margin:0;padding:0 0 12px 22px;font-size:1rem}
+.kp li{padding:2px 0;overflow-wrap:anywhere}
+.map{list-style:none;margin:8px 0 0;padding:0;border-top:2px solid var(--ink)}
+.map li{border-bottom:2px solid var(--ink)}
+.map a{display:flex;align-items:center;min-height:44px;font-weight:700;overflow-wrap:anywhere}
 details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
 
 /* Rooms and members */

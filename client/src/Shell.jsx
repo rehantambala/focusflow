@@ -6,6 +6,7 @@ import Logo from "./Logo.jsx"; import { Flag, Ticket, Tick, sz, plural } from ".
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
 import { GROUND_OF, isEvening } from "./tokens.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
 import { LENGTHS, sessionShape, whyToday } from "./session.js";
+import { cleanPoints } from "./points.js";
 
 const NAV = [["today", "Today"], ["plan", "Plan"], ["progress", "Progress"], ["materials", "Materials"]], DOCK = NAV.slice(0, 3);
 const MENU = [["learn", "Learn"], ["practice", "Practice"], ["materials", "Materials"], ["rooms", "Rooms"], ["settings", "Settings"], ["help", "Help"]];
@@ -192,9 +193,10 @@ function Materials() {
 }
 
 /* ---------- Learn ---------- */
-function MindMap({ d }) {
-  const o = d.outline || [];
-  return (<div role="group" aria-label={`Map of ${d.title}`}><div className="mm-root">{d.title}</div><ul className="mm-branches">{o.map((b, n) => <li key={n}><div className="mm-node">{b.heading}</div><ul className="mm-leaves">{(b.points || []).map((p, k) => <li key={k}>{p}</li>)}</ul></li>)}</ul></div>);
+const secId = (d, n) => `sec-${d._id}-${n}`;
+function openSection(id) {
+  const el = document.getElementById(id); if (!el) return;
+  el.open = true; el.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); el.querySelector("summary")?.focus({ preventScroll: true });
 }
 function Learn() {
   const s = useAsync(() => api("/decks"), []), [i, setI] = useState(0), [guess, setGuess] = useState({});
@@ -210,9 +212,11 @@ function Learn() {
         <input id="p" className="in" value={mine} onChange={e => { setGuess({ ...guess, [d._id]: e.target.value }); try { localStorage.setItem("ff.guess." + d._id, e.target.value.slice(0, 300)); } catch { /* optional */ } }} placeholder="Your guess, in a few words" maxLength={300} />
         <div className="help" style={{ marginTop: 4 }}>Optional. The summary appears either way. Your guess stays on this device.</div></div>
       {d.summary && <p className="sub" style={{ marginTop: 18, maxWidth: "none" }}>{d.summary}</p>}
-      {(d.outline || []).length > 0 && <div style={{ marginTop: 14 }}>{d.outline.map((o, n) => <details key={n}><summary>{o.heading}</summary><ul className="mm-leaves" style={{ paddingBottom: 8 }}>{(o.points || []).map((p, k) => <li key={k}>{p}</li>)}</ul></details>)}</div>}
+      {(d.outline || []).length > 0 && <div style={{ marginTop: 14 }}>{d.outline.map((o, n) => <details key={d._id + n} id={secId(d, n)} className="sec" open={n === 0}><summary>{o.heading}</summary>
+        {cleanPoints(o.points).length > 0 && <ul className="kp">{cleanPoints(o.points).map((p, k) => <li key={k}>{p}</li>)}</ul>}</details>)}</div>}
       <div className="tk-wrap" style={{ marginTop: 22 }}><Ticket href="#app/practice">Practise these topics</Ticket></div></section>
-    <aside style={{ paddingTop: 34 }}><h2 className="lab acc" style={{ fontSize: "1.125rem" }}>Map of this material</h2><MindMap d={d} /><p className="tiny" style={{ marginTop: 8 }}>Built from the headings of your file. It is a map, not a picture drawn for you.</p></aside></div>);
+    <aside style={{ paddingTop: 34 }}><h2 className="lab acc" style={{ fontSize: "1.125rem" }}>Map of this material</h2>
+      {(d.outline || []).length > 0 && <ul className="map" aria-label={`Sections of ${d.title}`}>{d.outline.map((o, n) => <li key={n}><a href="#app/learn" onClick={e => { e.preventDefault(); openSection(secId(d, n)); }}>{o.heading}</a></li>)}</ul>}</aside></div>);
 }
 
 /* ---------- Progress ---------- */
