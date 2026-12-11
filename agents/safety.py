@@ -162,9 +162,14 @@ def clean_plan(p) -> dict:
                 if reason:
                     task["reason"] = reason
                 tasks.append(task)
+        # A rest day has no tasks on purpose: the planner marks it, or gives it no minutes and an empty list. A day whose tasks were all unusable is dropped.
+        asked_rest = d.get("rest") is True or (isinstance(d.get("tasks"), list) and not d["tasks"] and count(d.get("minutes"), 0, 600) == 0)
         if tasks:
             seen.add(d["date"])
             days.append({"date": d["date"], "minutes": count(d.get("minutes"), 0, 600), "tasks": tasks})
+        elif asked_rest:
+            seen.add(d["date"])
+            days.append({"date": d["date"], "minutes": 0, "rest": True, "tasks": []})
     weak = []
     for w in (p.get("weakTopics") if isinstance(p.get("weakTopics"), list) else [])[:40]:
         if isinstance(w, dict) and text(w.get("topic"), 120):

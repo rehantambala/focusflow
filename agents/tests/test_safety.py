@@ -151,6 +151,19 @@ class Plan(unittest.TestCase):
         out = S.clean_plan({"days": days})
         self.assertEqual([d["date"] for d in out["days"]], ["2026-12-12"])
 
+    def test_a_rest_day_is_kept_as_a_rest_day(self):
+        days = [self.day(date="2026-12-12"), {"date": "2026-12-13", "minutes": 0, "tasks": []}, {"date": "2026-12-14", "rest": True},
+                {"date": "2026-12-15", "minutes": 0, "tasks": [], "rest": False}, self.day(date="2026-12-16")]
+        out = S.clean_plan({"days": days})
+        self.assertEqual([d["date"] for d in out["days"]], ["2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16"])
+        self.assertEqual(out["days"][1], {"date": "2026-12-13", "minutes": 0, "rest": True, "tasks": []})
+        self.assertEqual(out["days"][2], {"date": "2026-12-14", "minutes": 0, "rest": True, "tasks": []})
+
+    def test_a_day_whose_tasks_are_all_unusable_is_not_a_rest_day(self):
+        bad = self.day(date="2026-12-12", minutes=40, tasks=[{"topic": "T", "kind": "exec", "minutes": 5}, "x"])
+        out = S.clean_plan({"days": [bad, self.day(date="2026-12-13")]})
+        self.assertEqual([d["date"] for d in out["days"]], ["2026-12-13"])
+
     def test_kinds_are_listed_and_counts_are_bounded(self):
         t = lambda **kw: {"topic": "T", "kind": "cards", "minutes": 5, **kw}
         out = S.clean_plan({"days": [self.day(minutes=10**9, tasks=[t(kind="exec"), t(kind=5), t(minutes=-9), t(minutes=10**9), t(topic=""), "x"] + [t()] * 50)]})
