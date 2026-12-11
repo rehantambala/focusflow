@@ -23,6 +23,9 @@ export function byTopic(log) {
   return Object.values(t);
 }
 
+// Topics to work on first: at least three answers (fewer is too little to judge), and below the 80% band the heatmap calls strong. Weakest first, at most three.
+export const workFirst = rows => rows.filter(r => r.total >= 3 && r.correct / r.total < .8).sort((a, b) => a.correct / a.total - b.correct / b.total).slice(0, 3);
+
 // How much a session can hold: the same sums the server uses (recall cards take 0.8 minutes, mixed questions 2).
 export const SHARE = { both: [.4, .6], recall: [1, 0], mixed: [0, 1] };
 export const sessionShape = (minutes, mode = "both") => { const [a, b] = SHARE[mode] || SHARE.both; return { cards: Math.floor(minutes * a / .8), questions: Math.floor(minutes * b / 2) }; };

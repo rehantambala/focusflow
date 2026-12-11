@@ -1,4 +1,4 @@
-import assert from "node:assert/strict"; import { fmt, mark, gradeFor, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, suggestError, verdictFlag, letter, ERROR_TYPES, LENGTHS } from "./session.js";
+import assert from "node:assert/strict"; import { fmt, mark, gradeFor, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, suggestError, verdictFlag, letter, ERROR_TYPES, LENGTHS, workFirst } from "./session.js";
 assert.deepEqual([1, 2, 3].map(l => mark(l, true)), [1, 2, 3]); assert.deepEqual([1, 2, 3].map(l => mark(l, false)), [0, -2, -6]);
 assert.equal(gradeFor(false, 3), 0); assert.equal(gradeFor(true, 3), 3); assert.equal(gradeFor(true, 1), 2);
 const log = [{ topic: "A", level: 3, right: true }, { topic: "A", level: 3, right: false }, { topic: "B", level: 1, right: false }, { topic: "B", level: 2, right: true }];
@@ -20,4 +20,8 @@ assert.doesNotMatch(whyToday({ dueCount: 40 }), /overdue|missed|behind/i);
 assert.equal(suggestError(3, false), "misconception"); assert.equal(suggestError(2, false), "slip"); assert.equal(suggestError(1, false), "guess"); assert.equal(suggestError(3, true), null);
 assert.deepEqual(ERROR_TYPES.map(e => e.id), ["misconception", "slip", "guess", "missing-knowledge"]);
 assert.equal(verdictFlag(3, false), "Certain, and incorrect"); assert.equal(verdictFlag(2, true), "Fairly sure, and correct"); assert.equal(letter(0), "A"); assert.equal(letter(3), "D");
+// Work on these first: weak topics only, with enough answers, weakest first
+{ const r = (topic, correct, total) => ({ topic, correct, total });
+  assert.deepEqual(workFirst([r("A", 3, 3), r("B", 1, 3), r("C", 0, 2), r("D", 2, 4), r("E", 4, 5), r("F", 0, 3)]).map(x => x.topic), ["F", "B", "D"]);
+  assert.deepEqual(workFirst([r("A", 3, 3), r("B", 4, 5)]), []); assert.deepEqual(workFirst([r("C", 0, 2)]), []); assert.equal(workFirst([r("A", 1, 5), r("B", 1, 4), r("C", 1, 3), r("D", 0, 3)]).length, 3); }
 console.log("session tests passed");
