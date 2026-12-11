@@ -215,7 +215,7 @@ dialog.sheet .ops a[aria-current="page"]{background:linear-gradient(transparent 
 .map{list-style:none;margin:8px 0 0;padding:0;border-top:2px solid var(--line, var(--ink))}
 .map li{border-bottom:2px solid var(--line, var(--ink))}
 .map a{display:flex;align-items:center;min-height:44px;font-weight:700;overflow-wrap:anywhere}
-details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+
 
 /* Rooms and members */
 .member{display:flex;justify-content:space-between;align-items:baseline;padding:10px 0;border-bottom:2px solid var(--line, var(--ink));gap:12px}
@@ -408,3 +408,13 @@ html.fx .op.wrong{animation:ff-shake var(--d-base) var(--e-inOut) 1}
 @keyframes ff-pop{50%{scale:1.45}}
 html.fx .upl.done .mk{animation:ff-pop var(--d-base) var(--e-spring)}
 p[role="status"] .stamp{margin-left:10px;vertical-align:middle;color:var(--accent)}
+
+/* ---------- (h) Learn sections: a disclosure whose body opens by growing from 0fr to 1fr; the key points rise in turn; a closed body is hidden from focus and readers ---------- */
+.sec-h{margin:0;font-size:inherit}
+.sec-h button{display:flex;align-items:center;width:100%;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:700;text-align:left;cursor:pointer}
+.sec-h button::before{content:"";flex:none;margin-right:10px;border:6px solid transparent;border-right:0;border-left:9px solid currentColor;transition:transform var(--d-base) var(--e-spring)}
+.sec[data-open="true"] .sec-h button::before{transform:rotate(90deg)}
+.sec-b{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--d-base) var(--e-out),visibility 0s linear var(--d-base)}
+.sec[data-open="true"] .sec-b{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows var(--d-base) var(--e-out),visibility 0s}
+.sec-i{min-height:0;overflow:hidden}
+html.fx .sec[data-open="true"] .kp li{animation:ff-rise var(--d-base) var(--e-out) backwards;animation-delay:calc(var(--d-fast) / 2 + var(--i,0) * var(--step))}
