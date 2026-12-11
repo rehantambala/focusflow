@@ -23,8 +23,12 @@ export const GROUNDS = {
   amber:   { ground: "#FEB914", ink: "#7C1820", accent: "#B21236", action: "#B21236", onAction: "#FBFAF4", hl: "#FBFAF4", onHl: "#7C1820", flag: "#B21236", onFlag: "#FBFAF4", tile: "#B21236", onTile: "#FBFAF4", scallop: "#1D5F61" },
   teal:    { ground: "#1D5F61", ink: "#FBFAF4", accent: "#FEB914", action: "#B21236", onAction: "#FBFAF4", hl: "#FEB914", onHl: "#7C1820", flag: "#FBFAF4", onFlag: "#7C1820", tile: "#FBFAF4", onTile: "#7C1820", scallop: "#0F3A3C" },
   crimson: { ground: "#B21236", ink: "#FBFAF4", accent: "#FEB914", action: "#FBFAF4", onAction: "#7C1820", hl: "#FEB914", onHl: "#7C1820", flag: "#FBFAF4", onFlag: "#7C1820", tile: "#FBFAF4", onTile: "#7C1820", scallop: "#7C1820" },
-  evening: { ground: "#1C1416", ink: "#F0E6D8", accent: "#E8A93A", action: "#B03A55", onAction: "#FBFAF4", hl: "#E8A93A", onHl: "#1C1416", flag: "#E8A93A", onFlag: "#1C1416", tile: "#B03A55", onTile: "#FBFAF4", scallop: "#3A2A2E" },
+  // Evening: a deep warm brown ground with two raised surfaces, a softened cream ink, a lifted crimson-rose accent (as crimson is on cream by day), and gold kept for flags, the active tab and highlights.
+  // line (rules, brackets, borders) and ring (focus) exist only here; the day grounds fall back to their ink in style.css, so day colours are unchanged.
+  evening: { ground: "#2A1A1D", surface: "#36232A", surface2: "#442E35", ink: "#E9DDCB", accent: "#EC9BA3", action: "#D2384F", onAction: "#FFF9EF", hl: "#F0BC4E", onHl: "#2A1A1D", flag: "#F0BC4E", onFlag: "#2A1A1D", tile: "#D2384F", onTile: "#FFF9EF", scallop: "#5E444A", line: "#9C8478", ring: "#F0BC4E" },
 };
+// The soft glow behind the page title and the faint grain are painted over the evening ground; tokens.test.js checks the worst case under both.
+export const EVENING_FX = { glow: "#D2384F", glowAlpha: .16, grainAlpha: .05 };
 // Which ground each screen sits on. Today changes with the exam date; see Shell.
 export const GROUND_OF = { today: "amber", plan: "teal", progress: "crimson", materials: "teal", rooms: "teal", learn: "cream", practice: "cream", settings: "cream", help: "cream" };
 export const TYPE = [
