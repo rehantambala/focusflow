@@ -434,3 +434,18 @@ html.fx .was b{display:inline-block;animation:ff-stamp var(--d-base) var(--e-spr
 html[data-nav="theme"]::view-transition-old(root),html[data-nav="theme"]::view-transition-new(root){animation:none;mix-blend-mode:normal}
 html[data-nav="theme"]::view-transition-old(root){z-index:1}
 html[data-nav="theme"]::view-transition-new(root){z-index:2}
+
+/* ---------- (k) Loading skeletons; alerts and dialogs arrive with a short slide and fade (the closing movement too, where the browser supports it) ---------- */
+.skel{display:grid;gap:14px;max-width:560px;margin-top:8px}
+.skel i{display:block;position:relative;overflow:hidden;height:18px;background:color-mix(in srgb,var(--ink) 14%,transparent)}
+.skel i:nth-of-type(1){height:56px;width:55%}.skel i:nth-of-type(3){width:82%}.skel i:nth-of-type(4){width:64%}
+@keyframes ff-shim{to{transform:translateX(100%)}}
+html.fx .skel i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--ink) 20%,transparent),transparent);transform:translateX(-100%);animation:ff-shim 1.3s var(--e-inOut) infinite}
+html.fx .note{animation:ff-rise var(--d-base) var(--e-out) backwards}
+dialog{opacity:0;transform:translateY(18px);transition:opacity var(--d-base) var(--e-out),transform var(--d-base) var(--e-out),overlay var(--d-base) allow-discrete,display var(--d-base) allow-discrete}
+dialog[open]{opacity:1;transform:none}
+dialog.sheet{transform:translateX(48px)}
+dialog.sheet[open]{transform:none}
+dialog::backdrop{opacity:0;transition:opacity var(--d-base) var(--e-out),overlay var(--d-base) allow-discrete,display var(--d-base) allow-discrete}
+dialog[open]::backdrop{opacity:1}
+@starting-style{dialog[open]{opacity:0;transform:translateY(18px)}dialog.sheet[open]{opacity:0;transform:translateX(48px)}dialog[open]::backdrop{opacity:0}}

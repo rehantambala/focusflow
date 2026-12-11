@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { io } from "socket.io-client"; import { isStill, manualScroll, pageChanged, stamp } from "./nav.js"; import { flash, themeTransition } from "./fx.js";
 import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { useAsync, GroundCtx, useGround } from "./hooks.js"; import { Bar, Dialog, Fail } from "./parts.jsx";
 import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as resumeRoom, myKey, subscribe as watchRoom, validRoom } from "./rooms.js";
-import Logo from "./Logo.jsx"; import { Count, Flag, Stamp, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
+import Logo from "./Logo.jsx"; import { Count, Flag, Skeleton, Stamp, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
 import { GROUND_OF, isEvening } from "./tokens.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
 import { LENGTHS, planKey, sessionShape, whyToday, workFirst } from "./session.js";
@@ -79,7 +79,7 @@ function Frame({ route, ground, onSignOut, children }) {
 }
 const Title = ({ children, m = 44, x = 120, style }) => <h1 className="H h1" style={{ ...sz(m, x), ...style }}>{children}</h1>;
 const Empty = ({ title, text, actions }) => (<div className="stack" style={{ maxWidth: 560 }}><h2 className="lab acc">{title}</h2><p className="sub">{text}</p><div className="row">{actions}</div></div>);
-const Load = ({ children = "Loading…" }) => <p role="status" className="sub">{children}</p>;
+const Load = ({ children = "Loading…" }) => <Skeleton label={children} />;
 
 /* ---------- Today ---------- */
 function Today() {

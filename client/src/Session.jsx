@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.js"; import { t } from "./i18n.js"; import { share } from "./rooms.js"; import { useAsync, useGround, useStepFocus } from "./hooks.js";
-import { Certainty, Fail, Options, Strip } from "./parts.jsx"; import { Flag, Stamp, Ticket, sz, plural } from "./ui.jsx"; import { isStill } from "./nav.js";
+import { Certainty, Fail, Options, Strip } from "./parts.jsx"; import { Flag, Skeleton, Stamp, Ticket, sz, plural } from "./ui.jsx"; import { isStill } from "./nav.js";
 import { CERTAINTY, byTopic, fmt, gradeFor, summarise } from "./session.js"; import Feedback from "./Feedback.jsx";
 
 const KEY = "ff.session", labelOf = l => t(CERTAINTY[l - 1].label).toLowerCase();
@@ -15,7 +15,7 @@ const Count = ({ n, total, left }) => (<><div className="pcount"><div className=
 export default function Session() {
   const p = params(), saved = useMemo(() => (p.has("new") ? null : readSaved()), []), [tick, setTick] = useState(0);
   const s = useAsync(() => (saved ? Promise.resolve(null) : api(`/session?minutes=${p.get("minutes") || 25}&mode=${p.get("mode") || "both"}${p.get("only") ? `&only=${p.get("only")}` : ""}`)), [tick]);
-  if (!saved && s.loading) return <p role="status" className="sub">Preparing your session…</p>;
+  if (!saved && s.loading) return <Skeleton label="Preparing your session…" />;
   if (!saved && s.error) return <Fail m={s.error} retry={() => setTick(tick + 1)} />;
   const d = saved || s.data;
   if (!saved && !d.recall.length && !d.mixed.length) return (<div className="stack" style={{ maxWidth: 560 }}><h1 className="H h1" style={sz(40, 72)}>Nothing due</h1><p className="sub">No cards are due right now. Start mixed practice, or add study material.</p>

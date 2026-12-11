@@ -23,3 +23,5 @@ export function Count({ n, format }) {
   useLayoutEffect(() => countUp(ref.current, n, { format }), [n]);
   return <span ref={ref} className="cnt" />;
 }
+// Loading: grey bars with a light band passing over them, in place of a line of text. The words stay for screen readers.
+export const Skeleton = ({ label = "Loading…" }) => <div role="status" aria-busy="true" className="skel"><span className="sr">{label}</span><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" /></div>;
