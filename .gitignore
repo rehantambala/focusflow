@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+uploads/
+__pycache__/
+.venv/
+*.pyc
+tests/browser/shots/

@@ -1,0 +1,103 @@
+"""Gemini access for both agent frameworks, through one SDK (google-genai).
+
+CrewAI uses its own Gemini provider, which sits on the same SDK. AutoGen has no Gemini client, so GeminiClient below
+implements AutoGen's ChatCompletionClient for plain text (the FocusFlow agents use no tools).
+
+Settings (environment):
+  GEMINI_API_KEY          required
+  FOCUSFLOW_MODEL         default gemini-2.5-flash
+  GEMINI_VERTEX_EXPRESS   "true" if the key only works on Vertex AI Express mode (some keys beginning "AQ." do)
+  GEMINI_API_BASE         optional; used by the tests to point at a stand-in server
+"""
+import os
+from google import genai
+from google.genai import types
+from autogen_core.models import (AssistantMessage, ChatCompletionClient, CreateResult, ModelInfo, RequestUsage, SystemMessage, UserMessage)
+
+MODEL = os.getenv("FOCUSFLOW_MODEL", "gemini-2.5-flash")
+KEY = lambda: os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or ""
+EXPRESS = lambda: os.getenv("GEMINI_VERTEX_EXPRESS", "").lower() == "true"
+BASE = lambda: os.getenv("GEMINI_API_BASE") or None
+
+
+def timeout_ms() -> int:
+    """How long one call to Gemini may take before it is abandoned (default 90 seconds), so a stalled call cannot hold a job slot for ever."""
+    try:
+        return max(1000, int(os.getenv("GEMINI_TIMEOUT_MS", "90000")))
+    except ValueError:
+        return 90000
+
+
+def http_options() -> types.HttpOptions:
+    t = timeout_ms()
+    if BASE():
+        return types.HttpOptions(base_url=BASE(), timeout=t)
+    return types.HttpOptions(api_version="v1", timeout=t) if EXPRESS() else types.HttpOptions(timeout=t)
+
+
+def make_client() -> genai.Client:
+    if not KEY():
+        raise RuntimeError("GEMINI_API_KEY is not set. Put it in the .env file at the project root.")
+    return genai.Client(api_key=KEY(), vertexai=EXPRESS() and not BASE(), http_options=http_options())
+
+
+def crew_llm():
+    """The CrewAI model object."""
+    from crewai import LLM
+    return LLM(model=f"gemini/{MODEL}", api_key=KEY() or None, use_vertexai=EXPRESS() and not BASE(), client_params={"http_options": http_options()})
+
+
+def _text(m) -> str:
+    c = m.content
+    return c if isinstance(c, str) else " ".join(x if isinstance(x, str) else "" for x in c)
+
+
+class GeminiClient(ChatCompletionClient):
+    """AutoGen model client for Gemini. Text in, text out; sampling settings are left at the model's defaults."""
+
+    def __init__(self, model: str = MODEL):
+        self._model, self._c, self._used = model, make_client(), RequestUsage(prompt_tokens=0, completion_tokens=0)
+        self._info = ModelInfo(vision=False, function_calling=False, json_output=False, family="unknown", structured_output=False)
+
+    def _contents(self, messages):
+        system, out = [], []
+        for m in messages:
+            if isinstance(m, SystemMessage):
+                system.append(m.content); continue
+            role = "model" if isinstance(m, AssistantMessage) else "user"
+            text = _text(m)
+            if out and out[-1]["role"] == role:          # Gemini wants alternating turns: merge neighbours
+                out[-1]["parts"][0]["text"] += "\n\n" + text
+            else:
+                out.append({"role": role, "parts": [{"text": text}]})
+        return "\n\n".join(system) or None, out
+
+    async def create(self, messages, *, tools=[], tool_choice="auto", json_output=None, extra_create_args={}, cancellation_token=None) -> CreateResult:
+        system, contents = self._contents(messages)
+        r = await self._c.aio.models.generate_content(model=self._model, contents=contents, config=types.GenerateContentConfig(system_instruction=system))
+        text = r.text or ""
+        if not text:
+            raise RuntimeError(f"Gemini returned no text ({getattr(r.candidates[0], 'finish_reason', 'unknown') if r.candidates else 'no candidates'}).")
+        u = r.usage_metadata
+        usage = RequestUsage(prompt_tokens=getattr(u, "prompt_token_count", 0) or 0, completion_tokens=getattr(u, "candidates_token_count", 0) or 0)
+        self._used = RequestUsage(prompt_tokens=self._used.prompt_tokens + usage.prompt_tokens, completion_tokens=self._used.completion_tokens + usage.completion_tokens)
+        return CreateResult(finish_reason="stop", content=text, usage=usage, cached=False)
+
+    async def create_stream(self, messages, **kw):
+        yield (r := await self.create(messages, **kw)).content
+        yield r
+
+    async def close(self) -> None:
+        try:
+            await self._c.aio.aclose()
+        except Exception:
+            pass
+
+    def actual_usage(self): return self._used
+    def total_usage(self): return self._used
+    def count_tokens(self, messages, *, tools=[]): return sum(len(_text(m)) // 4 for m in messages if not isinstance(m, SystemMessage) or True)
+    def remaining_tokens(self, messages, *, tools=[]): return max(0, 1_000_000 - self.count_tokens(messages))
+    @property
+    def capabilities(self): return self._info
+    @property
+    def model_info(self): return self._info

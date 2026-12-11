@@ -1,0 +1,49 @@
+// Certainty-based marking (the University College London scheme): level 1, 2 or 3 earns 1, 2 or 3 marks when right and 0, -2 or -6 when wrong.
+export const CERTAINTY = [
+  { level: 1, label: "Guessing", hint: "Below about two in three" },
+  { level: 2, label: "Fairly sure", hint: "Two in three to four in five" },
+  { level: 3, label: "Certain", hint: "More than four in five" },
+];
+const MARKS = { 1: [1, 0], 2: [2, -2], 3: [3, -6] };
+export const mark = (level, right) => MARKS[level][right ? 0 : 1];
+export const gradeFor = (yes, level) => (yes ? (level === 3 ? 3 : 2) : 0);
+export const fmt = n => (n < 0 ? `\u2212${-n}` : String(n));
+export const signed = m => (m > 0 ? `+${m}` : m < 0 ? `\u2212${-m}` : "0");
+
+export function summarise(log) {
+  const by = CERTAINTY.map(c => { const x = log.filter(r => r.level === c.level); return { ...c, n: x.length, right: x.filter(r => r.right).length }; });
+  return { score: log.reduce((s, r) => s + mark(r.level, r.right), 0), right: log.filter(r => r.right).length, total: log.length,
+    confidentWrong: log.filter(r => r.level >= 2 && !r.right).length, by };
+}
+export const calibrationLines = by => by.filter(b => b.n).map(b => `${b.label}: ${b.right} of ${b.n} right`);
+export function byTopic(log) {
+  const t = {};
+  log.forEach(x => { const o = (t[x.topic] = t[x.topic] || { topic: x.topic, correct: 0, total: 0, confidentWrong: 0 });
+    o.total++; o.correct += x.right ? 1 : 0; o.confidentWrong += x.level >= 2 && !x.right ? 1 : 0; });
+  return Object.values(t);
+}
+
+// How much a session can hold: the same sums the server uses (recall cards take 0.8 minutes, mixed questions 2).
+export const SHARE = { both: [.4, .6], recall: [1, 0], mixed: [0, 1] };
+export const sessionShape = (minutes, mode = "both") => { const [a, b] = SHARE[mode] || SHARE.both; return { cards: Math.floor(minutes * a / .8), questions: Math.floor(minutes * b / 2) }; };
+export const LENGTHS = [10, 15, 25, 40];
+
+// One reason for today's session, from the learner's own data (technique T12). Plain code, not a model.
+const many = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+export function whyToday({ returning = 0, dueCount = 0, mixed = 0, mode = "both" }) {
+  if (returning > 0) return `${many(returning, "answer you were sure about was", "answers you were sure about were")} incorrect. ${returning === 1 ? "It returns" : "They return"} today.`;
+  if (dueCount > 0) return `${many(dueCount, "card is", "cards are")} due for review today.${mode !== "recall" && mixed ? " The questions mix topics so that you choose the method yourself." : ""}`;
+  if (mixed > 0) return "No cards are due. Today is mixed practice, which trains choosing the right method.";
+  return "Nothing is due today.";
+}
+
+// A suggested label for a wrong answer, from certainty alone. The learner can change it, and the choice is stored with the answer.
+export const ERROR_TYPES = [
+  { id: "misconception", label: "Misconception", note: "You were sure of an idea that is not correct. Compare it with the explanation." },
+  { id: "slip", label: "Slip", note: "You may have known this and made a small error, such as a sign, a unit or a misread word." },
+  { id: "guess", label: "Guess", note: "You were guessing, so this says little about what you know." },
+  { id: "missing-knowledge", label: "Missing knowledge", note: "You did not yet have what this question needs." },
+];
+export const suggestError = (level, right) => (right ? null : level >= 3 ? "misconception" : level === 2 ? "slip" : "guess");
+export const verdictFlag = (level, right) => `${CERTAINTY[level - 1].label}, and ${right ? "correct" : "incorrect"}`;
+export const letter = n => String.fromCharCode(65 + n);

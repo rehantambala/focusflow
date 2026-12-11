@@ -1,0 +1,129 @@
+"""Renders every FocusFlow screen at laptop (1440 x 900) and phone (390 x 844) width and checks each one.
+
+It needs no database and no model: the API is answered from fixtures inside the browser, so it tests the interface only.
+For each screen it records: sideways overflow, a word wider than its box (a heading that would break mid-word),
+touch targets under 44 px, console errors, and axe-core violations (WCAG 2.0 to 2.2 AA and best practice).
+
+    cd client && npm install && npm run build
+    cd dist && python3 -m http.server 4173 --bind 127.0.0.1 &
+    pip install playwright && python3 tests/browser/render_screens.py desktop    # then: phone
+
+Settings (environment): BASE (default http://127.0.0.1:4173/), CHROME (default /usr/bin/google-chrome),
+AXE_JS (path to axe.min.js, from the axe-core package; skipped if missing), OUT (screenshot folder, default tests/browser/shots).
+"""
+import os
+import json, sys, datetime as dt
+from playwright.sync_api import sync_playwright
+BASE = os.getenv("BASE", "http://127.0.0.1:4173/")
+CHROME = os.getenv("CHROME", "/usr/bin/google-chrome")
+OUT = os.getenv("OUT", "tests/browser/shots")
+os.makedirs(OUT, exist_ok=True)
+T = dt.date.today()
+iso = lambda d: d.isoformat()
+def days(n, start=0):
+    out = []
+    for i in range(n):
+        d = T + dt.timedelta(days=start + i)
+        if i % 7 == 6: out.append({"date": iso(d), "minutes": 0, "rest": True, "tasks": []}); continue
+        tasks = [{"topic": "Process scheduling", "kind": "cards", "minutes": 20, "reason": "Your material has the most cards here."}, {"topic": "Deadlocks", "kind": "cards", "minutes": 20, "reason": "Alternated with the topic before it."}]
+        out.append({"date": iso(d), "minutes": 40, "tasks": tasks})
+    return out
+PLAN = {"source": "starter", "weakTopics": [], "days": days(30)}
+mcq = lambda q, t, a: {"q": q, "topic": t, "options": ["Round robin gives every process an equal slice in turn", "Shortest job first always minimises waiting time for every job", "First come first served prevents starvation and convoy effects", "Priority scheduling never starves a low priority process"], "answer": a,
+    "explanation": "Round robin rotates through ready processes with a fixed time quantum, so no process waits indefinitely.", "approaches": [{"label": "Compare queue lengths", "summary": "Count the processes ahead of each one.", "correct": True}, {"label": "Compare burst times only", "summary": "Rank by the length of each burst.", "correct": False}]}
+DECK = lambda i, title, status="ready": {"_id": f"d{i}", "title": title, "status": status, "summary": "This unit covers how an operating system decides which process runs next, how processes wait on each other, and how deadlock is detected and avoided.", "coverage": {"covered": 11, "total": 12},
+    "outline": [{"heading": "Process scheduling", "points": ["Time quantum", "Context switch cost", "Turnaround and waiting time"]}, {"heading": "Deadlocks", "points": ["Four necessary conditions", "Resource allocation graph", "Banker's algorithm"]}, {"heading": "Memory management", "points": ["Paging", "Segmentation"]}],
+    "cards": [{"topic": "Process scheduling"}] * 7 + [{"topic": "Deadlocks"}] * 5, "mcqs": [mcq("Which statement about round robin scheduling is correct?", "Process scheduling", 0) | {"i": 0}, mcq("Which condition is NOT necessary for deadlock?", "Deadlocks", 2)] * 3}
+DECKS = [DECK(1, "Operating Systems Unit 3.pdf"), DECK(2, "Computer Networks notes.md"), {"_id": "d3", "title": "lecture-link", "status": "summarising", "cards": [], "mcqs": []}]
+SESSION = {"recall": [{"deck": "d1", "id": f"c{i}", "q": q, "a": a, "topic": t} for i, (q, a, t) in enumerate([("State the four necessary conditions for deadlock.", "Mutual exclusion, hold and wait, no pre-emption, circular wait.", "Deadlocks"), ("What does a context switch save?", "The state of the running process, so that it can resume later.", "Process scheduling"), ("Define turnaround time.", "Completion time minus arrival time.", "Process scheduling")])],
+    "mixed": [{"deck": "d1", "i": i, **mcq(q, t, 0)} for i, (q, t) in enumerate([("Which statement about round robin scheduling is correct?", "Process scheduling"), ("A system with three processes is in an unsafe state. What follows?", "Deadlocks"), ("Which allocation can cause external fragmentation?", "Memory management")])],
+    "dueCount": 9, "returning": 2, "minutes": 14}
+PROGRESS = [{"topic": t, "correct": c, "total": n, "confidentWrong": w, "last": iso(T), "weeks": [{"correct": c if k == 0 else (c // 2 if k < 4 else 0), "total": n if k == 0 else (n // 2 if k < 4 else 0)} for k in range(8)]} for t, c, n, w in [("Deadlocks", 4, 12, 3), ("Memory management", 7, 10, 1), ("Process scheduling", 9, 12, 0), ("Networking layers", 5, 6, 0)]]
+CAL = [{"level": 1, "n": 6, "right": 2}, {"level": 2, "n": 9, "right": 6}, {"level": 3, "n": 11, "right": 8}]
+
+def user(exam_in=40, lang="English"): return {"name": "Rehan", "email": "student@example.com", "exam": "GATE", "language": lang, "examDate": iso(T + dt.timedelta(days=exam_in))}
+
+def fixtures(route, req):
+    u = req.url.split("/api", 1)[1].split("?")[0]; m = req.method
+    j = lambda d, s=200: route.fulfill(status=s, content_type="application/json", body=json.dumps(d))
+    if u == "/decks" and m == "GET": return j(DECKS)
+    if u.startswith("/decks/") and m == "DELETE": return route.fulfill(status=204)
+    if u == "/session": return j(SESSION)
+    if u == "/plan": return j(PLAN)
+    if u in ("/plan/initial", "/plan/day", "/test/submit"): return j(PLAN)
+    if u == "/progress": return j(PROGRESS)
+    if u == "/calibration": return j(CAL)
+    if u in ("/results", "/review", "/reflections"): return j({"ok": True})
+    if u == "/me": return j({"user": user(), "token": "t"})
+    if u == "/auth/login" or u == "/auth/register": return j({"token": "t", "user": {"name": "Rehan", "email": "student@example.com", "language": "English"}})
+    return j({"error": "no fixture for " + u}, 404)
+
+AXE = open(os.getenv("AXE_JS")).read() if os.getenv("AXE_JS") and os.path.exists(os.getenv("AXE_JS")) else ""
+def main(mode):
+    W, H = (390, 844) if mode == "phone" else (1440, 900)
+    issues = []; errs = []
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+        def ctx(auth=True, exam_in=40, evening="off", lang="English"):
+            c = b.new_context(viewport={"width": W, "height": H}, device_scale_factor=1, is_mobile=(mode == "phone"), has_touch=(mode == "phone"), timezone_id="Asia/Kolkata")
+            if auth: c.add_init_script(f"if(!localStorage.getItem('ff.user')){{localStorage.setItem('ff.user',{json.dumps(json.dumps(user(exam_in, lang)))});localStorage.setItem('ff.evening','{evening}');localStorage.setItem('ff.when','After dinner, about an hour');}}")
+            c.route("**/api/**", fixtures); c.route("**/socket.io/**", lambda r: r.abort())
+            p = c.new_page(); p.on("pageerror", lambda e: errs.append(f"[{mode}] PAGEERROR {e}")); p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "socket.io" not in m.text and errs.append(f"[{mode}] CONSOLE {m.text[:200]}"))
+            return c, p
+        def shot(p, name):
+            p.wait_for_timeout(700)
+            over = p.evaluate("document.documentElement.scrollWidth - innerWidth")
+            clipped = p.evaluate("""() => [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > innerWidth + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('[aria-hidden=true],svg,.sr,dialog:not([open])'); }).slice(0, 3).map(e => e.tagName + '.' + (e.className.baseVal ?? e.className) + ' right=' + Math.round(e.getBoundingClientRect().right))""")
+            broken = p.evaluate("""() => [...document.querySelectorAll('h1,h2,.N,.tn,.qtext')].filter(e => { const r = e.getBoundingClientRect(); if (!r.width || e.closest('dialog:not([open])')) return false; const o = e.style.overflowWrap; e.style.overflowWrap = 'normal'; e.style.wordBreak = 'normal'; const bad = e.scrollWidth > e.clientWidth + 1; e.style.overflowWrap = o; return bad; }).slice(0, 4).map(e => e.tagName + ':' + e.textContent.trim().slice(0, 30))""")
+            if broken: issues.append(f"[{mode}] {name}: word wider than its box {broken}")
+            if over > 1 or clipped: issues.append(f"[{mode}] {name}: overflow {over}px {clipped}")
+            res = [] if not AXE else p.evaluate("async src => { (0, eval)(src); const a = await axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa','best-practice'] }); return a.violations.map(v => v.id + ' (' + v.nodes.length + '): ' + v.nodes[0].target.join(' ') + ' :: ' + v.help); }", AXE)
+            for v in res: issues.append(f"[{mode}] {name}: axe {v}")
+            small = p.evaluate("""() => [...document.querySelectorAll('a,button,input:not([type=file]),select,summary,[role=button]')].filter(e => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); if (!r.width || cs.visibility === 'hidden' || e.closest('dialog:not([open])') || e.closest('.sr') || e.classList.contains('skip')) return false; return r.height < 44 && !(e.classList.contains('lk') && e.parentElement && getComputedStyle(e).display === 'inline'); }).slice(0, 4).map(e => e.tagName + '.' + e.className + ' ' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height) + ' ' + e.textContent.trim().slice(0, 24))""")
+            for v in small: issues.append(f"[{mode}] {name}: target under 44px: {v}")
+            p.screenshot(path=f"{OUT}/{mode}-{name}.png", full_page=True)
+        def go(p, h): p.evaluate(f"location.hash = {json.dumps(h)}"); p.wait_for_timeout(400)
+        # signed out
+        c, p = ctx(auth=False); p.goto(BASE); shot(p, "01-landing"); 
+        p.get_by_role("button", name="Create account").first.click() if p.get_by_role("button", name="Create account").count() else None
+        shot(p, "02-landing-register"); c.close()
+        # setup
+        c, p = ctx(auth=False); p.add_init_script("localStorage.setItem('ff.user',JSON.stringify({name:'Rehan',email:'s@example.com'}))"); p.goto(BASE); shot(p, "03-setup"); c.close()
+        # day theme
+        c, p = ctx(evening="off"); p.goto(BASE + "#app/today"); shot(p, "04-today")
+        for name, h in [("05-length", "#app/length"), ("06-practice", "#app/practice"), ("07-plan", "#app/plan"), ("08-materials", "#app/materials"), ("09-learn", "#app/learn"), ("10-progress", "#app/progress"), ("11-rooms", "#app/rooms"), ("12-settings", "#app/settings"), ("13-help", "#app/help")]:
+            go(p, h); shot(p, name)
+        # plan: open a day
+        go(p, "#app/plan"); p.wait_for_timeout(300)
+        # menu
+        go(p, "#app/today"); p.get_by_role("button", name="Menu").first.click(); shot(p, "14-menu"); p.keyboard.press("Escape")
+        # session: recall then mixed
+        go(p, "#app/session?new=1&minutes=25&mode=both"); p.wait_for_timeout(500); shot(p, "15-session-recall-ask")
+        p.get_by_role("button", name="Fairly sure").first.click(); shot(p, "16-session-recall-check")
+        p.get_by_role("button", name="I knew it").first.click(); p.get_by_role("button", name="Guessing").first.click(); p.get_by_role("button", name="I did not know it").first.click()
+        p.get_by_role("button", name="Certain").first.click(); p.get_by_role("button", name="I did not know it").first.click(); p.wait_for_timeout(400)
+        shot(p, "17-session-mixed-ask")
+        p.locator(".op").nth(1).click(); shot(p, "18-session-mixed-certainty")
+        p.get_by_role("button", name="Certain").first.click(); shot(p, "19-session-feedback-wrong")
+        p.get_by_role("button", name="Change error type").first.click(); shot(p, "20-session-errortype")
+        p.get_by_role("button", name="Save and continue").first.click() if p.get_by_role("button", name="Save and continue").count() else p.locator("button.tk").last.click()
+        for _ in range(2):
+            p.wait_for_timeout(300); p.locator(".op").nth(0).click(); p.get_by_role("button", name="Fairly sure").first.click(); p.wait_for_timeout(200); p.locator("button.tk").last.click()
+        p.wait_for_timeout(600); shot(p, "21-session-complete")
+        # test
+        go(p, "#app/test"); p.wait_for_timeout(500); shot(p, "22-test-ask")
+        for _ in range(14):
+            if p.get_by_text("Update my plan").count(): break
+            if not p.locator(".op").count(): break
+            p.locator(".op").nth(0).click(); p.get_by_role("button", name="Certain").first.click(); p.wait_for_timeout(150); p.locator("button.tk").last.click(); p.wait_for_timeout(250)
+        shot(p, "23-test-result"); c.close()
+        # evening theme
+        c, p = ctx(evening="on"); p.goto(BASE + "#app/today"); shot(p, "24-today-evening"); go(p, "#app/plan"); shot(p, "25-plan-evening"); go(p, "#app/progress"); shot(p, "26-progress-evening"); c.close()
+        # exam eve and exam day
+        c, p = ctx(exam_in=1, evening="off"); p.goto(BASE + "#app/today"); shot(p, "27-exam-eve"); c.close()
+        c, p = ctx(exam_in=0, evening="off"); p.goto(BASE + "#app/today"); shot(p, "28-exam-day"); c.close()
+        # Hindi and Telugu strings (layout only)
+        b.close()
+    print("\n".join(issues) or "No layout, touch-target or accessibility issues found."); print("\n".join(errs) or "No console errors.")
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "desktop")

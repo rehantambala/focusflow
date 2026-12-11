@@ -1,0 +1,309 @@
+import { useEffect, useRef, useState } from "react";
+import { io } from "socket.io-client"; import { manualScroll, pageChanged, stamp } from "./nav.js";
+import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { useAsync, GroundCtx, useGround } from "./hooks.js"; import { Bar, Dialog, Fail } from "./parts.jsx";
+import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as resumeRoom, myKey, subscribe as watchRoom, validRoom } from "./rooms.js";
+import Logo from "./Logo.jsx"; import { Flag, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
+import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
+import { GROUND_OF, isEvening } from "./tokens.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
+import { LENGTHS, sessionShape, whyToday } from "./session.js";
+
+const NAV = [["today", "Today"], ["plan", "Plan"], ["progress", "Progress"], ["materials", "Materials"]], DOCK = NAV.slice(0, 3);
+const MENU = [["learn", "Learn"], ["practice", "Practice"], ["materials", "Materials"], ["rooms", "Rooms"], ["settings", "Settings"], ["help", "Help"]];
+const TITLES = { today: "Today", length: "How long today?", plan: "Plan", progress: "Progress", materials: "Materials", learn: "Learn", practice: "Practice", rooms: "Rooms", settings: "Settings", help: "Help", session: "Practice session", test: "Mock test" };
+const parse = () => location.hash.replace(/^#app\/?/, "").split("?")[0] || "today";
+const KIND = { cards: "Review cards", test: "Mock test", read: "Read your notes" };
+
+// Evening mode: after 9 pm and before 5 am unless the learner has turned it on or off in Settings.
+const eveningNow = () => isEvening(localStorage.getItem("ff.evening") || "auto", new Date().getHours());
+function useEveningState() {
+  const [on, set] = useState(eveningNow);
+  useEffect(() => { const f = () => set(eveningNow()), id = setInterval(f, 60000); addEventListener("ff-prefs", f); return () => { clearInterval(id); removeEventListener("ff-prefs", f); }; }, []);
+  return on;
+}
+function useEvening() { // sets the theme on the page; used once, by Shell
+  const on = useEveningState();
+  useEffect(() => { document.documentElement.dataset.theme = on ? "evening" : ""; }, [on]);
+  useEffect(() => () => { document.documentElement.dataset.theme = ""; }, []);
+}
+const setPref = (k, v) => { localStorage.setItem(k, v); dispatchEvent(new Event("ff-prefs")); };
+
+function MenuSheet({ open, onClose, route, onSignOut }) {
+  const ref = useRef();
+  useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) d.showModal(); if (!open && d.open) d.close(); }, [open]);
+  return (<dialog ref={ref} className="sheet" aria-label={t("Menu")} onCancel={e => { e.preventDefault(); onClose(); }} onClick={e => { if (e.target === ref.current) onClose(); }}>
+    <div className="row" style={{ justifyContent: "space-between" }}><span className="lab">{t("Menu")}</span><button type="button" className="lk" onClick={onClose}>Close</button></div>
+    <nav aria-label="More pages" className="ops" style={{ marginTop: 14 }}>{MENU.map(([k, l]) => <a key={k} href={`#app/${k}`} aria-current={route === k ? "page" : undefined} onClick={onClose}>{t(l)}</a>)}</nav>
+    <div style={{ marginTop: 24 }}><button type="button" className="lk" onClick={() => { onClose(); onSignOut(); }}>{t("Sign out")}</button></div></dialog>);
+}
+
+function Frame({ route, ground, onSignOut, children }) {
+  const u = session.user(), flag = examFlag(daysLeft(u?.examDate)), [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [route]);
+  const link = ([k, l]) => <a key={k} href={`#app/${k}`} className="E" aria-current={route === k ? "page" : undefined}><span className="lb">{t(l)}</span></a>;
+  return (<div className="app" data-ground={ground}><a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById("main")?.focus(); }}>Skip to content</a>
+    <header className="top"><a href="#app/today" className="brand" aria-label="FocusFlow, Today"><Logo size={40} /></a>
+      <nav className="rl" aria-label="Sections">{NAV.map(link)}</nav>
+      {flag && <span className="fl pgflag">{flag}</span>}
+      <button type="button" className="lk menu" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t("Menu")}</button></header>
+    <main id="main" className="page" tabIndex={-1}>{children}</main>
+    <div className="dock"><nav className="rl" aria-label="Sections">{DOCK.map(link)}</nav></div>
+    <div className="scallop" aria-hidden="true" />
+    <MenuSheet open={open} onClose={() => setOpen(false)} route={route} onSignOut={onSignOut} /></div>);
+}
+const Title = ({ children, m = 44, x = 120, style }) => <h1 className="H h1" style={{ ...sz(m, x), ...style }}>{children}</h1>;
+const Empty = ({ title, text, actions }) => (<div className="stack" style={{ maxWidth: 560 }}><h2 className="lab acc">{title}</h2><p className="sub">{text}</p><div className="row">{actions}</div></div>);
+const Load = ({ children = "Loading…" }) => <p role="status" className="sub">{children}</p>;
+
+/* ---------- Today ---------- */
+function Today() {
+  const u = session.user(), days = daysLeft(u?.examDate), eve = days === 1, over = days != null && days < 0, theme = useEveningState();
+  const [min] = useState(+localStorage.getItem("ff.minutes") || 25), mode = localStorage.getItem("ff.mode") === "recall" ? "recall" : "both", sv = savedSession(), when = localStorage.getItem("ff.when");
+  useGround(eve || days === 0 ? "teal" : null);
+  const s = useAsync(() => Promise.all([api(`/session?minutes=${eve ? 25 : min}&mode=${eve ? "recall" : mode}${eve ? "&only=returning" : ""}`), api("/plan")]), [eve, min, mode]);
+  if (s.loading) return <Load>Loading today’s session…</Load>; if (s.error) return <Fail m={s.error} />;
+  const [{ recall, mixed, minutes, dueCount, returning }, plan] = s.data, today = todayStr(), total = recall.length + mixed.length;
+  const dayPlan = plan?.days?.find(d => d.date === today), next = plan?.days?.find(d => d.date > today && !d.rest && d.tasks?.length), week = weekOf(today);
+  if (over) return (<div className="stack" style={{ maxWidth: 620 }}><Title m={44} x={96}>Exam date passed</Title><p className="sub">The exam date you set was {longDay(String(u.examDate).slice(0, 10))}. Set the next one in Settings and the plan will be worked backwards from it.</p><div className="tk-wrap"><Ticket href="#app/settings">Open Settings</Ticket></div></div>);
+  if (days === 0) return (<div className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }}><section><Flag tone="amber">Exam today</Flag><Title m={44} x={96} style={{ marginTop: 14 }}>Exam day</Title>
+    <p className="sub" style={{ marginTop: 16 }}>No session is planned for today. Take what you need to the centre and arrive early.</p></section></div>);
+  if (eve) { const m = Math.max(1, Math.round(recall.length * .8));
+    return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr", "--gap": "80px" }}><section><Flag tone="amber">Exam tomorrow</Flag><Title m={40} x={76} style={{ marginTop: 14, lineHeight: .92 }}>Tonight is for calm</Title>
+      <p className="sub" style={{ marginTop: 16, maxWidth: 440 }}>No new material tonight. The evening is for a light review and for rest.</p></section>
+      <section style={{ paddingTop: 24 }}><div className="rule">
+        <div className="eve-row"><div className="N big">{recall.length ? `${m} min` : "None"}</div><div><div className="N t">Light review</div><div style={{ fontSize: "1rem" }}>{recall.length ? "Only the answers you were sure about and got wrong" : "No answer is waiting to be rechecked, so there is nothing to review"}</div></div></div>
+        <div className="eve-row"><div className="N big">5 min</div><div><div className="N t">Prepare</div><div style={{ fontSize: "1rem" }}>Admit card, pens, route to the centre</div></div></div>
+        <div className="eve-row"><div className="N big">9 pm</div><div><div className="N t">Stop</div><div style={{ fontSize: "1rem" }}>Sleep protects what you have learnt</div></div></div></div>
+        {recall.length > 0 && <div className="tk-wrap" style={{ marginTop: 24 }}><Ticket href="#app/session?mode=recall&minutes=25&only=returning">Begin light review</Ticket></div>}</section></div>); }
+  const topics = [...new Set([...recall, ...mixed].map(x => x.topic))].slice(0, 3), title = topics.length ? topics.length > 1 ? `${topics.slice(0, -1).join(", ")} and ${topics.at(-1)}` : topics[0] : "Today’s practice";
+  const reason = whyToday({ returning, dueCount, mixed: mixed.length, mode }), planReason = dayPlan?.tasks?.[0]?.reason;
+  return (<div className="today cols" style={{ "--a": "7fr", "--b": "5fr" }}><section>
+    <div className="row lg-only" style={{ gap: 20 }}>{examFlag(days) && <Flag>{examFlag(days)}</Flag>}<span className="E">{longDay(today)}</span></div>
+    <div className="E sm-only" style={{ marginTop: 12 }}>{longDay(today)}</div>
+    {theme && <div className="row" style={{ marginTop: 10, gap: 10 }}><Flag>Evening mode</Flag><button type="button" className="lk" onClick={() => setPref("ff.evening", "off")}>Switch to day colours</button></div>}
+    <Title m={60} x={132} style={{ marginTop: 12 }}>Today</Title>
+    {total ? <><section className="sess" aria-label="Recommended session"><div className="sess-main"><Flag tone="amber">{sv ? "In progress" : "Start here"}</Flag><div className="tp">{title}</div><div className="big">{minutes} min</div>
+        <div style={{ fontSize: "1.1875rem" }}>{mode === "recall" ? `${plural(recall.length, "card", "cards")}, review only` : `${plural(recall.length, "card", "cards")} and ${plural(mixed.length, "mixed question", "mixed questions")}`}</div></div>
+        <div className="sess-why"><strong>{t("Why today")}:</strong> {reason}{planReason && <p style={{ marginTop: 8 }}>{planReason}</p>}</div></section>
+      <div className="row" style={{ marginTop: 22, gap: "12px 28px", alignItems: "center" }}><div className="tk-wrap" style={{ flex: "1 1 320px" }}>
+        {sv ? <Ticket href="#app/session">Continue session</Ticket> : <Ticket href={`#app/session?minutes=${min}&mode=${mode}`}>{t("Begin session")}</Ticket>}</div>
+        <a className="lk" href="#app/length">Change length</a>{sv && <a className="lk" href={`#app/session?new=1&minutes=${min}&mode=${mode}`} onClick={clearSavedSession}>Start a new session instead</a>}</div>
+      {when && <p className="small" style={{ marginTop: 14 }}>You planned to study: {when}.</p>}</>
+      : <div style={{ marginTop: 26 }}><Empty title="Nothing is due today." text={dueCount ? "Choose a different length." : "Add study material and the first session is written from it."} actions={<><Ticket href="#app/materials">Add study material</Ticket><a className="lk" href="#app/length">Change length</a></>} /></div>}</section>
+    <aside style={{ paddingTop: 62 }}><h2 className="lab">Next</h2>
+      {next ? <div className="next"><div className="tn">{next.tasks[0].topic}</div><div className="big">{next.minutes} min {"→"} {weekdayWord(next.date)}</div><div style={{ fontSize: "1.0625rem" }}>{next.tasks[0].reason || KIND[next.tasks[0].kind] || ""}</div></div>
+        : <div className="next"><p className="small">{plan ? "No later day with a session is planned." : "Your timetable appears here once it is built."} <a className="lk" href="#app/plan">Open the plan</a></p></div>}
+      <h2 className="lab" style={{ marginTop: 34 }}>This week</h2>
+      <div className="rl week" style={{ marginTop: 12 }} role="list">{week.map(d => { const p = plan?.days?.find(x => x.date === d), st = d === today ? "Today" : p?.status === "done" ? "Done" : p?.status === "short" ? "Short" : p?.rest ? "Rest" : p?.minutes ? `${p.minutes} min` : "–";
+        return <div key={d} role="listitem" aria-current={d === today ? "date" : undefined}><span className="lb">{dayName(d)}</span><span className="nm">{d === today ? <span className="hl" style={{ margin: 0 }}>{st}</span> : st}</span></div>; })}</div>
+      <p className="small" style={{ marginTop: 28, maxWidth: 440 }}>The order comes from your topics and your recent answers. You can shorten or defer any session from the plan.</p></aside></div>);
+}
+
+/* ---------- How long today? ---------- */
+function Length() {
+  const [min, setMin] = useState(LENGTHS.includes(+localStorage.getItem("ff.minutes")) ? +localStorage.getItem("ff.minutes") : 25), [low, setLow] = useState(localStorage.getItem("ff.mode") === "recall");
+  const save = () => { localStorage.setItem("ff.minutes", min); localStorage.setItem("ff.mode", low ? "recall" : "both"); };
+  const NOTE = { 10: "A short session", 25: "Your usual session", 40: "Longer, with more mixed questions" };
+  return (<form className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }} onSubmit={e => e.preventDefault()}><section><Title m={44} x={96}>How long today?</Title>
+    <p className="sub" style={{ marginTop: 16, maxWidth: 430 }}>The session shortens to fit. Anything left over waits for another day, and nothing is counted as missed.</p></section>
+    <section style={{ paddingTop: 20 }}><div className="ops" role="group" aria-label="Session length">{LENGTHS.map(m => { const sh = sessionShape(m, low ? "recall" : "both");
+      return <button type="button" key={m} className="op big" aria-pressed={min === m} onClick={() => setMin(m)}><b className="l">{m}</b><span className="t"><b>minutes</b> <span className="small">{NOTE[m] || "A medium session"}: up to {plural(sh.cards, "card", "cards")}{sh.questions ? ` and ${plural(sh.questions, "question", "questions")}` : ""}</span></span></button>; })}</div>
+      <div className="rule acc" style={{ marginTop: 14, paddingTop: 8 }}><h2 className="lab acc" style={{ fontSize: "1.25rem" }}>Low energy</h2>
+        <button type="button" className="op" aria-pressed={low} style={{ borderBottom: 0 }} onClick={() => setLow(!low)}><span className="t">Review only: no new questions</span></button>
+        <p className="small">Cards due today only. Nothing is marked as missed.</p></div>
+      <div className="tk-wrap" style={{ marginTop: 22 }}><Ticket href={`#app/session?minutes=${min}&mode=${low ? "recall" : "both"}`} onClick={save}>{t("Begin session")}</Ticket></div></section></form>);
+}
+
+/* ---------- Practice chooser ---------- */
+function Practice() {
+  const s = useAsync(() => api("/session?minutes=25"), []), tst = savedTest();
+  if (s.loading) return <Load>Loading practice…</Load>; if (s.error) return <Fail m={s.error} />;
+  const { recall, mixed, dueCount } = s.data;
+  const Row = ({ href, n, head, text, off }) => off ? <div className="op big" style={{ opacity: .7 }}><b className="l">{n}</b><span className="t"><b>{head}</b> <span className="small">{text}</span></span></div>
+    : <a className="op big" href={href} style={{ textDecoration: "none" }}><b className="l">{n}</b><span className="t"><b>{head}</b> <span className="small">{text}</span></span></a>;
+  return (<div className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }}><section><Title m={44} x={76}>Practice</Title><p className="sub" style={{ marginTop: 16, maxWidth: 430 }}>Choose a useful session. Each one asks for your answer, and how sure you are, before it shows the explanation.</p></section>
+    <section style={{ paddingTop: 20 }}><div className="ops">
+      <Row n="1" head="Review due cards" off={!dueCount} href="#app/session?mode=recall&minutes=25" text={dueCount ? `${plural(dueCount, "concept", "concepts")} due, about ${Math.max(1, Math.round(recall.length * .8))} minutes` : "No cards are due right now"} />
+      <Row n="2" head="Mixed practice" off={!mixed.length} href="#app/session?mode=mixed&minutes=25" text={mixed.length ? `${plural(mixed.length, "question", "questions")}, about ${mixed.length * 2} minutes` : "Add study material to create questions"} />
+      <Row n="3" head="Mock test" href="#app/test" text={`Up to 10 questions from your material, each with a certainty level. ${tst ? "A paper is waiting for you to resume." : "A practice simulation, not an exam replica."}`} /></div></section></div>);
+}
+
+/* ---------- Plan ---------- */
+function Plan() {
+  const [tick] = useState(0), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [msg, setMsg] = useState(""), [local, setLocal] = useState(null), [sel, setSel] = useState(null), s = useAsync(() => api("/plan"), [tick]), u = session.user();
+  if (s.loading) return <Load>Loading the timetable…</Load>; if (s.error) return <Fail m={s.error} />;
+  const p = local || s.data, today = todayStr(), n = daysLeft(u?.examDate);
+  async function build() { setBusy(true); setErr(""); try { setLocal(await api("/plan/initial", { method: "POST" })); } catch (e) { setErr(e.message); } setBusy(false); }
+  if (!p) return (<><Title>Plan</Title><div style={{ marginTop: 24 }}><Empty title="Your plan is not built yet." text="The plan is worked backwards from your exam date and the topics in your material. It is rebuilt from your results after each mock test."
+    actions={<><div className="tk-wrap" style={{ flex: "1 1 280px" }}><Ticket busy={busy} onClick={build}>{busy ? "Building…" : "Build my study plan"}</Ticket></div><a className="lk" href="#app/materials">Add study material</a></>} /></div>{err && <div style={{ marginTop: 16 }}><Fail m={err} /></div>}</>);
+  const week = weekOf(today), by = Object.fromEntries((p.days || []).map(d => [d.date, d])), chosen = sel || (by[today] ? today : week.find(d => by[d]?.tasks?.length) || week[0]), cur = by[chosen];
+  const can = { complete: cur && !cur.rest && cur.status !== "done" && chosen <= today, defer: cur && !cur.rest && chosen >= today, shorten: cur && !cur.rest && chosen >= today && cur.minutes > 10, skip: cur && !cur.rest && chosen >= today };
+  async function act(action) { setErr(""); setMsg(""); try { setLocal(await api("/plan/day", { method: "PATCH", json: { date: chosen, action } })); setMsg({ complete: "Marked complete.", defer: "Moved to the next day.", shorten: "Shortened.", skip: "Skipped. Nothing is counted as missed." }[action]); } catch (e) { setErr(e.message); } }
+  const weak = p.weakTopics?.[0]?.topic, more = (p.days || []).filter(d => d.date > week[6]).length;
+  return (<><div className="row" style={{ alignItems: "flex-end", justifyContent: "space-between", gap: 40 }}><div><Title m={52} x={120}>Plan</Title>
+    <p className="sub" style={{ marginTop: 10 }}>{weak ? `${weak} is the largest gap.` : p.source === "agents" ? "Rebuilt from your last mock test." : "A starting plan from your exam date and topics. After your first mock test, the Planner rebuilds it from your results."}</p></div>
+    {examFlag(n) && <Flag className="lg-only" style={{ marginBottom: 10 }}>{examFlag(n)}</Flag>}</div>
+    <div className="wk" role="group" aria-label="This week">{week.map(d => { const p1 = by[d], on = d === chosen;
+      return (<div key={d} className="wk-day" data-sel={on}>{d === today && <Flag tone="amber">Today</Flag>}
+        <button type="button" className="wk-pick" aria-pressed={on} onClick={() => setSel(d)}><span className="dn">{dayName(d)} {+d.slice(8)}</span></button>
+        <div className="wk-body">{!p1 ? <div className="why">Not in the plan.</div> : p1.rest ? <><div className="tn">Rest day</div><div className="why">{p1.note || "Every seventh day is free."}</div></>
+          : <>{p1.tasks.map((x, i) => <div key={i}><div className="tn">{x.topic}</div><div className="tm">{x.minutes} min · {KIND[x.kind] || x.kind}</div>{x.reason && <div className="why">{x.reason}</div>}</div>)}
+            {p1.status === "done" ? <div className="E" style={{ marginTop: 12, display: "flex", gap: 6, alignItems: "center" }}><Tick />Complete</div> : p1.note && <div className="why">{p1.note}</div>}</>}</div></div>); })}</div>
+    <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 40, marginTop: 22 }}>
+      <div className="rl" role="group" aria-label={`Actions for ${longDay(chosen)}`} style={{ width: "min(520px,100%)" }}>{[["complete", "Complete"], ["defer", "Defer"], ["shorten", "Shorten"], ["skip", "Skip"]].map(([k, l]) =>
+        <button type="button" key={k} className="E" disabled={!can[k]} onClick={() => act(k)} style={!can[k] ? { opacity: .45, cursor: "not-allowed" } : undefined}><span className="lb">{t(l)}</span></button>)}</div>
+      <p className="small" style={{ maxWidth: 520 }}>Actions apply to the selected day, {shortDay(chosen)}. The order comes from your topics and your recent answers. The app calculates the timetable; the Planner suggests priorities and gives reasons.</p></div>
+    <div role="status" className="small" style={{ marginTop: 10, minHeight: 24 }}>{msg}</div>{err && <Fail m={err} />}
+    {more > 0 && <p className="small">{plural(more, "more day is", "more days are")} planned up to your exam date.</p>}
+    {p.weakTopics?.length > 0 && <section style={{ marginTop: 28, maxWidth: 640 }}><h2 className="lab acc">Topics to work on first</h2><div className="stack" style={{ marginTop: 10, "--g": "14px" }}>{p.weakTopics.map(w => <div key={w.topic} className="stack" style={{ "--g": "6px" }}><span className="num">{w.topic}: accuracy {Math.round(w.accuracy * 100)}%</span><Bar v={w.accuracy * 100} label={`${w.topic} accuracy`} /></div>)}</div></section>}
+    <div className="row" style={{ marginTop: 28 }}><div className="tk-wrap" style={{ flex: "1 1 320px" }}><Ticket href="#app/test">Take a mock test</Ticket></div><span className="small" style={{ maxWidth: 380 }}>The Planner uses its results to change what comes next.</span></div></>);
+}
+
+/* ---------- Materials ---------- */
+const STAGE = ["Reading", "Summary", "Cards", "Ready"];
+function Materials() {
+  const [tick, setTick] = useState(0), decks = useAsync(() => api("/decks"), [tick]), [file, setFile] = useState(null), [url, setUrl] = useState(""), [stage, setStage] = useState(-1), [err, setErr] = useState(""), [del, setDel] = useState(null), [busy, setBusy] = useState(false), [over, setOver] = useState(false);
+  useEffect(() => { const s = io();
+    s.on("job", e => { if (e.stage === "failed") { setErr(`${e.error || "The upload failed."} Check the file or link, then try again.`); setStage(-1); setTick(x => x + 1); } else { setStage({ stored: 0, summarising: 1, cards: 2, ready: 3 }[e.stage] ?? 0); if (e.stage === "ready") { setTick(x => x + 1); setFile(null); setUrl(""); } } });
+    return () => s.disconnect(); }, []);
+  async function send(body) { setErr(""); setStage(0); try { await api("/upload", { method: "POST", body }); } catch (x) { setErr(x.message); setStage(-1); } }
+  const drop = e => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f) setFile(f); }, working = stage >= 0 && stage < 3;
+  async function remove() { setBusy(true); try { await api(`/decks/${del._id}`, { method: "DELETE" }); setDel(null); setTick(x => x + 1); } catch (x) { setErr(x.message); setDel(null); } setBusy(false); }
+  return (<><div className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "72px" }}><section><Title m={44} x={72}>Materials</Title>
+    <p className="sub" style={{ marginTop: 12, maxWidth: 440, fontSize: "1.1875rem" }}>Cards and questions are written from your own files. Delete a file and what was made from it goes too.</p>
+    <div className={"drop" + (over ? " over" : "")} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}><div className="N">Drop a file here</div><div className="small" style={{ marginTop: 4 }}>PDF, text or Markdown, up to 25 MB.</div>
+      <label className="lk pick" style={{ marginTop: 8 }}>Choose a file<input type="file" className="sr" accept=".pdf,.txt,.md" onChange={e => setFile(e.target.files[0] || null)} /></label>
+      {file && <p className="num" style={{ marginTop: 6 }}>{file.name} · {(file.size / 1048576).toFixed(1)} MB</p>}
+      <div className="tk-wrap" style={{ marginTop: 14 }}><Ticket disabled={!file || working} onClick={() => { const fd = new FormData(); fd.append("file", file); send(fd); }}>{file ? "Analyse 1 file" : "Choose a file first"}</Ticket></div>
+      <label htmlFor="u" className="fd" style={{ marginTop: 18, fontSize: ".9375rem" }}>Or paste a YouTube link</label><input id="u" className="in" type="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://" />
+      <button type="button" className="lk" disabled={!url || working} onClick={() => { const fd = new FormData(); fd.append("url", url); send(fd); }} style={{ opacity: !url || working ? .5 : 1 }}>Add video link</button></div></section>
+    <section style={{ paddingTop: 12 }}><h2 className="lab acc">Progress of your uploads</h2>
+      <div className="rl" style={{ marginTop: 10 }} role="list" aria-label="Upload stages">{STAGE.map((n, i) => <div key={n} role="listitem" className="E" aria-current={i === stage ? "step" : undefined} style={{ fontSize: ".6875rem" }}><span className={i === stage ? "lb hl" : "lb"} style={i === stage ? { margin: 0 } : undefined}>{i < stage || stage === 3 ? `${n} ✓` : n}</span></div>)}</div>
+      <p className="small" role="status" style={{ marginTop: 8, minHeight: 24 }}>{stage < 0 ? "Nothing is being processed." : stage === 3 ? "Ready to review." : `Now: ${STAGE[stage].toLowerCase()}.`}</p>
+      {err && <Fail m={err} />}
+      <div style={{ marginTop: 10 }}>{decks.loading ? <Load>Loading…</Load> : decks.error ? <Fail m={decks.error} /> : !decks.data.length ? <p className="small">Nothing here yet. Add a file or a link on the left.</p> :
+        decks.data.map(d => { const ready = d.status === "ready", failed = d.status === "failed", cov = d.coverage;
+          return (<div key={d._id} className="mrow"><div style={{ minWidth: 0 }}><div className="N">{d.title}</div>
+            <div className="small">{ready ? `${plural(d.cards?.length || 0, "card", "cards")}, ${plural(d.mcqs?.length || 0, "question", "questions")}` : failed ? "This file could not be processed. Remove it and try a smaller or clearer file." : "Being prepared"}</div>
+            {cov && cov.covered < cov.total && <div className="small">Read the first {cov.covered.toLocaleString("en-GB")} of {cov.total.toLocaleString("en-GB")} characters. Split the file to cover the rest.</div>}
+            <button type="button" className="lk" onClick={() => setDel(d)}>Delete uploaded file</button></div>
+            <Flag tone={ready ? "teal" : failed ? "err" : "amber"}>{ready ? "Ready" : failed ? "Needs attention" : "Processing"}</Flag></div>); })}</div></section></div>
+    <Dialog open={!!del} title="Delete this uploaded file?" confirm="Delete uploaded file" cancel="Keep file" danger busy={busy} onConfirm={remove} onCancel={() => setDel(null)}>
+      <p>This removes {del?.title} and the {del?.cards?.length || 0} cards and {del?.mcqs?.length || 0} questions made from it. Your past results stay. This cannot be undone.</p></Dialog></>);
+}
+
+/* ---------- Learn ---------- */
+function MindMap({ d }) {
+  const o = d.outline || [];
+  return (<div role="group" aria-label={`Map of ${d.title}`}><div className="mm-root">{d.title}</div><ul className="mm-branches">{o.map((b, n) => <li key={n}><div className="mm-node">{b.heading}</div><ul className="mm-leaves">{(b.points || []).map((p, k) => <li key={k}>{p}</li>)}</ul></li>)}</ul></div>);
+}
+function Learn() {
+  const s = useAsync(() => api("/decks"), []), [i, setI] = useState(0), [guess, setGuess] = useState({});
+  if (s.loading) return <Load>Loading topics…</Load>; if (s.error) return <Fail m={s.error} />;
+  const ready = s.data.filter(d => d.status === "ready");
+  if (!ready.length) return (<><Title m={44} x={96}>Learn</Title><div style={{ marginTop: 24 }}><Empty title="No topics yet." text="Add study material and the topics found in it appear here." actions={<Ticket href="#app/materials">Add study material</Ticket>} /></div></>);
+  const d = ready[Math.min(i, ready.length - 1)], mine = guess[d._id] ?? localStorage.getItem("ff.guess." + d._id) ?? "";
+  return (<div className="learn"><section><Title m={44} x={52}>Learn</Title>
+    <nav className="topics" aria-label="Your materials">{ready.map((x, n) => <button type="button" key={x._id} aria-current={x._id === d._id} onClick={() => setI(n)}><span>{x.title}</span></button>)}</nav></section>
+    <section style={{ paddingTop: 24 }}><h2 className="N" style={{ fontSize: "2.125rem", letterSpacing: ".04em" }}>{d.title}</h2>
+      <div className="rule acc" style={{ marginTop: 14, paddingTop: 8 }}><h3 className="lab acc" style={{ fontSize: "1.125rem" }}>Predict first</h3>
+        <label htmlFor="p" className="fd">Before you read the summary: what do you expect this material to say about {d.title}?</label>
+        <input id="p" className="in" value={mine} onChange={e => { setGuess({ ...guess, [d._id]: e.target.value }); try { localStorage.setItem("ff.guess." + d._id, e.target.value.slice(0, 300)); } catch { /* optional */ } }} placeholder="Your guess, in a few words" maxLength={300} />
+        <div className="help" style={{ marginTop: 4 }}>Optional. The summary appears either way. Your guess stays on this device.</div></div>
+      {d.summary && <p className="sub" style={{ marginTop: 18, maxWidth: "none" }}>{d.summary}</p>}
+      {(d.outline || []).length > 0 && <div style={{ marginTop: 14 }}>{d.outline.map((o, n) => <details key={n}><summary>{o.heading}</summary><ul className="mm-leaves" style={{ paddingBottom: 8 }}>{(o.points || []).map((p, k) => <li key={k}>{p}</li>)}</ul></details>)}</div>}
+      <div className="tk-wrap" style={{ marginTop: 22 }}><Ticket href="#app/practice">Practise these topics</Ticket></div></section>
+    <aside style={{ paddingTop: 34 }}><h2 className="lab acc" style={{ fontSize: "1.125rem" }}>Map of this material</h2><MindMap d={d} /><p className="tiny" style={{ marginTop: 8 }}>Built from the headings of your file. It is a map, not a picture drawn for you.</p></aside></div>);
+}
+
+/* ---------- Progress ---------- */
+const shade = (c, n) => (!n ? "sx" : c / n < .25 ? "s0" : c / n < .5 ? "s1" : c / n < .65 ? "s2" : c / n < .8 ? "s3" : "s4"), pc = (c, n) => `${Math.round(c / n * 100)}%`;
+// Columns run from the oldest week that holds an answer (at least four columns) to the last seven days, so the table has no run of empty weeks.
+const weeksFor = rows => { const oldest = Math.max(3, ...rows.flatMap(r => (r.weeks || []).map((w, i) => (w.total ? i : -1)))); return Array.from({ length: oldest + 1 }, (_, i) => oldest - i); };
+const weekName = w => w === 0 ? "the last seven days" : w === 1 ? "one week earlier" : `${w} weeks earlier`;
+function Progress() {
+  const s = useAsync(() => Promise.all([api("/progress"), api("/calibration")]), []);
+  if (s.loading) return <Load>Loading evidence…</Load>; if (s.error) return <Fail m={s.error} />;
+  const [rows, cal] = s.data, WEEKS = weeksFor(rows);
+  if (!rows.length) return (<><Title m={44} x={84}>Progress</Title><div style={{ marginTop: 24 }}><Empty title="No practice evidence yet." text="Finish a session or a mock test and your results appear here, by topic." actions={<Ticket href="#app/practice">Go to Practice</Ticket>} /></div></>);
+  const all = rows.reduce((a, r) => ({ c: a.c + r.correct, t: a.t + r.total, e: a.e + r.confidentWrong }), { c: 0, t: 0, e: 0 }), first = rows.filter(r => r.total >= 3).sort((a, b) => a.correct / a.total - b.correct / b.total).slice(0, 3);
+  const top = cal?.[2], sure = top && top.n >= 5 ? Math.round(top.right / top.n * 100) : null;
+  return (<div className="cols" style={{ "--a": "7fr", "--b": "5fr" }}><section><Title m={44} x={84}>Progress</Title>
+    <p className="N" style={{ fontSize: "1.375rem", letterSpacing: ".06em", marginTop: 10 }}>{plural(all.t, "answer", "answers")} · {all.t ? pc(all.c, all.t) : "–"} correct · {plural(all.e, "confident error", "confident errors")}</p>
+    <div className="hm" style={{ marginTop: 18, overflowX: "auto" }} tabIndex={0} role="region" aria-label="Topic by week"><h2 className="lab">Topic by week: correct answers</h2>
+      <table className="hmt"><thead><tr><th scope="col"><span className="sr">Topic</span></th>{WEEKS.map(w => <th key={w} scope="col"><span className="sr">{weekName(w)}</span><span aria-hidden="true">{w === 0 ? "Now" : `${w}w`}</span></th>)}</tr></thead>
+        <tbody>{rows.map(r => <tr key={r.topic}><th scope="row">{r.topic}</th>{WEEKS.map(w => { const c = r.weeks?.[w] || { correct: 0, total: 0 };
+          return <td key={w}><div className={"sq " + shade(c.correct, c.total)} title={c.total ? `${r.topic}, ${weekName(w)}: ${c.correct} of ${c.total} correct` : `${r.topic}, ${weekName(w)}: no answers`}>{c.total ? <><b>{c.correct}</b><small>of {c.total}</small><span className="sr"> correct</span></> : <><b aria-hidden="true">{"–"}</b><span className="sr">no answers</span></>}</div></td>; })}</tr>)}</tbody></table>
+      <div className="hm-key" aria-label="Key"><span><i style={{ background: "#EFEFE3", boxShadow: "inset 0 0 0 1px #7C1820" }} />Under 25%</span><span><i style={{ background: "#F6D470" }} />25 to 49%</span><span><i style={{ background: "#FEB914" }} />50 to 64%</span><span><i style={{ background: "#1D5F61" }} />65 to 79%</span><span><i style={{ background: "#0F3A3C" }} />80% or more</span></div>
+      <div className="tiny" style={{ marginTop: 10 }}>Each square shows the number as well as the shade. Each column is a week; the last is the last seven days. A topic is secure only after correct, independent answers on a later day.</div></div></section>
+    <aside style={{ paddingTop: 36 }}>{first.length > 0 && <><h2 className="lab acc">Work on these first</h2><ol className="work rule" style={{ marginTop: 6 }}>{first.map((r, i) => <li key={r.topic}><div className="N">{i + 1}&nbsp; {r.topic}</div><div>{pc(r.correct, r.total)} right in {plural(r.total, "answer", "answers")}{r.confidentWrong ? `; ${plural(r.confidentWrong, "confident error", "confident errors")}` : ""}.</div></li>)}</ol></>}
+      <h2 className="lab acc" style={{ marginTop: 30 }}>Certainty and accuracy</h2>
+      <div className="cal">{(cal || []).map(c => <div key={c.level}><div className="N">{c.n ? pc(c.right, c.n) : "–"}</div><div className="small">{["Guessing", "Fairly sure", "Certain"][c.level - 1]}</div><div className="tiny">{c.n ? `${c.right} of ${c.n}` : "no answers"}</div></div>)}</div>
+      <p className="small" style={{ marginTop: 10 }}>{sure == null ? "Five or more answers at the Certain level are needed before this can be read fairly." : sure >= 80 ? `When you say Certain, you are right ${sure}% of the time. That matches what Certain should mean.` : `When you say Certain, you are right ${sure}% of the time. Certain should mean more than four in five, so slow down on answers that only feel sure.`} These figures are calculated from your own answers.</p></aside></div>);
+}
+
+/* ---------- Rooms ---------- */
+function Rooms() {
+  const [code, setCode] = useState(""), [st, setSt] = useState({ room: null, members: [], connected: false }), [err, setErr] = useState(""), [copied, setCopied] = useState(false);
+  useEffect(() => { resumeRoom(); return watchRoom(setSt); }, []);
+  const go = e => { e.preventDefault(); const c = code.trim(); if (!validRoom(c)) return setErr("Use letters, numbers, hyphens or underscores, up to 40 characters, with no spaces."); setErr(""); joinRoom(c); setCode(""); };
+  const copy = async () => { try { await navigator.clipboard.writeText(st.room); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { setCopied(false); } };
+  const Join = <form onSubmit={go} noValidate style={{ maxWidth: 420 }}><h2 className="lab acc">{st.room ? "Join another room" : "Join a room"}</h2><label htmlFor="r" className="fd" style={{ marginTop: 6 }}>Room name</label>
+    <input id="r" className="in" value={code} onChange={e => setCode(e.target.value)} placeholder="gate-chemistry-friends" autoComplete="off" aria-describedby="rh" /><p id="rh" className="help" style={{ marginTop: 6 }}>Anyone who knows the name can join. Choose one your friends will recognise and strangers will not guess. Creating a room and joining one are the same step.</p>
+    {err && <div style={{ marginTop: 10 }}><Fail m={err} /></div>}<div className="tk-wrap" style={{ marginTop: 20 }}><Ticket type="submit">Join room</Ticket></div></form>;
+  return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr" }}><section><Title m={44} x={110}>Rooms</Title>
+    {st.room ? <><div className="lab acc" style={{ fontSize: "1.5rem", marginTop: 14 }}>Room: {st.room} <span className="small" style={{ textTransform: "none", letterSpacing: 0, fontFamily: "Source Sans 3,sans-serif", fontWeight: 400 }}>{st.connected ? "Connected." : "Reconnecting…"}</span></div>
+      <ul className="rule" style={{ marginTop: 4, maxWidth: 620 }}>{st.members.map((m, i) => <li key={i} className="member"><span className="N">{m.name}{m.k === myKey() ? " (you)" : ""}</span><span className="N">{m.total ? `${m.done} of ${m.total}` : "Not in a session"}</span></li>)}</ul>
+      <p role="status" className="small" style={{ marginTop: 10, maxWidth: 560 }}>{st.members.length === 1 ? "Only you are here so far. Share the room name with a friend. " : ""}Members are listed alphabetically, never ranked. Only your count is shared, never your answers. Leave at any time.</p>
+      <div className="row" style={{ marginTop: 12 }}><a className="lk" href="#app/session">Start a session</a><button type="button" className="lk" onClick={copy}>{copied ? "Room name copied" : "Copy room name"}</button></div></>
+      : <p className="sub" style={{ marginTop: 16, maxWidth: 480 }}>Study alongside friends. Everyone in a room sees how many items the others have finished, and nothing else.</p>}</section>
+    <section style={{ paddingTop: 34 }}>{Join}{st.room && <div style={{ marginTop: 18 }}><button type="button" className="lk" onClick={leaveRoom}>Leave room</button></div>}</section></div>);
+}
+
+/* ---------- Settings and Help ---------- */
+function Settings({ onGone }) {
+  const u = session.user(), [lang, setLang] = useState(u?.language || "English"), [exam, setExam] = useState(u?.exam || EXAMS[1]), [date, setDate] = useState(String(u?.examDate || "").slice(0, 10)), [msg, setMsg] = useState(""), [err, setErr] = useState(""), [ask, setAsk] = useState(false), [busy, setBusy] = useState(false), [pw, setPw] = useState(""), [pwErr, setPwErr] = useState("");
+  const [text, setText] = useState(localStorage.getItem("ff.text") || ""), [motion, setMotion] = useState(localStorage.getItem("ff.motion") || ""), [evening, setEvening] = useState(localStorage.getItem("ff.evening") || "auto");
+  const pref = (k, v, set) => { set(v); localStorage.setItem(k, v); if (k === "ff.text" || k === "ff.motion") document.documentElement.dataset[k.slice(3)] = v; dispatchEvent(new Event("ff-prefs")); };
+  async function patch(json, ok) { setErr(""); setMsg(""); try { const d = await api("/me", { method: "PATCH", json }); session.set(d.user); setMsg(typeof ok === "function" ? ok(d) : ok); return true; } catch (e) { setErr(e.message); return false; } }
+  async function erase() {
+    if (u?.hasPassword && !pw) return setPwErr("Enter your password to confirm.");
+    setBusy(true); setPwErr("");
+    try { await api("/me", { method: "DELETE", json: u?.hasPassword ? { password: pw } : {} }); closeRooms(); session.clear(); localStorage.clear(); location.hash = ""; location.reload(); }
+    catch (e) { if (e.code === "password") { setPwErr(e.message); setPw(""); } else { setErr(e.message); setAsk(false); setPw(""); } setBusy(false); }
+  }
+  const group = (cur, opts, on, label) => <div className="ops" role="group" aria-label={label}>{opts.map(([v, l], i) => <button type="button" key={l} className="op" aria-pressed={cur === v} onClick={() => on(v)}><b className="l">{String.fromCharCode(65 + i)}</b><span className="t">{l}</span></button>)}</div>;
+  return (<><div className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }}><section><Title m={44} x={76}>Settings</Title><p className="sub" style={{ marginTop: 16, maxWidth: 420 }}>Changes are saved as you make them, except the exam, which has its own button.</p>
+    <div role="status" className="small" style={{ marginTop: 12, minHeight: 24 }}>{msg}</div>{err && <Fail m={err} />}</section>
+    <section className="stack" style={{ "--g": "26px", paddingTop: 8 }}>
+      <div><h2 className="lab acc">Explanations in</h2>{group(lang, LANGS.map(l => [l, l]), v => { setLang(v); patch({ language: v }, "Saved."); }, "Language")}</div>
+      <div><h2 className="lab acc">Your exam</h2>{group(exam, EXAMS.map(l => [l, l]), setExam, "Exam")}<div className="field" style={{ marginTop: 16 }}><label className="fd" htmlFor="ed">Exam date</label><input id="ed" className="in" type="date" value={date} onChange={e => setDate(e.target.value)} /></div>
+        <div className="tk-wrap" style={{ marginTop: 16 }}><Ticket onClick={() => { if (!date) return setErr("Choose your exam date."); if (date < todayStr()) return setErr("The exam date is in the past. Choose a date from today onwards."); patch({ exam, examDate: date, timezone: tz() }, d => (d.planReset ? "Exam saved. Your timetable has been rebuilt for the new date." : "Exam saved.")); }}>Save exam</Ticket></div></div>
+      <div><h2 className="lab acc">Text size</h2>{group(text, [["", "Default"], ["large", "Large"]], v => pref("ff.text", v, setText), "Text size")}</div>
+      <div><h2 className="lab acc">Motion</h2>{group(motion, [["", "System setting"], ["reduce", "Reduce motion"], ["on", "Motion on"]], v => pref("ff.motion", v, setMotion), "Motion")}</div>
+      <div><h2 className="lab acc">Evening colours</h2>{group(evening, [["auto", "Automatic, after 9 pm"], ["on", "Always on"], ["off", "Off"]], v => pref("ff.evening", v, setEvening), "Evening colours")}</div>
+      <div className="rule acc" style={{ paddingTop: 10 }}><h2 className="lab acc">Delete account</h2><p className="small" style={{ margin: "6px 0 12px" }}>This permanently deletes your account, uploaded materials, cards and results.</p><div className="tk-wrap"><Ticket className="danger" onClick={() => setAsk(true)}>Delete account</Ticket></div></div></section></div>
+    <Dialog open={ask} title="Delete your account?" confirm="Delete account" cancel="Keep account" danger busy={busy} onConfirm={erase} onCancel={() => { setAsk(false); setPw(""); setPwErr(""); }}><p>Everything you have added and every result is removed and cannot be restored.</p>
+      {u?.hasPassword ? <div className="field" style={{ marginTop: 14 }}><label className="fd" htmlFor="dp">Your password</label><input id="dp" className="in" type="password" autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); erase(); } }} aria-invalid={!!pwErr} aria-describedby={pwErr ? "dpe" : undefined} />{pwErr && <p id="dpe" role="alert" className="small" style={{ marginTop: 6 }}>{pwErr}</p>}</div>
+        : <p className="small" style={{ marginTop: 10 }}>Your account uses Google sign-in. For your security, you must have signed in within the last ten minutes.</p>}</Dialog></>);
+}
+function Help() {
+  const Row = ({ a, b }) => <li className="member" style={{ alignItems: "baseline" }}><span className="N" style={{ fontSize: "1.5rem" }}>{a}</span><span style={{ textAlign: "right" }}>{b}</span></li>;
+  return (<div className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }}><section><Title m={44} x={96}>Help</Title></section><section className="stack" style={{ "--g": "26px", paddingTop: 8 }}>
+    <div><h2 className="lab acc">What each page is for</h2><ul className="rule"><Row a="Today" b="The next session, and why" /><Row a="Plan" b="Your timetable up to the exam" /><Row a="Progress" b="Evidence by topic, and how well your certainty matches your answers" /><Row a="Materials" b="Your uploads, and what was made from them" /><Row a="Practice" b="Due cards, mixed practice, mock test" /></ul></div>
+    <div><h2 className="lab acc">Keys</h2><p>Keys 1, 2 and 3 choose how sure you are. Escape closes a dialog. Your session is saved on this device after every item, and you can leave with Save and exit session.</p></div>
+    <div><h2 className="lab acc">Your files</h2><p>Uploaded files are kept in the storage the server is set up with. Delete a file in Materials and what was made from it is removed too.</p></div></section></div>);
+}
+
+export default function Shell({ onSignOut }) {
+  const [r, setR] = useState(parse()), [over, setOver] = useState(null), at = useRef(r);
+  useEvening();
+  // A change of address moves between pages with a forward or back movement (see nav.js); the browser's own scroll restoring is replaced by nav.js, which knows when the new page is in place.
+  useEffect(() => { if (!location.hash.startsWith("#app")) history.replaceState(null, "", "#app/today"); stamp(); manualScroll(true); at.current = parse(); setR(at.current);
+    const h = () => { if (!location.hash.startsWith("#app")) return; const to = parse(), from = at.current; at.current = to; pageChanged(from, to, () => setR(to)); };
+    addEventListener("hashchange", h); return () => { removeEventListener("hashchange", h); manualScroll(false); }; }, []);
+  useEffect(() => { document.documentElement.dataset.text = localStorage.getItem("ff.text") || ""; document.documentElement.dataset.motion = localStorage.getItem("ff.motion") || ""; }, []);
+  useEffect(() => { document.title = `${TITLES[r] || "Today"} · FocusFlow`; }, [r]);
+  const V = { today: Today, length: Length, learn: Learn, practice: Practice, plan: Plan, materials: Materials, progress: Progress, rooms: Rooms, settings: Settings, help: Help, session: Session, test: Test }[r] || Today;
+  const ground = over || GROUND_OF[r] || "cream";
+  return <GroundCtx.Provider value={setOver}><Frame route={r} ground={ground} onSignOut={onSignOut}><V key={r} /></Frame></GroundCtx.Provider>;
+}

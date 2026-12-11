@@ -1,0 +1,100 @@
+import { useEffect, useRef, useState } from "react";
+import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { quoteFor } from "./quotes.js"; import { todayStr } from "./dates.js";
+import Logo from "./Logo.jsx"; import { Ticket, Flag, sz } from "./ui.jsx"; import { Fail } from "./parts.jsx";
+
+export const EXAMS = ["University semester", "GATE", "JEE", "NEET", "Other"], LANGS = ["English", "Hindi", "Telugu"];
+export const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
+
+// The drawn student is a fictional character. Each stroke is drawn in turn; the animation is removed by the motion setting.
+const STROKES = [
+  ["M10 270 H350", 0], ["M320 270 V190 L280 150", .1], ["M262 142 L300 122 L312 152 L276 166 Z", .2], ["M70 270 C70 205 100 170 150 165 C200 170 230 205 230 270", .3],
+  ["M108 112 C108 72 140 58 170 66 C190 72 196 90 192 106", .55], ["M142 118 H158", .7], ["M138 138 Q150 146 164 138", .75], ["M100 215 L124 266", .8], ["M200 215 L186 266", .8],
+  ["M96 268 L152 250 L208 268", .9], ["M96 268 V280 L152 262 L208 280 V268 M152 250 V262", 1],
+];
+function Sketch() {
+  return (<svg className="sketch" viewBox="0 0 360 300" role="img" aria-label="Drawn illustration of a student with round glasses reading an open book at a desk under a lamp" fill="none" stroke="#FBFAF4" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M268 168 L236 268 H304 L294 158 Z" fill="#FEB914" fillOpacity=".28" stroke="none" />
+    {STROKES.slice(0, 4).map(([d, s]) => <path key={d} className="draw" pathLength="1" d={d} style={{ animationDelay: s + "s" }} />)}
+    <circle className="draw" pathLength="1" cx="150" cy="115" r="42" style={{ animationDelay: ".45s" }} />
+    {STROKES.slice(4, 5).map(([d, s]) => <path key={d} className="draw" pathLength="1" d={d} style={{ animationDelay: s + "s" }} />)}
+    <circle className="draw" pathLength="1" cx="132" cy="118" r="10" style={{ animationDelay: ".65s" }} /><circle className="draw" pathLength="1" cx="168" cy="118" r="10" style={{ animationDelay: ".65s" }} />
+    {STROKES.slice(5).map(([d, s]) => <path key={d} className="draw" pathLength="1" d={d} style={{ animationDelay: s + "s" }} />)}
+    {["M206 72 L224 58", "M214 98 L238 94", "M92 80 L78 68"].map((d, i) => <path key={d} className="draw" pathLength="1" stroke="#FEB914" d={d} style={{ animationDelay: 1.1 + i * .05 + "s" }} />)}
+  </svg>);
+}
+const Rule = ({ n, head, children }) => (<li><span className="n" aria-hidden="true">{n}</span><div><b>{head}</b><span style={{ fontSize: "1rem", lineHeight: 1.45 }}>{children}</span></div></li>);
+
+export default function Landing({ onDone }) {
+  const [mode, setMode] = useState("login"), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [show, setShow] = useState(false), [f, setF] = useState({ email: "", password: "" });
+  const gid = import.meta.env.VITE_GOOGLE_CLIENT_ID, gref = useRef(), q = quoteFor();
+  useEffect(() => { document.title = "FocusFlow: a study coach for Indian exams"; }, []);
+  async function finish(path, json) {
+    setBusy(true); setErr("");
+    try { const d = await api(path, { method: "POST", json }); session.set(d.user); onDone(); }
+    catch (e) { setErr(e.message); setBusy(false); }
+  }
+  useEffect(() => { if (!gid) return; const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true;
+    s.onload = () => { window.google.accounts.id.initialize({ client_id: gid, callback: r => finish("/auth/google", { credential: r.credential }) });
+      window.google.accounts.id.renderButton(gref.current, { theme: "outline", size: "large", text: "continue_with", width: 320 }); };
+    document.head.appendChild(s); return () => s.remove(); }, []);
+  const reg = mode === "register", set = k => e => setF({ ...f, [k]: e.target.value });
+  return (<div className="land"><a className="skip" href="#signin" onClick={e => { e.preventDefault(); document.getElementById("em")?.focus(); }}>Skip to sign in</a>
+    <section className="land-q" aria-label="Quote of the day">
+      <div className="row" style={{ justifyContent: "space-between" }}><Logo size={44} /><div className="E qd" style={{ fontSize: ".75rem", letterSpacing: ".06em" }}>Quote of the day</div></div>
+      <Sketch />
+      <blockquote><p>{"“"}{q.text}{"”"}</p><footer>{q.author}{q.source ? `, ${q.source}` : ""}</footer>
+        <div className="fine">The quote changes each day. The drawing is a fictional character, not a portrait of the author.</div></blockquote>
+    </section>
+    <main className="land-m" id="signin" data-ground="cream">
+      <div className="row" style={{ justifyContent: "space-between" }}><Flag>GATE, JEE, NEET and university exams</Flag>
+        <button type="button" className="lk" onClick={() => { setMode(reg ? "login" : "register"); setErr(""); }}>{reg ? t("Sign in") : t("Create account")}</button></div>
+      <div><div style={{ fontStyle: "italic", fontSize: "1.0625rem" }}>focusflow <span style={{ fontStyle: "normal" }}>(noun)</span></div>
+        <h1 className="H h1" style={sz(30, 48)}>A study coach for Indian exams</h1>
+        <p className="sub" style={{ marginTop: 16, fontSize: "1.1875rem" }}>FocusFlow reads your own notes, plans each day around your exam date, and asks before it explains. Explanations come in the language you choose.</p></div>
+      <div><h2 className="lab">How we work</h2>
+        <ol className="rules"><Rule n="1" head="Answer first.">You choose an answer and say how sure you are before any explanation appears.</Rule>
+          <Rule n="2" head="One reason per task.">Every task in your plan states why it is there.</Rule>
+          <Rule n="3" head="No pile of overdue work.">You see today{"’"}s session, not a count of what you missed.</Rule></ol></div>
+      <form className="signin" onSubmit={e => { e.preventDefault(); finish("/auth/" + mode, { email: f.email.trim(), password: f.password }); }}>
+        <h2 className="lab">{reg ? t("Create account") : t("Sign in")}</h2>
+        <label htmlFor="em" className="fd">Email address</label>
+        <input id="em" className="in" type="email" value={f.email} onChange={set("email")} placeholder="name@example.com" required autoComplete="email" />
+        <label htmlFor="pw" className="fd" style={{ marginTop: 6 }}>Password{reg ? " (at least eight characters)" : ""}</label>
+        <div className="pw"><input id="pw" className="in" type={show ? "text" : "password"} value={f.password} onChange={set("password")} placeholder="Your password" required minLength={reg ? 8 : undefined} maxLength={reg ? 72 : undefined} autoComplete={reg ? "new-password" : "current-password"} />
+          <button type="button" className="lk" aria-pressed={show} onClick={() => setShow(!show)}>{show ? "Hide password" : "Show password"}</button></div>
+        {err && <Fail m={err} />}
+        <Ticket type="submit" busy={busy} style={{ marginTop: 14 }}>{busy ? (reg ? "Creating account…" : "Signing in…") : reg ? t("Create account") : t("Sign in")}</Ticket>
+        {gid && <><div className="small" style={{ margin: "8px 0" }}>or</div><div ref={gref} /></>}
+      </form>
+      <p className="small" style={{ maxWidth: 520 }}>FocusFlow supports your study. It does not replace your teachers or your textbooks.</p>
+    </main>
+    <div className="scallop" aria-hidden="true" /></div>);
+}
+
+// Step 2 of 2: the exam, its date and the language of explanations. The timetable is worked backwards from the date.
+export function Setup({ onDone }) {
+  const [f, setF] = useState({ exam: EXAMS[1], examDate: "", language: "English" }), [when, setWhen] = useState(localStorage.getItem("ff.when") || ""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  useEffect(() => { document.title = "Your exam · FocusFlow"; }, []);
+  async function save(e) {
+    e.preventDefault(); setErr("");
+    if (!f.examDate) return setErr("Choose your exam date.");
+    if (f.examDate < todayStr()) return setErr("The exam date is in the past. Choose a date from today onwards.");
+    setBusy(true);
+    try { const d = await api("/me", { method: "PATCH", json: { ...f, timezone: tz() } }); session.set(d.user); try { localStorage.setItem("ff.when", when.trim().slice(0, 80)); } catch { /* optional */ } onDone(); }
+    catch (x) { setErr(x.message); setBusy(false); }
+  }
+  const pick = (k, list) => (<div className="ops">{list.map((o, i) => <button type="button" key={o} className="op" aria-pressed={f[k] === o} onClick={() => setF({ ...f, [k]: o })}><b className="l">{String.fromCharCode(65 + i)}</b><span className="t">{o}</span></button>)}</div>);
+  return (<div className="app" data-ground="cream"><header className="top"><Logo /><button type="button" className="lk" style={{ marginLeft: "auto" }} onClick={() => { session.end(); onDone(); }}>{t("Sign out")}</button></header>
+    <main className="page setup"><form className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }} onSubmit={save}>
+      <section><Flag>Step 2 of 2</Flag><h1 className="H h1" style={{ ...sz(52, 104), marginTop: 14 }}>Your exam</h1>
+        <p className="sub" style={{ marginTop: 18, maxWidth: 420 }}>The date sets how the plan is worked backwards. The language sets how explanations are written. You can change either later in Settings.</p>
+        <div className="field" style={{ marginTop: 26, maxWidth: 420 }}><label className="fd" htmlFor="when">When do you usually study? (optional)</label><input id="when" className="in" value={when} onChange={e => setWhen(e.target.value)} placeholder="For example, weekdays after dinner" maxLength={80} />
+          <span className="help">Kept on this device only. Today shows it back to you, because a planned time is easier to keep.</span></div></section>
+      <section style={{ paddingTop: 8 }}>
+        <h2 className="lab acc">Your exam</h2>{pick("exam", EXAMS)}
+        <div className="field" style={{ marginTop: 26 }}><label className="fd" htmlFor="d">Exam date</label><input id="d" className="in" type="date" value={f.examDate} min={todayStr()} onChange={e => setF({ ...f, examDate: e.target.value })} required /></div>
+        <h2 className="lab acc" style={{ marginTop: 26 }}>Explanations in</h2>{pick("language", LANGS)}
+        {err && <div style={{ marginTop: 16 }}><Fail m={err} /></div>}
+        <div className="tk-wrap" style={{ marginTop: 26 }}><Ticket type="submit" busy={busy}>{busy ? "Saving…" : t("Save and continue")}</Ticket></div></section>
+    </form></main><div className="scallop" aria-hidden="true" /></div>);
+}

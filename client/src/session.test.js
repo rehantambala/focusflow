@@ -1,0 +1,23 @@
+import assert from "node:assert/strict"; import { fmt, mark, gradeFor, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, suggestError, verdictFlag, letter, ERROR_TYPES, LENGTHS } from "./session.js";
+assert.deepEqual([1, 2, 3].map(l => mark(l, true)), [1, 2, 3]); assert.deepEqual([1, 2, 3].map(l => mark(l, false)), [0, -2, -6]);
+assert.equal(gradeFor(false, 3), 0); assert.equal(gradeFor(true, 3), 3); assert.equal(gradeFor(true, 1), 2);
+const log = [{ topic: "A", level: 3, right: true }, { topic: "A", level: 3, right: false }, { topic: "B", level: 1, right: false }, { topic: "B", level: 2, right: true }];
+const s = summarise(log); assert.equal(s.score, 3 - 6 + 0 + 2); assert.equal(s.right, 2); assert.equal(s.confidentWrong, 1);
+assert.deepEqual(byTopic(log), [{ topic: "A", correct: 1, total: 2, confidentWrong: 1 }, { topic: "B", correct: 1, total: 2, confidentWrong: 0 }]);
+assert.deepEqual(calibrationLines(s.by), ["Guessing: 0 of 1 right", "Fairly sure: 1 of 1 right", "Certain: 1 of 2 right"]);
+assert.equal(signed(-6), "\u22126"); assert.equal(signed(0), "0"); assert.equal(signed(2), "+2");
+assert.equal(fmt(-36), "\u221236"); assert.equal(fmt(5), "5");
+
+// Session size follows the server: cards 0.8 minute, questions 2 minutes
+assert.deepEqual(sessionShape(25), { cards: 12, questions: 7 }); assert.deepEqual(sessionShape(10), { cards: 5, questions: 3 }); assert.deepEqual(sessionShape(25, "recall"), { cards: 31, questions: 0 }); assert.deepEqual(LENGTHS, [10, 15, 25, 40]);
+// The reason line comes from data, and never counts what was missed
+assert.match(whyToday({ returning: 2, dueCount: 9 }), /^2 answers you were sure about were incorrect\. They return today\.$/);
+assert.match(whyToday({ returning: 1 }), /^1 answer you were sure about was incorrect\. It returns today\.$/);
+assert.match(whyToday({ dueCount: 14, mixed: 3 }), /14 cards are due for review today\. The questions mix topics/); assert.match(whyToday({ dueCount: 1, mixed: 0 }), /^1 card is due/);
+assert.doesNotMatch(whyToday({ dueCount: 5, mixed: 3, mode: "recall" }), /mix topics/); assert.match(whyToday({ mixed: 4 }), /No cards are due/); assert.equal(whyToday({}), "Nothing is due today.");
+assert.doesNotMatch(whyToday({ dueCount: 40 }), /overdue|missed|behind/i);
+// Suggested error type
+assert.equal(suggestError(3, false), "misconception"); assert.equal(suggestError(2, false), "slip"); assert.equal(suggestError(1, false), "guess"); assert.equal(suggestError(3, true), null);
+assert.deepEqual(ERROR_TYPES.map(e => e.id), ["misconception", "slip", "guess", "missing-knowledge"]);
+assert.equal(verdictFlag(3, false), "Certain, and incorrect"); assert.equal(verdictFlag(2, true), "Fairly sure, and correct"); assert.equal(letter(0), "A"); assert.equal(letter(3), "D");
+console.log("session tests passed");

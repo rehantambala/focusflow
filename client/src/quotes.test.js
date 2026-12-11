@@ -1,0 +1,10 @@
+import assert from "node:assert/strict"; import { QUOTES, quoteFor, dayNumber } from "./quotes.js";
+const d = (y, m, day, h = 12) => new Date(y, m - 1, day, h);
+assert.ok(QUOTES.length >= 5);
+for (const q of QUOTES) assert.ok(q.text.length > 20 && q.author && q.checked, `${q.author} needs text, an author and a note on how it was checked`);
+assert.equal(quoteFor(d(2026, 12, 10, 1)), quoteFor(d(2026, 12, 10, 23)), "the quote does not change during a day");
+for (let i = 0; i < 40; i++) assert.notEqual(quoteFor(d(2026, 12, 1 + i)), quoteFor(d(2026, 12, 2 + i)), "two days in a row never show the same quote");
+const seen = new Set(Array.from({ length: QUOTES.length }, (_, i) => quoteFor(d(2026, 12, 1 + i)).author)); assert.equal(seen.size, QUOTES.length, "every quote appears once per cycle");
+assert.equal(dayNumber(d(1970, 1, 2)) - dayNumber(d(1970, 1, 1)), 1); assert.equal(dayNumber(d(2026, 12, 31)) + 1, dayNumber(d(2027, 1, 1)));
+assert.ok(typeof quoteFor(new Date(0)).text === "string");
+console.log("quote tests passed");

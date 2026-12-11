@@ -1,0 +1,11 @@
+# Versions below are the ones the tests ran against. The lower bound is that version; the upper bound stops a new major release being installed unseen.
+# Check for known vulnerabilities with:  pip install pip-audit && pip-audit -r requirements.txt
+crewai>=1.15.51,<2
+google-genai>=3.9.0,<4
+autogen-agentchat==0.7.5
+autogen-ext==0.7.5
+fastapi>=0.166.0,<1
+pydantic>=2.12.5,<3
+uvicorn>=0.56.0,<1
+tiktoken>=0.14.0,<1
+python-dotenv>=1.2.4,<2

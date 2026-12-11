@@ -1,0 +1,181 @@
+# FocusFlow status, 10 December 2026
+
+This page says what has been checked, how, and what has not. Nothing here is claimed without a check you can re-run.
+
+## What changed in this release
+
+- All four agents now call Gemini (`agents/gemini.py`). CrewAI uses its Gemini provider; AutoGen uses a small client written for it. One `.env` at the project root configures the agents, the API and the client.
+- The interface was rebuilt from the approved mockups: Topas colours and fonts, ticket buttons, wavy links, ruled lists, a new logo, a landing page with a daily quotation, and no sidebar or 3D.
+- Answers are recorded one by one with certainty and a learner-confirmed error type; the Analyst receives them by topic.
+- A day in the plan can be completed, deferred, shortened or skipped (`PATCH /api/plan/day`). Every plan task carries a one-line reason.
+- Sessions can be 10, 15, 25 or 40 minutes. The evening before the exam shows only a light review of confident errors.
+- Signing in now sets an `HttpOnly`, `SameSite=Strict` cookie; the browser app keeps no sign-in secret. Changes made with the cookie need an `x-requested-with: focusflow` header, which the app sends and a page on another site cannot add. Deleting an account asks for the password (or a sign-in within ten minutes for Google accounts).
+- Movement between pages: forward and back are drawn differently and clearly (see the README, "Movement between pages").
+- A second review (the terminal paste from your Mac session) was applied; see "Second review" below. Every call to Gemini now stops after 90 seconds and every agent job after 170, and the client and server are linted in CI.
+- A security review (16 findings) was applied; see "Security review" below. It raises the minimum Node version to 20.19 and moves the server to Mongoose 9, Multer 2 and Vite 6.
+
+## Checks run on this release
+
+| Check | Result | Re-run with |
+|---|---|---|
+| Colour contrast of every text pair on every ground, and of the heatmap squares | Pass. Amber and crimson grounds reach 6.06 and 6.62 to 1 for body text: AA, not AAA | `node client/src/tokens.test.js` |
+| Quotations, dates, session marking, motion | Pass | `node client/src/{quotes,dates,session,motion}.test.js` |
+| Interface text in three languages has the same keys | Pass (4 of 4) | `node --test client/src/i18n.test.js` |
+| Plan-day changes (complete, shorten, skip, defer, and the refusals) | Pass (9 of 9) | `node --test server/tests/planday.test.mjs` |
+| API syntax | Pass | `node --check server/index.js` |
+| Server: input checks (ids, emails, passwords, YouTube links, secrets) and every route that changed, run against stand-in models in production mode | Pass (61 of 61: 9 plan-day, 10 input checks, 37 routes, 5 shared rate-limit store). Four deliberate breakages (no id check, a Google sign-in that keeps the password, a sign-out that does nothing, query sanitising off) each made a test fail | `cd server && npm test` |
+| Agents: what they accept and return, and their token check | Pass (34 of 34). Covers replies rebuilt from known fields with limits, dates, the token on both routes, health detail, the interactive pages off and start-up refused without a token in production, a busy answer (429), and failures that name neither the key nor internals | `cd agents && python -m unittest discover -s tests -v` |
+| Client: cookie sign-in, the guard header, sign-out, a refused sign-in returning to the start | Pass (8 of 8) | `node --test client/src/api.test.js` |
+| Client: all tests (colours, quotations, dates, session marking, motion, interface text, sign-in client, page-movement rules) | Pass (25 of 25) | `cd client && npm test` |
+| Page movement in Chrome, desktop and phone | 27 checks pass on each: forward and back measured part-way through (new page 1440 px right at the start, arriving mid-way, in place at the end; the reverse for back), no sideways scrollbar, direction removed afterwards, Back and Forward buttons, scroll returns to where it was, reduced motion gives a fade only, signing out moves back | `python3 tests/browser/transitions.py desktop` (and `phone`) |
+| Lint | Clean, server and client | `npm run lint` in each |
+| Known vulnerabilities in dependencies | None found in the server (0), the client (0) and the 171 installed Python packages (0), on 10 December 2026 | `npm audit` in `server` and `client`; `pip-audit --path <site-packages>` |
+| The 28 screens served by the API in production mode, with its content security policy | No console errors, no layout or accessibility issues, desktop and phone. The browser was shown to block an inline script, a script from another site and a request to another site, and to allow a same-origin WebSocket | `node server/tests/serve_stubbed.mjs 4180`, then `render_screens.py` with `BASE` set |
+| Agents through CrewAI and AutoGen against a stand-in Gemini server | `/summarise` and `/plan` returned valid, schema-checked JSON, including a reason per task; a call without the token returned 401 | `server/tests/mock_gemini.py` (run as in the README) |
+| Production build of the client | Builds | `cd client && npm run build` |
+| 28 screens at 1440 and at 390 px, with the API answered from fixtures | No sideways overflow, no heading broken mid-word, every touch target at least 44 px, no console errors, no axe-core violations (WCAG 2.0 to 2.2 AA and best practice). Four faults found by this check were fixed: unstyled sign-in on the landing page, topic names broken in the heatmap, three headings broken mid-word, answer tags squeezing option text on phones | `python3 tests/browser/render_screens.py desktop` and `phone` |
+
+The screen check proves layout and accessibility rules. It does not prove that the screens work against a real server.
+
+## Earlier end-to-end evidence (9 December)
+
+The ten steps of the user-story diagram were driven end to end then, against a stand-in model, FerretDB and an S3-compatible server (moto), with the previous interface. **That run has not been repeated** since the move to Gemini, the new interface, the per-question records or the plan-day route. Treat the table as history until `server/tests/e2e_api.mjs` is run again, which needs MongoDB and S3 that were not available when this release was built.
+
+| # | Step | State on 9 December |
+|---|---|---|
+| 1 | Sign in, set exam date | Worked |
+| 2 | Upload notes (PDF, text, Markdown) | Worked. A YouTube transcript was never fetched |
+| 3 | Express stores the file and creates a job | Worked |
+| 4 | Summariser (CrewAI) | Worked against the stand-in model |
+| 5 | Quiz agent (CrewAI) | Worked against the stand-in model |
+| 6 | MongoDB and S3 | Worked |
+| 7 | Daily plan | Worked |
+| 8 | Study and mock test | Worked |
+| 9 | Analyst (AutoGen) | Worked against the stand-in model |
+| 10 | Planner (AutoGen) | Worked against the stand-in model |
+
+## The ten features
+
+| Feature | State |
+|---|---|
+| Login with Google or email | Email built. Google built (token verified on the server; the button shows when `VITE_GOOGLE_CLIENT_ID` is set), never run against Google |
+| Upload PDFs, notes, YouTube link | PDF, text and Markdown built. YouTube not proven |
+| Summaries and mind-map outlines | Built. The map is drawn from the headings of the file |
+| Flashcards with spaced repetition | Built with FSRS (`ts-fsrs`) |
+| AI mock tests with explanations | Built. Each answer carries a certainty level, an explanation and an error type the learner confirms |
+| Exam-date adaptive timetable | Built: a starting plan, then rebuilt by the Planner after each test |
+| English, Hindi, Telugu explanations | Agents are told the language. Interface text is translated for navigation and controls only; the rest is English. **No native speaker has reviewed the Hindi or Telugu**, and no real model output in either language has been seen |
+| Live study rooms (Socket.io) | Built. Counts only, alphabetical, never ranked. Not re-run with the new interface |
+| Weak-topic heatmap and dashboard | Built: topic by week with the number and the shade in each square |
+| Flutter offline flashcards and nudges | **Not built.** Flutter could not be compiled where this was made |
+
+## What students report, and what FocusFlow does about it
+
+The evidence is limited: forums, Trustpilot, G2 and blogs, not a sample of all reviews.
+
+| Complaint | What FocusFlow does | Confidence |
+|---|---|---|
+| Anki: a missed week becomes a frightening queue | Sessions of 10 to 40 minutes; most overdue first; no overdue count is shown; days can be shortened or deferred | Reasoned; not tested with students |
+| Anki: making cards is tedious | Cards and questions are written from your own file | Built |
+| Quizlet: spaced repetition behind a paywall, ads | No ads, nothing sold | n/a |
+| Watching feels like studying | You answer and say how sure you are before the explanation | Supported by recall research; not tested here |
+| Overconfidence under negative marking | Certainty marks (1, 2, 3 right; 0, minus 2, minus 6 wrong); confident errors return tomorrow and in a week | Calibration research only |
+| Plans set once and ignored | Rebuilt from results; every task states its reason | Built |
+
+Not claimed: that FocusFlow teaches better than these apps. No student has used it.
+
+## Where the interface differs from the mockups
+
+- On the crimson ground (Progress, session and test results) the ticket button is cream with oxblood text; the mockup's crimson button would vanish on crimson.
+- Predict-first sits before the summary in Learn, so the guess is made before the answer is seen.
+- The mockup said the order of topics comes "from exam weight". Exam weights are unverified, so it says "your topics and your recent answers".
+- An error type is stored only after the learner confirms it. The suggestion is a rule on certainty, not a judgement.
+- The smallest flag text is 11 px, not 10 px.
+- On phones the sign-in comes above the quotation.
+- The Progress heatmap drops weeks older than the oldest answer (never fewer than four columns).
+
+## Security review (10 December)
+
+The review text received was cut off: findings 1 and 2 were missing, and their subjects were taken from the "suggested order" list at its end (1: query-operator injection, 2: rate limits). The other fourteen were read in full. Each row says what changed in the code.
+
+| # | Finding | Change |
+|---|---|---|
+| 1 | Query-operator injection (inferred) | Every filter value is treated as data (`sanitizeFilter`), unknown filter fields are dropped (`strictQuery`), and the body is type-checked before use: an object where a string is expected is refused |
+| 2 | Rate limits (inferred) | Sign-in: 100 failures per 15 minutes per address, and per account 8 per 15 minutes per address plus 30 per hour overall. Registration 20 per hour per address. After sign-in: 900 requests per 15 minutes per person, 15 uploads and 12 plan rebuilds per hour. At most 40 uploads kept and 2 running at once per person. Bodies are limited to 100 KB and files to 25 MB |
+| 3 | Email case; account takeover through Google | Addresses are lower-cased and trimmed everywhere, and existing ones are corrected at start-up. An account made with a password is not marked verified. If Google later confirms the same address, the password is removed, earlier sign-ins end and the data is kept |
+| 4 | YouTube link check | https only, no user name or password, no odd port, an allowed host, and the parsed address is what is fetched. Refused with 400 before any job exists |
+| 5 | Malformed ids caused 500 | Ids are checked (24 hexadecimal characters) before any query; deck, card and result ids and question numbers are clamped; a bad id gives 404 or 400 |
+| 6 | Prompt injection into the agents | Material and notes go into the prompt inside a fence with a random marker; every reply is rebuilt field by field with a limit on each length and count, unknown fields are dropped, dates and task kinds are checked. The client never inserts model text as HTML. This reduces the risk; no fence stops a model obeying hidden text every time |
+| 7 | Token in `localStorage`, 30 days | Seven days and revocable. Now an `HttpOnly`, `SameSite=Strict` cookie, renewed once a day (scripts using `Authorization: Bearer` get the new token in the `x-token` header). Revoked by: sign-out, removal of a password by Google sign-in, and account deletion each end every token for the account |
+| 8 | CORS defaults | Production allows only the origins listed in `CORS_ORIGIN` (none by default, because the API serves the client). Development allows this computer only. Socket.io follows the same list |
+| 9 | Agents service authentication optional | Production refuses to start without `AGENTS_TOKEN`; the token is compared in constant time; the service listens on 127.0.0.1; its interactive pages are off in production; one failure message names no internals and never the key |
+| 10 | No security headers | `helmet` with an explicit content security policy (scripts only from this address, and Google's sign-in script when `GOOGLE_CLIENT_ID` is set), no framing, no sniffing, HSTS. Inline styles are allowed because React sets style attributes |
+| 11 | Health disclosed model and key state | Strangers see `{"ok": true}`. Detail needs the token (or, outside production, a call from this computer) |
+| 12 | Account deletion left data | Deletes decks, uploaded files (S3 or disk), results, every recorded answer and the account, and closes open connections. A file that could not be removed is counted in the reply and logged |
+| 13 | Registration reveals accounts | The refusal no longer says the address is registered. **Only reduced**: a refusal still tells a person that the address cannot be used. Removing it needs email verification, which is not built |
+| 14 | Password policy | Eight to 72 bytes (bcrypt reads only 72), a list of common passwords, repeats and sequences, and not the email address. Optional breach check (`PWNED_CHECK`) |
+| 15 | Loose dependency ranges | Ranges are tied to the tested versions. Mongoose 9, Multer 2, Vite 6, `ws` pinned, `google-auth-library` 10; Python versions bounded |
+| 16 | Upload accepts any `text` | Limited to 100,000 characters pasted, 1,000,000 characters read, and only `.pdf`, `.txt` and `.md` files |
+
+Consequences to know about:
+- **Signing out signs out every device** for that account.
+- A person who registered with a password and later signs in with Google **loses the password** (their data stays). This is the price of closing the takeover in finding 3 without email verification.
+- Accounts made before this release count as unverified until their owner signs in with Google once.
+- Existing mixed-case addresses are corrected at start-up. If two clash after lower-casing, a warning (with account ids) is logged and one must be changed by hand.
+- Node 20.19 or later is now required.
+
+## Second review (10 December, from your Mac session)
+
+The paste was cut off at the top: only items 2 to 5 of its numbered list were visible, together with "Remaining issues and risks (not fixed)", "Next actions before launch" and your last line, "fix the room display name leak". Your Mac copy has fixes that this copy did not, and they could not be read from here (the folder was not reachable). The four fixes visible in the paste were written again in this copy, so this zip stands alone. **Your Mac copy and this one now differ; merge them deliberately, do not copy one over the other.** The Mac copy had 44 server tests; this one has 61.
+
+| Item in the paste | Change here |
+|---|---|
+| 2: twelve simultaneous identical submits stored twelve copies and double-counted progress | A submit is claimed per person and attempt while it runs; a second identical one gets 409. A stored attempt is recognised, and a unique index on (person, attempt, topic) catches what slips through. Twelve at once give one stored copy and eleven 409s (stand-in database) |
+| 3: sockets stayed open after sign-out | Sign-out, and removal of a password by Google sign-in, close the account's open connections. A connection also ends when its sign-in expires |
+| 4: dates such as `+010000-01-01`, `2027` and `Jan 5 2027 10:00 PST` were accepted | Only a real `YYYY-MM-DD`, today or later and within about five years |
+| 5: any seven characters before the token authenticated | The `Authorization` header must be exactly `Bearer <token>` |
+| Medium: the duplicate guard is in one process | Backed by the unique index (needs the probe run once against your database). **Still per process** for the in-flight claim |
+| Medium: rate limits are per process | `RATE_LIMIT_STORE=mongo` shares them through MongoDB. Off by default; never run against a real MongoDB |
+| Medium: rooms showed the email prefix as the name | A person with no name is shown as "Student" |
+| Low: anyone can lock out a known email with 30 failures an hour | The per-account limit is now 150 an hour; the limit per address and account (8 per 15 minutes) still applies, so one attacker is still slowed. **Reduced, not removed** |
+| Low: deleting an account needed no password | The password is required; Google accounts must have signed in within ten minutes |
+| Low: the token was in `localStorage` | Replaced by the cookie |
+| Low: sockets were not re-checked at expiry | They end at expiry, and room events check the sign-in |
+| Low: raw error text from upload and test submit | Only messages written for the learner are shown; everything else is logged and replaced by a general message |
+| Low: pasted text under 200 characters was accepted, then failed | Refused with 400 at once |
+| Low: a failed save could leave an upload shown as "stored" | The deck is updated directly if saving it fails |
+| Low: changing the exam date did not rebuild an agent-made plan | A changed date rebuilds the plan, and Settings says so |
+| Low: nothing limited PDF reading time | 400 pages and 60 seconds |
+| Next actions: lint and CI | ESLint on both sides and a workflow in `.github/workflows/ci.yml`. **Type-checking was not added**: the project has no TypeScript |
+| Next actions: `pip-audit` | Re-run after this round on the agents' installed packages: no known vulnerabilities found |
+| Next actions: run `e2e_api.mjs`, a live Google sign-in | **Not done**; they need your services |
+
+Found in this round and also fixed: a stalled Gemini call could hold an agent slot for ever (now 90 seconds a call, 170 a job, 504 on timeout); `/api/decks` sent each file's storage key; API answers are marked `no-store`; production refuses a `JWT_SECRET` under 32 or `AGENTS_TOKEN` under 16 characters; two sign-ups with the same Google address at once could fail with a 500; the "Skip to content" link changed the page address and could show the wrong page.
+
+## Not verified
+
+- A live call to Gemini. The workspace could not reach Google's API, so the key was never tested. Keys that begin "AQ." may need `GEMINI_VERTEX_EXPRESS=true`; check `GET /health` on the agents, then run one upload.
+- Real MongoDB, S3, Google sign-in, YouTube transcripts, and the new routes (`/plan/day`, per-question storage) against a database. **Every security change was exercised against stand-in models only.** `server/tests/e2e_api.mjs` was updated for them (refusal of non-YouTube links, sign-out, case-insensitive sign-in, account deletion) and **has not been run**; it needs MongoDB and S3.
+- The Google sign-in rules (new account, adoption of an unverified account, refusal of an unverified address) were tested with a stand-in for Google's token check, not against Google. The content security policy for Google's script was not tried in a browser.
+- The breach check (`PWNED_CHECK`) was tested against a stand-in reply, never against haveibeenpwned.com.
+- The start-up clean-up (lower-casing old addresses, failing uploads left "stored") ran against stand-ins only.
+- The shared rate-limit store (`RATE_LIMIT_STORE=mongo`) and the unique index on results were tested against stand-ins only. `server/tests/probe_mongo.mjs` checks them against a real MongoDB; it has never been run.
+- `server/tests/e2e_api.mjs` was updated for the cookie sign-in, the strict exam date, the 409 on a simultaneous submit and the password on account deletion. It has not been run, because it needs MongoDB, S3 and the agents.
+- Page movement was checked in Chrome only. Safari and Firefox were not tried; the fallback for a browser without View Transitions (the new page eases in alone) was tested against stand-ins, not in a browser.
+- Failure to remove a stored file during account deletion was not simulated.
+- Whether the study-room WebSocket passes the content security policy through a proxy or load balancer. It passed directly.
+- The new interface driven by a real person through the real server, with a keyboard only, or with a screen reader. Safari and Firefox.
+- Motion feel. The movement was measured and photographed part-way through in Chrome, but nobody has watched it at full speed. Content that loads after a page appears (lists from the server) arrives during or just after the movement, not before it.
+- Quality of model output, in any language.
+- Every quotation is checked only against search results, not the primary text. The Einstein line is a translation, and no work is named for the Tagore line. Five quotations means the rotation repeats every five days.
+
+## Not built
+
+- The Flutter app.
+- A Quality evaluator and a Teach-back checker; a right-level ladder; fading of help on later topics.
+- Overdue cards re-spread across days by the Planner.
+- The "say why in one line" box in the mock test is for the learner only and is not stored.
+
+## Key handling
+
+The Gemini key was pasted into a chat. It is in `.env` only, which is excluded from `focusflow.zip` and from version control. Rotate it in Google AI Studio when convenient and put the new one in `.env`.

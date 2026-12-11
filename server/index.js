@@ -1,0 +1,386 @@
+import dotenv from "dotenv"; import { fileURLToPath } from "url"; dotenv.config({ path: fileURLToPath(new URL("../.env", import.meta.url)) }); dotenv.config(); import crypto from "crypto"; import fs from "fs/promises"; import path from "path";
+import express from "express"; import "express-async-errors"; import http from "http"; import cors from "cors"; import multer from "multer";
+import { Server } from "socket.io"; import mongoose from "mongoose"; import jwt from "jsonwebtoken"; import bcrypt from "bcryptjs";
+import { OAuth2Client } from "google-auth-library"; import { extractText, getDocumentProxy } from "unpdf"; import { YoutubeTranscript } from "youtube-transcript";
+import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3"; import { createEmptyCard, fsrs, generatorParameters, Rating } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js";
+import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
+import { CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./security.js";
+import { MongoStore } from "./ratestore.js";
+
+const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
+const prod = process.env.NODE_ENV === "production", TEST = process.env.FOCUSFLOW_TEST === "1"; // TEST: tests import the app without a port or a database
+// Every filter value is treated as data: a body such as {"email": {"$ne": null}} cannot become a query operator. Unknown filter fields are dropped.
+mongoose.set("sanitizeFilter", true); mongoose.set("strictQuery", true);
+const COST = 12, PWNED = process.env.PWNED_CHECK === "true", AGENTS_TOKEN = process.env.AGENTS_TOKEN || "";
+if (prod && !AGENTS_TOKEN) { console.error("AGENTS_TOKEN is required in production: without it anyone who can reach the agents service can spend the Gemini key."); process.exit(1); }
+if (!prod && !AGENTS_TOKEN) console.warn("AGENTS_TOKEN is not set: fine for local work, but set it before the agents service is reachable from anywhere else.");
+if (prod && AGENTS_TOKEN && AGENTS_TOKEN.length < 16) { console.error("AGENTS_TOKEN is too short: use at least 16 characters (a random string of 48 or more is better)."); process.exit(1); }
+if (prod && process.env.JWT_SECRET && process.env.JWT_SECRET.length < 32) { console.error("JWT_SECRET is too short: use at least 32 characters (a random string of 48 or more is better)."); process.exit(1); }
+const SECRET = process.env.JWT_SECRET || (prod ? (console.error("JWT_SECRET is required in production."), process.exit(1))
+  : (console.warn("JWT_SECRET is not set: using a temporary secret, so sign-ins end when the server restarts."), crypto.randomBytes(32).toString("hex")));
+// Production: only the origins listed in CORS_ORIGIN (none by default, so the browser app must be served from this same address). Development: this machine only.
+const ORIGIN = process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(",").map(x => x.trim()).filter(Boolean) : prod ? false : [/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
+if (prod && !process.env.CORS_ORIGIN) console.warn("CORS_ORIGIN is not set: browsers on other origins are refused. This is right when this server also serves the client.");
+// A browser connection from another site is refused: a cookie is sent with a WebSocket handshake from any page, so the origin is checked as well.
+const originOk = (origin, host) => { if (!origin) return true; try { if (new URL(origin).host === host) return true; } catch { return false; }
+  return Array.isArray(ORIGIN) && ORIGIN.some(o => (o instanceof RegExp ? o.test(origin) : o === origin)); };
+const hostOf = q => (process.env.TRUST_PROXY && q.headers["x-forwarded-host"]) || q.headers.host;
+const app = express(), server = http.createServer(app), io = new Server(server, { cors: { origin: ORIGIN, credentials: true }, allowRequest: (q, cb) => cb(null, originOk(q.headers.origin, hostOf(q))) });
+if (process.env.TRUST_PROXY) app.set("trust proxy", /^\d+$/.test(process.env.TRUST_PROXY) ? +process.env.TRUST_PROXY : process.env.TRUST_PROXY); // set when a proxy or load balancer sits in front, so limits count real visitors
+app.use(helmet({ contentSecurityPolicy: { useDefaults: false, directives: contentSecurityPolicy({ google: !!GOOGLE_CLIENT_ID }) }, crossOriginEmbedderPolicy: false }));
+app.use(cors({ origin: ORIGIN, credentials: true, exposedHeaders: ["x-token"] }), express.json({ limit: "100kb" }));
+app.use("/api", (q, r, n) => { r.set("Cache-Control", "no-store"); n(); }); // nothing personal is kept by a browser cache or a shared one
+// In production this server also serves the built client, so the headers above (including the content security policy) apply to the pages too.
+const DIST = fileURLToPath(new URL("../client/dist", import.meta.url));
+if ((prod || process.env.SERVE_CLIENT === "true") && existsSync(DIST)) app.use(express.static(DIST, { setHeaders: (res, f) => res.setHeader("Cache-Control", f.endsWith("index.html") ? "no-cache" : "public, max-age=31536000, immutable") }));
+
+// Limits. Sign-in is counted per address and per account; everything after sign-in per person, because a hostel or college can share one address.
+// RATE_LIMIT_STORE=mongo keeps the counts in MongoDB so that every API process shares them. Without it, each process counts for itself.
+let storeN = 0; const shared = () => (process.env.RATE_LIMIT_STORE === "mongo" ? { store: new MongoStore("rl" + storeN++ + ":", () => mongoose.connection.collection("ratelimits")) } : {});
+const limiter = (windowMs, limit, error, key, more = {}) => rateLimit({ windowMs, limit, message: { error }, standardHeaders: "draft-7", legacyHeaders: false, ...(key && { keyGenerator: key }), ...shared(), ...more });
+const byIp = q => ipKeyGenerator(q.ip || ""), byUser = q => "u:" + q.uid, WAIT = "Too many attempts. Wait a few minutes, then try again.";
+const signInByIp = limiter(15 * 60e3, 100, WAIT, byIp, { skipSuccessfulRequests: true });
+const signInByAccount = [limiter(15 * 60e3, 8, WAIT, q => byIp(q) + "|" + normEmail(q.body?.email), { skipSuccessfulRequests: true }),
+  limiter(60 * 60e3, 150, WAIT, q => "e:" + normEmail(q.body?.email), { skipSuccessfulRequests: true })]; // 150 an hour: a guess rate that one machine cannot reach (it is held to 8 per 15 minutes above), so a stranger cannot lock someone out alone;
+const registerByIp = limiter(60 * 60e3, 20, "Many accounts were created from this connection in the last hour. Try again later.", byIp);
+const perUser = limiter(15 * 60e3, 900, "Too many requests. Wait a moment, then try again.", byUser);
+const uploadLimit = limiter(60 * 60e3, 15, "You have added many files in the last hour. Try again later.", byUser);
+const planLimit = limiter(60 * 60e3, 12, "The plan was rebuilt many times in the last hour. Try again later.", byUser); // each rebuild is a paid model call
+const deleteLimit = limiter(60 * 60e3, 8, "Too many attempts to delete the account. Try again later.", byUser, { skipSuccessfulRequests: true });
+const MAX_DECKS = 40, MAX_BUSY = 2, MIN_TEXT = 200;
+
+// Who is asking. A health check from the machine itself (outside production), or one that carries the agents token, gets the detail; anyone else gets only "ok".
+const privileged = q => (AGENTS_TOKEN ? sameSecret(q.get("x-agents-token"), AGENTS_TOKEN) : false) || (!prod && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(q.socket.remoteAddress));
+app.get("/api/health", async (q, r) => {
+  const database = mongoose.connection.readyState === 1;
+  if (!privileged(q)) return r.status(database ? 200 : 503).json({ ok: database });
+  // One call that shows every connection: this server, MongoDB, the agents service (and whether it holds a model key), and where files are kept.
+  let agentsUp = false, model = null; try { const h = await (await fetch(AGENTS_URL + "/health", { headers: AGENTS_TOKEN ? { "x-agents-token": AGENTS_TOKEN } : {}, signal: AbortSignal.timeout(2000) })).json(); agentsUp = !!h.ok; model = h.key ? h.model : null; } catch {}
+  r.json({ ok: database, server: true, database, agents: agentsUp, model, storage: S3_BUCKET ? "s3" : "disk" });
+});
+app.use("/api", (q, r, n) => mongoose.connection.readyState === 1 ? n()
+  : r.status(503).json({ error: "The database is not connected. Check MONGO_URL in the server's .env file and that MongoDB is running." }));
+const upload = multer({ limits: { fileSize: 25e6, files: 1, fields: 6, parts: 8, fieldSize: 100e3 } });
+const s3 = S3_BUCKET ? new S3Client({ region: process.env.AWS_REGION || "ap-south-1", ...(S3_ENDPOINT && { endpoint: S3_ENDPOINT, forcePathStyle: true }) }) : null;
+// Spaced repetition: FSRS (ts-fsrs), scheduled in whole days, aiming for 90% recall.
+const scheduler = fsrs(generatorParameters({ enable_fuzz: false, enable_short_term: false, request_retention: 0.9 }));
+
+const User = mongoose.model("User", new mongoose.Schema({ email: { type: String, unique: true, required: true, lowercase: true, trim: true }, hash: String,
+  emailVerified: { type: Boolean, default: false }, tokenVersion: { type: Number, default: 0 }, // emailVerified: set only when Google has confirmed the address
+  name: String, examDate: Date, exam: String, language: { type: String, default: "English" }, plan: Object, timezone: String, reflections: [{ text: String, at: { type: Date, default: Date.now } }] }));
+const Deck = mongoose.model("Deck", new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
+  outline: Array, mcqs: Array, status: String, fileKey: String, coverage: Object,
+  cards: [{ topic: String, q: String, a: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
+    due: { type: Date, default: Date.now }, recheck: Date, memory: Object }] }));
+const resultSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, topic: String, correct: Number,
+  total: Number, confidentWrong: { type: Number, default: 0 }, attempt: String, at: { type: Date, default: Date.now } }, { autoIndex: false });
+// One row per topic of one attempt. This is what stops two requests in two processes from both storing the same submission. It is built in housekeeping()
+// (not automatically) so that rows duplicated before this index existed produce a clear warning instead of a silent failure.
+resultSchema.index({ user: 1, attempt: 1, topic: 1 }, { unique: true, partialFilterExpression: { attempt: { $gt: "" } } });
+const Result = mongoose.model("Result", resultSchema);
+
+// One row per answered question: what was chosen, how sure the student was, and the error type the student confirmed.
+const ERROR_TYPES = ["misconception", "slip", "guess", "missing-knowledge"];
+const Attempt = mongoose.model("Attempt", new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, topic: String, deck: String, qIndex: Number,
+  chosen: Number, right: Boolean, certainty: Number, errorType: String, kind: String, at: { type: Date, default: Date.now } }));
+const cleanAnswers = list => (Array.isArray(list) ? list : []).slice(0, 200).filter(a => a && typeof a === "object").map(a => ({ topic: plain(a.topic, 120), deck: str(a.deck, 40),
+  qIndex: Number.isFinite(+a.i) ? Math.floor(+a.i) : -1, chosen: Number.isFinite(+a.chosen) ? Math.floor(+a.chosen) : -1, right: !!a.right,
+  certainty: [1, 2, 3].includes(+a.level) ? +a.level : 0, errorType: ERROR_TYPES.includes(a.errorType) ? a.errorType : undefined, kind: a.kind === "recall" ? "recall" : "mixed" })).filter(a => a.topic && a.certainty);
+const saveAnswers = (uid, attempt, list) => Attempt.insertMany(cleanAnswers(list).map(a => ({ ...a, user: uid, attempt })));
+// Accuracy at each certainty level, and error types, from stored answers. The Analyst reads these, not only totals.
+const readAnswers = async uid => { const rows = await Attempt.find({ user: uid }).lean(), by = [1, 2, 3].map(l => ({ level: l, n: 0, right: 0 })), topics = {};
+  rows.forEach(x => { const b = by[x.certainty - 1]; b.n++; b.right += x.right ? 1 : 0; const t = (topics[x.topic] = topics[x.topic] || { errorTypes: {}, byCertainty: [0, 0, 0].map(() => ({ n: 0, right: 0 })) });
+    t.byCertainty[x.certainty - 1].n++; t.byCertainty[x.certainty - 1].right += x.right ? 1 : 0; if (!x.right && x.errorType) t.errorTypes[x.errorType] = (t.errorTypes[x.errorType] || 0) + 1; });
+  return { by, topics }; };
+
+// A sign-in lasts seven days. It is kept in a cookie that the page cannot read (HttpOnly, SameSite=Strict, Secure in production) and is renewed once it is a day old.
+// A script or a test may send it as "Authorization: Bearer <token>" instead. The token carries the account's token version, so it stops working when the account signs out,
+// when its password is removed after a Google sign-in, or when the account is deleted. It also carries the time of the sign-in (st), which a renewal keeps unchanged.
+const COOKIE = "ff_session", WEEK = 7 * 86400, now_s = () => Math.floor(Date.now() / 1000);
+const COOKIE_OPTIONS = { httpOnly: true, sameSite: "strict", secure: prod, path: "/" };
+const sign = (id, v, st) => jwt.sign({ uid: String(id), v: v || 0, st: st || now_s() }, SECRET, { algorithm: "HS256", expiresIn: WEEK });
+const profile = u => ({ email: u.email, name: u.name, examDate: u.examDate, exam: u.exam, language: u.language, timezone: u.timezone, hasPassword: !!u.hash });
+const issue = (res, u, st) => { const t = sign(u.id, u.tokenVersion, st); res.cookie(COOKIE, t, { ...COOKIE_OPTIONS, maxAge: WEEK * 1000 }); return { token: t, user: profile(u) }; };
+async function who(raw) { const p = jwt.verify(String(raw || ""), SECRET, { algorithms: ["HS256"] });
+  const u = oid(p.uid) ? await User.findById(p.uid).select("tokenVersion").lean() : null;
+  if (!u || (u.tokenVersion || 0) !== (p.v || 0)) throw new Error("revoked"); return { uid: p.uid, iat: p.iat, exp: p.exp, st: p.st || p.iat, v: u.tokenVersion || 0 }; }
+const auth = async (req, res, next) => {
+  try {
+    const header = req.headers.authorization, b = bearer(header);
+    if (header && !b) throw Object.assign(new Error("scheme"), { name: "JsonWebTokenError" }); // only exactly "Bearer <token>"
+    req.viaCookie = !b; const w = await who(b || cookie(req.headers.cookie, COOKIE));
+    // A cookie travels with every request the browser makes to this site, including ones a page on another site starts. A change made with a cookie must also carry the app's own header.
+    if (req.viaCookie && !SAFE_METHODS.has(req.method) && req.get(CSRF_HEADER) !== CSRF_VALUE) return res.status(403).json({ error: "That request did not come from the FocusFlow app." });
+    req.uid = w.uid; req.st = w.st; req.exp = w.exp;
+    if (now_s() - w.iat > 86400) { const t = sign(w.uid, w.v, w.st); if (req.viaCookie) res.cookie(COOKIE, t, { ...COOKIE_OPTIONS, maxAge: WEEK * 1000 }); else res.setHeader("x-token", t); }
+  } catch (e) { if (!["JsonWebTokenError", "TokenExpiredError", "NotBeforeError"].includes(e.name) && e.message !== "revoked") throw e; if (req.viaCookie) res.clearCookie(COOKIE, COOKIE_OPTIONS); return res.status(401).json({ error: "Sign in to continue." }); }
+  next(); };
+const guard = [auth, perUser];
+const localDate = tz => { try { return new Intl.DateTimeFormat("en-CA", { timeZone: tz || "Asia/Kolkata" }).format(new Date()); } catch { return new Date().toISOString().slice(0, 10); } };
+const cleanTopics = list => (Array.isArray(list) ? list : []).slice(0, 50).filter(t => t && typeof t === "object").map(t => { const total = Math.min(200, Math.max(1, Math.floor(+t.total || 0))), correct = Math.min(total, Math.max(0, Math.floor(+t.correct || 0))), cw = Math.min(total, Math.max(0, Math.floor(+t.confidentWrong || 0)));
+  return { topic: plain(t.topic, 120), correct, total, confidentWrong: cw }; }).filter(t => t.topic);
+// A message written for the learner. Any other error is logged and the learner sees a general one, so database or library text never reaches the screen.
+class UserError extends Error {}
+const shown = (e, fallback) => { if (e instanceof UserError) return e.message; console.error(fallback, e); return fallback; };
+const agents = async (path, body) => { let r; try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": "application/json", ...(AGENTS_TOKEN && { "x-agents-token": AGENTS_TOKEN }) }, body: JSON.stringify(body), signal: AbortSignal.timeout(180000) }); }
+  catch (e) { throw new UserError(e.name === "TimeoutError" ? "The agents service took too long to answer. Try again." : "The agents service could not be reached. Start it, then check AGENTS_URL."); }
+  if (r.status === 401) throw new UserError("The agents service refused the request. Check that AGENTS_TOKEN is the same in the API and the agents service.");
+  if (!r.ok) { const d = (await r.json().catch(() => ({}))).detail; throw new UserError(typeof d === "string" ? d : `The agents service refused the request (${r.status}).`); } return r.json(); };
+
+// The starter timetable is built without a model, so a plan exists as soon as material and an exam date do.
+// The Planner agent replaces it after the first mock test, when there are scores to plan from.
+const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const starterPlan = (me, decks) => {
+  const count = new Map(); decks.forEach(k => k.cards.forEach(c => count.set(c.topic, (count.get(c.topic) || 0) + 1)));
+  const topics = [...count.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]); if (!topics.length || !me.examDate) return null;
+  const today = localDate(me.timezone), last = me.examDate.toISOString().slice(0, 10), days = []; let t = 0;
+  for (let i = 0; i < 60 && addDays(today, i) <= last; i++) { const date = addDays(today, i), left = Math.round((new Date(last) - new Date(date)) / 864e5);
+    if (i % 7 === 6 && left > 2) { days.push({ date, minutes: 0, rest: true, tasks: [] }); continue; }
+    const tasks = left <= 2 ? [{ topic: topics[0], kind: "read", minutes: 20, reason: "The last days are for reading, not new questions." }, { topic: topics[topics.length - 1], kind: "read", minutes: 20, reason: "A last read of your other main topic." }]
+      : [{ topic: topics[t % topics.length], kind: "cards", minutes: 20, reason: "Your material has the most cards here." }, { topic: topics[(t + 1) % topics.length], kind: "cards", minutes: 20, reason: "Alternated with the topic before it." }, ...(i % 4 === 3 ? [{ topic: "All topics", kind: "test", minutes: 20, reason: "A mixed test every fourth day shows what to move forward." }] : [])];
+    t += 2; days.push({ date, minutes: tasks.reduce((n, x) => n + x.minutes, 0), tasks }); }
+  return { source: "starter", weakTopics: [], days };
+};
+// force: the exam date changed, so a plan built for the old date (an agent's, or one the learner edited) no longer fits and is replaced by a new starter plan.
+const refreshStarter = async (uid, { force = false } = {}) => { const me = await User.findById(uid); if (!me?.examDate || (!force && me.plan && (me.plan.source !== "starter" || me.plan.edited))) return false;
+  const plan = starterPlan(me, await Deck.find({ user: uid, status: "ready" })); if (!plan && !(force && me.plan)) return false; me.plan = plan || undefined; await me.save(); return true; };
+
+// 1. Sign in and set exam date
+const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null, DUMMY = bcrypt.hashSync(crypto.randomBytes(12).toString("hex"), COST);
+const EXAMS = ["University semester", "GATE", "JEE", "NEET", "Other"], LANGS = ["English", "Hindi", "Telugu"];
+const validZone = z => { try { new Intl.DateTimeFormat("en", { timeZone: z }); return true; } catch { return false; } };
+app.post("/api/auth/register", registerByIp, async (q, r) => {
+  const email = normEmail(q.body.email), password = q.body.password, name = plain(q.body.name, 80) || undefined;
+  if (!validEmail(email)) return r.status(400).json({ error: "Enter a valid email address." });
+  const bad = passwordProblem(password, email); if (bad) return r.status(400).json({ error: bad });
+  if (PWNED && await isPwned(password)) return r.status(400).json({ error: "That password appears in published data breaches. Choose a different one." });
+  try { r.json(issue(r, await User.create({ email, name, hash: await bcrypt.hash(password, COST) }))); }
+  catch (e) { if (e?.code === 11000) return r.status(409).json({ error: "This email address cannot be used to register. If it is yours, sign in instead." }); throw e; } });
+app.post("/api/auth/login", signInByIp, signInByAccount, async (q, r) => {
+  const email = normEmail(q.body.email), password = typeof q.body.password === "string" ? q.body.password : "";
+  const u = validEmail(email) ? await User.findOne({ email }) : null;
+  const ok = await bcrypt.compare(password.length <= 200 ? password : "", u?.hash || DUMMY); // an unknown address costs the same time as a wrong password
+  if (!u || !u.hash || !ok) return r.status(401).json({ error: "The email address or password is incorrect." });
+  r.json(issue(r, u)); });
+app.post("/api/auth/google", signInByIp, async (q, r) => {
+  if (!googleClient) return r.status(501).json({ error: "Google sign-in is not set up on this server." });
+  let p; try { p = (await googleClient.verifyIdToken({ idToken: str(q.body.credential, 4000), audience: GOOGLE_CLIENT_ID })).getPayload(); } catch { p = null; }
+  const email = normEmail(p?.email); if (!p?.email_verified || !validEmail(email)) return r.status(401).json({ error: "Google sign-in could not be verified." });
+  let u = await User.findOne({ email });
+  if (!u) { try { u = await User.create({ email, name: plain(p.name, 80) || undefined, emailVerified: true }); } catch (e) { if (!dup(e)) throw e; u = await User.findOne({ email }); if (!u) throw e; } } // two first sign-ins at once: the second finds the first
+  if (!u.emailVerified) { // Someone registered this address with a password before its owner proved it. Google has now proved it, so that password is removed and earlier sign-ins end.
+    if (u.hash) { u.tokenVersion = (u.tokenVersion || 0) + 1; io.in(String(u.id)).disconnectSockets(true); } u.hash = undefined; u.emailVerified = true; if (!u.name) u.name = plain(p.name, 80) || undefined; await u.save(); }
+  r.json(issue(r, u)); });
+app.post("/api/auth/logout", auth, async (q, r) => { await User.findByIdAndUpdate(q.uid, { $inc: { tokenVersion: 1 } }); r.clearCookie(COOKIE, COOKIE_OPTIONS);
+  io.in(q.uid).disconnectSockets(true); r.json({ ok: true }); }); // signs this account out on every device, and closes its open connections
+app.patch("/api/me", guard, async (q, r) => { const { examDate, exam, language, timezone } = q.body;
+  const today = new Date(); today.setUTCHours(0, 0, 0, 0); let d = null;
+  if (examDate !== undefined && examDate !== "") { d = isoDate(examDate); if (!d) return r.status(400).json({ error: "Enter the exam date as a real day (year, month, day)." });
+    if (d < today) return r.status(400).json({ error: "Choose an exam date that is today or later." }); if (d - today > 1830 * 864e5) return r.status(400).json({ error: "Choose an exam date within the next five years." }); }
+  if (exam !== undefined && !EXAMS.includes(exam)) return r.status(400).json({ error: "Choose one of the listed exams." });
+  if (language !== undefined && !LANGS.includes(language)) return r.status(400).json({ error: "Choose English, Hindi or Telugu." });
+  if (timezone !== undefined && !(typeof timezone === "string" && timezone.length <= 60 && validZone(timezone))) return r.status(400).json({ error: "That time zone could not be read." });
+  const before = d ? await User.findById(q.uid).select("examDate plan.source").lean() : null, changed = !!d && (!before?.examDate || +before.examDate !== +d);
+  const set = { ...(d && { examDate: d }), ...(exam && { exam }), ...(language && { language }), ...(timezone && { timezone }) };
+  const u = await User.findByIdAndUpdate(q.uid, set, { returnDocument: "after" }); if (!u) return r.sendStatus(401);
+  const planReset = changed && !!before?.examDate && before.plan?.source !== undefined && (await refreshStarter(q.uid, { force: true })); if (changed && !planReset) await refreshStarter(q.uid);
+  r.json({ ...issue(r, u, q.st), planReset }); }); // planReset: the exam date moved, so the timetable was rebuilt for the new date
+// Removes everything held for the account: decks, the uploaded files, results, every recorded answer, and the account. Open connections are closed.
+// A password account must give its password. An account without one (Google) must have signed in within the last ten minutes.
+app.delete("/api/me", guard, deleteLimit, async (q, r) => {
+  const me = await User.findById(q.uid).select("hash").lean(); if (!me) return r.sendStatus(401);
+  if (me.hash) { const pw = typeof q.body?.password === "string" ? q.body.password : ""; if (!pw || !(await bcrypt.compare(pw.length <= 200 ? pw : "", me.hash))) return r.status(403).json({ error: "That password is not correct.", code: "password" }); }
+  else if (now_s() - q.st > 600) return r.status(403).json({ error: "For your security, sign in again, then delete the account within ten minutes.", code: "recent-sign-in" });
+  const decks = await Deck.find({ user: q.uid }).select("fileKey").lean();
+  const gone = await Promise.allSettled(decks.filter(d => d.fileKey).map(d => removeFile(d.fileKey)));
+  if (!s3) await fs.rm(path.join(UPLOAD_DIR, String(q.uid)), { recursive: true, force: true }).catch(e => console.error("upload folder:", e.message));
+  await Promise.all([Deck.deleteMany({ user: q.uid }), Result.deleteMany({ user: q.uid }), Attempt.deleteMany({ user: q.uid }), User.findByIdAndDelete(q.uid)]);
+  io.in(String(q.uid)).disconnectSockets(true); r.clearCookie(COOKIE, COOKIE_OPTIONS);
+  const left = gone.filter(x => x.status === "rejected").length; if (left) console.error(`Account ${q.uid} deleted; ${left} stored file(s) could not be removed.`);
+  r.json({ deleted: true, filesNotRemoved: left }); });
+
+// Removes one stored file. It throws on failure so a caller can report it; a missing file is not a failure.
+const removeFile = key => (s3 ? s3.send(new DeleteObjectCommand({ Bucket: S3_BUCKET, Key: key })) : fs.rm(path.join(UPLOAD_DIR, key), { force: true }));
+
+// 2-6. Upload -> job -> Summariser -> Quiz agent -> MongoDB/S3
+const working = new Map(); // account id -> uploads this process is still working on (the database count below also survives a restart)
+const MAX_PAGES = 400, PARSE_MS = 60_000;
+const withTimeout = (p, ms, message) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new UserError(message)), ms); })]).finally(() => clearTimeout(t)); };
+async function readPdf(buffer) {
+  try { const pdf = await getDocumentProxy(new Uint8Array(buffer)); if (pdf.numPages > MAX_PAGES) throw new UserError(`That PDF has ${pdf.numPages} pages. The limit is ${MAX_PAGES}. Split it, then add the parts.`); return (await extractText(pdf, { mergePages: true })).text; }
+  catch (e) { if (e instanceof UserError) throw e; throw new UserError("That PDF could not be read. It may be damaged, protected, or made of scanned pictures."); } }
+app.post("/api/upload", guard, uploadLimit, upload.single("file"), async (q, r) => {
+  // Everything that can be refused is refused here, before a job exists.
+  const ext = q.file ? (/\.(pdf|txt|md)$/i.exec(q.file.originalname)?.[1] || "").toLowerCase() : "";
+  const url = q.file ? null : youtubeUrl(q.body.url), pasted = q.file ? "" : str(q.body.text, 100000);
+  if (q.file && !ext) return r.status(400).json({ error: "Upload a PDF, text or Markdown file." });
+  if (!q.file && q.body.url && !url) return r.status(400).json({ error: "Paste a YouTube link that starts with https://." });
+  if (!q.file && !url && pasted.trim().length < MIN_TEXT) return r.status(400).json({ error: `Add a file or a YouTube link, or paste at least ${MIN_TEXT} characters of notes.` });
+  if (await Deck.countDocuments({ user: q.uid }) >= MAX_DECKS) return r.status(400).json({ error: `You have ${MAX_DECKS} uploads, which is the limit. Delete one to add another.` });
+  const stored = (await Deck.find({ user: q.uid, status: "stored" }).select("_id").lean()).filter(d => Date.now() - d._id.getTimestamp() < 15 * 60e3).length;
+  if (Math.max(stored, working.get(q.uid) || 0) >= MAX_BUSY) return r.status(429).json({ error: "Two files are still being read. Wait until one is ready, then add the next." });
+  working.set(q.uid, (working.get(q.uid) || 0) + 1); // no await between the check above and this line, so two requests cannot both pass
+  const release = () => { const n = (working.get(q.uid) || 1) - 1; if (n > 0) working.set(q.uid, n); else working.delete(q.uid); };
+  let deck; try { deck = await Deck.create({ user: q.uid, title: plain(q.file?.originalname || url || "Pasted text", 200), status: "stored" }); } catch (e) { release(); throw e; }
+  r.status(202).json({ id: deck.id });
+  const emit = stage => io.to(String(q.uid)).emit("job", { id: deck.id, stage });
+  try {
+    const me = await User.findById(q.uid); let text = pasted;
+    if (q.file) {
+      const safe = q.file.originalname.replace(/[^\w.\- ]/g, "_").slice(0, 120); deck.fileKey = `${q.uid}/${deck.id}-${safe}`;
+      if (s3) await s3.send(new PutObjectCommand({ Bucket: S3_BUCKET, Key: deck.fileKey, Body: q.file.buffer }));
+      else { const f = path.join(UPLOAD_DIR, deck.fileKey); await fs.mkdir(path.dirname(f), { recursive: true }); await fs.writeFile(f, q.file.buffer); }
+      text = ext === "pdf" ? await withTimeout(readPdf(q.file.buffer), PARSE_MS, "Reading that PDF took too long. Try a smaller file.") : q.file.buffer.toString("utf8"); } // the file's name decides how it is read, not the type the browser claims
+    else if (url) text = (await YoutubeTranscript.fetchTranscript(url).catch(() => { throw new UserError("The transcript of that video could not be read. It may have no captions, or YouTube may be refusing the request. Try another video, or upload notes instead."); })).map(t => t.text).join(" ");
+    text = text.replace(/\u0000/g, "").slice(0, 1_000_000);
+    if (text.trim().length < MIN_TEXT) throw new UserError("There is too little text to study from. Try a longer file.");
+    emit("summarising");
+    const out = await agents("/summarise", { text, language: me.language, exam: me.exam || "University semester" });
+    emit("cards");
+    Object.assign(deck, { summary: out.summary, outline: out.outline, mcqs: out.mcqs, cards: out.cards, status: "ready", coverage: { covered: out.covered, total: out.total } });
+    await deck.save(); await refreshStarter(q.uid).catch(e => console.error("starter plan:", e.message)); emit("ready");
+  } catch (e) {
+    const error = shown(e, "The file could not be processed. Try another file.");
+    deck.status = "failed"; await deck.save().catch(() => Deck.updateOne({ _id: deck._id }, { $set: { status: "failed" } }).catch(() => {})); // if even this fails, housekeeping() marks it at the next start
+    io.to(String(q.uid)).emit("job", { id: deck.id, stage: "failed", error });
+  } finally { release(); } });
+app.delete("/api/decks/:id", guard, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
+  const d = await Deck.findOneAndDelete({ _id: q.params.id, user: q.uid }); if (!d) return r.sendStatus(404);
+  if (d.fileKey) await removeFile(d.fileKey).catch(e => console.error("stored file not removed:", e.message));
+  r.json({ deleted: true }); });
+app.get("/api/decks", guard, async (q, r) => r.json(await Deck.find({ user: q.uid }).select("-cards.a -fileKey").sort("-_id")));
+
+// 7. Daily plan; 8. review and mock test
+app.get("/api/today", guard, async (q, r) => { const me = await User.findById(q.uid), d = localDate(me.timezone);
+  const due = (await Deck.find({ user: q.uid, status: "ready" })).flatMap(k => k.cards.filter(c => c.due <= new Date()).map(c => ({ deck: k.id, id: c.id, q: c.q, a: c.a, topic: c.topic })));
+  r.json({ day: me.plan?.days?.find(x => x.date === d) || null, due }); });
+app.post("/api/review", guard, async (q, r) => { const { deck, card, grade, certainty = 0 } = q.body; // grade 0 again, 2 good, 3 easy
+  if (!oid(deck) || !oid(card) || ![0, 2, 3].includes(grade) || ![0, 1, 2, 3].includes(certainty)) return r.status(400).json({ error: "That review could not be read." });
+  const k = await Deck.findOne({ _id: deck, user: q.uid }), c = k?.cards.id(card); if (!c) return r.sendStatus(404);
+  const now = Date.now(), wasRecheck = c.recheck && +c.recheck <= now, confidentError = grade === 0 && certainty >= 2;
+  // FSRS keeps the memory state (stability and difficulty) of every card; the next date comes from the learner's own history.
+  const state = c.memory ? { ...c.memory, due: new Date(c.memory.due), last_review: c.memory.last_review ? new Date(c.memory.last_review) : undefined } : createEmptyCard(new Date(c.due));
+  const next = scheduler.next(state, new Date(now), { 0: Rating.Again, 2: Rating.Good, 3: Rating.Easy }[grade]).card;
+  c.memory = JSON.parse(JSON.stringify(next)); c.interval = next.scheduled_days; c.due = new Date(next.due);
+  // A card is never scheduled beyond the day before the exam, so the last days are for revision.
+  const me = await User.findById(q.uid), cap = me?.examDate ? +me.examDate - 864e5 : 0;
+  if (cap > now && +c.due > cap) { c.due = new Date(cap); c.interval = Math.max(1, Math.round((cap - now) / 864e5)); }
+  // A confident error is replayed tomorrow and again in a week. The week-long recheck is kept until it has itself been reviewed.
+  if (confidentError) c.recheck = new Date(now + 7 * 864e5); else if (wasRecheck) c.recheck = undefined;
+  await k.save(); r.json({ due: c.due, confidentError }); });
+
+// A session is sized by the minutes the student chooses (10, 15, 25 or 40). Late cards come first, topics are mixed, and questions seen longest ago come back first.
+const interleave = (items, key, n) => { const g = new Map(); items.forEach(x => g.set(key(x), [...(g.get(key(x)) || []), x]));
+  const lists = [...g.values()], out = []; for (let i = 0; out.length < n && lists.some(l => l[i]); i++) lists.forEach(l => { if (l[i] && out.length < n) out.push(l[i]); }); return out; };
+app.get("/api/session", guard, async (q, r) => { const now = new Date(), decks = await Deck.find({ user: q.uid, status: "ready" });
+  const budget = [10, 15, 25, 40].includes(+q.query.minutes) ? +q.query.minutes : 25, mode = ["recall", "mixed"].includes(q.query.mode) ? q.query.mode : "both";
+  const share = mode === "both" ? [.4, .6] : mode === "recall" ? [1, 0] : [0, 1], nRecall = Math.floor(budget * share[0] / .8), nMixed = Math.floor(budget * share[1] / 2);
+  const only = q.query.only === "returning"; // the evening before the exam: only the answers the learner was sure about and got wrong
+  const due = decks.flatMap(k => k.cards.filter(c => only ? c.recheck : c.due <= now || (c.recheck && c.recheck <= now))
+    .map(c => ({ deck: k.id, id: c.id, q: c.q, a: c.a, topic: c.topic, late: now - c.due }))).sort((a, b) => b.late - a.late);
+  const returningIds = new Set(decks.flatMap(k => k.cards.filter(c => c.recheck).map(c => c.id))); // cards that came back after an answer the learner was sure of and got wrong
+  const recall = interleave(due, c => c.topic, nRecall).map(({ late, ...c }) => c);
+  const pool = decks.flatMap(k => (k.mcqs || []).map((m, i) => ({ deck: k.id, i, ...m }))).sort((a, b) => (a.seenAt ? +new Date(a.seenAt) : 0) - (b.seenAt ? +new Date(b.seenAt) : 0));
+  const mixed = interleave(pool, m => m.topic, nMixed).map(({ seenAt, ...m }) => m);
+  r.json({ recall, mixed, dueCount: due.length, returning: recall.filter(c => returningIds.has(c.id)).length, minutes: Math.max(1, Math.round(recall.length * .8 + mixed.length * 2)) }); });
+// An attempt is stored once. Two requests with the same attempt id at the same moment (a double tap, a retry) must not both be stored: the second is refused with 409 while the first
+// is running here, and a unique index on (user, attempt, topic) covers requests that reach different API processes.
+const inFlight = new Set();
+const claim = (route, uid, attempt) => { if (!attempt) return () => {}; const k = `${route}:${uid}:${attempt}`; if (inFlight.has(k)) return null; inFlight.add(k); return () => inFlight.delete(k); };
+async function storeAttempt(uid, attempt, topics, answers) { // "stored", or "duplicate" if this attempt is already there
+  if (attempt && await Result.exists({ user: uid, attempt })) return "duplicate";
+  try { await Result.insertMany(cleanTopics(topics).map(t => ({ ...t, user: uid, attempt }))); } catch (e) { if (attempt && dup(e)) return "duplicate"; throw e; }
+  await saveAnswers(uid, attempt, answers); return "stored"; }
+const BUSY_ATTEMPT = { error: "That submission is already being saved." };
+app.post("/api/results", guard, async (q, r) => { const attempt = str(q.body.attempt, 60), release = claim("results", q.uid, attempt);
+  if (!release) return r.status(409).json(BUSY_ATTEMPT);
+  try { if (await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers) === "duplicate") return r.json({ ok: true, duplicate: true });
+    await Promise.all((Array.isArray(q.body.seen) ? q.body.seen : []).slice(0, 50).filter(x => x && oid(x.deck)).map(x => Deck.updateOne({ _id: x.deck, user: q.uid }, { $set: { [`mcqs.${whole(x.i, 0, 199, 0)}.seenAt`]: new Date() } }).catch(() => {})));
+    r.json({ ok: true }); } finally { release(); } });
+app.post("/api/reflections", guard, async (q, r) => { const text = plain(q.body.text, 500); if (!text) return r.status(400).json({ error: "Write a sentence first." });
+  await User.findByIdAndUpdate(q.uid, { $push: { reflections: { $each: [{ text }], $slice: -50 } } }); r.json({ ok: true }); });
+app.get("/api/progress", guard, async (q, r) => { const rows = await Result.find({ user: q.uid }).lean(), by = {}, now = Date.now();
+  rows.forEach(x => { const o = (by[x.topic] = by[x.topic] || { topic: x.topic, correct: 0, total: 0, confidentWrong: 0, last: null, weeks: Array.from({ length: 8 }, () => ({ correct: 0, total: 0 })) });
+    o.correct += x.correct; o.total += x.total; o.confidentWrong += x.confidentWrong || 0; if (!o.last || x.at > o.last) o.last = x.at;
+    const w = Math.floor((now - +x.at) / (7 * 864e5)); if (w >= 0 && w < 8) { o.weeks[w].correct += x.correct; o.weeks[w].total += x.total; } }); // weeks[0] is the last seven days
+  r.json(Object.values(by).sort((a, b) => a.topic.localeCompare(b.topic))); });
+
+app.get("/api/calibration", guard, async (q, r) => r.json((await readAnswers(q.uid)).by));
+app.post("/api/plan/initial", guard, async (q, r) => { const me = await User.findById(q.uid);
+  if (!me.examDate) return r.status(400).json({ error: "Set your exam date first." });
+  const plan = starterPlan(me, await Deck.find({ user: q.uid, status: "ready" })); if (!plan) return r.status(400).json({ error: "Add some study material first, so the plan has topics to schedule." });
+  me.plan = plan; await me.save(); r.json(plan); });
+app.get("/api/plan", guard, async (q, r) => r.json((await User.findById(q.uid)).plan || null));
+// Complete, defer, shorten or skip one day. The change is made by planday.js, in code, never by an agent.
+app.patch("/api/plan/day", guard, async (q, r) => { const me = await User.findById(q.uid);
+  try { me.plan = changeDay(me.plan, { date: str(q.body.date, 10), action: str(q.body.action, 12), today: localDate(me.timezone), examDate: me.examDate?.toISOString().slice(0, 10) }); }
+  catch (e) { if (e instanceof PlanError) return r.status(400).json({ error: e.message }); throw e; }
+  me.markModified("plan"); await me.save(); r.json(me.plan); });
+
+// 9-10. Analyst finds weak topics; Planner reschedules
+app.post("/api/test/submit", guard, planLimit, async (q, r) => { const attempt = str(q.body.attempt, 60), release = claim("test", q.uid, attempt); // a repeated submit of the same paper is not counted twice
+  if (!release) return r.status(409).json(BUSY_ATTEMPT);
+  try {
+    const me = await User.findById(q.uid); if (!me?.examDate) return r.status(400).json({ error: "Set your exam date first." });
+    await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers);
+    const read = await readAnswers(me._id);
+    const all = await Result.aggregate([{ $match: { user: me._id } }, { $group: { _id: "$topic", correct: { $sum: "$correct" }, total: { $sum: "$total" }, confidentWrong: { $sum: "$confidentWrong" } } }]);
+    me.plan = { source: "agents", ...await agents("/plan", { examDate: me.examDate.toISOString().slice(0, 10), today: localDate(me.timezone), language: me.language,
+      topics: all.map(a => ({ topic: a._id, correct: a.correct, total: a.total, confidentWrong: a.confidentWrong, ...(read.topics[a._id] || {}) })), notes: (me.reflections || []).slice(-3).map(x => x.text) }) };
+    await me.save(); r.json(me.plan);
+  } catch (e) { r.status(e instanceof UserError ? 502 : 500).json({ error: shown(e, "The test could not be saved or the plan could not be rebuilt. Try again.") }); }
+  finally { release(); } });
+
+// A failing route answers with a message; it must never take the server down.
+app.use((e, q, r, n) => {
+  if (r.headersSent) return;
+  if (e instanceof multer.MulterError) return r.status(e.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: e.code === "LIMIT_FILE_SIZE" ? "That file is larger than 25 MB." : "The upload could not be read." });
+  if (e?.type === "entity.too.large") return r.status(413).json({ error: "That request is too large." });
+  if (e?.type === "entity.parse.failed") return r.status(400).json({ error: "That request could not be read." });
+  console.error(e); r.status(500).json({ error: "Something went wrong on the server. Try again." }); });
+process.on("unhandledRejection", e => console.error("Unhandled rejection:", e));
+
+// Study rooms (Socket.io). Membership lives on the server, so everyone sees the same people. Progress is shared inside the room only, and members are listed alphabetically, never ranked.
+const rooms = new Map(); // room -> Map(socket.id -> { name, done, total })
+const roster = room => [...(rooms.get(room)?.values() || [])].map(m => ({ ...m })).sort((a, b) => a.name.localeCompare(b.name));
+const leave = (s, room) => { const m = rooms.get(room); if (!m) return; m.delete(s.id); if (!m.size) rooms.delete(room); s.leave("room:" + room); io.to("room:" + room).emit("room:state", { room, members: roster(room) }); };
+const ROOM_NAME = /^[\w-]{1,40}$/, MAX_MEMBERS = 40, MAX_ROOMS_EACH = 2, MAX_ROOMS = 2000;
+// A connection is allowed in with the sign-in cookie (a browser) or a token (a script). It lasts no longer than the sign-in does, and a room action after that is refused.
+io.use(async (s, n) => { try { const given = s.handshake.auth?.token, w = await who(typeof given === "string" && given ? given : cookie(s.handshake.headers.cookie, COOKIE)); s.uid = w.uid; s.exp = w.exp;
+  const u = await User.findById(s.uid).select("name").lean(); s.display = plain(u?.name, 40) || "Student"; n(); } catch { n(new Error("auth")); } }); // never an email address: a member without a name is shown as "Student"
+const alive = s => { if (now_s() < s.exp) return true; s.disconnect(true); return false; };
+io.on("connection", s => { s.join(s.uid); const timer = setTimeout(() => s.disconnect(true), Math.min(Math.max(0, s.exp * 1000 - Date.now()), 2 ** 31 - 1)); s.on("disconnect", () => clearTimeout(timer));
+  s.on("room:join", room => { if (!alive(s)) return; room = String(room); if (!ROOM_NAME.test(room)) return;
+    const members = rooms.get(room), mine = [...s.rooms].filter(x => x.startsWith("room:")).length;
+    if (!members && rooms.size >= MAX_ROOMS) return;           // a limit on rooms
+    if (members && !members.has(s.id) && members.size >= MAX_MEMBERS) return; // a limit on people in one room
+    if (!s.rooms.has("room:" + room) && mine >= MAX_ROOMS_EACH) return;       // a limit on rooms one connection can hold
+    if (!members) rooms.set(room, new Map());
+    rooms.get(room).set(s.id, { k: s.id.slice(0, 8), name: s.display, done: 0, total: 0 }); s.join("room:" + room); io.to("room:" + room).emit("room:state", { room, members: roster(room) }); });
+  s.on("room:leave", room => leave(s, String(room)));
+  s.on("room:progress", (room, p) => { if (!alive(s)) return; room = String(room); const me = rooms.get(room)?.get(s.id); if (!me || !p || typeof p !== "object") return;
+    me.done = Math.min(1000, Math.max(0, Math.floor(+p.done || 0))); me.total = Math.min(1000, Math.max(me.done, Math.floor(+p.total || 0))); io.to("room:" + room).emit("room:state", { room, members: roster(room) }); });
+  s.on("disconnecting", () => { for (const r of s.rooms) if (r.startsWith("room:")) leave(s, r.slice(5)); }); });
+
+// Housekeeping once the database is connected. No step stops the server from starting.
+async function housekeeping() {
+  try { // Addresses saved before they were lowercased: bring them in line, and report (by id, not address) any two that now clash.
+    for await (const u of User.find({}).select("email").lean().cursor()) { const low = normEmail(u.email); if (low && low !== u.email)
+      await User.updateOne({ _id: u._id }, { $set: { email: low } }).catch(e => console.warn(`Account ${u._id} has an address that matches another once lowercased (${e.code || e.message}); sign-in for it may fail until one is changed.`)); }
+  } catch (e) { console.warn("Address clean-up skipped:", e.message); }
+  try { await Result.createIndexes(); } catch (e) { console.warn(`The unique index on results could not be built, so a duplicate submission is only caught inside one process. Probably some attempts were stored twice before it existed. (${e.message})`); }
+  try { // An upload that was running when the server stopped stays "stored" for ever. Mark those as failed so the person can retry.
+    for await (const d of Deck.find({ status: "stored" }).select("_id").lean().cursor()) if (Date.now() - d._id.getTimestamp() > 20 * 60e3) await Deck.updateOne({ _id: d._id }, { $set: { status: "failed" } });
+  } catch (e) { console.warn("Upload clean-up skipped:", e.message); }
+}
+
+export { app, server, io, User, Deck, Result, Attempt, who, issue, housekeeping };
+if (!TEST) {
+  server.listen(PORT, () => console.log("API on " + PORT));
+  for (;;) {
+    try { await mongoose.connect(MONGO_URL, { serverSelectionTimeoutMS: 5000 }); console.log("MongoDB connected"); break; }
+    catch (e) { console.error(`MongoDB connection failed: ${e.message}\nCheck MONGO_URL (for Atlas, also the network access list and the password encoding). Retrying in 5 seconds.`);
+      await new Promise(r => setTimeout(r, 5000)); }
+  }
+  await housekeeping();
+}

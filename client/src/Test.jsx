@@ -1,0 +1,65 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api } from "./api.js"; import { t } from "./i18n.js"; import { useAsync, useGround, useStepFocus } from "./hooks.js";
+import { Certainty, Fail, Options, Strip } from "./parts.jsx"; import { Flag, Ticket, sz, plural } from "./ui.jsx"; import Feedback from "./Feedback.jsx";
+import { byTopic, fmt, summarise } from "./session.js";
+
+const KEY = "ff.test", uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
+// A paper saved on the explanation screen is shown again at that question, so the log is cut back to the questions finished.
+const readSaved = () => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s && s.i < s.qs.length + 1 ? { ...s, log: s.log.slice(0, s.i) } : null; } catch { return null; } };
+export const savedTest = readSaved; export const clearSavedTest = () => localStorage.removeItem(KEY);
+const toPractice = () => { location.hash = "#app/practice"; };
+
+export default function Test() {
+  const saved = useMemo(readSaved, []), s = useAsync(() => (saved ? Promise.resolve(null) : api("/decks")), []);
+  if (!saved && s.loading) return <p role="status" className="sub">Loading questions…</p>;
+  if (!saved && s.error) return <Fail m={s.error} />;
+  const qs = saved ? saved.qs : s.data.filter(d => d.status === "ready").flatMap(d => (d.mcqs || []).map((m, i) => ({ ...m, deck: d._id, i }))).slice(0, 10);
+  if (!qs.length) return (<div className="stack" style={{ maxWidth: 560 }}><h1 className="H h1" style={sz(40, 72)}>No questions yet</h1><p className="sub">Add study material first. The questions are written from it.</p>
+    <div className="row"><div className="tk-wrap" style={{ flex: "1 1 260px" }}><Ticket href="#app/materials">Add study material</Ticket></div><a className="lk" href="#app/practice">Back to Practice</a></div></div>);
+  return <Paper init={saved || { attempt: uid(), qs, i: 0, log: [] }} resumed={!!saved && saved.i > 0} />;
+}
+
+function Paper({ init, resumed }) {
+  const { attempt, qs } = init;
+  const [i, setI] = useState(init.i), [log, setLog] = useState(init.log), [step, setStep] = useState("choose"), [pick, setPick] = useState(null), [level, setLevel] = useState(0), [why, setWhy] = useState("");
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [status, setStatus] = useState(resumed ? "Resumed where you stopped." : ""), certRef = useRef();
+  const done = i >= qs.length, q = qs[i];
+  useGround(done ? "crimson" : null);
+  const head = useStepFocus(`${i}-${step}-${done}`);
+  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify({ attempt, qs, i, log })); setStatus("Saved on this device just now. Not yet submitted."); } catch { setStatus("Could not save on this device."); } }, [i, log]);
+  useEffect(() => { if (pick !== null && step === "choose") certRef.current?.focus(); }, [pick === null]);
+  const next = () => { setI(i + 1); setStep("choose"); setPick(null); setLevel(0); setWhy(""); setErr(""); };
+  // Tapping a level locks the answer in. The explanation shows at once, as in practice.
+  function lock(l) { if (pick === null) return; setLevel(l); setErr(""); setLog([...log, { topic: q.topic, level: l, right: pick === q.answer, deck: q.deck, i: q.i, chosen: pick, kind: "mixed" }]); setStep("review"); }
+  const chooseType = id => setLog(l => l.map((x, k) => (k === l.length - 1 ? { ...x, errorType: id } : x)));
+  async function cont(note) { if (note) { try { await api("/reflections", { method: "POST", json: { text: note } }); } catch { /* the answer is already kept on this device */ } } next(); }
+  async function update() {
+    setBusy(true); setErr("");
+    try { await api("/test/submit", { method: "POST", json: { attempt, topics: byTopic(log), answers: log } }); localStorage.removeItem(KEY); location.hash = "#app/plan"; }
+    catch (e) { if (e.status === 409) { localStorage.removeItem(KEY); location.hash = "#app/plan"; return; } setErr(e.message); setBusy(false); } // 409: this same paper is already being saved
+  }
+  const exit = <div style={{ marginTop: 20 }}><button type="button" className="lk" onClick={toPractice}>{t("Save and exit test")}</button><p className="help" role="status" style={{ marginTop: 2 }}>{status}</p></div>;
+
+  if (done) { const sm = summarise(log);
+    return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr", "--gap": "72px" }}><section><Flag tone="amber">Paper complete</Flag>
+      <h1 ref={head} tabIndex={-1} className="H h1" style={{ ...sz(40, 96), marginTop: 14 }}>{sm.right} of {sm.total} right</h1>
+      <div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}>{fmt(sm.score)} marks</div>
+      <p className="sub" style={{ marginTop: 14, maxWidth: 520 }}>Your plan is rebuilt from your results across all papers. This can take a minute. Submitting again does not count this paper twice.</p>
+      {err && <div style={{ marginTop: 14 }}><Fail m={err} retry={update} /></div>}
+      <div className="tk-wrap" style={{ marginTop: 22 }}><Ticket busy={busy} onClick={update}>{busy ? "Updating your plan…" : t("Update my plan")}</Ticket></div>
+      <p style={{ marginTop: 16 }}><button type="button" className="lk" onClick={toPractice}>Back to Practice without updating</button></p></section>
+      <section style={{ paddingTop: 34 }}><h2 className="lab acc">Certainty and accuracy</h2><div className="cal">{sm.by.map(b => <div key={b.level}><div className="N">{b.n ? `${b.right} of ${b.n}` : "–"}</div><div className="small">{t(b.label)}</div></div>)}</div><p className="small" style={{ marginTop: 8 }}>Answers that were right, at each level of certainty.</p>
+        {sm.confidentWrong > 0 && <div className="rule acc" style={{ marginTop: 14, paddingTop: 8, borderTopColor: "#FEB914" }}><h2 className="lab acc" style={{ fontSize: "1.25rem" }}>Confident errors</h2>
+          <p style={{ fontSize: "1.0625rem" }}>{plural(sm.confidentWrong, "answer you were sure about was", "answers you were sure about were")} incorrect. These are the answers worth studying first, and they return in your plan.</p></div>}</section></div>); }
+
+  const head1 = <div className="pcount"><div className="N" aria-hidden="true">{i + 1} / {qs.length}</div><span className="E"><span className="hl" style={{ padding: "4px 8px", margin: 0 }}>Mock test</span></span></div>;
+  const strip = <Strip n={i} total={qs.length} label={`Question ${i + 1} of ${qs.length}`} />;
+  if (step === "review") return <Feedback item={q} pick={pick} level={level} n={i} total={qs.length} last={i + 1 === qs.length} headRef={head} onType={chooseType} onContinue={cont} finishLabel="See my result" />;
+  return (<div className="cols" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section>{head1}{strip}
+    <div className="qtopic">{q.topic}</div><h1 ref={head} tabIndex={-1} className="qtext">{q.q}</h1>
+    <div style={{ marginTop: 26, maxWidth: 760 }}><Options options={q.options} pick={pick} onPick={v => { setPick(v); setErr(""); }} /></div>
+    <div className="field" style={{ marginTop: 24, maxWidth: 760 }}><label className="fd" htmlFor="why">Say why in one line, aloud or typed</label><input id="why" className="in" value={why} onChange={e => setWhy(e.target.value)} /><span className="help">For you only. It is not stored.</span></div></section>
+    <aside style={{ paddingTop: 88 }}>{pick === null ? <p className="sub" style={{ fontSize: "1.125rem" }}>Choose an answer. Then say how sure you are, and the explanation appears.</p>
+      : <Certainty value={level} onChange={lock} scored groupRef={certRef} hint="Tap one to lock in your answer. The explanation appears straight away." />}{err && <Fail m={err} />}
+      <div className="rule acc" style={{ marginTop: 36, paddingTop: 10 }}><strong>Why a paper:</strong> a paper is marked on your certainty as well as your answer, which shows where you are over-sure.</div>{exit}</aside></div>);
+}

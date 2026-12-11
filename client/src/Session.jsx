@@ -1,0 +1,105 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api } from "./api.js"; import { t } from "./i18n.js"; import { share } from "./rooms.js"; import { useAsync, useGround, useStepFocus } from "./hooks.js";
+import { Certainty, Fail, Options, Strip } from "./parts.jsx"; import { Flag, Ticket, sz, plural } from "./ui.jsx";
+import { CERTAINTY, byTopic, fmt, gradeFor, summarise } from "./session.js"; import Feedback from "./Feedback.jsx";
+
+const KEY = "ff.session", labelOf = l => t(CERTAINTY[l - 1].label).toLowerCase();
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
+const params = () => new URLSearchParams(location.hash.split("?")[1] || "");
+// An answer saved on the explanation screen belongs to a question that is shown again on resume, so the log is cut back to the questions finished.
+const readSaved = () => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s && s.n < s.queue.length ? { ...s, log: s.log.slice(0, s.n) } : null; } catch { return null; } };
+export const savedSession = readSaved; export const clearSavedSession = () => localStorage.removeItem(KEY);
+const toToday = () => { location.hash = "#app/today"; };
+const Count = ({ n, total, left }) => (<><div className="pcount"><div className="N" aria-hidden="true">{n + 1} / {total}</div><span className="E"><span className="hl" style={{ padding: "4px 8px", margin: 0 }}>{left} min left</span></span></div><Strip n={n} total={total} label={`Question ${n + 1} of ${total}`} /></>);
+
+export default function Session() {
+  const p = params(), saved = useMemo(() => (p.has("new") ? null : readSaved()), []), [tick, setTick] = useState(0);
+  const s = useAsync(() => (saved ? Promise.resolve(null) : api(`/session?minutes=${p.get("minutes") || 25}&mode=${p.get("mode") || "both"}${p.get("only") ? `&only=${p.get("only")}` : ""}`)), [tick]);
+  if (!saved && s.loading) return <p role="status" className="sub">Preparing your session…</p>;
+  if (!saved && s.error) return <Fail m={s.error} retry={() => setTick(tick + 1)} />;
+  const d = saved || s.data;
+  if (!saved && !d.recall.length && !d.mixed.length) return (<div className="stack" style={{ maxWidth: 560 }}><h1 className="H h1" style={sz(40, 72)}>Nothing due</h1><p className="sub">No cards are due right now. Start mixed practice, or add study material.</p>
+    <div className="row"><div className="tk-wrap" style={{ flex: "1 1 260px" }}><Ticket href="#app/practice">Choose practice</Ticket></div><a className="lk" href="#app/materials">Add study material</a></div></div>);
+  const init = saved || { attempt: uid(), queue: [...d.recall.map(c => ({ ...c, kind: "recall" })), ...d.mixed.map(m => ({ ...m, kind: "mixed" }))], n: 0, log: [] };
+  return <Run init={init} resumed={!!saved} />;
+}
+
+function Run({ init, resumed }) {
+  const { attempt, queue } = init;
+  const [n, setN] = useState(init.n), [log, setLog] = useState(init.log), [step, setStep] = useState("ask"), [mine, setMine] = useState(""), [level, setLevel] = useState(0);
+  const [pick, setPick] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [note, setNote] = useState("");
+  const [saved, setSaved] = useState(false), [stored, setStored] = useState("pending"), [status, setStatus] = useState(resumed ? "Resumed where you stopped." : "");
+  const certRef = useRef(), sent = useRef(false), item = queue[n], finished = n >= queue.length;
+  useGround(finished ? "crimson" : null);
+  const head = useStepFocus(`${n}-${step}-${finished}`);
+  const left = Math.max(1, Math.round(queue.slice(n).reduce((s, x) => s + (x.kind === "recall" ? .8 : 2), 0)));
+  const next = () => { setN(n + 1); setStep("ask"); setMine(""); setLevel(0); setPick(null); setErr(""); };
+  const post = () => api("/results", { method: "POST", json: { attempt, topics: byTopic(log), answers: log, seen: queue.filter(x => x.kind === "mixed").map(x => ({ deck: x.deck, i: x.i })) } }).then(() => setStored("ok"), e => setStored(e.status === 409 ? "ok" : "failed")); // 409: this same submission is already being saved
+  useEffect(() => { share(Math.min(n, queue.length), queue.length); }, [n]); // shared only with a study room the learner has joined
+  useEffect(() => { // autosave after every finished item
+    try { if (finished) localStorage.removeItem(KEY); else { localStorage.setItem(KEY, JSON.stringify({ attempt, queue, n, log })); setStatus("Saved on this device just now."); } }
+    catch { setStatus("Could not save on this device."); }
+  }, [n, log, finished]);
+  useEffect(() => { if (finished && !sent.current) { sent.current = true; localStorage.setItem("ff.last", String(queue.length)); post(); } }, [finished]);
+  useEffect(() => { if (pick !== null && step === "ask") certRef.current?.focus({ preventScroll: false }); }, [pick === null]);
+
+  async function recallLevel(l) { setLevel(l); setStep("check"); }
+  async function answer(yes) {
+    setBusy(true); setErr("");
+    try { await api("/review", { method: "POST", json: { deck: item.deck, card: item.id, grade: gradeFor(yes, level), certainty: level } });
+      setLog([...log, { topic: item.topic, level, right: yes, kind: "recall", deck: item.deck }]); next(); }
+    catch (e) { setErr(e.message); } setBusy(false);
+  }
+  // Tapping a level locks the answer in and shows the explanation straight away.
+  function lock(l) {
+    if (pick === null) return; setLevel(l); setErr("");
+    const right = pick === item.answer; setLog([...log, { topic: item.topic, level: l, right, kind: "mixed", deck: item.deck, i: item.i, chosen: pick }]); setStep("review");
+  }
+  function chooseType(id) { setLog(l => l.map((x, k) => (k === l.length - 1 ? { ...x, errorType: id } : x))); }
+  async function cont(why) {
+    if (why) { try { await api("/reflections", { method: "POST", json: { text: why } }); } catch { /* kept off the server; the answer itself is already stored */ } }
+    next();
+  }
+  async function saveNote() { localStorage.setItem("ff.note", note); try { await api("/reflections", { method: "POST", json: { text: note } }); } catch { /* kept on this device */ } setSaved(true); }
+  const exit = <div style={{ marginTop: 20 }}><button type="button" className="lk" onClick={toToday}>{t("Save and exit session")}</button><p className="help" role="status" style={{ marginTop: 2 }}>{status}</p></div>;
+
+  if (finished) {
+    const recallLog = log.filter(x => x.kind === "recall"), mixedLog = log.filter(x => x.kind === "mixed"), sm = summarise(mixedLog);
+    const confidentCards = recallLog.filter(x => !x.right && x.level >= 2).length, last = localStorage.getItem("ff.note"), rr = recallLog.filter(x => x.right).length;
+    return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr", "--gap": "72px" }}><section><Flag tone="amber">Session complete</Flag>
+      <h1 ref={head} tabIndex={-1} className="H h1" style={{ ...sz(40, 96), marginTop: 14 }}>{mixedLog.length ? `${sm.right} of ${sm.total} right` : `${rr} of ${recallLog.length} remembered`}</h1>
+      <div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}>{mixedLog.length ? `${fmt(sm.score)} marks` : "Recall only"}</div>
+      {mixedLog.length > 0 && recallLog.length > 0 && <p className="sub" style={{ marginTop: 8 }}>Recall: {rr} of {recallLog.length} remembered.</p>}
+      {stored === "failed" && <div style={{ marginTop: 14 }}><Fail m="Your results could not be saved, so they will not shape your plan." retry={() => { setStored("pending"); post(); }} /></div>}
+      {last && <p className="small" style={{ marginTop: 14 }}>Last time you wrote: {last}</p>}
+      <div className="field" style={{ marginTop: 18, maxWidth: 520 }}><label className="fd" htmlFor="note">What was hardest today, and what will you change next?</label><textarea id="note" className="in" value={note} onChange={e => { setNote(e.target.value); setSaved(false); }} />
+        <div><button type="button" className="lk" onClick={saveNote} disabled={!note.trim()} style={{ opacity: note.trim() ? 1 : .5 }}>Save reflection</button>{saved && <span role="status" className="small"> Saved.</span>}</div></div>
+      <div className="tk-wrap" style={{ marginTop: 20 }}><Ticket href="#app/today">Return to Today</Ticket></div></section>
+      <section style={{ paddingTop: 34 }}>{mixedLog.length > 0 && <><h2 className="lab acc">Certainty and accuracy</h2><div className="cal">{sm.by.map(b => <div key={b.level}><div className="N">{b.n ? `${b.right} of ${b.n}` : "–"}</div><div className="small">{t(b.label)}</div></div>)}</div><p className="small" style={{ marginTop: 8 }}>Answers that were right, at each level of certainty.</p></>}
+        {(sm.confidentWrong > 0 || confidentCards > 0) && <div className="rule acc" style={{ marginTop: 14, paddingTop: 8, borderTopColor: "#FEB914" }}><h2 className="lab acc" style={{ fontSize: "1.25rem" }}>Confident errors</h2>
+          <p style={{ fontSize: "1.0625rem" }}>{plural(sm.confidentWrong + confidentCards, "answer you were sure about was", "answers you were sure about were")} incorrect. {confidentCards > 0 ? "Cards return tomorrow and in a week." : "Questions like these return in later sessions."}</p></div>}</section></div>);
+  }
+
+  if (item.kind === "recall") {
+    if (step === "ask") return (<div className="cols" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
+      <div className="qtopic">Card · {item.topic}</div><h1 ref={head} tabIndex={-1} className="qtext">{item.q}</h1>
+      <div className="field" style={{ marginTop: 24, maxWidth: 760 }}><label className="fd" htmlFor="mine">Write or say your answer first</label><textarea id="mine" className="in" value={mine} onChange={e => setMine(e.target.value)} /></div></section>
+      <aside style={{ paddingTop: 88 }}><Certainty value={level} onChange={recallLevel} groupRef={certRef} hint="Write your answer first, then tap one. The answer appears when you choose." />{err && <Fail m={err} />}
+        <div className="rule acc" style={{ marginTop: 36, paddingTop: 10 }}><strong>Why this card:</strong> it is due. How soon it returns depends on your answer and how sure you were.</div>{exit}</aside></div>);
+    return (<div className="cols" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
+      <div className="qtopic">Card · {item.topic}</div><p className="qtext sm">{item.q}</p>
+      <div className="answer" style={{ marginTop: 22 }}><div className="lab acc" style={{ fontSize: "1.125rem" }}>{t("Answer")}</div><p className="a">{item.a}</p>{mine && <p className="small" style={{ marginTop: 6 }}>Your answer: {mine}</p>}<p className="small">You were {labelOf(level)}.</p></div></section>
+      <aside style={{ paddingTop: 88 }}><h1 ref={head} tabIndex={-1} style={{ fontSize: "1.375rem" }}>Did you have it?</h1>
+        <div className="rl" role="group" aria-label="Did you have it?" style={{ marginTop: 14 }}><button type="button" disabled={busy} onClick={() => answer(false)}><span className="nm lb">I did not know it</span></button><button type="button" disabled={busy} onClick={() => answer(true)}><span className="nm lb">I knew it</span></button></div>
+        {err && <div style={{ marginTop: 14 }}><Fail m={err} /></div>}{exit}</aside></div>);
+  }
+
+  if (step === "ask") return (<div className="cols" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
+    <div className="qtopic">{item.topic}</div><h1 ref={head} tabIndex={-1} className="qtext">{item.q}</h1>
+    <div style={{ marginTop: 26, maxWidth: 760 }}><Options options={item.options} pick={pick} onPick={v => { setPick(v); setErr(""); }} /></div></section>
+    <aside style={{ paddingTop: 88 }}>{pick === null ? <p className="sub" style={{ fontSize: "1.125rem" }}>Choose an answer. Then say how sure you are, and the explanation appears.</p>
+      : <Certainty value={level} onChange={lock} scored groupRef={certRef} hint="Tap one to lock in your answer. The explanation appears straight away." />}{err && <Fail m={err} />}
+      <div className="rule acc" style={{ marginTop: 36, paddingTop: 10 }}><strong>Why this question:</strong> the mixed set shuffles topics on purpose, so you choose the method yourself.</div>{exit}</aside></div>);
+
+  return <Feedback item={item} pick={pick} level={level} n={n} total={queue.length} last={n + 1 === queue.length} headRef={head} onType={chooseType} onContinue={cont} />;
+}
