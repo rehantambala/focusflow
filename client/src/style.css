@@ -324,3 +324,9 @@ html[data-theme="evening"] dialog.sheet .ops a{border-bottom-color:var(--line)}
 html[data-theme="evening"] dialog.sheet .ops a:hover{text-decoration-color:var(--accent)}
 html[data-theme="evening"] dialog.sheet .ops a[aria-current="page"]{background:var(--hl);color:var(--on-hl)}
 html[data-theme="evening"] .hm-key i.k0{background:var(--surface2);box-shadow:inset 0 0 0 1px var(--line)}
+
+/* ---------- Motion tokens (mirrored in fx.js). One switch removes them: the system setting, or Settings, set the durations to nothing. ---------- */
+:root{--d-tap:120ms;--d-fast:180ms;--d-base:280ms;--d-slow:480ms;--d-max:700ms;--step:55ms;
+  --e-out:cubic-bezier(.2,.7,.2,1);--e-inOut:cubic-bezier(.65,0,.35,1);--e-spring:cubic-bezier(.34,1.56,.64,1);--e-nav:cubic-bezier(.32,.72,0,1)}
+@media (prefers-reduced-motion:reduce){html:not([data-motion="on"]){--d-tap:0ms;--d-fast:0ms;--d-base:0ms;--d-slow:0ms;--d-max:0ms;--step:0ms}}
+html[data-motion="reduce"]{--d-tap:0ms;--d-fast:0ms;--d-base:0ms;--d-slow:0ms;--d-max:0ms;--step:0ms}
