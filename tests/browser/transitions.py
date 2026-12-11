@@ -6,12 +6,12 @@ the browser draws, not from the code that asks for it. Uses the same fixtures as
     cd client && npm run build && cd dist && python3 -m http.server 4173 --bind 127.0.0.1 &
     python3 tests/browser/transitions.py [desktop|phone]
 
-Settings (environment): BASE, CHROME and OUT, as in render_screens.py.
+Settings (environment): BASE, CHROME, ENGINE (chromium, firefox or webkit) and OUT, as in render_screens.py.
 """
 import json, os, re, sys
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from render_screens import BASE, CHROME, OUT, fixtures, user
+from render_screens import BASE, ENGINE, OUT, fixtures, launch, user
 
 FIND = """async () => {
   for (let i = 0; i < 240; i++) {
@@ -33,9 +33,9 @@ def main(mode):
         if not ok: bad.append(what)
     os.makedirs(OUT, exist_ok=True)
     with sync_playwright() as pw:
-        b = pw.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+        b = launch(pw)
         def page(reduced=False):
-            c = b.new_context(viewport={"width": W, "height": H}, is_mobile=(mode == "phone"), has_touch=(mode == "phone"), timezone_id="Asia/Kolkata", reduced_motion="reduce" if reduced else "no-preference")
+            c = b.new_context(viewport={"width": W, "height": H}, is_mobile=(mode == "phone" and ENGINE != "firefox"), has_touch=(mode == "phone"), timezone_id="Asia/Kolkata", reduced_motion="reduce" if reduced else "no-preference")
             c.add_init_script(f"if(!localStorage.getItem('ff.user')){{localStorage.setItem('ff.user',{json.dumps(json.dumps(user()))});localStorage.setItem('ff.evening','off');}}")
             c.route("**/api/**", fixtures); c.route("**/socket.io/**", lambda r: r.abort())
             p = c.new_page(); errs = []; p.on("pageerror", lambda e: errs.append(str(e))); p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "socket.io" not in m.text and errs.append(m.text[:200]))

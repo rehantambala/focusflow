@@ -8,14 +8,23 @@ touch targets under 44 px, console errors, and axe-core violations (WCAG 2.0 to 
     cd dist && python3 -m http.server 4173 --bind 127.0.0.1 &
     pip install playwright && python3 tests/browser/render_screens.py desktop    # then: phone
 
-Settings (environment): BASE (default http://127.0.0.1:4173/), CHROME (default /usr/bin/google-chrome),
+Settings (environment): BASE (default http://127.0.0.1:4173/), CHROME (default: the browser Playwright installed), ENGINE (chromium, firefox or webkit),
 AXE_JS (path to axe.min.js, from the axe-core package; skipped if missing), OUT (screenshot folder, default tests/browser/shots).
 """
 import os
 import json, sys, datetime as dt
 from playwright.sync_api import sync_playwright
 BASE = os.getenv("BASE", "http://127.0.0.1:4173/")
-CHROME = os.getenv("CHROME", "/usr/bin/google-chrome")
+CHROME = os.getenv("CHROME", "")  # empty: use the browser that Playwright installed
+ENGINE = os.getenv("ENGINE", "chromium")  # chromium, firefox or webkit
+
+
+def launch(pw):
+    kw = {"args": ["--no-sandbox"]} if ENGINE == "chromium" else {}
+    if CHROME and ENGINE == "chromium":
+        kw["executable_path"] = CHROME
+    return getattr(pw, ENGINE).launch(**kw)
+
 OUT = os.getenv("OUT", "tests/browser/shots")
 os.makedirs(OUT, exist_ok=True)
 T = dt.date.today()
@@ -63,9 +72,9 @@ def main(mode):
     W, H = (390, 844) if mode == "phone" else (1440, 900)
     issues = []; errs = []
     with sync_playwright() as pw:
-        b = pw.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+        b = launch(pw)
         def ctx(auth=True, exam_in=40, evening="off", lang="English"):
-            c = b.new_context(viewport={"width": W, "height": H}, device_scale_factor=1, is_mobile=(mode == "phone"), has_touch=(mode == "phone"), timezone_id="Asia/Kolkata")
+            c = b.new_context(viewport={"width": W, "height": H}, device_scale_factor=1, is_mobile=(mode == "phone" and ENGINE != "firefox"), has_touch=(mode == "phone"), timezone_id="Asia/Kolkata")
             if auth: c.add_init_script(f"if(!localStorage.getItem('ff.user')){{localStorage.setItem('ff.user',{json.dumps(json.dumps(user(exam_in, lang)))});localStorage.setItem('ff.evening','{evening}');localStorage.setItem('ff.when','After dinner, about an hour');}}")
             c.route("**/api/**", fixtures); c.route("**/socket.io/**", lambda r: r.abort())
             p = c.new_page(); p.on("pageerror", lambda e: errs.append(f"[{mode}] PAGEERROR {e}")); p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "socket.io" not in m.text and errs.append(f"[{mode}] CONSOLE {m.text[:200]}"))
