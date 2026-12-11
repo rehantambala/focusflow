@@ -3,7 +3,7 @@ import { api } from "./api.js"; import { t } from "./i18n.js"; import { share } 
 import { Certainty, Fail, Options, Strip } from "./parts.jsx"; import { Flag, Skeleton, Stamp, Ticket, sz, plural } from "./ui.jsx"; import { isStill } from "./nav.js";
 import { CERTAINTY, GRADES, byTopic, fmt, recalled, summarise } from "./session.js"; import Feedback from "./Feedback.jsx";
 
-const KEY = "ff.session", labelOf = l => t(CERTAINTY[l - 1].label).toLowerCase();
+const KEY = "ff.session", labelOf = l => (CERTAINTY[l - 1] ? t(CERTAINTY[l - 1].label).toLowerCase() : t("no certainty stated"));
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
 const params = () => new URLSearchParams(location.hash.split("?")[1] || "");
 // An answer saved on the explanation screen belongs to a question that is shown again on resume, so the log is cut back to the questions finished.
@@ -86,7 +86,7 @@ function Run({ init, resumed }) {
     if (step === "ask") return (<div key={n} className="cols q-in" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
       <div className="qtopic">Card · {item.topic}</div><h1 ref={head} tabIndex={-1} className="qtext">{item.q}</h1>
       <div className="field" style={{ marginTop: 24, maxWidth: 760 }}><label className="fd" htmlFor="mine">Write or say your answer first</label><textarea id="mine" className="in" value={mine} onChange={e => setMine(e.target.value)} /></div></section>
-      <aside style={{ paddingTop: 88 }}><Certainty value={level} onChange={recallLevel} groupRef={certRef} hint="Write your answer first, then tap one. The answer appears when you choose." />{err && <Fail m={err} />}
+      <aside style={{ paddingTop: 88 }}><Certainty value={level} onChange={recallLevel} onSkip={() => recallLevel(0)} groupRef={certRef} hint="Write your answer first, then tap one. The answer appears when you choose. You may skip this." />{err && <Fail m={err} />}
         <div className="rule acc" style={{ marginTop: 36, paddingTop: 10 }}><strong>Why this card:</strong> it is due. How soon it returns depends on your answer and how sure you were.</div>{exit}</aside></div>);
     return (<div key={n} className="cols q-in" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
       <div className="qtopic">Card · {item.topic}</div><p className="qtext sm">{item.q}</p>
@@ -100,7 +100,7 @@ function Run({ init, resumed }) {
     <div className="qtopic">{item.topic}</div><h1 ref={head} tabIndex={-1} className="qtext">{item.q}</h1>
     <div style={{ marginTop: 26, maxWidth: 760 }}><Options options={item.options} pick={pick} onPick={v => { setPick(v); setErr(""); }} /></div></section>
     <aside style={{ paddingTop: 88 }}>{pick === null ? <p className="sub" style={{ fontSize: "1.125rem" }}>Choose an answer. Then say how sure you are, and the explanation appears.</p>
-      : <Certainty value={level} onChange={lock} scored groupRef={certRef} hint="Tap one to lock in your answer. The explanation appears straight away." />}{err && <Fail m={err} />}
+      : <Certainty value={level} onChange={lock} onSkip={() => lock(0)} scored groupRef={certRef} hint="Tap one to lock in your answer. The explanation appears straight away. If you skip, the answer is not scored by certainty." />}{err && <Fail m={err} />}
       <div className="rule acc" style={{ marginTop: 36, paddingTop: 10 }}><strong>Why this question:</strong> the mixed set shuffles topics on purpose, so you choose the method yourself.</div>{exit}</aside></div>);
 
   return <Feedback item={item} pick={pick} level={level} n={n} total={queue.length} last={n + 1 === queue.length} headRef={head} onType={chooseType} onContinue={cont} />;

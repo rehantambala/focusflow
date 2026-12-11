@@ -5,7 +5,7 @@ export const CERTAINTY = [
   { level: 3, label: "Certain", hint: "More than four in five" },
 ];
 const MARKS = { 1: [1, 0], 2: [2, -2], 3: [3, -6] };
-export const mark = (level, right) => MARKS[level][right ? 0 : 1];
+export const mark = (level, right) => (MARKS[level] ? MARKS[level][right ? 0 : 1] : 0); // level 0: no confidence stated, so no certainty marks either way
 // The four ratings after a card is turned over. The numbers are what the server stores and match FSRS: 0 Again, 1 Hard, 2 Good, 3 Easy.
 export const GRADES = [{ grade: 0, label: "Again", hint: "I did not know it" }, { grade: 1, label: "Hard", hint: "I recalled it with difficulty" }, { grade: 2, label: "Good", hint: "I recalled it" }, { grade: 3, label: "Easy", hint: "I recalled it at once" }];
 export const recalled = grade => grade > 0; // anything but Again counts as remembered
@@ -14,7 +14,7 @@ export const signed = m => (m > 0 ? `+${m}` : m < 0 ? `\u2212${-m}` : "0");
 
 export function summarise(log) {
   const by = CERTAINTY.map(c => { const x = log.filter(r => r.level === c.level); return { ...c, n: x.length, right: x.filter(r => r.right).length }; });
-  return { score: log.reduce((s, r) => s + mark(r.level, r.right), 0), right: log.filter(r => r.right).length, total: log.length,
+  return { score: log.reduce((s, r) => s + mark(r.level, r.right), 0), right: log.filter(r => r.right).length, total: log.length, skipped: log.filter(r => !r.level).length,
     confidentWrong: log.filter(r => r.level >= 2 && !r.right).length, by };
 }
 export const calibrationLines = by => by.filter(b => b.n).map(b => `${b.label}: ${b.right} of ${b.n} right`);
@@ -55,6 +55,15 @@ export const ERROR_TYPES = [
   { id: "guess", label: "Guess", note: "You were guessing, so this says little about what you know." },
   { id: "missing-knowledge", label: "Missing knowledge", note: "You did not yet have what this question needs." },
 ];
-export const suggestError = (level, right) => (right ? null : level >= 3 ? "misconception" : level === 2 ? "slip" : "guess");
-export const verdictFlag = (level, right) => `${CERTAINTY[level - 1].label}, and ${right ? "correct" : "incorrect"}`;
+export const suggestError = (level, right) => (right || !level ? null : level >= 3 ? "misconception" : level === 2 ? "slip" : "guess");
+export const verdictFlag = (level, right) => `${CERTAINTY[level - 1]?.label ?? "No certainty stated"}, and ${right ? "correct" : "incorrect"}`;
 export const letter = n => String.fromCharCode(65 + n);
+
+// One sentence from the server's confidence figures (answers of the last seven days). Nothing is estimated here.
+export function confidenceLine(c) {
+  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  const parts = [`In the last ${c.days} days you stated how sure you were on ${n(c.stated, "answer", "answers")} of ${c.answers}.`,
+    c.certainMisses ? `${n(c.certainMisses, "answer", "answers")} you marked Certain ${c.certainMisses === 1 ? "was" : "were"} incorrect.` : "None of the answers you marked Certain was incorrect."];
+  if (c.sureMisses > c.certainMisses) parts.push(`Counting Fairly sure as well, ${c.sureMisses} were incorrect.`);
+  return parts.join(" ");
+}

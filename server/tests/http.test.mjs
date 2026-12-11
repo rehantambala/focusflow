@@ -468,3 +468,26 @@ test("a paper saved after a reload is submitted once; a second submit is refused
     assert.equal(seen("Score.updateOne").find(c => c.args[0].attempt === "resume-2" && c.args[1].$setOnInsert).args[1].$setOnInsert.seconds, undefined, "a negative time is dropped");
   } finally { globalThis.fetch = real; }
 });
+
+test("the confidence figures come from stored attempts, and an answer without a level is kept as not stated", async () => {
+  const { t } = sessionFor(); reset(); const realFind = Attempt.find, hour = n => new Date(Date.now() - n * 36e5);
+  Attempt.find = f => (rec("Attempt.find", f), q([{ certainty: 3, right: false, at: hour(2) }, { certainty: 3, right: true, at: hour(3) }, { certainty: 2, right: false, at: hour(4) }, { certainty: 0, right: false, at: hour(5) }]));
+  try {
+    const r = await call("GET", "/api/confidence", { token: t }); assert.equal(r.status, 200);
+    assert.deepEqual(r.body, { days: 7, answers: 4, stated: 3, notStated: 1, certainMisses: 1, sureMisses: 2 });
+    assert.ok(seen("Attempt.find")[0].args[0].at.$gt instanceof Date, "only the last seven days are read");
+    const cal = await call("GET", "/api/calibration", { token: t }); assert.equal(cal.status, 200, "an answer with no level does not break the calibration");
+    assert.deepEqual(cal.body.map(b => b.n), [0, 1, 2], "the levels 1, 2 and 3 count only answers that stated one");
+  } finally { Attempt.find = realFind; }
+});
+
+test("a confidence outside 0 to 3 is refused on a review and cleaned on a paper", async () => {
+  const { t, u } = sessionFor({ examDate: new Date(Date.now() + 30 * 864e5) }); reset();
+  for (const certainty of [4, -1, 1.5, "3", null]) { const r = await call("POST", "/api/review", { token: t, json: { deck: hex(), card: hex(), grade: 2, certainty } }); assert.equal(r.status, 400, String(certainty)); }
+  const real = globalThis.fetch; globalThis.fetch = async (url, o) => (String(url).includes("/plan") ? new Response(JSON.stringify({ days: [] }), { status: 200, headers: { "content-type": "application/json" } }) : real(url, o));
+  try {
+    const answers = [{ topic: "K", level: 9, right: true, kind: "recall" }, { topic: "K", level: 3, right: false, kind: "recall" }, { topic: "K", level: 0, right: true, kind: "recall" }];
+    const r = await call("POST", "/api/test/submit", { token: t, json: { attempt: "conf-1", topics: [{ topic: "K", correct: 2, total: 3 }], answers } }); assert.equal(r.status, 200);
+    assert.deepEqual(seen("Attempt.insertMany")[0].args[0].map(x => x.certainty), [0, 3, 0], "9 becomes not stated; 0 stays not stated");
+  } finally { globalThis.fetch = real; } void u;
+});

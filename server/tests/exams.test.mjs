@@ -57,7 +57,7 @@ test("generic: certainty marks are what the app used before", () => {
   }
   assert.deepEqual(scoreQuestion(r, mcq(1), 0, { certainty: 1 }), { outcome: "wrong", marks: 0, penalty: 0, net: 0 }); // no negative zero
   assert.equal(scoreQuestion(r, mcq(1), null, { certainty: 3 }).net, 0);
-  assert.equal(scoreQuestion(r, mcq(1), 1, { certainty: 9 }).net, 1); // an unknown level is treated as the lowest
+  for (const c of [0, 9, undefined, null]) { assert.deepEqual(scoreQuestion(r, mcq(1), 1, { certainty: c }), { outcome: "correct", marks: 0, penalty: 0, net: 0 }, String(c)); assert.deepEqual(scoreQuestion(r, mcq(1), 0, { certainty: c }), { outcome: "wrong", marks: 0, penalty: 0, net: 0 }, String(c)); } // not stated: not scored
   assert.deepEqual(scoreQuestion(r, mcq(1), 0, { certainty: 3 }), { outcome: "wrong", marks: 0, penalty: 6, net: -6 });
 });
 

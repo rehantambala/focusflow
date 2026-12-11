@@ -5,7 +5,7 @@ export const Bar = ({ v, label }) => (<div className="bar" role="progressbar" ar
 // One block per question, so progress can be counted at a glance: done, current, to come.
 export const Strip = ({ n, total, label }) => (<div className="strip" role="img" aria-label={label}>{Array.from({ length: total }, (_, i) => <i key={i} className={i < n ? "d" : i === n ? "n" : ""} />)}</div>);
 // Three levels of certainty, drawn as a ruler. A tap locks the answer in. Keys 1, 2 and 3 also choose.
-export function Certainty({ value, onChange, scored, groupRef, hint }) {
+export function Certainty({ value, onChange, onSkip, scored, groupRef, hint }) {
   const fn = useRef(onChange); fn.current = onChange;
   useEffect(() => { const k = e => { if (!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && ["1", "2", "3"].includes(e.key)) fn.current(+e.key); };
     addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
@@ -13,6 +13,7 @@ export function Certainty({ value, onChange, scored, groupRef, hint }) {
     <div className="rl" role="group" aria-label={t("How sure are you?")}>{CERTAINTY.map(c => (
       <button type="button" key={c.level} aria-pressed={value === c.level} onClick={() => onChange(c.level)}><span className="nu">{c.level}</span><span className="nm lb">{t(c.label)}</span></button>))}</div>
     <p className="small" style={{ marginTop: 14 }}>{hint}</p>
+    {onSkip && <p style={{ marginTop: 8 }}><button type="button" className="lk" onClick={onSkip}>{t("Skip this")}</button></p>}
     <p className="help" style={{ marginTop: 6 }}>{scored ? "Right scores 1, 2 or 3 by your choice. Wrong scores 0, −2 or −6. Keys 1, 2 and 3 also choose." : "Be honest: it decides how soon the card returns. Keys 1, 2 and 3 also choose."}</p></fieldset>);
 }
 export function Options({ options, answer, pick, reveal, onPick }) {
