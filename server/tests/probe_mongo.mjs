@@ -9,11 +9,12 @@ const check = (ok, what) => { console.log((ok ? "PASS " : "FAIL ") + what); if (
 const conn = await mongoose.createConnection(uri, { dbName: name, serverSelectionTimeoutMS: 8000 }).asPromise();
 try {
   // 1. The shared store: counts rise within a window, are separate per key, and the window resets.
-  let t = 1_000_000; const log = []; const store = new MongoStore("probe:", () => conn.db.collection("ratelimits"), { now: () => t, log: m => log.push(m) });
+  const T0 = Date.now(); let t = T0; // a clock near real time: a 1970 expiry would be deleted at once by the TTL index
+   const log = []; const store = new MongoStore("probe:", () => conn.db.collection("ratelimits"), { now: () => t, log: m => log.push(m) });
   store.init({ windowMs: 10_000 }); await store.ready;
   const a1 = await store.increment("a"), a2 = await store.increment("a"), b1 = await store.increment("b");
   check(a1.totalHits === 1 && a2.totalHits === 2 && b1.totalHits === 1, "counts rise per key within a window");
-  check(+a2.resetTime === 1_010_000, "the window ends one window length after its first hit");
+  check(+a2.resetTime === T0 + 10_000, "the window ends one window length after its first hit");
   await store.decrement("a"); check((await store.increment("a")).totalHits === 2, "decrement lowers the count by one");
   t += 10_001; check((await store.increment("a")).totalHits === 1, "after the window the count starts again");
   await store.resetKey("a"); check((await store.increment("a")).totalHits === 1, "resetKey clears the count");

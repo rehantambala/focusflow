@@ -27,10 +27,16 @@ ok("4", "Summariser (CrewAI) summary and outline stored", !!deck?.summary && dec
 const calls = await (await fetch("http://127.0.0.1:8010/calls")).json();
 ok("4-5", "CrewAI called the model API (two tasks)", calls.length >= 2, `${calls.length} calls`);
 ok("5", "Quiz agent produced 12 cards and 6 mock questions", deck?.cards?.length === 12 && deck?.mcqs?.length === 6, `${deck?.cards?.length} cards, ${deck?.mcqs?.length} mcqs`);
-ok("6", "deck saved in MongoDB with status ready", deck?.status === "ready" && !!deck.fileKey);
-const S3 = await import("@aws-sdk/client-s3"); const c = new S3.S3Client({ region: "ap-south-1", endpoint: "http://127.0.0.1:5000", forcePathStyle: true, credentials: { accessKeyId: "x", secretAccessKey: "x" } });
-const got = await c.send(new S3.GetObjectCommand({ Bucket: "focusflow-test", Key: deck.fileKey })); const bytes = Buffer.from(await got.Body.transformToByteArray());
-ok("6", "original PDF stored in S3 (byte-for-byte)", bytes.equals(fs.readFileSync(process.env.PDF || "./tests/sample.pdf")), deck.fileKey);
+// The API hides fileKey from clients on purpose, so read it from the database. Storage is S3 when S3_ENDPOINT is set, else the upload folder (UPLOAD_DIR).
+const mongoose = (await import("mongoose")).default; const dbc = await mongoose.createConnection(process.env.MONGO_URL || "mongodb://localhost:27017/focusflow").asPromise();
+const fileKey = (await dbc.db.collection("decks").findOne({ _id: new mongoose.Types.ObjectId(id) }))?.fileKey;
+ok("6", "deck saved in MongoDB with status ready", deck?.status === "ready" && !!fileKey);
+ok("6", "the API does not expose fileKey to the client", deck && !("fileKey" in deck));
+let readStored, S3, c; const useS3 = !!process.env.S3_ENDPOINT;
+if (useS3) { S3 = await import("@aws-sdk/client-s3"); c = new S3.S3Client({ region: "ap-south-1", endpoint: process.env.S3_ENDPOINT, forcePathStyle: true, credentials: { accessKeyId: "x", secretAccessKey: "x" } }); readStored = async () => Buffer.from(await (await c.send(new S3.GetObjectCommand({ Bucket: process.env.S3_BUCKET || "focusflow-test", Key: fileKey }))).Body.transformToByteArray()); }
+else { const path = await import("path"); readStored = () => fs.promises.readFile(path.join(process.env.UPLOAD_DIR || "./uploads", fileKey)); }
+const bytes = await readStored().catch(() => null);
+ok("6", `original PDF stored (${useS3 ? "S3" : "disk"}, byte-for-byte)`, !!bytes && bytes.equals(fs.readFileSync(process.env.PDF || "./tests/sample.pdf")), fileKey);
 // 7
 r = await J("/plan", {}, tok); ok("7", "starter plan exists straight after the upload", r.d?.source === "starter" && r.d.days.length >= 20, `${r.d?.days?.length} days`);
 ok("7", "plan ends on the exam date and has rest days", r.d.days.at(-1).date === exam && r.d.days.some(d => d.rest));
@@ -56,10 +62,11 @@ const after = await (await fetch("http://127.0.0.1:8010/calls")).json(); ok("9-1
 ok("9-10", "no temperature/top_p was sent to the API", after.every(c => !c.has_temperature));
 r = await J("/test/submit", { method: "POST", json: { attempt: "a1", topics, answers } }, tok); const cal = (await J("/calibration", {}, tok)).d;
 ok("9", "per-question answers stored once; invalid certainty rejected; accuracy by certainty readable", cal[2].n === 1 && cal[2].right === 0 && cal[1].n === 1 && cal[0].n === 1 && cal[0].right === 1, JSON.stringify(cal));
-{ const n = "a-" + Date.now(), call = () => J("/test/submit", { method: "POST", json: { attempt: n, topics, answers } }, tok); const both = await Promise.all([call(), call(), call()]); const codes = both.map(x => x.s).sort().join();
-  ok("9", "three identical submits at once: one is stored, the others are told it is already being saved (409)", both.filter(x => x.s === 200).length === 1 && both.filter(x => x.s === 409).length === 2, codes); }
 const prog = (await J("/progress", {}, tok)).d; ok("9", "a repeated submit is not double counted", prog.find(p => p.topic === "Thermodynamics").total === 5);
 ok("9", "progress feeds the heatmap (per topic accuracy, confident errors)", prog.length === 3 && prog[2].confidentWrong === 2 || prog.some(p => p.confidentWrong === 2));
+// Then a different attempt id, three at once (stores a second attempt, so progress is checked above, before it).
+{ const n = "a-" + Date.now(), call = () => J("/test/submit", { method: "POST", json: { attempt: n, topics, answers } }, tok); const both = await Promise.all([call(), call(), call()]); const codes = both.map(x => x.s).sort().join();
+  ok("9", "three identical submits at once: one is stored, the others are told it is already being saved (409)", both.filter(x => x.s === 200).length === 1 && both.filter(x => x.s === 409).length === 2, codes); }
 // YouTube path and validation
 fd.delete?.("file"); const f2 = new FormData(); f2.append("url", "https://example.com/video");
 r = await J("/upload", { method: "POST", body: f2 }, tok);
@@ -80,7 +87,7 @@ s2.disconnect(); await new Promise(r => setTimeout(r, 400)); ok("rooms", "a memb
 s1.emit("room:progress", "not-joined", { done: 1, total: 2 });
 // misc
 r = await J("/decks", {}); ok("auth", "API refuses requests without a token", r.s === 401);
-r = await J(`/decks/${id}`, { method: "DELETE" }, tok); ok("6", "deleting a deck also removes the file from S3", r.s === 200 && await c.send(new S3.GetObjectCommand({ Bucket: "focusflow-test", Key: deck.fileKey })).then(() => false, () => true));
+r = await J(`/decks/${id}`, { method: "DELETE" }, tok); ok("6", "deleting a deck also removes the stored file", r.s === 200 && await readStored().then(() => false, () => true));
 // sign-out and account deletion (the checks in tests/http.test.mjs use stand-in models; these use the real database)
 const out = await J("/auth/register", { method: "POST", json: { email: "c" + email, password: "correct horse", name: "Mina Das" } }); const t3 = out.d.token;
 // the cookie sign-in the browser app uses

@@ -37,9 +37,22 @@ This page says what has been checked, how, and what has not. Nothing here is cla
 
 The screen check proves layout and accessibility rules. It does not prove that the screens work against a real server.
 
+## Real-database run (11 December 2026)
+
+Run against a throwaway local MongoDB 9.0.2 (scratch port, deleted afterwards), the real CrewAI and AutoGen agents with the stand-in Gemini server, and disk storage. No real Gemini, S3 or Google sign-in was used. All secrets were synthetic.
+
+| Check | Result | Re-run with |
+|---|---|---|
+| Shared rate-limit store and unique index on a real MongoDB | Pass (11 of 11). The probe's own fake clock started in 1970, so the TTL index deleted its counters at once and four checks failed; the clock now starts at the real time. The store itself was correct | `cd server && MONGODB_URI=mongodb://127.0.0.1:27017 npm run probe` |
+| Whole stack, `server/tests/e2e_api.mjs` (all steps, rooms, cookie, sign-out, account deletion; three identical submits at once give one 200 and two 409) | Pass, no failures. The script was out of date: it read `fileKey`, which the API hides on purpose, and assumed S3; it now reads the key from MongoDB and checks disk or S3 (`S3_ENDPOINT`). Its progress checks ran after the concurrent-submit block and counted its extra attempt; they now run before it | `cd server && MONGO_URL=... UPLOAD_DIR=./uploads node tests/e2e_api.mjs` (stack as in the README) |
+| Client handling of 409 (session results, mock test) and of 500, in a real browser | Pass (14 of 14): 200 and 409 look alike, 500 shows the warning and a retry button, a 409 on a test goes to the plan and clears the saved test | `python3 tests/browser/conflict.py` |
+| Server tests | 61 of 61. One test failed whenever an agents service was running on the default port; it now uses an address that never answers | `cd server && npm test` |
+
+Still not checked: real Gemini, real S3, Google sign-in, Safari and Firefox, the "twelve at once" claim across two API processes, and a real Hindi or Telugu reader. axe-core was not run in this session (no `AXE_JS`).
+
 ## Earlier end-to-end evidence (9 December)
 
-The ten steps of the user-story diagram were driven end to end then, against a stand-in model, FerretDB and an S3-compatible server (moto), with the previous interface. **That run has not been repeated** since the move to Gemini, the new interface, the per-question records or the plan-day route. Treat the table as history until `server/tests/e2e_api.mjs` is run again, which needs MongoDB and S3 that were not available when this release was built.
+The ten steps of the user-story diagram were driven end to end then, against a stand-in model, FerretDB and an S3-compatible server (moto), with the previous interface. **That run was repeated on 11 December (see "Real-database run")**; the table below is the older one, from before the move to Gemini, the new interface, the per-question records or the plan-day route. Treat the table as history until `server/tests/e2e_api.mjs` is run again, which needs MongoDB and S3 that were not available when this release was built.
 
 | # | Step | State on 9 December |
 |---|---|---|
