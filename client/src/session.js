@@ -23,6 +23,9 @@ export function byTopic(log) {
   return Object.values(t);
 }
 
+// A key that changes when the timetable is rebuilt, and not when the learner moves, skips or completes one day: the source, the number of days, the first date and the weak topics.
+export const planKey = p => (p && Array.isArray(p.days) && p.days.length ? [p.source || "", p.days.length, p.days[0].date, (p.weakTopics || []).map(w => w.topic).join(",")].join("|") : "");
+
 // Topics to work on first: at least three answers (fewer is too little to judge), and below the 80% band the heatmap calls strong. Weakest first, at most three.
 export const workFirst = rows => rows.filter(r => r.total >= 3 && r.correct / r.total < .8).sort((a, b) => a.correct / a.total - b.correct / b.total).slice(0, 3);
 

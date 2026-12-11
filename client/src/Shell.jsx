@@ -5,7 +5,7 @@ import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as re
 import Logo from "./Logo.jsx"; import { Count, Flag, Stamp, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
 import { GROUND_OF, isEvening } from "./tokens.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
-import { LENGTHS, sessionShape, whyToday, workFirst } from "./session.js";
+import { LENGTHS, planKey, sessionShape, whyToday, workFirst } from "./session.js";
 import { cleanPoints } from "./points.js";
 
 const NAV = [["today", "Today"], ["plan", "Plan"], ["progress", "Progress"], ["materials", "Materials"]], DOCK = NAV.slice(0, 3);
@@ -150,6 +150,13 @@ function Practice() {
 /* ---------- Plan ---------- */
 function Plan() {
   const [tick] = useState(0), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [msg, setMsg] = useState(""), [local, setLocal] = useState(null), [sel, setSel] = useState(null), s = useAsync(() => api("/plan"), [tick]), u = session.user();
+  const nowPlan = local || s.data, keyNow = planKey(nowPlan), [before, setBefore] = useState(null); // before: the earlier minutes by date, when the timetable was rebuilt since the last visit
+  useEffect(() => {
+    if (!keyNow) return;
+    let prev = null; try { prev = JSON.parse(localStorage.getItem("ff.plan.last")); } catch { /* none kept */ }
+    if (prev && prev.key !== keyNow) setBefore(prev.days);
+    try { localStorage.setItem("ff.plan.last", JSON.stringify({ key: keyNow, days: Object.fromEntries(nowPlan.days.map(d => [d.date, d.minutes || 0])) })); } catch { /* storage full */ }
+  }, [keyNow]);
   if (s.loading) return <Load>Loading the timetable…</Load>; if (s.error) return <Fail m={s.error} />;
   const p = local || s.data, today = todayStr(), n = daysLeft(u?.examDate);
   async function build() { setBusy(true); setErr(""); try { setLocal(await api("/plan/initial", { method: "POST" })); } catch (e) { setErr(e.message); } setBusy(false); }
@@ -162,10 +169,11 @@ function Plan() {
   return (<><div className="row" style={{ alignItems: "flex-end", justifyContent: "space-between", gap: 40 }}><div><Title m={52} x={120}>Plan</Title>
     <p className="sub" style={{ marginTop: 10 }}>{weak ? `${weak} is the largest gap.` : p.source === "agents" ? "Rebuilt from your last mock test." : "A starting plan from your exam date and topics. After your first mock test, the Planner rebuilds it from your results."}</p></div>
     {examFlag(n) && <Flag className="lg-only" style={{ marginBottom: 10 }}>{examFlag(n)}</Flag>}</div>
+    {before && <p role="status" className="small rebuilt">The timetable was rebuilt since you last looked. A day that changed shows how long it was before.</p>}
     <div className="wk" role="group" aria-label="This week">{week.map(d => { const p1 = by[d], on = d === chosen;
       return (<div key={d} className="wk-day" data-sel={on}>{d === today && <Flag tone="amber">Today</Flag>}
         <button type="button" className="wk-pick" aria-pressed={on} onClick={() => setSel(d)}><span className="dn">{dayName(d)} {+d.slice(8)}</span></button>
-        <div className="wk-body">{!p1 ? <div className="why">Not in the plan.</div> : p1.rest ? <><div className="tn">Rest day</div><div className="why">{p1.note || "Every seventh day is free."}</div></>
+        <div className="wk-body">{before && by[d] && (before[d] ?? 0) !== (by[d].minutes || 0) && <div className="was"><s>{before[d] ?? 0} min</s> {"→"} <b>{by[d].minutes || 0} min</b></div>}{!p1 ? <div className="why">Not in the plan.</div> : p1.rest ? <><div className="tn">Rest day</div><div className="why">{p1.note || "Every seventh day is free."}</div></>
           : <>{p1.tasks.map((x, i) => <div key={i}><div className="tn">{x.topic}</div><div className="tm">{x.minutes} min · {KIND[x.kind] || x.kind}</div>{x.reason && <div className="why">{x.reason}</div>}</div>)}
             {p1.status === "done" ? <div className="E" style={{ marginTop: 12, display: "flex", gap: 6, alignItems: "center" }}><Tick />Complete</div> : p1.note && <div className="why">{p1.note}</div>}</>}</div></div>); })}</div>
     <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 40, marginTop: 22 }}>
@@ -250,6 +258,7 @@ function Progress() {
   const s = useAsync(() => Promise.all([api("/progress"), api("/calibration")]), []);
   if (s.loading) return <Load>Loading evidence…</Load>; if (s.error) return <Fail m={s.error} />;
   const [rows, cal] = s.data, WEEKS = weeksFor(rows);
+  const weakest = Math.max(0, rows.reduce((b, r, i) => (r.total && (rows[b].total === 0 || r.correct / r.total < rows[b].correct / rows[b].total) ? i : b), 0)); // the ripple starts here, at this week
   if (!rows.length) return (<><Title m={44} x={84}>Progress</Title><div style={{ marginTop: 24 }}><Empty title="No practice evidence yet." text="Finish a session or a mock test and your results appear here, by topic." actions={<Ticket href="#app/practice">Go to Practice</Ticket>} /></div></>);
   const all = rows.reduce((a, r) => ({ c: a.c + r.correct, t: a.t + r.total, e: a.e + r.confidentWrong }), { c: 0, t: 0, e: 0 }), first = workFirst(rows);
   const top = cal?.[2], sure = top && top.n >= 5 ? Math.round(top.right / top.n * 100) : null;
@@ -257,8 +266,8 @@ function Progress() {
     <p className="N" style={{ fontSize: "1.375rem", letterSpacing: ".06em", marginTop: 10 }}>{plural(all.t, "answer", "answers")} · {all.t ? pc(all.c, all.t) : "–"} correct · {plural(all.e, "confident error", "confident errors")}</p>
     <div className="hm" style={{ marginTop: 18, overflowX: "auto" }} tabIndex={0} role="region" aria-label="Topic by week"><h2 className="lab">Topic by week: correct answers</h2>
       <table className="hmt"><thead><tr><th scope="col"><span className="sr">Topic</span></th>{WEEKS.map(w => <th key={w} scope="col"><span className="sr">{weekName(w)}</span><span aria-hidden="true">{w === 0 ? "Now" : `${w}w`}</span></th>)}</tr></thead>
-        <tbody>{rows.map(r => <tr key={r.topic}><th scope="row">{r.topic}</th>{WEEKS.map(w => { const c = r.weeks?.[w] || { correct: 0, total: 0 };
-          return <td key={w}><div className={"sq " + shade(c.correct, c.total)} title={c.total ? `${r.topic}, ${weekName(w)}: ${c.correct} of ${c.total} correct` : `${r.topic}, ${weekName(w)}: no answers`}>{c.total ? <><b>{c.correct}</b><small>of {c.total}</small><span className="sr"> correct</span></> : <><b aria-hidden="true">{"–"}</b><span className="sr">no answers</span></>}</div></td>; })}</tr>)}</tbody></table>
+        <tbody>{rows.map((r, ri) => <tr key={r.topic}><th scope="row">{r.topic}</th>{WEEKS.map(w => { const c = r.weeks?.[w] || { correct: 0, total: 0 };
+          return <td key={w}><div className={"sq " + shade(c.correct, c.total)} style={{ "--r": Math.abs(ri - weakest) + w }} title={c.total ? `${r.topic}, ${weekName(w)}: ${c.correct} of ${c.total} correct` : `${r.topic}, ${weekName(w)}: no answers`}>{c.total ? <><b>{c.correct}</b><small>of {c.total}</small><span className="sr"> correct</span></> : <><b aria-hidden="true">{"–"}</b><span className="sr">no answers</span></>}</div></td>; })}</tr>)}</tbody></table>
       <div className="hm-key" aria-label="Key"><span><i className="k0" />Under 25%</span><span><i style={{ background: "#F6D470" }} />25 to 49%</span><span><i style={{ background: "#FEB914" }} />50 to 64%</span><span><i style={{ background: "#1D5F61" }} />65 to 79%</span><span><i style={{ background: "#0F3A3C" }} />80% or more</span></div>
       <div className="tiny" style={{ marginTop: 10 }}>Each square shows the number as well as the shade. Each column is a week; the last is the last seven days. A topic is secure only after correct, independent answers on a later day.</div></div></section>
     <aside style={{ paddingTop: 36 }}>{first.length > 0 && <><h2 className="lab acc">Work on these first</h2><ol className="work rule" style={{ marginTop: 6 }}>{first.map((r, i) => <li key={r.topic}><div className="N">{i + 1}&nbsp; {r.topic}</div><div>{pc(r.correct, r.total)} right in {plural(r.total, "answer", "answers")}{r.confidentWrong ? `; ${plural(r.confidentWrong, "confident error", "confident errors")}` : ""}.</div></li>)}</ol></>}

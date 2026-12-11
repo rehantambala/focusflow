@@ -1,4 +1,4 @@
-import assert from "node:assert/strict"; import { fmt, mark, gradeFor, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, suggestError, verdictFlag, letter, ERROR_TYPES, LENGTHS, workFirst } from "./session.js";
+import assert from "node:assert/strict"; import { fmt, mark, gradeFor, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, suggestError, verdictFlag, letter, ERROR_TYPES, LENGTHS, workFirst, planKey } from "./session.js";
 assert.deepEqual([1, 2, 3].map(l => mark(l, true)), [1, 2, 3]); assert.deepEqual([1, 2, 3].map(l => mark(l, false)), [0, -2, -6]);
 assert.equal(gradeFor(false, 3), 0); assert.equal(gradeFor(true, 3), 3); assert.equal(gradeFor(true, 1), 2);
 const log = [{ topic: "A", level: 3, right: true }, { topic: "A", level: 3, right: false }, { topic: "B", level: 1, right: false }, { topic: "B", level: 2, right: true }];
@@ -24,4 +24,10 @@ assert.equal(verdictFlag(3, false), "Certain, and incorrect"); assert.equal(verd
 { const r = (topic, correct, total) => ({ topic, correct, total });
   assert.deepEqual(workFirst([r("A", 3, 3), r("B", 1, 3), r("C", 0, 2), r("D", 2, 4), r("E", 4, 5), r("F", 0, 3)]).map(x => x.topic), ["F", "B", "D"]);
   assert.deepEqual(workFirst([r("A", 3, 3), r("B", 4, 5)]), []); assert.deepEqual(workFirst([r("C", 0, 2)]), []); assert.equal(workFirst([r("A", 1, 5), r("B", 1, 4), r("C", 1, 3), r("D", 0, 3)]).length, 3); }
+// A rebuilt timetable has a new key; a single day action does not
+{ const day = (date, minutes, status) => ({ date, minutes, status }), plan = (extra = {}) => ({ source: "starter", weakTopics: [], days: [day("2026-12-11", 40), day("2026-12-12", 30)], ...extra });
+  assert.equal(planKey(null), ""); assert.equal(planKey({ days: [] }), ""); assert.equal(planKey(plan()), planKey(plan()));
+  const moved = plan(); moved.days[0] = day("2026-12-11", 20, "short"); assert.equal(planKey(moved), planKey(plan()));
+  assert.notEqual(planKey(plan({ source: "agents" })), planKey(plan())); assert.notEqual(planKey(plan({ weakTopics: [{ topic: "A" }] })), planKey(plan()));
+  assert.notEqual(planKey(plan({ days: [day("2026-12-11", 40)] })), planKey(plan())); }
 console.log("session tests passed");

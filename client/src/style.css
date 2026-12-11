@@ -418,3 +418,14 @@ p[role="status"] .stamp{margin-left:10px;vertical-align:middle;color:var(--accen
 .sec[data-open="true"] .sec-b{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows var(--d-base) var(--e-out),visibility 0s}
 .sec-i{min-height:0;overflow:hidden}
 html.fx .sec[data-open="true"] .kp li{animation:ff-rise var(--d-base) var(--e-out) backwards;animation-delay:calc(var(--d-fast) / 2 + var(--i,0) * var(--step))}
+
+/* ---------- (i) Heatmap: the squares appear in a ripple that starts at the weakest topic. Plan: the days slide in; a day that changed shows its earlier length. ---------- */
+@keyframes ff-cell{from{opacity:0;transform:scale(.55)}to{opacity:1;transform:none}}
+@keyframes ff-day{from{opacity:0;transform:translateX(-22px)}to{opacity:1;transform:none}}
+html.fx .sq{animation:ff-cell var(--d-base) var(--e-out) backwards;animation-delay:calc(min(var(--r,0),8) * var(--step) + 60ms)}
+html.fx .wk-day{animation:ff-day var(--d-slow) var(--e-out) backwards;animation-delay:calc(var(--k,0) * var(--step))}
+.wk-day:nth-child(2){--k:1}.wk-day:nth-child(3){--k:2}.wk-day:nth-child(4){--k:3}.wk-day:nth-child(5){--k:4}.wk-day:nth-child(6){--k:5}.wk-day:nth-child(7){--k:6}
+.rebuilt{margin-top:8px;max-width:560px}
+.was{margin:12px 14px 0;font-family:'Barlow Condensed',sans-serif;font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:1rem}
+.was s{opacity:.7}
+html.fx .was b{display:inline-block;animation:ff-stamp var(--d-base) var(--e-spring) 200ms backwards}
