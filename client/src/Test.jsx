@@ -3,30 +3,37 @@ import { api, session } from "./api.js"; import { t } from "./i18n.js"; import {
 import { Certainty, Fail, Options, Strip } from "./parts.jsx"; import { Flag, Ticket, sz, plural } from "./ui.jsx"; import Feedback from "./Feedback.jsx";
 import { byTopic, fmt, summarise } from "./session.js";
 
-const KEY = "ff.test", uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
-// A paper saved on the explanation screen is shown again at that question, so the log is cut back to the questions finished.
-const readSaved = () => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s && s.i < s.qs.length + 1 ? { ...s, log: s.log.slice(0, s.i) } : null; } catch { return null; } };
-export const savedTest = readSaved; export const clearSavedTest = () => localStorage.removeItem(KEY);
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
+import { answerPending, discardDraft, readDraft, resumeLine, writeDraft } from "./testdraft.js";
+export const savedTest = () => readDraft(localStorage); export const clearSavedTest = () => discardDraft(localStorage);
 const toPractice = () => { location.hash = "#app/practice"; };
 
 export default function Test() {
-  const saved = useMemo(readSaved, []), s = useAsync(() => (saved ? Promise.resolve(null) : api("/decks")), []);
-  if (!saved && s.loading) return <p role="status" className="sub">Loading questions…</p>;
+  const draft = useMemo(savedTest, []), [use, setUse] = useState(draft ? "ask" : "new"), saved = use === "resume" ? draft : null, s = useAsync(() => (use === "new" ? api("/decks") : Promise.resolve(null)), [use]);
+  if (use === "ask") return (<div className="stack" style={{ maxWidth: 560 }}><Flag tone="amber">Test in progress</Flag><h1 className="H h1" style={sz(40, 72)}>A paper is waiting</h1><p className="sub">{resumeLine(draft)}</p>
+    <div className="row"><div className="tk-wrap" style={{ flex: "1 1 260px" }}><Ticket onClick={() => setUse("resume")}>Resume test</Ticket></div><button type="button" className="lk" onClick={() => { clearSavedTest(); setUse("new"); }}>Discard it and start a new test</button></div>
+    <p className="help">Your answers stay on this device until you submit the paper or discard it.</p></div>);
+  if (!saved && !s.error && (s.loading || !s.data)) return <p role="status" className="sub">Loading questions…</p>;
   if (!saved && s.error) return <Fail m={s.error} />;
   const qs = saved ? saved.qs : s.data.filter(d => d.status === "ready").flatMap(d => (d.mcqs || []).map((m, i) => ({ ...m, deck: d._id, i }))).slice(0, 10);
   if (!qs.length) return (<div className="stack" style={{ maxWidth: 560 }}><h1 className="H h1" style={sz(40, 72)}>No questions yet</h1><p className="sub">Add study material first. The questions are written from it.</p>
     <div className="row"><div className="tk-wrap" style={{ flex: "1 1 260px" }}><Ticket href="#app/materials">Add study material</Ticket></div><a className="lk" href="#app/practice">Back to Practice</a></div></div>);
-  return <Paper init={saved || { attempt: uid(), qs, i: 0, log: [] }} resumed={!!saved && saved.i > 0} />;
+  return <Paper init={saved || { attempt: uid(), qs, i: 0, log: [], elapsed: 0 }} resumed={!!saved && (saved.i > 0 || saved.log.length > 0)} />;
 }
 
 function Paper({ init, resumed }) {
   const { attempt, qs } = init;
-  const [i, setI] = useState(init.i), [log, setLog] = useState(init.log), [step, setStep] = useState("choose"), [pick, setPick] = useState(null), [level, setLevel] = useState(0), [why, setWhy] = useState("");
-  const [busy, setBusy] = useState(false), [score, setScore] = useState(null), [err, setErr] = useState(""), [status, setStatus] = useState(resumed ? "Resumed where you stopped." : ""), certRef = useRef();
+  const pending = answerPending(init) ? init.log[init.i] : null; // an answer was given and its explanation was on screen when the page closed
+  const [i, setI] = useState(init.i), [log, setLog] = useState(init.log), [step, setStep] = useState(pending ? "review" : "choose"), [pick, setPick] = useState(pending ? pending.chosen : null), [level, setLevel] = useState(pending ? pending.level : 0), [why, setWhy] = useState("");
+  const [busy, setBusy] = useState(false), [score, setScore] = useState(null), [err, setErr] = useState(""), [status, setStatus] = useState(resumed ? "Resumed where you stopped." : ""), certRef = useRef(), began = useRef(Date.now() - (init.elapsed || 0) * 1000), secs = () => (Date.now() - began.current) / 1000, latest = useRef();
   const done = i >= qs.length, q = qs[i];
   useGround(done ? "crimson" : null);
   const head = useStepFocus(`${i}-${step}-${done}`);
-  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify({ attempt, qs, i, log })); setStatus("Saved on this device just now. Not yet submitted."); } catch { setStatus("Could not save on this device."); } }, [i, log]);
+  latest.current = { attempt, qs, i, log };
+  const keep = () => writeDraft(localStorage, { ...latest.current, elapsed: secs() });
+  const opened = useRef(true);
+  useEffect(() => { const ok = keep(); if (opened.current && resumed) { opened.current = false; if (ok) return; } opened.current = false; setStatus(ok ? "Saved on this device just now. Not yet submitted." : "Could not save on this device."); }, [i, log]); // each answer is kept as it is given
+  useEffect(() => { const id = setInterval(keep, 15000); return () => clearInterval(id); }, []); // the time spent is kept too
   useEffect(() => { if (pick !== null && step === "choose") certRef.current?.focus(); }, [pick === null]);
   const next = () => { setI(i + 1); setStep("choose"); setPick(null); setLevel(0); setWhy(""); setErr(""); };
   // Tapping a level locks the answer in. The explanation shows at once, as in practice.
@@ -35,9 +42,9 @@ function Paper({ init, resumed }) {
   async function cont(note) { if (note) { try { await api("/reflections", { method: "POST", json: { text: note } }); } catch { /* the answer is already kept on this device */ } } next(); }
   async function update() {
     setBusy(true); setErr("");
-    try { const res = await api("/test/submit", { method: "POST", json: { attempt, topics: byTopic(log), answers: log } }); localStorage.removeItem(KEY);
+    try { const res = await api("/test/submit", { method: "POST", json: { attempt, topics: byTopic(log), answers: log, elapsed: Math.round(secs()) } }); clearSavedTest();
       if (res?.score && res.score.rule !== "generic") { setScore(res.score); setBusy(false); } else location.hash = "#app/plan"; } // an exam rule has its own marks: show them before leaving
-    catch (e) { if (e.status === 409) { localStorage.removeItem(KEY); location.hash = "#app/plan"; return; } setErr(e.message); setBusy(false); } // 409: this same paper is already being saved
+    catch (e) { if (e.status === 409) { clearSavedTest(); location.hash = "#app/plan"; return; } setErr(e.message); setBusy(false); } // 409: this same paper is already being saved
   }
   const exit = <div style={{ marginTop: 20 }}><button type="button" className="lk" onClick={toPractice}>{t("Save and exit test")}</button><p className="help" role="status" style={{ marginTop: 2 }}>{status}</p></div>;
 
@@ -58,7 +65,7 @@ function Paper({ init, resumed }) {
 
   const head1 = <div className="pcount"><div className="N" aria-hidden="true">{i + 1} / {qs.length}</div><span className="E"><span className="hl" style={{ padding: "4px 8px", margin: 0 }}>Mock test</span></span></div>;
   const strip = <Strip n={i} total={qs.length} label={`Question ${i + 1} of ${qs.length}`} />;
-  if (step === "review") return <Feedback item={q} pick={pick} level={level} n={i} total={qs.length} last={i + 1 === qs.length} headRef={head} onType={chooseType} onContinue={cont} finishLabel="See my result" />;
+  if (step === "review") return (<><Feedback item={q} pick={pick} level={level} n={i} total={qs.length} last={i + 1 === qs.length} headRef={head} onType={chooseType} onContinue={cont} finishLabel="See my result" /><p className="help" role="status" style={{ marginTop: 14 }}>{status}</p></>);
   return (<div className="cols" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section>{head1}{strip}
     <div className="qtopic">{q.topic}</div><h1 ref={head} tabIndex={-1} className="qtext">{q.q}</h1>
     <div style={{ marginTop: 26, maxWidth: 760 }}><Options options={q.options} pick={pick} onPick={v => { setPick(v); setErr(""); }} /></div>

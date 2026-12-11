@@ -85,7 +85,7 @@ const Attempt = mongoose.model("Attempt", new mongoose.Schema({ user: mongoose.T
   chosen: Number, right: Boolean, certainty: Number, errorType: String, kind: String, outcome: String, marks: Number, penalty: Number, at: { type: Date, default: Date.now } }));
 // The marks of one paper under the learner's exam rule. One document per attempt; written with an upsert, so a repeat changes nothing.
 const Score = mongoose.model("Score", new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, rule: String, exam: String, marks: Number, penalty: Number, net: Number, maxMarks: Number,
-  correct: Number, wrong: Number, unattempted: Number, at: { type: Date, default: Date.now } }));
+  correct: Number, wrong: Number, unattempted: Number, seconds: Number, planned: { type: Boolean, default: false }, at: { type: Date, default: Date.now } }));
 const cleanAnswers = list => (Array.isArray(list) ? list : []).slice(0, 200).filter(a => a && typeof a === "object").map(a => ({ topic: plain(a.topic, 120), deck: str(a.deck, 40),
   qIndex: Number.isFinite(+a.i) ? Math.floor(+a.i) : -1, chosen: Number.isFinite(+a.chosen) ? Math.floor(+a.chosen) : -1, right: !!a.right,
   certainty: [1, 2, 3].includes(+a.level) ? +a.level : 0, errorType: ERROR_TYPES.includes(a.errorType) ? a.errorType : undefined, kind: a.kind === "recall" ? "recall" : "mixed" })).filter(a => a.topic && a.certainty);
@@ -306,7 +306,8 @@ async function storeAttempt(uid, attempt, topics, answers, extra) { // "stored",
   if (attempt && await Result.exists({ user: uid, attempt })) return "duplicate";
   try { await Result.insertMany(cleanTopics(topics).map(t => ({ ...t, user: uid, attempt }))); } catch (e) { if (attempt && dup(e)) return "duplicate"; throw e; }
   await saveAnswers(uid, attempt, answers, extra); return "stored"; }
-const BUSY_ATTEMPT = { error: "That submission is already being saved." };
+const BUSY_ATTEMPT = { error: "That submission is already being saved." }, SUBMITTED = { error: "That paper has already been submitted.", submitted: true };
+const seconds = v => (Number.isFinite(v) && v >= 0 && v <= 86400 ? Math.floor(v) : undefined); // time spent on a paper, at most a day
 app.post("/api/results", guard, async (q, r) => { const attempt = str(q.body.attempt, 60), release = claim("results", q.uid, attempt);
   if (!release) return r.status(409).json(BUSY_ATTEMPT);
   try { if (await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers) === "duplicate") return r.json({ ok: true, duplicate: true });
@@ -337,15 +338,18 @@ app.post("/api/test/submit", guard, planLimit, async (q, r) => { const attempt =
   if (!release) return r.status(409).json(BUSY_ATTEMPT);
   try {
     const me = await User.findById(q.uid); if (!me?.examDate) return r.status(400).json({ error: "Set your exam date first." });
+    // A paper whose plan was built is finished: sending it again is refused. One whose plan failed can be sent again, to build the plan.
+    if (attempt && await Score.exists({ user: me._id, attempt, planned: true })) return r.status(409).json(SUBMITTED);
     const marked = await scoreAnswers(me, q.body.answers);
     const stored = await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers, marked.extra);
     const { questions: _perQuestion, ...total } = marked.score;
-    if (stored === "stored") await Score.updateOne({ user: me._id, attempt }, { $setOnInsert: { ...total, exam: me.exam, user: me._id, attempt, at: new Date() } }, { upsert: true });
+    if (stored === "stored") await Score.updateOne({ user: me._id, attempt }, { $setOnInsert: { ...total, exam: me.exam, user: me._id, attempt, seconds: seconds(q.body.elapsed), at: new Date() } }, { upsert: true });
     const read = await readAnswers(me._id);
     const all = await Result.aggregate([{ $match: { user: me._id } }, { $group: { _id: "$topic", correct: { $sum: "$correct" }, total: { $sum: "$total" }, confidentWrong: { $sum: "$confidentWrong" } } }]);
     me.plan = { source: "agents", ...await agents("/plan", { examDate: me.examDate.toISOString().slice(0, 10), today: localDate(me.timezone), language: me.language,
       topics: all.map(a => ({ topic: a._id, correct: a.correct, total: a.total, confidentWrong: a.confidentWrong, ...(read.topics[a._id] || {}) })), notes: (me.reflections || []).slice(-3).map(x => x.text) }) };
-    await me.save(); r.json({ ...me.plan, score: stored === "stored" ? { ...total, line: marked.rule.line } : null });
+    await me.save(); if (attempt) await Score.updateOne({ user: me._id, attempt }, { $set: { planned: true } });
+    r.json({ ...me.plan, score: stored === "stored" ? { ...total, line: marked.rule.line } : null });
   } catch (e) { r.status(e instanceof UserError ? 502 : 500).json({ error: shown(e, "The test could not be saved or the plan could not be rebuilt. Try again.") }); }
   finally { release(); } });
 
