@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.js"; import { t } from "./i18n.js"; import { share } from "./rooms.js"; import { useAsync, useGround, useStepFocus } from "./hooks.js";
 import { Certainty, Fail, Options, Strip } from "./parts.jsx"; import { Flag, Skeleton, Stamp, Ticket, sz, plural } from "./ui.jsx"; import { isStill } from "./nav.js";
-import { CERTAINTY, byTopic, fmt, gradeFor, summarise } from "./session.js"; import Feedback from "./Feedback.jsx";
+import { CERTAINTY, GRADES, byTopic, fmt, recalled, summarise } from "./session.js"; import Feedback from "./Feedback.jsx";
 
 const KEY = "ff.session", labelOf = l => t(CERTAINTY[l - 1].label).toLowerCase();
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
@@ -44,11 +44,11 @@ function Run({ init, resumed }) {
   useEffect(() => { if (pick !== null && step === "ask") certRef.current?.focus({ preventScroll: false }); }, [pick === null]);
 
   async function recallLevel(l) { setLevel(l); setStep("check"); }
-  async function answer(yes) {
+  async function answer(grade) {
     setBusy(true); setErr("");
-    try { await api("/review", { method: "POST", json: { deck: item.deck, card: item.id, grade: gradeFor(yes, level), certainty: level } });
-      setLog([...log, { topic: item.topic, level, right: yes, kind: "recall", deck: item.deck }]);
-      if (!isStill()) { setStamp(yes ? "Known" : "To revisit"); await new Promise(r => setTimeout(r, 260)); setStamp(""); } // the rating is stamped on the card before the next one arrives
+    try { await api("/review", { method: "POST", json: { deck: item.deck, card: item.id, grade, certainty: level } });
+      setLog([...log, { topic: item.topic, level, right: recalled(grade), kind: "recall", deck: item.deck }]);
+      if (!isStill()) { setStamp(recalled(grade) ? GRADES[grade].label : "To revisit"); await new Promise(r => setTimeout(r, 260)); setStamp(""); } // the rating is stamped on the card before the next one arrives
       next(); }
     catch (e) { setErr(e.message); } setBusy(false);
   }
@@ -91,8 +91,8 @@ function Run({ init, resumed }) {
     return (<div key={n} className="cols q-in" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
       <div className="qtopic">Card · {item.topic}</div><p className="qtext sm">{item.q}</p>
       <div className="answer" style={{ marginTop: 22 }}><div className="lab acc" style={{ fontSize: "1.125rem" }}>{t("Answer")}</div><p className="a">{item.a}</p>{stamp && <Stamp tone="acc" role="status">{stamp}</Stamp>}{mine && <p className="small" style={{ marginTop: 6 }}>Your answer: {mine}</p>}<p className="small">You were {labelOf(level)}.</p></div></section>
-      <aside style={{ paddingTop: 88 }}><h1 ref={head} tabIndex={-1} style={{ fontSize: "1.375rem" }}>Did you have it?</h1>
-        <div className="rl" role="group" aria-label="Did you have it?" style={{ marginTop: 14 }}><button type="button" disabled={busy} onClick={() => answer(false)}><span className="nm lb">I did not know it</span></button><button type="button" disabled={busy} onClick={() => answer(true)}><span className="nm lb">I knew it</span></button></div>
+      <aside style={{ paddingTop: 88 }}><h1 ref={head} tabIndex={-1} style={{ fontSize: "1.375rem" }}>How well did you recall it?</h1>
+        <div className="rl grades" role="group" aria-label="Rate your recall">{GRADES.map(g => <button type="button" key={g.grade} disabled={busy} onClick={() => answer(g.grade)} title={g.hint}><span className="nm lb">{g.label}</span><span className="small">{g.hint}</span></button>)}</div>
         {err && <div style={{ marginTop: 14 }}><Fail m={err} /></div>}{exit}</aside></div>);
   }
 

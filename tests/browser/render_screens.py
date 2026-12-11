@@ -109,8 +109,8 @@ def main(mode):
         # session: recall then mixed
         go(p, "#app/session?new=1&minutes=25&mode=both"); p.wait_for_timeout(500); shot(p, "15-session-recall-ask")
         p.get_by_role("button", name="Fairly sure").first.click(); shot(p, "16-session-recall-check")
-        p.get_by_role("button", name="I knew it").first.click(); p.get_by_role("button", name="Guessing").first.click(); p.get_by_role("button", name="I did not know it").first.click()
-        p.get_by_role("button", name="Certain").first.click(); p.get_by_role("button", name="I did not know it").first.click(); p.wait_for_timeout(400)
+        p.get_by_role("button", name="Good").first.click(); p.get_by_role("button", name="Guessing").first.click(); p.get_by_role("button", name="Again").first.click()
+        p.get_by_role("button", name="Certain").first.click(); p.get_by_role("button", name="Again").first.click(); p.wait_for_timeout(400)
         shot(p, "17-session-mixed-ask")
         p.locator(".op").nth(1).click(); shot(p, "18-session-mixed-certainty")
         p.get_by_role("button", name="Certain").first.click(); shot(p, "19-session-feedback-wrong")

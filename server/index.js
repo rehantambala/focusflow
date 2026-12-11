@@ -2,7 +2,7 @@ import dotenv from "dotenv"; import { fileURLToPath } from "url"; dotenv.config(
 import express from "express"; import "express-async-errors"; import http from "http"; import cors from "cors"; import multer from "multer";
 import { Server } from "socket.io"; import mongoose from "mongoose"; import jwt from "jsonwebtoken"; import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library"; import { extractText, getDocumentProxy } from "unpdf"; import { YoutubeTranscript } from "youtube-transcript";
-import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3"; import { createEmptyCard, fsrs, generatorParameters, Rating } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js";
+import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3"; import { createEmptyCard, fsrs, generatorParameters } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, validGrade } from "./fsrs.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./security.js";
 import { MongoStore } from "./ratestore.js";
@@ -254,13 +254,13 @@ app.get("/api/decks", guard, async (q, r) => r.json(await Deck.find({ user: q.ui
 app.get("/api/today", guard, async (q, r) => { const me = await User.findById(q.uid), d = localDate(me.timezone);
   const due = (await Deck.find({ user: q.uid, status: "ready" })).flatMap(k => k.cards.filter(c => c.due <= new Date()).map(c => ({ deck: k.id, id: c.id, q: c.q, a: c.a, topic: c.topic })));
   r.json({ day: me.plan?.days?.find(x => x.date === d) || null, due }); });
-app.post("/api/review", guard, async (q, r) => { const { deck, card, grade, certainty = 0 } = q.body; // grade 0 again, 2 good, 3 easy
-  if (!oid(deck) || !oid(card) || ![0, 2, 3].includes(grade) || ![0, 1, 2, 3].includes(certainty)) return r.status(400).json({ error: "That review could not be read." });
+app.post("/api/review", guard, async (q, r) => { const { deck, card, grade, certainty = 0 } = q.body; // grade 0 again, 1 hard, 2 good, 3 easy
+  if (!oid(deck) || !oid(card) || !validGrade(grade) || ![0, 1, 2, 3].includes(certainty)) return r.status(400).json({ error: "That review could not be read." });
   const k = await Deck.findOne({ _id: deck, user: q.uid }), c = k?.cards.id(card); if (!c) return r.sendStatus(404);
   const now = Date.now(), wasRecheck = c.recheck && +c.recheck <= now, confidentError = grade === 0 && certainty >= 2;
   // FSRS keeps the memory state (stability and difficulty) of every card; the next date comes from the learner's own history.
   const state = c.memory ? { ...c.memory, due: new Date(c.memory.due), last_review: c.memory.last_review ? new Date(c.memory.last_review) : undefined } : createEmptyCard(new Date(c.due));
-  const next = scheduler.next(state, new Date(now), { 0: Rating.Again, 2: Rating.Good, 3: Rating.Easy }[grade]).card;
+  const next = scheduler.next(state, new Date(now), RATING_OF[grade]).card;
   c.memory = JSON.parse(JSON.stringify(next)); c.interval = next.scheduled_days; c.due = new Date(next.due);
   // A card is never scheduled beyond the day before the exam, so the last days are for revision.
   const me = await User.findById(q.uid), cap = me?.examDate ? +me.examDate - 864e5 : 0;

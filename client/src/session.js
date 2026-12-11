@@ -6,7 +6,9 @@ export const CERTAINTY = [
 ];
 const MARKS = { 1: [1, 0], 2: [2, -2], 3: [3, -6] };
 export const mark = (level, right) => MARKS[level][right ? 0 : 1];
-export const gradeFor = (yes, level) => (yes ? (level === 3 ? 3 : 2) : 0);
+// The four ratings after a card is turned over. The numbers are what the server stores and match FSRS: 0 Again, 1 Hard, 2 Good, 3 Easy.
+export const GRADES = [{ grade: 0, label: "Again", hint: "I did not know it" }, { grade: 1, label: "Hard", hint: "I recalled it with difficulty" }, { grade: 2, label: "Good", hint: "I recalled it" }, { grade: 3, label: "Easy", hint: "I recalled it at once" }];
+export const recalled = grade => grade > 0; // anything but Again counts as remembered
 export const fmt = n => (n < 0 ? `\u2212${-n}` : String(n));
 export const signed = m => (m > 0 ? `+${m}` : m < 0 ? `\u2212${-m}` : "0");
 
@@ -22,6 +24,9 @@ export function byTopic(log) {
     o.total++; o.correct += x.right ? 1 : 0; o.confidentWrong += x.level >= 2 && !x.right ? 1 : 0; });
   return Object.values(t);
 }
+
+// True when at least one material is ready to study from. Without one the plan cannot be built, so the page offers the upload instead.
+export const hasReadyMaterial = decks => Array.isArray(decks) && decks.some(d => d && d.status === "ready");
 
 // A key that changes when the timetable is rebuilt, and not when the learner moves, skips or completes one day: the source, the number of days, the first date and the weak topics.
 export const planKey = p => (p && Array.isArray(p.days) && p.days.length ? [p.source || "", p.days.length, p.days[0].date, (p.weakTopics || []).map(w => w.topic).join(",")].join("|") : "");

@@ -1,6 +1,6 @@
-import assert from "node:assert/strict"; import { fmt, mark, gradeFor, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, suggestError, verdictFlag, letter, ERROR_TYPES, LENGTHS, workFirst, planKey } from "./session.js";
+import assert from "node:assert/strict"; import { fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, suggestError, verdictFlag, letter, ERROR_TYPES, LENGTHS, workFirst, planKey, hasReadyMaterial } from "./session.js";
 assert.deepEqual([1, 2, 3].map(l => mark(l, true)), [1, 2, 3]); assert.deepEqual([1, 2, 3].map(l => mark(l, false)), [0, -2, -6]);
-assert.equal(gradeFor(false, 3), 0); assert.equal(gradeFor(true, 3), 3); assert.equal(gradeFor(true, 1), 2);
+assert.deepEqual(GRADES.map(g => g.grade), [0, 1, 2, 3]); assert.deepEqual(GRADES.map(g => g.label), ["Again", "Hard", "Good", "Easy"]); assert.deepEqual([0, 1, 2, 3].map(recalled), [false, true, true, true]);
 const log = [{ topic: "A", level: 3, right: true }, { topic: "A", level: 3, right: false }, { topic: "B", level: 1, right: false }, { topic: "B", level: 2, right: true }];
 const s = summarise(log); assert.equal(s.score, 3 - 6 + 0 + 2); assert.equal(s.right, 2); assert.equal(s.confidentWrong, 1);
 assert.deepEqual(byTopic(log), [{ topic: "A", correct: 1, total: 2, confidentWrong: 1 }, { topic: "B", correct: 1, total: 2, confidentWrong: 0 }]);
@@ -30,4 +30,5 @@ assert.equal(verdictFlag(3, false), "Certain, and incorrect"); assert.equal(verd
   const moved = plan(); moved.days[0] = day("2026-12-11", 20, "short"); assert.equal(planKey(moved), planKey(plan()));
   assert.notEqual(planKey(plan({ source: "agents" })), planKey(plan())); assert.notEqual(planKey(plan({ weakTopics: [{ topic: "A" }] })), planKey(plan()));
   assert.notEqual(planKey(plan({ days: [day("2026-12-11", 40)] })), planKey(plan())); }
+assert.equal(hasReadyMaterial([]), false); assert.equal(hasReadyMaterial(null), false); assert.equal(hasReadyMaterial([{ status: "failed" }, { status: "processing" }]), false); assert.equal(hasReadyMaterial([{ status: "failed" }, { status: "ready" }]), true);
 console.log("session tests passed");
