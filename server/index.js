@@ -2,7 +2,7 @@ import dotenv from "dotenv"; import { fileURLToPath } from "url"; dotenv.config(
 import express from "express"; import "express-async-errors"; import http from "http"; import cors from "cors"; import multer from "multer";
 import { Server } from "socket.io"; import mongoose from "mongoose"; import jwt from "jsonwebtoken"; import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library"; import { extractText, getDocumentProxy } from "unpdf"; import { YoutubeTranscript } from "youtube-transcript";
-import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3"; import { createEmptyCard, fsrs, generatorParameters } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, validGrade } from "./fsrs.js"; import { ruleFor, scoreTest } from "./exams.js";
+import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3"; import { createEmptyCard, fsrs, generatorParameters } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, validGrade } from "./fsrs.js"; import { ruleFor, scoreTest } from "./exams.js"; import { confidenceSummary, isLevel } from "./confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./security.js";
 import { MongoStore } from "./ratestore.js";
@@ -88,7 +88,7 @@ const Score = mongoose.model("Score", new mongoose.Schema({ user: mongoose.Types
   correct: Number, wrong: Number, unattempted: Number, seconds: Number, planned: { type: Boolean, default: false }, at: { type: Date, default: Date.now } }));
 const cleanAnswers = list => (Array.isArray(list) ? list : []).slice(0, 200).filter(a => a && typeof a === "object").map(a => ({ topic: plain(a.topic, 120), deck: str(a.deck, 40),
   qIndex: Number.isFinite(+a.i) ? Math.floor(+a.i) : -1, chosen: Number.isFinite(+a.chosen) ? Math.floor(+a.chosen) : -1, right: !!a.right,
-  certainty: [1, 2, 3].includes(+a.level) ? +a.level : 0, errorType: ERROR_TYPES.includes(a.errorType) ? a.errorType : undefined, kind: a.kind === "recall" ? "recall" : "mixed" })).filter(a => a.topic && a.certainty);
+  certainty: [1, 2, 3].includes(+a.level) ? +a.level : 0, errorType: ERROR_TYPES.includes(a.errorType) ? a.errorType : undefined, kind: a.kind === "recall" ? "recall" : "mixed" })).filter(a => a.topic); // certainty 0 is kept: the learner chose not to say how sure they were
 const saveAnswers = (uid, attempt, list, extra = []) => Attempt.insertMany(cleanAnswers(list).map((a, i) => ({ ...a, ...(extra[i] || {}), user: uid, attempt })));
 // Marks a paper under the learner's exam rule. The right answer is read from the learner's own decks, not from what the browser says it was.
 async function scoreAnswers(me, answers) {
@@ -104,7 +104,7 @@ async function scoreAnswers(me, answers) {
 }
 // Accuracy at each certainty level, and error types, from stored answers. The Analyst reads these, not only totals.
 const readAnswers = async uid => { const rows = await Attempt.find({ user: uid }).lean(), by = [1, 2, 3].map(l => ({ level: l, n: 0, right: 0 })), topics = {};
-  rows.forEach(x => { const b = by[x.certainty - 1]; b.n++; b.right += x.right ? 1 : 0; const t = (topics[x.topic] = topics[x.topic] || { errorTypes: {}, byCertainty: [0, 0, 0].map(() => ({ n: 0, right: 0 })) });
+  rows.filter(x => isLevel(x.certainty)).forEach(x => { const b = by[x.certainty - 1]; b.n++; b.right += x.right ? 1 : 0; const t = (topics[x.topic] = topics[x.topic] || { errorTypes: {}, byCertainty: [0, 0, 0].map(() => ({ n: 0, right: 0 })) });
     t.byCertainty[x.certainty - 1].n++; t.byCertainty[x.certainty - 1].right += x.right ? 1 : 0; if (!x.right && x.errorType) t.errorTypes[x.errorType] = (t.errorTypes[x.errorType] || 0) + 1; });
   return { by, topics }; };
 
@@ -321,6 +321,8 @@ app.get("/api/progress", guard, async (q, r) => { const rows = await Result.find
     const w = Math.floor((now - +x.at) / (7 * 864e5)); if (w >= 0 && w < 8) { o.weeks[w].correct += x.correct; o.weeks[w].total += x.total; } }); // weeks[0] is the last seven days
   r.json(Object.values(by).sort((a, b) => a.topic.localeCompare(b.topic))); });
 
+// How sure the learner said they were, over the last seven days, from stored attempts only.
+app.get("/api/confidence", guard, async (q, r) => r.json(confidenceSummary(await Attempt.find({ user: q.uid, at: { $gt: new Date(Date.now() - 7 * 864e5) } }).select("certainty right at").lean())));
 app.get("/api/calibration", guard, async (q, r) => r.json((await readAnswers(q.uid)).by));
 app.post("/api/plan/initial", guard, async (q, r) => { const me = await User.findById(q.uid);
   if (!me.examDate) return r.status(400).json({ error: "Set your exam date first." });

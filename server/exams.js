@@ -16,7 +16,7 @@ export const TYPES = ["mcq", "msq", "nat"];
 export const RULES = {
   generic: {
     id: "generic", label: "Certainty marking",
-    line: "Marking: certainty marks. A right answer earns 1, 2 or 3 by how sure you were; a wrong one costs 0, 2 or 6.",
+    line: "Marking: certainty marks. A right answer earns 1, 2 or 3 by how sure you were; a wrong one costs 0, 2 or 6. An answer without a stated certainty earns or costs nothing.",
     certainty: { right: { 1: 1, 2: 2, 3: 3 }, wrong: { 1: 0, 2: -2, 3: -6 } },
   },
   JEE_MAIN: {
@@ -75,7 +75,8 @@ export function scoreQuestion(rule, q, response, { tolerance = 0.01, certainty =
   if (isBlank(response)) return { outcome: "unattempted", marks: 0, penalty: 0, net: 0 };
   const right = isCorrect(type, q.answer, response, tolerance);
   if (rule.certainty) {
-    const level = [1, 2, 3].includes(certainty) ? certainty : 1;
+    if (![1, 2, 3].includes(certainty)) return { outcome: right ? "correct" : "wrong", marks: 0, penalty: 0, net: 0 }; // no confidence stated: no certainty marks either way
+    const level = certainty;
     if (right) { const v = rule.certainty.right[level]; return { outcome: "correct", marks: v, penalty: 0, net: v }; }
     const cost = 0 - rule.certainty.wrong[level]; return { outcome: "wrong", marks: 0, penalty: cost, net: 0 - cost };
   }
