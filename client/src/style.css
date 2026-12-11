@@ -449,3 +449,9 @@ dialog.sheet[open]{transform:none}
 dialog::backdrop{opacity:0;transition:opacity var(--d-base) var(--e-out),overlay var(--d-base) allow-discrete,display var(--d-base) allow-discrete}
 dialog[open]::backdrop{opacity:1}
 @starting-style{dialog[open]{opacity:0;transform:translateY(18px)}dialog.sheet[open]{opacity:0;transform:translateX(48px)}dialog[open]::backdrop{opacity:0}}
+
+/* ---------- (l) The scallop edge drifts slowly, one scallop at a time, on pages that are not for study. Not on practice or test screens. ---------- */
+@keyframes ff-drift{to{transform:translateX(-44px)}}
+html.fx .page:not([data-route="session"]):not([data-route="test"]) ~ .scallop,html.fx .land .scallop{background:none;overflow:hidden}
+html.fx .page:not([data-route="session"]):not([data-route="test"]) ~ .scallop::before,html.fx .land .scallop::before{content:"";display:block;width:calc(100% + 44px);height:100%;
+  background:radial-gradient(circle at 22px 22px,var(--scallop) 22px,transparent 23px) 0 0/44px 22px repeat-x;animation:ff-drift 14s linear infinite;will-change:transform}
