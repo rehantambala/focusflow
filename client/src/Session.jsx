@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.js"; import { t } from "./i18n.js"; import { share } from "./rooms.js"; import { useAsync, useGround, useStepFocus } from "./hooks.js";
-import { Certainty, Fail, Options, Strip } from "./parts.jsx"; import { Flag, Ticket, sz, plural } from "./ui.jsx";
+import { Certainty, Fail, Options, Strip } from "./parts.jsx"; import { Flag, Stamp, Ticket, sz, plural } from "./ui.jsx"; import { isStill } from "./nav.js";
 import { CERTAINTY, byTopic, fmt, gradeFor, summarise } from "./session.js"; import Feedback from "./Feedback.jsx";
 
 const KEY = "ff.session", labelOf = l => t(CERTAINTY[l - 1].label).toLowerCase();
@@ -28,7 +28,7 @@ function Run({ init, resumed }) {
   const { attempt, queue } = init;
   const [n, setN] = useState(init.n), [log, setLog] = useState(init.log), [step, setStep] = useState("ask"), [mine, setMine] = useState(""), [level, setLevel] = useState(0);
   const [pick, setPick] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [note, setNote] = useState("");
-  const [saved, setSaved] = useState(false), [stored, setStored] = useState("pending"), [status, setStatus] = useState(resumed ? "Resumed where you stopped." : "");
+  const [stamp, setStamp] = useState(""), [saved, setSaved] = useState(false), [stored, setStored] = useState("pending"), [status, setStatus] = useState(resumed ? "Resumed where you stopped." : "");
   const certRef = useRef(), sent = useRef(false), item = queue[n], finished = n >= queue.length;
   useGround(finished ? "crimson" : null);
   const head = useStepFocus(`${n}-${step}-${finished}`);
@@ -47,7 +47,9 @@ function Run({ init, resumed }) {
   async function answer(yes) {
     setBusy(true); setErr("");
     try { await api("/review", { method: "POST", json: { deck: item.deck, card: item.id, grade: gradeFor(yes, level), certainty: level } });
-      setLog([...log, { topic: item.topic, level, right: yes, kind: "recall", deck: item.deck }]); next(); }
+      setLog([...log, { topic: item.topic, level, right: yes, kind: "recall", deck: item.deck }]);
+      if (!isStill()) { setStamp(yes ? "Known" : "To revisit"); await new Promise(r => setTimeout(r, 260)); setStamp(""); } // the rating is stamped on the card before the next one arrives
+      next(); }
     catch (e) { setErr(e.message); } setBusy(false);
   }
   // Tapping a level locks the answer in and shows the explanation straight away.
@@ -81,20 +83,20 @@ function Run({ init, resumed }) {
   }
 
   if (item.kind === "recall") {
-    if (step === "ask") return (<div className="cols" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
+    if (step === "ask") return (<div key={n} className="cols q-in" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
       <div className="qtopic">Card · {item.topic}</div><h1 ref={head} tabIndex={-1} className="qtext">{item.q}</h1>
       <div className="field" style={{ marginTop: 24, maxWidth: 760 }}><label className="fd" htmlFor="mine">Write or say your answer first</label><textarea id="mine" className="in" value={mine} onChange={e => setMine(e.target.value)} /></div></section>
       <aside style={{ paddingTop: 88 }}><Certainty value={level} onChange={recallLevel} groupRef={certRef} hint="Write your answer first, then tap one. The answer appears when you choose." />{err && <Fail m={err} />}
         <div className="rule acc" style={{ marginTop: 36, paddingTop: 10 }}><strong>Why this card:</strong> it is due. How soon it returns depends on your answer and how sure you were.</div>{exit}</aside></div>);
-    return (<div className="cols" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
+    return (<div key={n} className="cols q-in" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
       <div className="qtopic">Card · {item.topic}</div><p className="qtext sm">{item.q}</p>
-      <div className="answer" style={{ marginTop: 22 }}><div className="lab acc" style={{ fontSize: "1.125rem" }}>{t("Answer")}</div><p className="a">{item.a}</p>{mine && <p className="small" style={{ marginTop: 6 }}>Your answer: {mine}</p>}<p className="small">You were {labelOf(level)}.</p></div></section>
+      <div className="answer" style={{ marginTop: 22 }}><div className="lab acc" style={{ fontSize: "1.125rem" }}>{t("Answer")}</div><p className="a">{item.a}</p>{stamp && <Stamp tone="acc" role="status">{stamp}</Stamp>}{mine && <p className="small" style={{ marginTop: 6 }}>Your answer: {mine}</p>}<p className="small">You were {labelOf(level)}.</p></div></section>
       <aside style={{ paddingTop: 88 }}><h1 ref={head} tabIndex={-1} style={{ fontSize: "1.375rem" }}>Did you have it?</h1>
         <div className="rl" role="group" aria-label="Did you have it?" style={{ marginTop: 14 }}><button type="button" disabled={busy} onClick={() => answer(false)}><span className="nm lb">I did not know it</span></button><button type="button" disabled={busy} onClick={() => answer(true)}><span className="nm lb">I knew it</span></button></div>
         {err && <div style={{ marginTop: 14 }}><Fail m={err} /></div>}{exit}</aside></div>);
   }
 
-  if (step === "ask") return (<div className="cols" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
+  if (step === "ask") return (<div key={n} className="cols q-in" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
     <div className="qtopic">{item.topic}</div><h1 ref={head} tabIndex={-1} className="qtext">{item.q}</h1>
     <div style={{ marginTop: 26, maxWidth: 760 }}><Options options={item.options} pick={pick} onPick={v => { setPick(v); setErr(""); }} /></div></section>
     <aside style={{ paddingTop: 88 }}>{pick === null ? <p className="sub" style={{ fontSize: "1.125rem" }}>Choose an answer. Then say how sure you are, and the explanation appears.</p>
