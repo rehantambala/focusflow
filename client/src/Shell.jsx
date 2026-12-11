@@ -5,7 +5,7 @@ import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as re
 import Logo from "./Logo.jsx"; import { Count, Flag, Skeleton, Stamp, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
 import { GROUND_OF, isEvening } from "./tokens.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
-import { LENGTHS, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst } from "./session.js";
+import { LENGTHS, confidenceLine, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst } from "./session.js";
 import { cleanPoints } from "./points.js";
 
 const NAV = [["today", "Today"], ["plan", "Plan"], ["progress", "Progress"], ["materials", "Materials"]], DOCK = NAV.slice(0, 3);
@@ -263,9 +263,9 @@ const shade = (c, n) => (!n ? "sx" : c / n < .25 ? "s0" : c / n < .5 ? "s1" : c 
 const weeksFor = rows => { const oldest = Math.max(3, ...rows.flatMap(r => (r.weeks || []).map((w, i) => (w.total ? i : -1)))); return Array.from({ length: oldest + 1 }, (_, i) => oldest - i); };
 const weekName = w => w === 0 ? "the last seven days" : w === 1 ? "one week earlier" : `${w} weeks earlier`;
 function Progress() {
-  const s = useAsync(() => Promise.all([api("/progress"), api("/calibration")]), []);
+  const s = useAsync(() => Promise.all([api("/progress"), api("/calibration"), api("/confidence")]), []);
   if (s.loading) return <Load>Loading evidence…</Load>; if (s.error) return <Fail m={s.error} />;
-  const [rows, cal] = s.data, WEEKS = weeksFor(rows);
+  const [rows, cal, conf] = s.data, WEEKS = weeksFor(rows);
   const weakest = Math.max(0, rows.reduce((b, r, i) => (r.total && (rows[b].total === 0 || r.correct / r.total < rows[b].correct / rows[b].total) ? i : b), 0)); // the ripple starts here, at this week
   if (!rows.length) return (<><Title m={44} x={84}>Progress</Title><div style={{ marginTop: 24 }}><Empty title="No practice evidence yet." text="Finish a session or a mock test and your results appear here, by topic." actions={<Ticket href="#app/practice">Go to Practice</Ticket>} /></div></>);
   const all = rows.reduce((a, r) => ({ c: a.c + r.correct, t: a.t + r.total, e: a.e + r.confidentWrong }), { c: 0, t: 0, e: 0 }), first = workFirst(rows);
@@ -281,7 +281,8 @@ function Progress() {
     <aside style={{ paddingTop: 36 }}>{first.length > 0 && <><h2 className="lab acc">Work on these first</h2><ol className="work rule" style={{ marginTop: 6 }}>{first.map((r, i) => <li key={r.topic}><div className="N">{i + 1}&nbsp; {r.topic}</div><div>{pc(r.correct, r.total)} right in {plural(r.total, "answer", "answers")}{r.confidentWrong ? `; ${plural(r.confidentWrong, "confident error", "confident errors")}` : ""}.</div></li>)}</ol></>}
       <h2 className="lab acc" style={{ marginTop: 30 }}>Certainty and accuracy</h2>
       <div className="cal">{(cal || []).map(c => <div key={c.level}><div className="N">{c.n ? <Count n={Math.round(c.right / c.n * 100)} format={v => Math.round(v) + "%"} /> : "–"}</div><div className="small">{["Guessing", "Fairly sure", "Certain"][c.level - 1]}</div><div className="tiny">{c.n ? `${c.right} of ${c.n}` : "no answers"}</div></div>)}</div>
-      <p className="small" style={{ marginTop: 10 }}>{sure == null ? "Five or more answers at the Certain level are needed before this can be read fairly." : sure >= 80 ? `When you say Certain, you are right ${sure}% of the time. That matches what Certain should mean.` : `When you say Certain, you are right ${sure}% of the time. Certain should mean more than four in five, so slow down on answers that only feel sure.`} These figures are calculated from your own answers.</p></aside></div>);
+      <p className="small" style={{ marginTop: 10 }}>{sure == null ? "Five or more answers at the Certain level are needed before this can be read fairly." : sure >= 80 ? `When you say Certain, you are right ${sure}% of the time. That matches what Certain should mean.` : `When you say Certain, you are right ${sure}% of the time. Certain should mean more than four in five, so slow down on answers that only feel sure.`} These figures are calculated from your own answers.</p>
+      {conf?.stated > 0 && <p className="small" style={{ marginTop: 10 }} data-confidence>{confidenceLine(conf)}</p>}</aside></div>);
 }
 
 /* ---------- Rooms ---------- */

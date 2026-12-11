@@ -1,4 +1,4 @@
-import assert from "node:assert/strict"; import { fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, suggestError, verdictFlag, letter, ERROR_TYPES, LENGTHS, workFirst, planKey, hasReadyMaterial } from "./session.js";
+import assert from "node:assert/strict"; import { fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, suggestError, verdictFlag, letter, ERROR_TYPES, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine } from "./session.js";
 assert.deepEqual([1, 2, 3].map(l => mark(l, true)), [1, 2, 3]); assert.deepEqual([1, 2, 3].map(l => mark(l, false)), [0, -2, -6]);
 assert.deepEqual(GRADES.map(g => g.grade), [0, 1, 2, 3]); assert.deepEqual(GRADES.map(g => g.label), ["Again", "Hard", "Good", "Easy"]); assert.deepEqual([0, 1, 2, 3].map(recalled), [false, true, true, true]);
 const log = [{ topic: "A", level: 3, right: true }, { topic: "A", level: 3, right: false }, { topic: "B", level: 1, right: false }, { topic: "B", level: 2, right: true }];
@@ -32,3 +32,15 @@ assert.equal(verdictFlag(3, false), "Certain, and incorrect"); assert.equal(verd
   assert.notEqual(planKey(plan({ days: [day("2026-12-11", 40)] })), planKey(plan())); }
 assert.equal(hasReadyMaterial([]), false); assert.equal(hasReadyMaterial(null), false); assert.equal(hasReadyMaterial([{ status: "failed" }, { status: "processing" }]), false); assert.equal(hasReadyMaterial([{ status: "failed" }, { status: "ready" }]), true);
 console.log("session tests passed");
+
+// A skipped confidence earns and costs nothing, and is counted as skipped.
+assert.equal(mark(0, true), 0); assert.equal(mark(0, false), 0); assert.equal(mark(3, false), -6);
+{ const sm = summarise([{ level: 0, right: false }, { level: 0, right: true }, { level: 3, right: true }, { level: 2, right: false }]);
+  assert.deepEqual([sm.score, sm.skipped, sm.right, sm.total, sm.confidentWrong], [1, 2, 2, 4, 1]); assert.equal(sm.by.reduce((a, b) => a + b.n, 0), 2); } // the levels count only stated answers
+assert.equal(suggestError(0, false), null); assert.equal(verdictFlag(0, true), "No certainty stated, and correct"); assert.equal(verdictFlag(3, false), "Certain, and incorrect");
+assert.deepEqual(byTopic([{ topic: "T", level: 0, right: false }]), [{ topic: "T", correct: 0, total: 1, confidentWrong: 0 }]);
+
+// The confidence line states only the figures it is given.
+assert.equal(confidenceLine({ days: 7, answers: 12, stated: 10, certainMisses: 2, sureMisses: 5 }), "In the last 7 days you stated how sure you were on 10 answers of 12. 2 answers you marked Certain were incorrect. Counting Fairly sure as well, 5 were incorrect.");
+assert.equal(confidenceLine({ days: 7, answers: 1, stated: 1, certainMisses: 1, sureMisses: 1 }), "In the last 7 days you stated how sure you were on 1 answer of 1. 1 answer you marked Certain was incorrect.");
+assert.equal(confidenceLine({ days: 7, answers: 3, stated: 3, certainMisses: 0, sureMisses: 0 }), "In the last 7 days you stated how sure you were on 3 answers of 3. None of the answers you marked Certain was incorrect.");
