@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "./api.js"; import { t } from "./i18n.js"; import { useAsync, useGround, useStepFocus } from "./hooks.js";
+import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { useAsync, useGround, useStepFocus } from "./hooks.js";
 import { Certainty, Fail, Options, Strip } from "./parts.jsx"; import { Flag, Ticket, sz, plural } from "./ui.jsx"; import Feedback from "./Feedback.jsx";
 import { byTopic, fmt, summarise } from "./session.js";
 
@@ -22,7 +22,7 @@ export default function Test() {
 function Paper({ init, resumed }) {
   const { attempt, qs } = init;
   const [i, setI] = useState(init.i), [log, setLog] = useState(init.log), [step, setStep] = useState("choose"), [pick, setPick] = useState(null), [level, setLevel] = useState(0), [why, setWhy] = useState("");
-  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [status, setStatus] = useState(resumed ? "Resumed where you stopped." : ""), certRef = useRef();
+  const [busy, setBusy] = useState(false), [score, setScore] = useState(null), [err, setErr] = useState(""), [status, setStatus] = useState(resumed ? "Resumed where you stopped." : ""), certRef = useRef();
   const done = i >= qs.length, q = qs[i];
   useGround(done ? "crimson" : null);
   const head = useStepFocus(`${i}-${step}-${done}`);
@@ -35,18 +35,22 @@ function Paper({ init, resumed }) {
   async function cont(note) { if (note) { try { await api("/reflections", { method: "POST", json: { text: note } }); } catch { /* the answer is already kept on this device */ } } next(); }
   async function update() {
     setBusy(true); setErr("");
-    try { await api("/test/submit", { method: "POST", json: { attempt, topics: byTopic(log), answers: log } }); localStorage.removeItem(KEY); location.hash = "#app/plan"; }
+    try { const res = await api("/test/submit", { method: "POST", json: { attempt, topics: byTopic(log), answers: log } }); localStorage.removeItem(KEY);
+      if (res?.score && res.score.rule !== "generic") { setScore(res.score); setBusy(false); } else location.hash = "#app/plan"; } // an exam rule has its own marks: show them before leaving
     catch (e) { if (e.status === 409) { localStorage.removeItem(KEY); location.hash = "#app/plan"; return; } setErr(e.message); setBusy(false); } // 409: this same paper is already being saved
   }
   const exit = <div style={{ marginTop: 20 }}><button type="button" className="lk" onClick={toPractice}>{t("Save and exit test")}</button><p className="help" role="status" style={{ marginTop: 2 }}>{status}</p></div>;
 
-  if (done) { const sm = summarise(log);
+  if (done) { const sm = summarise(log), rule = session.user()?.scoring;
     return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr", "--gap": "72px" }}><section><Flag tone="amber">Paper complete</Flag>
       <h1 ref={head} tabIndex={-1} className="H h1" style={{ ...sz(40, 96), marginTop: 14 }}>{sm.right} of {sm.total} right</h1>
-      <div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}>{fmt(sm.score)} marks</div>
+      {!rule || rule.id === "generic" ? <div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}>{fmt(sm.score)} marks</div>
+        : score ? <><div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}>{fmt(score.net)} of {fmt(score.maxMarks)} marks</div><p className="small" style={{ marginTop: 6 }}>{fmt(score.marks)} earned, {fmt(score.penalty)} deducted, {plural(score.unattempted, "question", "questions")} not attempted.</p></>
+        : <p className="small" style={{ marginTop: 10 }}>Marks under this rule are calculated when you submit.</p>}
+      {rule && <p className="small" style={{ marginTop: 6, maxWidth: 520 }}>{rule.line}</p>}
       <p className="sub" style={{ marginTop: 14, maxWidth: 520 }}>Your plan is rebuilt from your results across all papers. This can take a minute. Submitting again does not count this paper twice.</p>
       {err && <div style={{ marginTop: 14 }}><Fail m={err} retry={update} /></div>}
-      <div className="tk-wrap" style={{ marginTop: 22 }}><Ticket busy={busy} onClick={update}>{busy ? "Updating your plan…" : t("Update my plan")}</Ticket></div>
+      <div className="tk-wrap" style={{ marginTop: 22 }}>{score ? <Ticket href="#app/plan">Open my plan</Ticket> : <Ticket busy={busy} onClick={update}>{busy ? "Updating your plan…" : t("Update my plan")}</Ticket>}</div>
       <p style={{ marginTop: 16 }}><button type="button" className="lk" onClick={toPractice}>Back to Practice without updating</button></p></section>
       <section style={{ paddingTop: 34 }}><h2 className="lab acc">Certainty and accuracy</h2><div className="cal">{sm.by.map(b => <div key={b.level}><div className="N">{b.n ? `${b.right} of ${b.n}` : "–"}</div><div className="small">{t(b.label)}</div></div>)}</div><p className="small" style={{ marginTop: 8 }}>Answers that were right, at each level of certainty.</p>
         {sm.confidentWrong > 0 && <div className="rule acc" style={{ marginTop: 14, paddingTop: 8, borderTopColor: "#FEB914" }}><h2 className="lab acc" style={{ fontSize: "1.25rem" }}>Confident errors</h2>

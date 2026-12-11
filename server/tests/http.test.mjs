@@ -7,7 +7,7 @@ import test, { before, after } from "node:test"; import assert from "node:assert
 import { OAuth2Client } from "google-auth-library"; import { io as connect } from "socket.io-client"; import fs from "node:fs/promises";
 
 let googleReply = null; OAuth2Client.prototype.verifyIdToken = async () => { if (!googleReply) throw new Error("bad token"); return { getPayload: () => googleReply }; };
-const { server, io, User, Deck, Result, Attempt, housekeeping } = await import("../index.js");
+const { server, io, User, Deck, Result, Attempt, Score, housekeeping } = await import("../index.js");
 const COOKIE = "ff_session";
 Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true });
 const SECRET = process.env.JWT_SECRET, hex = () => new mongoose.Types.ObjectId().toHexString();
@@ -35,7 +35,7 @@ Result.deleteMany = async f => rec("Result.deleteMany", f); Attempt.deleteMany =
 let storedAttempts = new Set(), slow = 0, insertFails = null;
 Result.exists = async f => { rec("Result.exists", f); if (slow) await new Promise(r => setTimeout(r, slow)); return storedAttempts.has(f.attempt) ? { _id: 1 } : null; };
 Result.insertMany = async l => { rec("Result.insertMany", l); if (insertFails) throw insertFails; l.forEach(x => storedAttempts.add(x.attempt)); }; Attempt.insertMany = async l => rec("Attempt.insertMany", l);
-Result.createIndexes = async () => rec("Result.createIndexes");
+Result.createIndexes = async () => rec("Result.createIndexes"); Score.updateOne = async (...a) => rec("Score.updateOne", ...a);
 Attempt.find = () => q([]); Result.aggregate = async () => [];
 const reset = () => { calls.length = 0; googleReply = null; storedAttempts = new Set(); slow = 0; insertFails = null; };
 
@@ -431,4 +431,24 @@ test("a longer secret is required in production", async () => {
   assert.match(run({ JWT_SECRET: "short", AGENTS_TOKEN: "a-long-enough-token-1234" }).stderr, /JWT_SECRET is too short/);
   assert.match(run({ JWT_SECRET: "x".repeat(40), AGENTS_TOKEN: "short" }).stderr, /AGENTS_TOKEN is too short/);
   assert.equal(run({ JWT_SECRET: "x".repeat(40), AGENTS_TOKEN: "a-long-enough-token-1234" }).status, 0);
+});
+
+test("a submitted paper is marked under the learner's exam rule, from the answers in their own deck", async () => {
+  const { t, u } = sessionFor({ examDate: new Date(Date.now() + 30 * 864e5), exam: "JEE" }); reset();
+  const deckId = hex(); decks = [{ _id: deckId, id: deckId, user: u._id, status: "ready", mcqs: [{ topic: "Kinetics", answer: 2 }, { topic: "Kinetics", answer: 0 }, { topic: "Optics", answer: 1 }] }];
+  // The browser claims every answer was right; the deck says otherwise for question 1. Question 2 was never chosen.
+  const answers = [{ topic: "Kinetics", deck: deckId, i: 0, chosen: 2, right: true, level: 3, kind: "mixed" }, { topic: "Kinetics", deck: deckId, i: 1, chosen: 3, right: true, level: 2, kind: "mixed" }, { topic: "Optics", deck: deckId, i: 2, chosen: -1, right: true, level: 1, kind: "mixed" }, { topic: "Kinetics", deck: deckId, level: 2, right: true, kind: "recall" }];
+  const body = { attempt: "mock-score-1", topics: [{ topic: "Kinetics", correct: 2, total: 2 }, { topic: "Optics", correct: 1, total: 1 }], answers };
+  const res = await call("POST", "/api/test/submit", { token: t, json: body }); assert.ok([200, 502].includes(res.status), String(res.status)); // 502: no agents service here, after the marks are stored
+  const rows = seen("Attempt.insertMany")[0].args[0]; assert.deepEqual(rows.filter(x => x.kind === "mixed").map(x => [x.outcome, x.marks, x.penalty]), [["correct", 4, 0], ["wrong", -1, 1], ["unattempted", 0, 0]]);
+  assert.equal(rows.find(x => x.kind === "recall").outcome, undefined, "recall cards are not marked");
+  const sc = seen("Score.updateOne")[0].args[1].$setOnInsert; assert.deepEqual([sc.rule, sc.marks, sc.penalty, sc.net, sc.maxMarks, sc.correct, sc.wrong, sc.unattempted], ["JEE_MAIN", 4, 1, 3, 12, 1, 1, 1]);
+  assert.equal(seen("Score.updateOne")[0].args[0].attempt, "mock-score-1"); decks = [];
+});
+
+test("the profile names the marking rule for the learner's exam", async () => {
+  for (const [exam, id] of [["GATE", "GATE"], ["JEE", "JEE_MAIN"], ["NEET", "generic"]]) {
+    const { t } = sessionFor({ examDate: new Date(Date.now() + 30 * 864e5) }); const me = await call("PATCH", "/api/me", { token: t, json: { exam } });
+    assert.equal(me.status, 200, String(exam)); assert.equal(me.body.user.scoring.id, id, String(exam)); assert.match(me.body.user.scoring.line, /^Marking:/);
+  }
 });
