@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react"; import { countUp } from "./fx.js";
 // Shared building blocks: the ticket button, the flag, the arrow.
 export const Arrow = () => (<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9 H14 M10 4 L15 9 L10 14" fill="none" stroke="#FBFAF4" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>);
 // A ticket button is a <button> by default, or a link when `href` is given.
@@ -16,3 +17,9 @@ export const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 export const Stamp = ({ tone = "", children, ...p }) => <span className={`stamp ${tone}`.trim()} {...p}>{children}</span>;
 // A heading whose words rise in turn (the landing page). The words stay ordinary text for screen readers.
 export const Words = ({ children }) => String(children).split(" ").map((w, i, a) => <span key={i}><span className="w" style={{ "--i": i }}>{w}</span>{i < a.length - 1 ? " " : ""}</span>);
+// A number that counts up when it appears. It fills the span before the first paint, so there is no flash; with reduced motion it shows the final value at once.
+export function Count({ n, format }) {
+  const ref = useRef();
+  useLayoutEffect(() => countUp(ref.current, n, { format }), [n]);
+  return <span ref={ref} className="cnt" />;
+}

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { io } from "socket.io-client"; import { manualScroll, pageChanged, stamp } from "./nav.js";
 import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { useAsync, GroundCtx, useGround } from "./hooks.js"; import { Bar, Dialog, Fail } from "./parts.jsx";
 import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as resumeRoom, myKey, subscribe as watchRoom, validRoom } from "./rooms.js";
-import Logo from "./Logo.jsx"; import { Flag, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
+import Logo from "./Logo.jsx"; import { Count, Flag, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
 import { GROUND_OF, isEvening } from "./tokens.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
 import { LENGTHS, sessionShape, whyToday, workFirst } from "./session.js";
@@ -101,7 +101,7 @@ function Today() {
     <div className="E sm-only" style={{ marginTop: 12 }}>{longDay(today)}</div>
     {theme && <div className="row" style={{ marginTop: 10, gap: 10 }}><Flag>Evening mode</Flag><button type="button" className="lk" onClick={() => setPref("ff.evening", "off")}>Switch to day colours</button></div>}
     <Title m={60} x={132} style={{ marginTop: 12 }}>Today</Title>
-    {total ? <><section className="sess" aria-label="Recommended session"><div className="sess-main"><Flag tone="amber">{sv ? "In progress" : "Start here"}</Flag><div className="tp">{title}</div><div className="big">{minutes} min</div>
+    {total ? <><section className="sess" aria-label="Recommended session"><div className="sess-main"><Flag tone="amber">{sv ? "In progress" : "Start here"}</Flag><div className="tp">{title}</div><div className="big"><Count n={minutes} /> min</div>
         <div style={{ fontSize: "1.1875rem" }}>{mode === "recall" ? `${plural(recall.length, "card", "cards")}, review only` : `${plural(recall.length, "card", "cards")} and ${plural(mixed.length, "mixed question", "mixed questions")}`}</div></div>
         <div className="sess-why"><strong>{t("Why today")}:</strong> {reason}{planReason && <p style={{ marginTop: 8 }}>{planReason}</p>}</div></section>
       <div className="row" style={{ marginTop: 22, gap: "12px 28px", alignItems: "center" }}><div className="tk-wrap" style={{ flex: "1 1 320px" }}>
@@ -260,7 +260,7 @@ function Progress() {
       <div className="tiny" style={{ marginTop: 10 }}>Each square shows the number as well as the shade. Each column is a week; the last is the last seven days. A topic is secure only after correct, independent answers on a later day.</div></div></section>
     <aside style={{ paddingTop: 36 }}>{first.length > 0 && <><h2 className="lab acc">Work on these first</h2><ol className="work rule" style={{ marginTop: 6 }}>{first.map((r, i) => <li key={r.topic}><div className="N">{i + 1}&nbsp; {r.topic}</div><div>{pc(r.correct, r.total)} right in {plural(r.total, "answer", "answers")}{r.confidentWrong ? `; ${plural(r.confidentWrong, "confident error", "confident errors")}` : ""}.</div></li>)}</ol></>}
       <h2 className="lab acc" style={{ marginTop: 30 }}>Certainty and accuracy</h2>
-      <div className="cal">{(cal || []).map(c => <div key={c.level}><div className="N">{c.n ? pc(c.right, c.n) : "–"}</div><div className="small">{["Guessing", "Fairly sure", "Certain"][c.level - 1]}</div><div className="tiny">{c.n ? `${c.right} of ${c.n}` : "no answers"}</div></div>)}</div>
+      <div className="cal">{(cal || []).map(c => <div key={c.level}><div className="N">{c.n ? <Count n={Math.round(c.right / c.n * 100)} format={v => Math.round(v) + "%"} /> : "–"}</div><div className="small">{["Guessing", "Fairly sure", "Certain"][c.level - 1]}</div><div className="tiny">{c.n ? `${c.right} of ${c.n}` : "no answers"}</div></div>)}</div>
       <p className="small" style={{ marginTop: 10 }}>{sure == null ? "Five or more answers at the Certain level are needed before this can be read fairly." : sure >= 80 ? `When you say Certain, you are right ${sure}% of the time. That matches what Certain should mean.` : `When you say Certain, you are right ${sure}% of the time. Certain should mean more than four in five, so slow down on answers that only feel sure.`} These figures are calculated from your own answers.</p></aside></div>);
 }
 
