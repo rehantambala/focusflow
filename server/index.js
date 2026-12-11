@@ -2,7 +2,7 @@ import dotenv from "dotenv"; import { fileURLToPath } from "url"; dotenv.config(
 import express from "express"; import "express-async-errors"; import http from "http"; import cors from "cors"; import multer from "multer";
 import { Server } from "socket.io"; import mongoose from "mongoose"; import jwt from "jsonwebtoken"; import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library"; import { extractText, getDocumentProxy } from "unpdf"; import { YoutubeTranscript } from "youtube-transcript";
-import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3"; import { createEmptyCard, fsrs, generatorParameters } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, validGrade } from "./fsrs.js"; import { ruleFor, scoreTest } from "./exams.js"; import { confidenceSummary, isLevel } from "./confidence.js";
+import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./fsrs.js"; import { ruleFor, scoreTest } from "./exams.js"; import { confidenceSummary, isLevel } from "./confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./security.js";
 import { MongoStore } from "./ratestore.js";
@@ -62,8 +62,7 @@ app.use("/api", (q, r, n) => mongoose.connection.readyState === 1 ? n()
   : r.status(503).json({ error: "The database is not connected. Check MONGO_URL in the server's .env file and that MongoDB is running." }));
 const upload = multer({ limits: { fileSize: 25e6, files: 1, fields: 6, parts: 8, fieldSize: 100e3 } });
 const s3 = S3_BUCKET ? new S3Client({ region: process.env.AWS_REGION || "ap-south-1", ...(S3_ENDPOINT && { endpoint: S3_ENDPOINT, forcePathStyle: true }) }) : null;
-// Spaced repetition: FSRS (ts-fsrs), scheduled in whole days, aiming for 90% recall.
-const scheduler = fsrs(generatorParameters({ enable_fuzz: false, enable_short_term: false, request_retention: 0.9 }));
+// Spaced repetition: FSRS (ts-fsrs), scheduled in whole days. The target retention is in fsrs.js: the library default, rising towards the exam.
 
 const User = mongoose.model("User", new mongoose.Schema({ email: { type: String, unique: true, required: true, lowercase: true, trim: true }, hash: String,
   emailVerified: { type: Boolean, default: false }, tokenVersion: { type: Number, default: 0 }, // emailVerified: set only when Google has confirmed the address
@@ -275,10 +274,11 @@ app.post("/api/review", guard, async (q, r) => { const { deck, card, grade, cert
   const now = Date.now(), wasRecheck = c.recheck && +c.recheck <= now, confidentError = grade === 0 && certainty >= 2;
   // FSRS keeps the memory state (stability and difficulty) of every card; the next date comes from the learner's own history.
   const state = c.memory ? { ...c.memory, due: new Date(c.memory.due), last_review: c.memory.last_review ? new Date(c.memory.last_review) : undefined } : createEmptyCard(new Date(c.due));
-  const next = scheduler.next(state, new Date(now), RATING_OF[grade]).card;
+  const me = await User.findById(q.uid).select("examDate").lean();
+  const next = schedulerFor(retentionFor(me?.examDate, now)).next(state, new Date(now), RATING_OF[grade]).card; // the target retention rises towards the exam date
   c.memory = JSON.parse(JSON.stringify(next)); c.interval = next.scheduled_days; c.due = new Date(next.due);
   // A card is never scheduled beyond the day before the exam, so the last days are for revision.
-  const me = await User.findById(q.uid), cap = me?.examDate ? +me.examDate - 864e5 : 0;
+  const cap = me?.examDate ? +me.examDate - 864e5 : 0;
   if (cap > now && +c.due > cap) { c.due = new Date(cap); c.interval = Math.max(1, Math.round((cap - now) / 864e5)); }
   // A confident error is replayed tomorrow and again in a week. The week-long recheck is kept until it has itself been reviewed.
   if (confidentError) c.recheck = new Date(now + 7 * 864e5); else if (wasRecheck) c.recheck = undefined;
