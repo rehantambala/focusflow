@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { io } from "socket.io-client"; import { isStill, manualScroll, pageChanged, stamp } from "./nav.js"; import { flash } from "./fx.js";
+import { io } from "socket.io-client"; import { isStill, manualScroll, pageChanged, stamp } from "./nav.js"; import { flash, themeTransition } from "./fx.js";
 import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { useAsync, GroundCtx, useGround } from "./hooks.js"; import { Bar, Dialog, Fail } from "./parts.jsx";
 import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as resumeRoom, myKey, subscribe as watchRoom, validRoom } from "./rooms.js";
 import Logo from "./Logo.jsx"; import { Count, Flag, Stamp, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
@@ -21,12 +21,19 @@ function useEveningState() {
   useEffect(() => { const f = () => set(eveningNow()), id = setInterval(f, 60000); addEventListener("ff-prefs", f); return () => { clearInterval(id); removeEventListener("ff-prefs", f); }; }, []);
   return on;
 }
+// Where the colour change should start: the centre of the control the learner used. Automatic changes (the clock) have none, so they start from the middle of the screen.
+let themeOrigin = null;
+const markOrigin = e => { const r = e?.currentTarget?.getBoundingClientRect?.(); themeOrigin = r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; };
 function useEvening() { // sets the theme on the page; used once, by Shell
-  const on = useEveningState();
-  useEffect(() => { document.documentElement.dataset.theme = on ? "evening" : ""; }, [on]);
+  const on = useEveningState(), first = useRef(true);
+  useEffect(() => {
+    const apply = () => { document.documentElement.dataset.theme = on ? "evening" : ""; };
+    if (first.current) { first.current = false; apply(); return; } // the first paint has no transition
+    const o = themeOrigin; themeOrigin = null; themeTransition(apply, o);
+  }, [on]);
   useEffect(() => () => { document.documentElement.dataset.theme = ""; }, []);
 }
-const setPref = (k, v) => { localStorage.setItem(k, v); dispatchEvent(new Event("ff-prefs")); };
+const setPref = (k, v, e) => { if (k === "ff.evening") markOrigin(e); localStorage.setItem(k, v); dispatchEvent(new Event("ff-prefs")); };
 
 function MenuSheet({ open, onClose, route, onSignOut }) {
   const ref = useRef();
@@ -99,7 +106,7 @@ function Today() {
   return (<div className="today cols" style={{ "--a": "7fr", "--b": "5fr" }}><section>
     <div className="row lg-only" style={{ gap: 20 }}>{examFlag(days) && <Flag>{examFlag(days)}</Flag>}<span className="E">{longDay(today)}</span></div>
     <div className="E sm-only" style={{ marginTop: 12 }}>{longDay(today)}</div>
-    {theme && <div className="row" style={{ marginTop: 10, gap: 10 }}><Flag>Evening mode</Flag><button type="button" className="lk" onClick={() => setPref("ff.evening", "off")}>Switch to day colours</button></div>}
+    {theme && <div className="row" style={{ marginTop: 10, gap: 10 }}><Flag>Evening mode</Flag><button type="button" className="lk" onClick={e => setPref("ff.evening", "off", e)}>Switch to day colours</button></div>}
     <Title m={60} x={132} style={{ marginTop: 12 }}>Today</Title>
     {total ? <><section className="sess" aria-label="Recommended session"><div className="sess-main"><Flag tone="amber">{sv ? "In progress" : "Start here"}</Flag><div className="tp">{title}</div><div className="big"><Count n={minutes} /> min</div>
         <div style={{ fontSize: "1.1875rem" }}>{mode === "recall" ? `${plural(recall.length, "card", "cards")}, review only` : `${plural(recall.length, "card", "cards")} and ${plural(mixed.length, "mixed question", "mixed questions")}`}</div></div>
@@ -298,7 +305,7 @@ function Rooms() {
 function Settings({ onGone }) {
   const u = session.user(), [lang, setLang] = useState(u?.language || "English"), [exam, setExam] = useState(u?.exam || EXAMS[1]), [date, setDate] = useState(String(u?.examDate || "").slice(0, 10)), [msg, setMsg] = useState(""), [err, setErr] = useState(""), [ask, setAsk] = useState(false), [busy, setBusy] = useState(false), [pw, setPw] = useState(""), [pwErr, setPwErr] = useState("");
   const [text, setText] = useState(localStorage.getItem("ff.text") || ""), [motion, setMotion] = useState(localStorage.getItem("ff.motion") || ""), [evening, setEvening] = useState(localStorage.getItem("ff.evening") || "auto");
-  const pref = (k, v, set) => { set(v); localStorage.setItem(k, v); if (k === "ff.text" || k === "ff.motion") document.documentElement.dataset[k.slice(3)] = v; dispatchEvent(new Event("ff-prefs")); };
+  const pref = (k, v, set, e) => { if (k === "ff.evening") markOrigin(e); set(v); localStorage.setItem(k, v); if (k === "ff.text" || k === "ff.motion") document.documentElement.dataset[k.slice(3)] = v; dispatchEvent(new Event("ff-prefs")); };
   async function patch(json, ok) { setErr(""); setMsg(""); try { const d = await api("/me", { method: "PATCH", json }); session.set(d.user); setMsg(typeof ok === "function" ? ok(d) : ok); return true; } catch (e) { setErr(e.message); return false; } }
   async function erase() {
     if (u?.hasPassword && !pw) return setPwErr("Enter your password to confirm.");
@@ -306,7 +313,7 @@ function Settings({ onGone }) {
     try { await api("/me", { method: "DELETE", json: u?.hasPassword ? { password: pw } : {} }); closeRooms(); session.clear(); localStorage.clear(); location.hash = ""; location.reload(); }
     catch (e) { if (e.code === "password") { setPwErr(e.message); setPw(""); } else { setErr(e.message); setAsk(false); setPw(""); } setBusy(false); }
   }
-  const group = (cur, opts, on, label) => <div className="ops" role="group" aria-label={label}>{opts.map(([v, l], i) => <button type="button" key={l} className="op" aria-pressed={cur === v} onClick={() => on(v)}><b className="l">{String.fromCharCode(65 + i)}</b><span className="t">{l}</span></button>)}</div>;
+  const group = (cur, opts, on, label) => <div className="ops" role="group" aria-label={label}>{opts.map(([v, l], i) => <button type="button" key={l} className="op" aria-pressed={cur === v} onClick={e => on(v, e)}><b className="l">{String.fromCharCode(65 + i)}</b><span className="t">{l}</span></button>)}</div>;
   return (<><div className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }}><section><Title m={44} x={76}>Settings</Title><p className="sub" style={{ marginTop: 16, maxWidth: 420 }}>Changes are saved as you make them, except the exam, which has its own button.</p>
     <div role="status" className="small" style={{ marginTop: 12, minHeight: 24 }}>{msg}</div>{err && <Fail m={err} />}</section>
     <section className="stack" style={{ "--g": "26px", paddingTop: 8 }}>
@@ -315,7 +322,7 @@ function Settings({ onGone }) {
         <div className="tk-wrap" style={{ marginTop: 16 }}><Ticket onClick={() => { if (!date) return setErr("Choose your exam date."); if (date < todayStr()) return setErr("The exam date is in the past. Choose a date from today onwards."); patch({ exam, examDate: date, timezone: tz() }, d => (d.planReset ? "Exam saved. Your timetable has been rebuilt for the new date." : "Exam saved.")); }}>Save exam</Ticket></div></div>
       <div><h2 className="lab acc">Text size</h2>{group(text, [["", "Default"], ["large", "Large"]], v => pref("ff.text", v, setText), "Text size")}</div>
       <div><h2 className="lab acc">Motion</h2>{group(motion, [["", "System setting"], ["reduce", "Reduce motion"], ["on", "Motion on"]], v => pref("ff.motion", v, setMotion), "Motion")}</div>
-      <div><h2 className="lab acc">Evening colours</h2>{group(evening, [["auto", "Automatic, after 9 pm"], ["on", "Always on"], ["off", "Off"]], v => pref("ff.evening", v, setEvening), "Evening colours")}</div>
+      <div><h2 className="lab acc">Evening colours</h2>{group(evening, [["auto", "Automatic, after 9 pm"], ["on", "Always on"], ["off", "Off"]], (v, e) => pref("ff.evening", v, setEvening, e), "Evening colours")}</div>
       <div className="rule acc" style={{ paddingTop: 10 }}><h2 className="lab acc">Delete account</h2><p className="small" style={{ margin: "6px 0 12px" }}>This permanently deletes your account, uploaded materials, cards and results.</p><div className="tk-wrap"><Ticket className="danger" onClick={() => setAsk(true)}>Delete account</Ticket></div></div></section></div>
     <Dialog open={ask} title="Delete your account?" confirm="Delete account" cancel="Keep account" danger busy={busy} onConfirm={erase} onCancel={() => { setAsk(false); setPw(""); setPwErr(""); }}><p>Everything you have added and every result is removed and cannot be restored.</p>
       {u?.hasPassword ? <div className="field" style={{ marginTop: 14 }}><label className="fd" htmlFor="dp">Your password</label><input id="dp" className="in" type="password" autoComplete="current-password" value={pw} onChange={e => setPw(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); erase(); } }} aria-invalid={!!pwErr} aria-describedby={pwErr ? "dpe" : undefined} />{pwErr && <p id="dpe" role="alert" className="small" style={{ marginTop: 6 }}>{pwErr}</p>}</div>

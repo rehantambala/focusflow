@@ -429,3 +429,8 @@ html.fx .wk-day{animation:ff-day var(--d-slow) var(--e-out) backwards;animation-
 .was{margin:12px 14px 0;font-family:'Barlow Condensed',sans-serif;font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:1rem}
 .was s{opacity:.7}
 html.fx .was b{display:inline-block;animation:ff-stamp var(--d-base) var(--e-spring) 200ms backwards}
+
+/* ---------- (j) Theme change: the new colours grow as a circle from the control (fx.js themeTransition). The page-change rules above do not apply while data-nav is "theme". ---------- */
+html[data-nav="theme"]::view-transition-old(root),html[data-nav="theme"]::view-transition-new(root){animation:none;mix-blend-mode:normal}
+html[data-nav="theme"]::view-transition-old(root){z-index:1}
+html[data-nav="theme"]::view-transition-new(root){z-index:2}
