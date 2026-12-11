@@ -358,3 +358,20 @@ html.fx .page:not([data-route="session"]):not([data-route="test"]) :is(.cols>sec
 .page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(6){--i:5}
 .page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(7){--i:6}
 .page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(n+8){--i:7}
+
+/* ---------- (a) Landing: the headline's words rise in turn; the drawing follows the pointer a little (fx.js parallax: off for touch and reduced motion) ---------- */
+@keyframes ff-kin{from{opacity:0;transform:translateY(.45em) rotate(2.5deg)}to{opacity:1;transform:none}}
+html.fx .kin .w{display:inline-block;transform-origin:0 100%;animation:ff-kin var(--d-slow) var(--e-spring) backwards;animation-delay:calc(120ms + var(--i,0) * var(--step))}
+html.fx .land .sketch{transform:translate(calc(var(--px,0) * 10px),calc(var(--py,0) * 7px));transition:transform var(--d-base) var(--e-out);will-change:transform}
+html.fx .land-q blockquote{transform:translate(calc(var(--px,0) * -4px),calc(var(--py,0) * -3px));transition:transform var(--d-base) var(--e-out)}
+
+/* ---------- (c) Ticket button: the stub tears a little under a press, the arrow nudges on hover and focus, a stamp confirms ---------- */
+.tk .st{transition:transform var(--d-fast) var(--e-spring);transform-origin:50% 100%}
+.tk .st svg{transition:transform var(--d-fast) var(--e-out)}
+.tk:is(:hover,:focus-visible) .st svg{transform:translateX(4px)}
+.tk:not([disabled],[aria-disabled="true"]):active{transform:translateY(1px)}
+.tk:not([disabled],[aria-disabled="true"]):active .st{transform:translateX(3px) rotate(2.2deg)}
+.tk[aria-busy="true"] .st svg{transition:none}
+.stamped{display:inline-flex;animation:ff-stamp var(--d-base) var(--e-spring) both}
+@keyframes ff-stamp{from{opacity:0;transform:scale(1.9) rotate(-14deg)}60%{opacity:1}to{opacity:1;transform:none}}
+.stamp{display:inline-flex;align-items:center;gap:6px;border:3px solid currentColor;padding:2px 10px;font-family:'Archivo Variable','Archivo',sans-serif;font-stretch:125%;font-weight:900;font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;transform:rotate(-4deg);animation:ff-stamp var(--d-base) var(--e-spring) both}

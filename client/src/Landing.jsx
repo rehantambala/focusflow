@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { quoteFor } from "./quotes.js"; import { todayStr } from "./dates.js";
-import Logo from "./Logo.jsx"; import { Ticket, Flag, sz } from "./ui.jsx"; import { Fail } from "./parts.jsx";
+import Logo from "./Logo.jsx"; import { Ticket, Flag, Words, sz } from "./ui.jsx"; import { parallax } from "./fx.js"; import { Fail } from "./parts.jsx";
 
 export const EXAMS = ["University semester", "GATE", "JEE", "NEET", "Other"], LANGS = ["English", "Hindi", "Telugu"];
 export const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
@@ -26,7 +26,8 @@ const Rule = ({ n, head, children }) => (<li><span className="n" aria-hidden="tr
 
 export default function Landing({ onDone }) {
   const [mode, setMode] = useState("login"), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [show, setShow] = useState(false), [f, setF] = useState({ email: "", password: "" });
-  const gid = import.meta.env.VITE_GOOGLE_CLIENT_ID, gref = useRef(), q = quoteFor();
+  const gid = import.meta.env.VITE_GOOGLE_CLIENT_ID, gref = useRef(), landRef = useRef(), q = quoteFor();
+  useEffect(() => parallax(landRef.current), []);
   useEffect(() => { document.title = "FocusFlow: a study coach for Indian exams"; }, []);
   async function finish(path, json) {
     setBusy(true); setErr("");
@@ -38,7 +39,7 @@ export default function Landing({ onDone }) {
       window.google.accounts.id.renderButton(gref.current, { theme: "outline", size: "large", text: "continue_with", width: 320 }); };
     document.head.appendChild(s); return () => s.remove(); }, []);
   const reg = mode === "register", set = k => e => setF({ ...f, [k]: e.target.value });
-  return (<div className="land"><a className="skip" href="#signin" onClick={e => { e.preventDefault(); document.getElementById("em")?.focus(); }}>Skip to sign in</a>
+  return (<div className="land" ref={landRef}><a className="skip" href="#signin" onClick={e => { e.preventDefault(); document.getElementById("em")?.focus(); }}>Skip to sign in</a>
     <section className="land-q" aria-label="Quote of the day">
       <div className="row" style={{ justifyContent: "space-between" }}><Logo size={44} /><div className="E qd" style={{ fontSize: ".75rem", letterSpacing: ".06em" }}>Quote of the day</div></div>
       <Sketch />
@@ -49,7 +50,7 @@ export default function Landing({ onDone }) {
       <div className="row" style={{ justifyContent: "space-between" }}><Flag>GATE, JEE, NEET and university exams</Flag>
         <button type="button" className="lk" onClick={() => { setMode(reg ? "login" : "register"); setErr(""); }}>{reg ? t("Sign in") : t("Create account")}</button></div>
       <div><div style={{ fontStyle: "italic", fontSize: "1.0625rem" }}>focusflow <span style={{ fontStyle: "normal" }}>(noun)</span></div>
-        <h1 className="H h1" style={sz(30, 48)}>A study coach for Indian exams</h1>
+        <h1 className="H h1 kin" style={sz(30, 48)}><Words>A study coach for Indian exams</Words></h1>
         <p className="sub" style={{ marginTop: 16, fontSize: "1.1875rem" }}>FocusFlow reads your own notes, plans each day around your exam date, and asks before it explains. Explanations come in the language you choose.</p></div>
       <div><h2 className="lab">How we work</h2>
         <ol className="rules"><Rule n="1" head="Answer first.">You choose an answer and say how sure you are before any explanation appears.</Rule>

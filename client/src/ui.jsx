@@ -1,8 +1,9 @@
 // Shared building blocks: the ticket button, the flag, the arrow.
 export const Arrow = () => (<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9 H14 M10 4 L15 9 L10 14" fill="none" stroke="#FBFAF4" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>);
 // A ticket button is a <button> by default, or a link when `href` is given.
-export function Ticket({ children, href, busy, className = "", ...p }) {
-  const inner = <><span>{children}</span><span className="st"><Arrow /></span></>;
+// `done` swaps the arrow for a tick that is stamped on (see .stamped in style.css).
+export function Ticket({ children, href, busy, done, className = "", ...p }) {
+  const inner = <><span>{children}</span><span className="st">{done ? <span className="stamped"><Tick /></span> : <Arrow />}</span></>;
   return href ? <a className={"tk " + className} href={href} {...p}>{inner}</a>
     : <button type="button" className={"tk " + className} aria-busy={busy || undefined} disabled={p.disabled || busy} {...p}>{inner}</button>;
 }
@@ -11,3 +12,7 @@ export const Cross = () => (<svg width="12" height="12" viewBox="0 0 14 14" aria
 export const Tick = () => (<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7.5 L5.5 11 L12 3" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>);
 export const sz = (m, x) => ({ "--m": m, "--x": x }); // page-title size: the smallest (phone) and the largest (laptop), in pixels
 export const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+// A short label stamped onto the page: it lands with a small overshoot. Used for a confirmed rating and for a finished upload.
+export const Stamp = ({ tone = "", children, ...p }) => <span className={`stamp ${tone}`.trim()} {...p}>{children}</span>;
+// A heading whose words rise in turn (the landing page). The words stay ordinary text for screen readers.
+export const Words = ({ children }) => String(children).split(" ").map((w, i, a) => <span key={i}><span className="w" style={{ "--i": i }}>{w}</span>{i < a.length - 1 ? " " : ""}</span>);
