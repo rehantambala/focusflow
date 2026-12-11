@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { io } from "socket.io-client"; import { manualScroll, pageChanged, stamp } from "./nav.js";
 import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { useAsync, GroundCtx, useGround } from "./hooks.js"; import { Bar, Dialog, Fail } from "./parts.jsx";
 import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as resumeRoom, myKey, subscribe as watchRoom, validRoom } from "./rooms.js";
@@ -37,17 +37,36 @@ function MenuSheet({ open, onClose, route, onSignOut }) {
     <div style={{ marginTop: 24 }}><button type="button" className="lk" onClick={() => { onClose(); onSignOut(); }}>{t("Sign out")}</button></div></dialog>);
 }
 
+// The section tabs. One marker slides under the current tab (transform only); it is measured from the label, so it follows the font and the width.
+function Tabs({ items, route }) {
+  const ref = useRef();
+  useLayoutEffect(() => {
+    const nav = ref.current; if (!nav) return;
+    const place = () => {
+      const lb = nav.querySelector('[aria-current="page"] .lb'), n = nav.getBoundingClientRect();
+      if (!lb || !n.width) { nav.dataset.ind = "off"; return; }
+      const r = lb.getBoundingClientRect(), v = r.height * .12; // the same band the label used to carry: 12% to 88% of its height
+      nav.style.setProperty("--ix", r.left - n.left); nav.style.setProperty("--iy", r.top - n.top + v);
+      nav.style.setProperty("--iw", r.width); nav.style.setProperty("--ih", r.height - 2 * v); nav.dataset.ind = "on";
+    };
+    place(); const ro = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null; ro?.observe(nav); document.fonts?.ready.then(place);
+    const raf = requestAnimationFrame(() => { nav.dataset.ready = "1"; });
+    return () => { ro?.disconnect(); cancelAnimationFrame(raf); };
+  }, [route]);
+  return (<nav ref={ref} className="rl tabs" aria-label="Sections"><i className="ind" aria-hidden="true" />
+    {items.map(([k, l]) => <a key={k} href={`#app/${k}`} className="E" aria-current={route === k ? "page" : undefined}><span className="lb">{t(l)}</span></a>)}</nav>);
+}
+
 function Frame({ route, ground, onSignOut, children }) {
   const u = session.user(), flag = examFlag(daysLeft(u?.examDate)), [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [route]);
-  const link = ([k, l]) => <a key={k} href={`#app/${k}`} className="E" aria-current={route === k ? "page" : undefined}><span className="lb">{t(l)}</span></a>;
   return (<div className="app" data-ground={ground}><a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById("main")?.focus(); }}>Skip to content</a>
     <header className="top"><a href="#app/today" className="brand" aria-label="FocusFlow, Today"><Logo size={40} /></a>
-      <nav className="rl" aria-label="Sections">{NAV.map(link)}</nav>
+      <Tabs items={NAV} route={route} />
       {flag && <span className="fl pgflag">{flag}</span>}
       <button type="button" className="lk menu" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t("Menu")}</button></header>
-    <main id="main" className="page" tabIndex={-1}>{children}</main>
-    <div className="dock"><nav className="rl" aria-label="Sections">{DOCK.map(link)}</nav></div>
+    <main id="main" className="page" data-route={route} tabIndex={-1}>{children}</main>
+    <div className="dock"><Tabs items={DOCK} route={route} /></div>
     <div className="scallop" aria-hidden="true" />
     <MenuSheet open={open} onClose={() => setOpen(false)} route={route} onSignOut={onSignOut} /></div>);
 }

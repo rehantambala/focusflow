@@ -330,3 +330,31 @@ html[data-theme="evening"] .hm-key i.k0{background:var(--surface2);box-shadow:in
   --e-out:cubic-bezier(.2,.7,.2,1);--e-inOut:cubic-bezier(.65,0,.35,1);--e-spring:cubic-bezier(.34,1.56,.64,1);--e-nav:cubic-bezier(.32,.72,0,1)}
 @media (prefers-reduced-motion:reduce){html:not([data-motion="on"]){--d-tap:0ms;--d-fast:0ms;--d-base:0ms;--d-slow:0ms;--d-max:0ms;--step:0ms}}
 html[data-motion="reduce"]{--d-tap:0ms;--d-fast:0ms;--d-base:0ms;--d-slow:0ms;--d-max:0ms;--step:0ms}
+
+/* ---------- (b) Section tabs: a marker slides to the current tab; the wavy underline draws itself on hover, focus and press ---------- */
+.tabs{position:relative;--wave:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6' viewBox='0 0 12 6'%3E%3Cpath d='M0 3Q3 0 6 3T12 3' fill='none' stroke='%23000' stroke-width='1.6'/%3E%3C/svg%3E")}
+.rl>.ind{position:absolute;left:0;top:0;width:1px;height:1px;min-height:0;padding:0;z-index:0;background:var(--hl);transform-origin:0 0;opacity:0;pointer-events:none;
+  transform:translate(calc(var(--ix,0) * 1px),calc(var(--iy,0) * 1px)) scale(var(--iw,0),var(--ih,0))}
+.rl>.ind::before{content:none}
+.tabs[data-ind="on"]>.ind{opacity:1}
+.tabs[data-ready="1"]>.ind{transition:transform var(--d-base) var(--e-spring),opacity var(--d-fast) var(--e-out)}
+.tabs>a .lb{position:relative;z-index:1}
+.tabs>[aria-current="page"] .lb{background:none}
+.tabs>*:hover .lb{text-decoration:none}
+.tabs>a .lb::after{content:"";position:absolute;left:6px;right:6px;bottom:-9px;height:6px;background:var(--accent);-webkit-mask:var(--wave) 0 0/12px 6px repeat-x;mask:var(--wave) 0 0/12px 6px repeat-x;
+  clip-path:inset(0 100% 0 0);transition:clip-path var(--d-base) var(--e-out)}
+.tabs>a:is(:hover,:focus-visible,:active) .lb::after{clip-path:inset(0 0 0 0)}
+.tabs>a[aria-current="page"] .lb::after{display:none}
+
+/* ---------- (a) Entrances: the title is wiped in, then the content rises in turn. Not on study screens, and only while html.fx is set. ---------- */
+@keyframes ff-wipe{from{clip-path:inset(-8% 100% -8% -2%)}to{clip-path:inset(-8% -2% -8% -2%)}}
+@keyframes ff-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+html.fx .page:not([data-route="session"]):not([data-route="test"]) .h1{animation:ff-wipe var(--d-slow) var(--e-out) backwards}
+html.fx .page:not([data-route="session"]):not([data-route="test"]) :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:not(.h1){animation:ff-rise var(--d-slow) var(--e-out) backwards;animation-delay:calc(90ms + var(--i,0) * var(--step))}
+.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(2){--i:1}
+.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(3){--i:2}
+.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(4){--i:3}
+.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(5){--i:4}
+.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(6){--i:5}
+.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(7){--i:6}
+.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(n+8){--i:7}
