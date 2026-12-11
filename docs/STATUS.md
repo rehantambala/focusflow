@@ -14,6 +14,29 @@ This page says what has been checked, how, and what has not. Nothing here is cla
 - A second review (the terminal paste from your Mac session) was applied; see "Second review" below. Every call to Gemini now stops after 90 seconds and every agent job after 170, and the client and server are linted in CI.
 - A security review (16 findings) was applied; see "Security review" below. It raises the minimum Node version to 20.19 and moves the server to Mongoose 9, Multer 2 and Vite 6.
 
+## Added on 11 December 2026
+
+Built, and how each was checked:
+
+- Four recall ratings (Again, Hard, Good, Easy), mapped to the four ts-fsrs ratings. Stored reviews keep their numbers. Unit tests (`server/tests/fsrs.test.mjs`, `client/src/session.test.js`); Chromium and WebKit renders of the review screen.
+- The Plan page offers "Add study material" when no material is ready. Client unit test of the rule; Chromium render.
+- Exam marking rules as data (`server/exams.js`): JEE Main and GATE, with the certainty marking kept as the default for every other exam. A pure scorer for `mcq`, `msq` and `nat`. `POST /api/test/submit` marks from the answers in the learner's own decks, not from the browser's claim, and stores the outcome, marks and penalty for each answer and one `Score` per paper. The results page shows the rule in one line. Unit and route tests with stand-in models.
+- Mock tests are kept as they are answered, with the time spent, on the device (`client/src/testdraft.js`). After a reload the page offers "Resume test" or "Discard it". A second submit of a finished paper returns 409; a paper whose plan failed can be sent again. Unit tests, route tests, and `tests/browser/resume.py` (Chromium).
+- A confidence question that can be skipped, on flashcards and practice questions. A skipped answer is stored with certainty 0, is not scored by certainty, and is left out of the certainty figures. Progress shows how many answers in the last seven days were marked Certain and were incorrect, computed from stored attempts only. Unit and route tests; `tests/browser/confidence.py` (Chromium).
+- The retention target rises in a straight line from the library default (0.9) to 0.95 over the last 30 days before the exam date (`retentionFor` in `server/fsrs.js`). The two numbers are our defaults, not from research. Unit tests, including that a higher target schedules the same card sooner.
+- Browser checks on Chromium and WebKit at 390 px and desktop width, including the pressed state of the ticket (`tests/browser/press.py`).
+
+Not verified, from this work:
+
+- Firefox. Playwright's Firefox could not start on this machine ("Could not find profile folder"), so the Firefox checks were not run.
+- WebKit is an approximation of Safari, not Safari. One WebKit check fails: after Back, the Plan page returns lower than where it was left (17 px at desktop width, 31 px on a phone). It fails the same way in the build from before the motion work.
+- The marking amounts. The JEE Main structure and the presence of negative marking come from the NTA notice of 24 Oct 2026; the +4 and -1 amounts, and every GATE rule, come from secondary pages and are UNVERIFIED (see `server/exams.js`).
+- Multiple-select and numerical questions are scored by the scorer but no such questions are generated yet.
+- The autosave of mock tests is on the device only, not on the server. A paper does not follow the learner to another device.
+- The Score, the new Attempt fields and `/api/confidence` against a real MongoDB. Stand-in models only.
+- The rising retention target changes real due dates only after real reviews; its effect on recall was not measured, and no claim is made about learning outcomes.
+- A live call to Gemini was not made in this work.
+
 ## Checks run on this release
 
 | Check | Result | Re-run with |
@@ -174,7 +197,7 @@ Found in this round and also fixed: a stalled Gemini call could hold an agent sl
 - The start-up clean-up (lower-casing old addresses, failing uploads left "stored") ran against stand-ins only.
 - The shared rate-limit store (`RATE_LIMIT_STORE=mongo`) and the unique index on results were tested against stand-ins only. `server/tests/probe_mongo.mjs` checks them against a real MongoDB; it has never been run.
 - `server/tests/e2e_api.mjs` was updated for the cookie sign-in, the strict exam date, the 409 on a simultaneous submit and the password on account deletion. It has not been run, because it needs MongoDB, S3 and the agents.
-- Page movement was checked in Chrome only. Safari and Firefox were not tried; the fallback for a browser without View Transitions (the new page eases in alone) was tested against stand-ins, not in a browser.
+- Page movement was checked in Chromium and WebKit; Firefox could not be started here and Safari itself was not tried; the fallback for a browser without View Transitions (the new page eases in alone) was tested against stand-ins, not in a browser.
 - Failure to remove a stored file during account deletion was not simulated.
 - Whether the study-room WebSocket passes the content security policy through a proxy or load balancer. It passed directly.
 - The new interface driven by a real person through the real server, with a keyboard only, or with a screen reader. Safari and Firefox.

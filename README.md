@@ -9,11 +9,12 @@ Built:
 - Upload of PDF, text or Markdown files, or a YouTube link; extraction of key points; flashcards and multiple-choice questions.
 - Spaced review scheduled by FSRS, with a certainty level recorded for each answer.
 - A daily plan and a timetable to the exam date, rebuilt after a mock test.
+- Marking under the learner's exam rule (JEE Main, GATE; the amounts are marked UNVERIFIED in the code), mock tests saved as they are answered with a "Resume test" offer, an optional "How sure are you?" question, four recall ratings, and a retention target that rises towards the exam date.
 - Practice sessions, a mock test, and a progress view by topic and week.
 - Study rooms that show presence and progress counts only.
 - An evening colour scheme, reduced-motion support, and English, Hindi and Telugu text for part of the interface.
 
-Planned (not built): a mobile application, multiple-select and numerical question types, exam-specific marking rules, saving a mock test as it is answered, and a retention target that rises towards the exam.
+Planned (not built): a mobile application, and generation of multiple-select and numerical questions (the scorer for them exists).
 
 ## Architecture
 
