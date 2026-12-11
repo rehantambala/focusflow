@@ -25,7 +25,7 @@ Needs Node 20.19 or later (the server uses Mongoose 9) and Python 3.11, 3.12 or 
 
 `node scripts/check.mjs` reads `AGENTS_TOKEN` from `.env` and sends it, because the health endpoints show the model and whether a key is loaded (never the key) only to a caller that holds the token. Anyone else sees `{"ok": true}`.
 The agents service listens on 127.0.0.1 only (`scripts/dev.mjs` starts it that way). If calls return 401 or 403 with a key that begins "AQ.", set `GEMINI_VERTEX_EXPRESS=true`.
-Optional: `S3_BUCKET` with AWS credentials (`S3_ENDPOINT` for an S3-compatible store), `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID`, `FOCUSFLOW_MODEL` (default `gemini-2.5-flash`).
+Optional: `S3_BUCKET` with AWS credentials (`S3_ENDPOINT` for an S3-compatible store), `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID`, `FOCUSFLOW_MODEL` (default `gemini-3.8-flash`).
 
 Never commit `.env`. It is in `.gitignore` and is not part of `focusflow.zip`.
 

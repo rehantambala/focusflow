@@ -5,7 +5,7 @@ implements AutoGen's ChatCompletionClient for plain text (the FocusFlow agents u
 
 Settings (environment):
   GEMINI_API_KEY          required
-  FOCUSFLOW_MODEL         default gemini-2.5-flash
+  FOCUSFLOW_MODEL         default gemini-3.8-flash
   GEMINI_VERTEX_EXPRESS   "true" if the key only works on Vertex AI Express mode (some keys beginning "AQ." do)
   GEMINI_API_BASE         optional; used by the tests to point at a stand-in server
 """
@@ -14,7 +14,7 @@ from google import genai
 from google.genai import types
 from autogen_core.models import (AssistantMessage, ChatCompletionClient, CreateResult, ModelInfo, RequestUsage, SystemMessage, UserMessage)
 
-MODEL = os.getenv("FOCUSFLOW_MODEL", "gemini-2.5-flash")
+MODEL = os.getenv("FOCUSFLOW_MODEL", "gemini-3.8-flash")
 KEY = lambda: os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or ""
 EXPRESS = lambda: os.getenv("GEMINI_VERTEX_EXPRESS", "").lower() == "true"
 BASE = lambda: os.getenv("GEMINI_API_BASE") or None
