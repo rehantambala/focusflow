@@ -455,3 +455,6 @@ dialog[open]::backdrop{opacity:1}
 html.fx .page:not([data-route="session"]):not([data-route="test"]) ~ .scallop,html.fx .land .scallop{background:none;overflow:hidden}
 html.fx .page:not([data-route="session"]):not([data-route="test"]) ~ .scallop::before,html.fx .land .scallop::before{content:"";display:block;width:calc(100% + 44px);height:100%;
   background:radial-gradient(circle at 22px 22px,var(--scallop) 22px,transparent 23px) 0 0/44px 22px repeat-x;animation:ff-drift 14s linear infinite;will-change:transform}
+.grades{grid-template-columns:repeat(2,1fr);grid-auto-flow:row}
+.grades>*{min-height:72px;gap:4px}
+.grades .small{font-size:.8125rem;font-weight:400;text-transform:none;letter-spacing:0}
