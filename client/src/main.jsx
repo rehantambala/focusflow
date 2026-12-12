@@ -6,4 +6,7 @@ import "@fontsource/noto-sans-devanagari/400.css"; import "@fontsource/noto-sans
 import "./style.css"; applyTokens();
 // html.fx is present only while motion is allowed; it follows Settings and the system setting.
 syncFx(); addEventListener("ff-prefs", syncFx); matchMedia("(prefers-reduced-motion: reduce)").addEventListener?.("change", syncFx);
- createRoot(document.getElementById("root")).render(<Boundary><Offline /><App /></Boundary>);
+ // The page is drawn once its main fonts are in, so that text does not jump as they arrive. It never waits more than 600 ms for them.
+const draw = () => createRoot(document.getElementById("root")).render(<Boundary><Offline /><App /></Boundary>);
+const fonts = ['700 1em "Archivo Variable"', '400 1em "Source Sans 3"', '700 1em "Source Sans 3"', '700 1em "Barlow Condensed"'].map(f => document.fonts?.load(f));
+Promise.race([Promise.allSettled(fonts), new Promise(done => setTimeout(done, 600))]).then(draw);

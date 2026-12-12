@@ -320,3 +320,10 @@ One live call each in Hindi and Telugu through the notes route, on a short inven
 - Bundle: first script 353 kB (109 kB gzipped); formatted-text renderer 437 kB (131 kB gzipped), loaded only when needed; style sheet 65 kB (13 kB gzipped). Fonts use `font-display: swap`.
 - Secret scan of tracked files and history: no key, token, private key or password-bearing address. Two matches of the loose "assigned secret" pattern are fixtures in `server/tests/http.test.mjs`. `.env` is not tracked and never was.
 
+## Polish pass (2026-12-13)
+
+`tests/browser/polish.py`: 22 screens and states at 320, 390, 768 and 1280 px in both themes, stand-in data, reduced motion.
+Found: a sideways scroll on the landing page at 320 px; page titles broken mid-word at 320 px; "Menu" cut off at 320 px; failed pages with no heading or retry; a retry link under 44 px; text moving as fonts arrived.
+Fixed: all six. The check now also looks for broken title words and header controls off the page. No animation was running under reduced motion.
+Still open: the Google button is 40 px tall (drawn by Google); evening colours do not apply to the landing and privacy pages, by design; only widths, not real phones, were tried; copy was not proofread line by line.
+

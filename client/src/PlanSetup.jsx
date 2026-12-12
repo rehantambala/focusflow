@@ -16,7 +16,7 @@ export function Feasibility({ report }) {
 
 function Chapters({ syllabus, ratings, onRate }) {
   const s = useAsync(() => api(`/syllabus/${syllabus}`), [syllabus]);
-  if (s.loading) return <Skeleton label="Loading the chapters…" />; if (s.error) return <Fail m={s.error} />;
+  if (s.loading) return <Skeleton label="Loading the chapters…" />; if (s.error) return <Fail m={s.error} retry={s.retry} />;
   const subjects = [...new Set(s.data.units.map(u => u.subject))];
   const name = k => s.data.subjects?.find(x => x.id === k)?.name || k;
   return (<div><h3 className="lab">Rate your chapters</h3><p className="small">0 is not studied, 3 is confident. Each choice is saved as you make it.</p>
@@ -27,7 +27,7 @@ function Chapters({ syllabus, ratings, onRate }) {
 
 export default function PlanSetup({ onBuilt }) {
   const s = useAsync(() => api("/plan/settings"), []);
-  if (s.loading) return <Skeleton label="Loading your study plan…" />; if (s.error) return <Fail m={s.error} />;
+  if (s.loading) return <Skeleton label="Loading your study plan…" />; if (s.error) return <Fail m={s.error} retry={s.retry} />;
   return <Form saved={s.data} onBuilt={onBuilt} />;
 }
 
