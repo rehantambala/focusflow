@@ -49,13 +49,14 @@ export function whyToday({ returning = 0, dueCount = 0, mixed = 0, mode = "both"
 }
 
 // A suggested label for a wrong answer, from certainty alone. The learner can change it, and the choice is stored with the answer.
+// The learner's own tag on a wrong answer. It is never filled in for them.
 export const ERROR_TYPES = [
-  { id: "misconception", label: "Misconception", note: "You were sure of an idea that is not correct. Compare it with the explanation." },
-  { id: "slip", label: "Slip", note: "You may have known this and made a small error, such as a sign, a unit or a misread word." },
-  { id: "guess", label: "Guess", note: "You were guessing, so this says little about what you know." },
-  { id: "missing-knowledge", label: "Missing knowledge", note: "You did not yet have what this question needs." },
+  { id: "did-not-know", label: "Did not know", note: "You did not yet have what this question needs." },
+  { id: "misread", label: "Misread the question", note: "Read the question once more and mark what it asks for." },
+  { id: "slip", label: "Careless slip", note: "You knew this and made a small error, such as a sign or a unit." },
+  { id: "guess", label: "Guessed", note: "You were guessing, so this says little about what you know." },
 ];
-export const suggestError = (level, right) => (right || !level ? null : level >= 3 ? "misconception" : level === 2 ? "slip" : "guess");
+export const mistakeLine = m => Object.entries(m).map(([id, n]) => `${ERROR_TYPES.find(e => e.id === id)?.label || "Other"}: ${n}`).join(" · ");
 export const verdictFlag = (level, right) => `${CERTAINTY[level - 1]?.label ?? "No certainty stated"}, and ${right ? "correct" : "incorrect"}`;
 export const letter = n => String.fromCharCode(65 + n);
 

@@ -131,7 +131,7 @@ def crew_run(m: Material, job: retry.Job | None = None):
         backstory="You write questions that require recall, not recognition, and explain each answer.")
     t1 = Task(agent=summariser, expected_output="JSON only.",
         description=("Read the material below. Return JSON: {{\"summary\": str, \"outline\": [{{\"heading\": str, "
-                     "\"points\": [str]}}], \"tree\": [{{\"title\": str, \"children\": [{{\"title\": str, \"children\": [{{\"title\": str}}]}}]}}]}}. The tree is a mind map of the topics: at most 40 titles, a few words each. Write in {language}. Write every formula in LaTeX between dollar signs, and chemical formulas with the mhchem \\ce command.\n\n{text}"))
+                     "\"points\": [str]}}], \"tree\": [{{\"title\": str, \"children\": [{{\"title\": str, \"children\": [{{\"title\": str}}]}}]}}]}}. The tree is a mind map of the topics: at most 40 titles, a few words each. Add \"prequestions\": [str], exactly three short questions about the headings, to be thought about before reading. Write in {language}. Write every formula in LaTeX between dollar signs, and chemical formulas with the mhchem \\ce command.\n\n{text}"))
     t2 = Task(agent=quiz, context=[t1], expected_output="JSON only.",
         description=("Using the summary, the outline and the material below, return JSON: {{\"cards\": [{{\"topic\": str, \"q\": str, \"a\": str, \"page\": int, \"quote\": str}}], "
                      "\"mcqs\": [{{\"type\": str, \"topic\": str, \"q\": str, \"options\": [str], \"answer\": int, \"answers\": [int], \"min\": float, \"max\": float, \"unit\": str, "

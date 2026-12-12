@@ -14,7 +14,8 @@ def _object(**fields):
 
 
 SUMMARY = _object(summary=TEXT, outline=_list(_object(heading=TEXT, points=_list(TEXT))),
-                  tree=_list(_object(title=TEXT, children=_list(_object(title=TEXT, children=_list(_object(title=TEXT)))))))   # the mind map: three levels
+                  tree=_list(_object(title=TEXT, children=_list(_object(title=TEXT, children=_list(_object(title=TEXT)))))),
+                  prequestions=_list(TEXT))   # the mind map (three levels), and three questions to think about before reading
 QUIZ = _object(
     cards=_list(_object(topic=TEXT, q=TEXT, a=TEXT, page=WHOLE, quote=TEXT)),
     mcqs=_list(_object(type={"type": "STRING", "enum": ["mcq", "msq", "nat"]}, topic=TEXT, q=TEXT, options=_list(TEXT), answer=WHOLE, answers=_list(WHOLE), min=NUMBER, max=NUMBER, unit=TEXT,

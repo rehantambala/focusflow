@@ -92,7 +92,7 @@ class Material(unittest.TestCase):
 
     def test_unknown_fields_are_dropped(self):
         out = S.clean_material({"cards": [{"topic": "T", "q": "Q", "a": "A", "due": "1999", "memory": {"x": 1}, "ease": 99}], "mcqs": [good_mcq(seenAt="now", _id="x")], "evil": "<script>"})
-        self.assertEqual(set(out), {"summary", "outline", "tree", "cards", "mcqs", "covered", "total"})
+        self.assertEqual(set(out), {"summary", "outline", "tree", "prequestions", "cards", "mcqs", "covered", "total"})
         self.assertEqual(set(out["cards"][0]), {"topic", "q", "a", "page", "quote"})
         self.assertEqual(set(out["mcqs"][0]), {"type", "topic", "q", "options", "answer", "explanation", "approaches", "page", "quote"})
 

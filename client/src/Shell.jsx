@@ -5,7 +5,7 @@ import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as re
 import DatePicker from "./ui/DatePicker.jsx"; import PlanSetup, { Feasibility } from "./PlanSetup.jsx"; import Logo from "./Logo.jsx"; import { Count, Flag, Skeleton, Stamp, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
 import { GROUND_OF } from "./tokens.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
-import { LENGTHS, UPLOAD, confidenceLine, coverageLine, readingLine, tooBig, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst, retryLine } from "./session.js";
+import { mistakeLine, LENGTHS, UPLOAD, confidenceLine, coverageLine, readingLine, tooBig, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst, retryLine } from "./session.js";
 import { verdict } from "./planform.js"; import Heatmap from "./Heatmap.jsx"; import { cleanPoints } from "./points.js";
 import Md from "./Md.jsx";
 import Tree from "./tree.js";
@@ -257,6 +257,7 @@ function Learn() {
   return (<div className="learn"><section><Title m={44} x={52}>Learn</Title>
     <nav className="topics" aria-label="Your materials">{ready.map((x, n) => <button type="button" key={x._id} aria-current={x._id === d._id} onClick={() => setI(n)}><span>{x.title}</span></button>)}</nav></section>
     <section style={{ paddingTop: 24 }}><h2 className="N" style={{ fontSize: "2.125rem", letterSpacing: ".04em" }}>{d.title}</h2>
+      {d.prequestions?.length > 0 && <div style={{ marginTop: 16 }}><h2 className="lab acc">Before you read</h2><p className="small">Optional. Think about these, then read on.</p><ol>{d.prequestions.map((p, n) => <li key={n}><Md inline>{p}</Md></li>)}</ol></div>}
       <div className="rule acc" style={{ marginTop: 14, paddingTop: 8 }}><h3 className="lab acc" style={{ fontSize: "1.125rem" }}>Predict first</h3>
         <label htmlFor="p" className="fd">Before you read the summary: what do you expect this material to say about {d.title}?</label>
         <input id="p" className="in" value={mine} onChange={e => { setGuess({ ...guess, [d._id]: e.target.value }); try { localStorage.setItem("ff.guess." + d._id, e.target.value.slice(0, 300)); } catch { /* optional */ } }} placeholder="Your guess, in a few words" maxLength={300} />
@@ -275,15 +276,16 @@ function Learn() {
 const pc = (c, n) => `${Math.round(c / n * 100)}%`;
 // Columns run from the oldest week that holds an answer (at least four columns) to the last seven days, so the table has no run of empty weeks.
 function Progress() {
-  const s = useAsync(() => Promise.all([api("/progress"), api("/calibration"), api("/confidence"), api("/analysis")]), []);
+  const s = useAsync(() => Promise.all([api("/progress"), api("/calibration"), api("/confidence"), api("/analysis"), api("/mistakes").catch(() => [])]), []);
   if (s.loading) return <Load>Loading evidence…</Load>; if (s.error) return <Fail m={s.error} />;
-  const [rows, cal, conf, analysis] = s.data;
+  const [rows, cal, conf, analysis, mistakes] = s.data;
   if (!rows.length) return (<><Title m={44} x={84}>Progress</Title><div style={{ marginTop: 24 }}><Empty title="No practice evidence yet." text="Finish a session or a mock test and your results appear here, by topic." actions={<Ticket href="#app/practice">Go to Practice</Ticket>} /></div></>);
   const all = rows.reduce((a, r) => ({ c: a.c + r.correct, t: a.t + r.total, e: a.e + r.confidentWrong }), { c: 0, t: 0, e: 0 }), first = workFirst(rows);
   const top = cal?.[2], sure = top && top.n >= 5 ? Math.round(top.right / top.n * 100) : null;
   return (<div className="cols" style={{ "--a": "7fr", "--b": "5fr" }}><section><Title m={44} x={84}>Progress</Title>
     <p className="N" style={{ fontSize: "1.375rem", letterSpacing: ".06em", marginTop: 10 }}>{plural(all.t, "answer", "answers")} · {all.t ? pc(all.c, all.t) : "–"} correct · {plural(all.e, "confident error", "confident errors")}</p>
     <Heatmap analysis={analysis} />
+    {mistakes.length > 0 && <><h2 className="lab acc" style={{ marginTop: 30 }}>Your mistake tags</h2><ul className="rule">{mistakes.map(m => <li key={m.topic}><strong>{m.topic}</strong>: {mistakeLine(m.mistakes)}</li>)}</ul></>}
     <p className="tiny" style={{ marginTop: 10 }}>A topic is secure only after correct, independent answers on a later day.</p></section>
     <aside style={{ paddingTop: 36 }}>{first.length > 0 && <><h2 className="lab acc">Work on these first</h2><ol className="work rule" style={{ marginTop: 6 }}>{first.map((r, i) => <li key={r.topic}><div className="N">{i + 1}&nbsp; {r.topic}</div><div>{pc(r.correct, r.total)} right in {plural(r.total, "answer", "answers")}{r.confidentWrong ? `; ${plural(r.confidentWrong, "confident error", "confident errors")}` : ""}.</div></li>)}</ol></>}
       <h2 className="lab acc" style={{ marginTop: 30 }}>Certainty and accuracy</h2>

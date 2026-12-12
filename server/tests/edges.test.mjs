@@ -246,3 +246,17 @@ test("what jobs cost is removed after ninety days", { skip }, async () => {
   const ttl = (await app.AgentCall.collection.indexes()).find(i => i.expireAfterSeconds !== undefined);
   assert.deepEqual([ttl.key, ttl.expireAfterSeconds], [{ at: 1 }, 90 * 86400]);
 });
+
+test("two reports remove a question from new sessions", { skip }, async () => {
+  const who = await person();
+  const d = await app.Deck.create({ user: who.u._id, title: "R", status: "ready", mcqs: [{ topic: "T", q: "Wrong one", options: ["a", "b", "c", "d"], answer: 0 }] });
+  const report = body => call(who, "POST", "/report", body);
+  assert.equal((await report({ deck: String(d._id), i: 0, reason: "" })).s, 400);
+  assert.equal((await report({ deck: String(d._id), i: 7, reason: "no such question" })).s, 404);
+  assert.deepEqual((await report({ deck: String(d._id), i: 0, reason: "two right options" })).d, { reported: true, hidden: false });
+  assert.deepEqual((await report({ deck: String(d._id), i: 0, reason: "unclear" })).d, { reported: true, hidden: true });
+  assert.equal((await app.Deck.findById(d._id)).mcqs[0].hidden, true);
+  const other = await person();
+  assert.equal((await call(other, "POST", "/report", { deck: String(d._id), i: 0, reason: "not mine" })).s, 404);
+});
+
