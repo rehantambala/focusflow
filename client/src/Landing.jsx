@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { quoteFor } from "./quotes.js"; import { todayStr } from "./dates.js";
-import { keepButtonDrawn } from "./gsi.js"; import Logo from "./Logo.jsx"; import { Ticket, Flag, Words, sz } from "./ui.jsx"; import { parallax } from "./fx.js"; import { Fail } from "./parts.jsx";
+import DatePicker from "./ui/DatePicker.jsx"; import ThemeToggle from "./ui/ThemeToggle.jsx"; import { keepButtonDrawn } from "./gsi.js"; import Logo from "./Logo.jsx"; import { Ticket, Flag, Words, sz } from "./ui.jsx"; import { parallax } from "./fx.js"; import { Fail } from "./parts.jsx";
 
 export const EXAMS = ["University semester", "GATE", "JEE", "NEET", "Other"], LANGS = ["English", "Hindi", "Telugu"];
 export const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
@@ -13,7 +13,7 @@ const STROKES = [
 ];
 function Sketch() {
   return (<svg className="sketch" viewBox="0 0 360 300" role="img" aria-label="Drawn illustration of a student with round glasses reading an open book at a desk under a lamp" fill="none" stroke="#FBFAF4" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M268 168 L236 268 H304 L294 158 Z" fill="#FEB914" fillOpacity=".28" stroke="none" />
+    <path className="lamp-cone" d="M268 168 L236 268 H304 L294 158 Z" fill="#FEB914" fillOpacity=".45" stroke="none" />
     {STROKES.slice(0, 4).map(([d, s]) => <path key={d} className="draw" pathLength="1" d={d} style={{ animationDelay: s + "s" }} />)}
     <circle className="draw" pathLength="1" cx="150" cy="115" r="42" style={{ animationDelay: ".45s" }} />
     {STROKES.slice(4, 5).map(([d, s]) => <path key={d} className="draw" pathLength="1" d={d} style={{ animationDelay: s + "s" }} />)}
@@ -48,7 +48,7 @@ export default function Landing({ onDone }) {
     </section>
     <main className="land-m" id="signin" data-ground="cream">
       <div className="row" style={{ justifyContent: "space-between" }}><Flag>GATE, JEE, NEET and university exams</Flag>
-        <button type="button" className="lk" onClick={() => { setMode(reg ? "login" : "register"); setErr(""); }}>{reg ? t("Sign in") : t("Create account")}</button></div>
+        <div className="row" style={{ gap: 14 }}><ThemeToggle /><button type="button" className="lk" onClick={() => { setMode(reg ? "login" : "register"); setErr(""); }}>{reg ? t("Sign in") : t("Create account")}</button></div></div>
       <div><div style={{ fontStyle: "italic", fontSize: "1.0625rem" }}>focusflow <span style={{ fontStyle: "normal" }}>(noun)</span></div>
         <h1 className="H h1 kin" style={sz(30, 48)}><Words>A study coach for Indian exams</Words></h1>
         <p className="sub" style={{ marginTop: 16, fontSize: "1.1875rem" }}>FocusFlow reads your own notes, plans each day around your exam date, and asks before it explains. Explanations come in the language you choose.</p></div>
@@ -85,7 +85,7 @@ export function Setup({ onDone }) {
     catch (x) { setErr(x.message); setBusy(false); }
   }
   const pick = (k, list) => (<div className="ops">{list.map((o, i) => <button type="button" key={o} className="op" aria-pressed={f[k] === o} onClick={() => setF({ ...f, [k]: o })}><b className="l">{String.fromCharCode(65 + i)}</b><span className="t">{o}</span></button>)}</div>);
-  return (<div className="app" data-ground="cream"><header className="top"><Logo /><button type="button" className="lk" style={{ marginLeft: "auto" }} onClick={() => { session.end(); onDone(); }}>{t("Sign out")}</button></header>
+  return (<div className="app" data-ground="cream"><header className="top"><Logo /><span style={{ marginLeft: "auto" }}><ThemeToggle /></span><button type="button" className="lk" onClick={() => { session.end(); onDone(); }}>{t("Sign out")}</button></header>
     <main className="page setup"><form className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }} onSubmit={save}>
       <section><Flag>Step 2 of 2</Flag><h1 className="H h1" style={{ ...sz(52, 104), marginTop: 14 }}>Your exam</h1>
         <p className="sub" style={{ marginTop: 18, maxWidth: 420 }}>The date sets how the plan is worked backwards. The language sets how explanations are written. You can change either later in Settings.</p>
@@ -93,7 +93,7 @@ export function Setup({ onDone }) {
           <span className="help">Kept on this device only. Today shows it back to you, because a planned time is easier to keep.</span></div></section>
       <section style={{ paddingTop: 8 }}>
         <h2 className="lab acc">Your exam</h2>{pick("exam", EXAMS)}
-        <div className="field" style={{ marginTop: 26 }}><label className="fd" htmlFor="d">Exam date</label><input id="d" className="in" type="date" value={f.examDate} min={todayStr()} onChange={e => setF({ ...f, examDate: e.target.value })} required /></div>
+        <div className="field" style={{ marginTop: 26 }}><label className="fd" htmlFor="d">Exam date</label><DatePicker id="d" value={f.examDate} onChange={v => setF(x => ({ ...x, examDate: v }))} lang={f.language} required /></div>
         <h2 className="lab acc" style={{ marginTop: 26 }}>Explanations in</h2>{pick("language", LANGS)}
         {err && <div style={{ marginTop: 16 }}><Fail m={err} /></div>}
         <div className="tk-wrap" style={{ marginTop: 26 }}><Ticket type="submit" busy={busy}>{busy ? "Saving…" : t("Save and continue")}</Ticket></div></section>

@@ -1,7 +1,7 @@
 // One place for the interface's motion. Durations and easings are mirrored in style.css as custom properties (--d-*, --e-*), so a rule in CSS
 // and a call here agree. Everything here is removed in one step when motion is reduced (isStill: the system setting, or the choice in Settings).
 // Only transform, opacity, clip-path and small filters are animated, so no layout is recalculated while something moves.
-import { isStill } from "./nav.js";
+import { isStill } from "./nav.js"; import { buildSky } from "./sky.js"; import { GROUNDS, PALETTE } from "./tokens.js";
 
 // Milliseconds. Feedback to a touch or key stays under 200; an entrance never runs past 700.
 export const DUR = { tap: 120, fast: 180, base: 280, slow: 480, max: 700 };
@@ -58,16 +58,23 @@ export function flash(el, ms = 900) {
   el.animate([{ backgroundColor: "var(--hl)", color: "var(--on-hl)" }, { backgroundColor: "transparent", color: "inherit" }], { duration: ms, easing: EASE.out });
 }
 
-// The theme changes as a circle growing from `origin` ({x, y} in pixels; the centre of the screen when there is none, as for the automatic switch).
-// Where View Transitions are missing the change is applied at once. `update` is applied exactly once in every case.
+// The change between day and evening. Where View Transitions exist, the new colours are revealed as a circle growing from `origin` ({x, y} in
+// pixels; the centre of the screen when there is none) while the sky (sky.js) plays above. The clock's own change is slower and cross-fades instead.
+// Without View Transitions the old ground colour fades away. With motion reduced the change is immediate, with a 150 ms fade. In a hidden tab, or
+// during a page change, it is simply applied. `update` is applied exactly once in every case.
 export function circleRadius(x, y, w, h) { return Math.hypot(Math.max(x, w - x), Math.max(y, h - y)); }
-export function themeTransition(update, origin) {
-  const root = document.documentElement, still = isStill();
-  if (still || typeof document.startViewTransition !== "function" || document.visibilityState === "hidden" || root.dataset.nav) { update(); return undefined; }
+export function themeTransition(update, origin, { evening = true, auto = false } = {}) {
+  const root = document.documentElement;
+  if (document.visibilityState === "hidden" || root.dataset.nav) { update(); return undefined; }
+  if (isStill()) { update(); document.body?.animate?.([{ opacity: .4 }, { opacity: 1 }], { duration: 150, easing: "linear" }); return undefined; }
+  const native = typeof document.startViewTransition === "function";
+  const sky = buildSky({ evening, auto, veil: native ? null : evening ? PALETTE.cream : GROUNDS.evening.ground });
+  if (!native) { update(); sky?.mount(); return undefined; }
   const x = origin?.x ?? innerWidth / 2, y = origin?.y ?? innerHeight / 2, r = circleRadius(x, y, innerWidth, innerHeight);
   root.dataset.nav = "theme";
-  const t = document.startViewTransition(update), clear = () => { if (root.dataset.nav === "theme") delete root.dataset.nav; };
-  t.ready.then(() => root.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] }, { duration: DUR.max, easing: EASE.inOut, pseudoElement: "::view-transition-new(root)" })).catch(() => {});
+  const t = document.startViewTransition(() => { update(); sky?.mount(); }), clear = () => { if (root.dataset.nav === "theme") delete root.dataset.nav; };
+  t.ready.then(() => root.animate(auto ? { opacity: [0, 1] } : { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+    { duration: auto ? 1400 : DUR.max, easing: EASE.inOut, pseudoElement: "::view-transition-new(root)" })).catch(() => {});
   t.updateCallbackDone.catch(() => {}); t.finished.then(clear, clear);
   return t;
 }
