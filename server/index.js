@@ -696,9 +696,15 @@ app.use((e, q, r, n) => {
 process.on("unhandledRejection", e => console.error("Unhandled rejection:", e));
 
 // Study rooms (Socket.io). Membership lives on the server, so everyone sees the same people. Progress is shared inside the room only, and members are listed alphabetically, never ranked.
-const rooms = new Map(); // room -> Map(socket.id -> { name, done, total })
+const rooms = new Map(), timers = new Map(); // room -> Map(socket.id -> { name, done, total }); room -> when its shared timer ends
 const roster = room => [...(rooms.get(room)?.values() || [])].map(m => ({ ...m })).sort((a, b) => a.name.localeCompare(b.name));
-const leave = (s, room) => { const m = rooms.get(room); if (!m) return; m.delete(s.id); if (!m.size) rooms.delete(room); s.leave("room:" + room); io.to("room:" + room).emit("room:state", { room, members: roster(room) }); };
+// What a room is told: who is there, and the seconds left on the shared timer (seconds, not a time of day, so that clocks need not agree).
+const roomState = room => ({ room, members: roster(room), timer: Math.max(0, Math.round(((timers.get(room) || 0) - Date.now()) / 1000)) });
+const announce = room => io.to("room:" + room).emit("room:state", roomState(room));
+// Messages and timer changes: at most this many from one connection in ten seconds.
+const BURST = 8, BURST_MS = 10_000;
+const within = s => { const now = Date.now(); s.sent = (s.sent || []).filter(t => now - t < BURST_MS); if (s.sent.length >= BURST) { s.emit("room:limit"); return false; } s.sent.push(now); return true; };
+const leave = (s, room) => { const m = rooms.get(room); if (!m) return; m.delete(s.id); if (!m.size) { rooms.delete(room); timers.delete(room); } s.leave("room:" + room); announce(room); };
 const ROOM_NAME = /^[\w-]{1,40}$/, MAX_MEMBERS = 40, MAX_ROOMS_EACH = 2, MAX_ROOMS = 2000;
 // A connection is allowed in with the sign-in cookie (a browser) or a token (a script). It lasts no longer than the sign-in does, and a room action after that is refused.
 io.use(async (s, n) => { try { const given = s.handshake.auth?.token, w = await who(typeof given === "string" && given ? given : cookie(s.handshake.headers.cookie, COOKIE)); s.uid = w.uid; s.exp = w.exp;
@@ -711,10 +717,16 @@ io.on("connection", s => { s.join(s.uid); const timer = setTimeout(() => s.disco
     if (members && !members.has(s.id) && members.size >= MAX_MEMBERS) return; // a limit on people in one room
     if (!s.rooms.has("room:" + room) && mine >= MAX_ROOMS_EACH) return;       // a limit on rooms one connection can hold
     if (!members) rooms.set(room, new Map());
-    rooms.get(room).set(s.id, { k: s.id.slice(0, 8), name: s.display, done: 0, total: 0 }); s.join("room:" + room); io.to("room:" + room).emit("room:state", { room, members: roster(room) }); });
+    rooms.get(room).set(s.id, { k: s.id.slice(0, 8), name: s.display, done: 0, total: 0 }); s.join("room:" + room); announce(room); });
   s.on("room:leave", room => leave(s, String(room)));
   s.on("room:progress", (room, p) => { if (!alive(s)) return; room = String(room); const me = rooms.get(room)?.get(s.id); if (!me || !p || typeof p !== "object") return;
-    me.done = Math.min(1000, Math.max(0, Math.floor(+p.done || 0))); me.total = Math.min(1000, Math.max(me.done, Math.floor(+p.total || 0))); io.to("room:" + room).emit("room:state", { room, members: roster(room) }); });
+    me.done = Math.min(1000, Math.max(0, Math.floor(+p.done || 0))); me.total = Math.min(1000, Math.max(me.done, Math.floor(+p.total || 0))); announce(room); });
+  // A short message to the room. It is passed on and not stored.
+  s.on("room:message", (room, text) => { if (!alive(s)) return; room = String(room); const me = rooms.get(room)?.get(s.id); if (!me || typeof text !== "string") return;
+    const said = plain(text, 200); if (!said || !within(s)) return; io.to("room:" + room).emit("room:message", { room, k: me.k, name: me.name, text: said }); });
+  // One timer for the room: 1 to 90 minutes, or 0 to stop it. Anyone in the room may set it.
+  s.on("room:timer", (room, minutes) => { if (!alive(s)) return; room = String(room); if (!rooms.get(room)?.has(s.id)) return;
+    const m = Number(minutes); if (!Number.isInteger(m) || m < 0 || m > 90 || !within(s)) return; if (m) timers.set(room, Date.now() + m * 60_000); else timers.delete(room); announce(room); });
   s.on("disconnecting", () => { for (const r of s.rooms) if (r.startsWith("room:")) leave(s, r.slice(5)); }); });
 
 // Housekeeping once the database is connected. No step stops the server from starting.

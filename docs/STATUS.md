@@ -306,3 +306,7 @@ Seen while testing: at 390 px the sign-in column moves about 30 px shortly after
 
 One live call each in Hindi and Telugu through the notes route, on a short invented passage: every letter outside the quoted English, formulas and page marks was in the right script (304 Devanagari, 332 Telugu). Screenshots at 390 px and at a 640 px window (a 1280 px window at 200 per cent) showed no missing-glyph boxes and no sideways scroll. Three sentences of each are in `.claude/plan/LANG_SAMPLES.md` for the owner. Quality was not judged. Summaries, cards and questions in these languages were not generated live, and most screen text stays in English.
 
+## Study rooms (2026-12-13)
+
+`node scripts/rooms_check.mjs` passed against a local API: presence, one message, the shared timer, leaving, 8 messages in ten seconds from one connection, and 40 people in a room. Messages and the timer were added for this; the check is of the server, and the new controls have not been tried on screen. A message can be read by anyone who knows the room name; there is no reporting or blocking of messages.
+
