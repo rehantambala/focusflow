@@ -55,10 +55,10 @@ async function agentPlan(res, target, before) {
   row("the plan changed", after?.source === "agents" && after.days.length > 0 && JSON.stringify(after.days) !== JSON.stringify(before?.days), `${before?.source} to ${after?.source}, ${after?.days?.length} days`);
 }
 async function feasibility() {
-  // The planner's report, worked out in code (no model call). The GATE syllabus has 10 sections and the exam is 30 days away.
+  // The planner's report, worked out in code (no model call). The GATE syllabus has 14 units and the exam is 30 days away.
   const adds = f => Number.isFinite(f?.hoursNeeded) && Math.abs(f.shortfallHours - Math.max(0, f.hoursNeeded - f.hoursAvailable)) <= 0.15 && f.feasible === (f.shortfallHours === 0);
   const report = must(await api("/plan/feasibility"), "feasibility");
-  row("the feasibility report covers the syllabus and adds up", report.topics === 10 && adds(report), `${report.hoursNeeded} h needed, ${report.hoursAvailable} h available, short ${report.shortfallHours} h`);
+  row("the feasibility report covers the syllabus and adds up", report.topics === 14 && adds(report), `${report.hoursNeeded} h needed, ${report.hoursAvailable} h available, short ${report.shortfallHours} h`);
   const tight = must(await api("/plan/rebuild", { method: "POST", json: { within: { value: 6, unit: "hours" } } }), "rebuild"), f = tight.feasibility;
   row("a 6-hour goal states the shortfall and what is put off", tight.days.length === 1 && f.hoursAvailable === 6 && f.shortfallHours > 0 && f.deferred.length > 0 && adds(f), `short ${f.shortfallHours} h, ${f.deferred.length} put off`);
   const shown = must(await api("/today"), "today");
