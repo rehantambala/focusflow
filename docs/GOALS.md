@@ -1,6 +1,6 @@
 # FocusFlow goals
 
-The brief, one row per item. Status is one of: done, built but unconfirmed, partial, not started.
+The brief, one row per item. Status is one of: done, built but unconfirmed, partial, deferred, not started.
 `node scripts/goals.mjs` runs the unit tests named in the Proof column. Scripts that need a running stack or a browser are listed as evidence but are not run by it.
 A row with no proof is marked UNVERIFIED. Stand-in tests show that the code behaves; they do not show what the real model writes.
 
@@ -25,6 +25,6 @@ A row with no proof is marked UNVERIFIED. Stand-in tests show that the code beha
 | F7 | English, Hindi, Telugu | partial | `client/src/i18n.test.js` (interface keys only); model output in Hindi and Telugu is UNVERIFIED | 2026-12-12 |
 | F8 | Live study rooms (Socket.io) | built but unconfirmed | `server/tests/http.test.mjs` (sign-in and size limits); two learners together not re-run | 2026-12-12 |
 | F9 | Weak-topic heatmap and dashboard | done | `server/tests/analyst.test.mjs`, `client/src/heat.test.js`, `tests/browser/studyplan.py` (Chromium, 390 px, both themes) | 2026-12-12 |
-| F10 | Flutter offline flashcards and daily nudges | not started | UNVERIFIED (no code) | 2026-12-12 |
+| F10 | Flutter offline flashcards and daily nudges | deferred | UNVERIFIED (no code; deferred by the owner) | 2026-12-12 |
 | U1 | Lecture notes become flashcards so revision takes minutes | built but unconfirmed | `scripts/e2e_live.mjs` shows notes becoming cards; the time taken to revise is UNVERIFIED | 2026-12-12 |
 | U2 | A plan that adapts when I miss a day | done | `server/tests/planner.test.mjs`, `server/tests/planroutes.test.mjs`, `tests/browser/studyplan.py`; a real missed day was simulated in tests, not lived through | 2026-12-12 |

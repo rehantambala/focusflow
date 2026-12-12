@@ -28,8 +28,8 @@ Built, and how each was checked:
 
 Not verified, from this work:
 
-- Firefox. Playwright's Firefox could not start on this machine ("Could not find profile folder"), so the Firefox checks were not run.
-- WebKit is an approximation of Safari, not Safari. One WebKit check fails: after Back, the Plan page returns lower than where it was left (17 px at desktop width, 31 px on a phone). It fails the same way in the build from before the motion work.
+- Firefox is untested. Playwright's Firefox does not start on this machine ("Could not find profile folder"), also with a fresh profile directory (retried 2026-12-12).
+- WebKit is an approximation of Safari, not Safari. Back now returns the Plan to within 2 px of where it was left, on desktop and phone widths in WebKit and Chromium (`tests/browser/transitions.py`, 2026-12-12). The restore no longer glides: it asks for no animation, despite the page's smooth scrolling.
 - The marking amounts were unverified when this was written; see 12 December below.
 - Multiple-select and numerical questions are scored by the scorer but no such questions are generated yet.
 - The autosave of mock tests is on the device only, not on the server. A paper does not follow the learner to another device.
