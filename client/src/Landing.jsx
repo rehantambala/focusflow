@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, session } from "./api.js"; import { t } from "./i18n.js"; import Quote from "./Quote.jsx"; import { todayStr } from "./dates.js";
-import DatePicker from "./ui/DatePicker.jsx"; import ThemeToggle from "./ui/ThemeToggle.jsx"; import { keepButtonDrawn } from "./gsi.js"; import Logo from "./Logo.jsx"; import { Ticket, Flag, Words, sz } from "./ui.jsx"; import { parallax } from "./fx.js"; import { Fail } from "./parts.jsx";
+import DatePicker from "./ui/DatePicker.jsx"; import ThemeToggle from "./ui/ThemeToggle.jsx"; import { keepButtonDrawn } from "./gsi.js"; import Logo from "./Logo.jsx"; import { Count, Ticket, Flag, Words, sz } from "./ui.jsx"; import { reveal, parallax } from "./fx.js"; import { Fail } from "./parts.jsx";
 
 export const EXAMS = ["University semester", "GATE", "JEE", "NEET", "Other"], LANGS = ["English", "Hindi", "Telugu"];
 export const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
@@ -22,12 +22,13 @@ function Sketch() {
     {["M206 72 L224 58", "M214 98 L238 94", "M92 80 L78 68"].map((d, i) => <path key={d} className="draw" pathLength="1" stroke="#FEB914" d={d} style={{ animationDelay: 1.1 + i * .05 + "s" }} />)}
   </svg>);
 }
-const Rule = ({ n, head, children }) => (<li><span className="n" aria-hidden="true">{n}</span><div><b>{head}</b><span style={{ fontSize: "1rem", lineHeight: 1.45 }}>{children}</span></div></li>);
+const Rule = ({ n, head, children }) => (<li data-rv><span className="n" aria-hidden="true"><Count n={Number(n)} /></span><div><b>{head}</b><span style={{ fontSize: "1rem", lineHeight: 1.45 }}>{children}</span></div></li>);
 
 export default function Landing({ onDone }) {
   const [mode, setMode] = useState("login"), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [show, setShow] = useState(false), [f, setF] = useState({ email: "", password: "" });
   const gid = import.meta.env.VITE_GOOGLE_CLIENT_ID, gref = useRef(), landRef = useRef();
   useEffect(() => parallax(landRef.current), []);
+  useEffect(() => reveal(landRef.current, ".rules [data-rv]"), []);
   useEffect(() => { document.title = "FocusFlow: a study coach for Indian exams"; }, []);
   async function finish(path, json) {
     setBusy(true); setErr("");
