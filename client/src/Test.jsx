@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { useAsync, useGround, useStepFocus } from "./hooks.js";
-import { Certainty, Fail, Options, Strip } from "./parts.jsx"; import { Flag, Ticket, sz, plural } from "./ui.jsx"; import Feedback from "./Feedback.jsx";
-import { byTopic, elapsedSince, fmt, retryLine, summarise } from "./session.js";
+import { Answer, Certainty, Fail, Strip } from "./parts.jsx"; import { Flag, Ticket, sz, plural } from "./ui.jsx"; import Feedback from "./Feedback.jsx";
+import { answered, judge, kindOf, byTopic, elapsedSince, fmt, retryLine, summarise } from "./session.js";
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
 import { answerPending, discardDraft, readDraft, resumeLine, writeDraft } from "./testdraft.js";
@@ -36,10 +36,10 @@ function Paper({ init, resumed }) {
   const opened = useRef(true);
   useEffect(() => { const ok = keep(); if (opened.current && resumed) { opened.current = false; if (ok) return; } opened.current = false; setStatus(ok ? "Saved on this device just now. Not yet submitted." : "Could not save on this device."); }, [i, log]); // each answer is kept as it is given
   useEffect(() => { const id = setInterval(keep, 15000); return () => clearInterval(id); }, []); // the time spent is kept too
-  useEffect(() => { if (pick !== null && step === "choose") certRef.current?.focus(); }, [pick === null]);
+  useEffect(() => { if (pick !== null && step === "choose" && kindOf(q) === "mcq") certRef.current?.focus(); }, [pick === null]);
   const next = () => { setI(i + 1); setStep("choose"); setPick(null); setLevel(0); setWhy(""); setErr(""); };
   // Tapping a level locks the answer in. The explanation shows at once, as in practice.
-  function lock(l) { if (pick === null) return; setLevel(l); setErr(""); setLog([...log, { topic: q.topic, level: l, right: pick === q.answer, deck: q.deck, i: q.i, chosen: pick, kind: "mixed" }]); setStep("review"); }
+  function lock(l) { if (!answered(q, pick)) return; setLevel(l); setErr(""); setLog([...log, { topic: q.topic, level: l, right: judge(q, pick), deck: q.deck, i: q.i, chosen: pick, type: kindOf(q), kind: "mixed" }]); setStep("review"); }
   const chooseType = id => setLog(l => l.map((x, k) => (k === l.length - 1 ? { ...x, errorType: id } : x)));
   async function cont(note) { if (note) { try { await api("/reflections", { method: "POST", json: { text: note } }); } catch { /* the answer is already kept on this device */ } } next(); }
   async function update() {
@@ -73,9 +73,9 @@ function Paper({ init, resumed }) {
   if (step === "review") return (<><Feedback item={q} pick={pick} level={level} n={i} total={qs.length} last={i + 1 === qs.length} headRef={head} onType={chooseType} onContinue={cont} finishLabel="See my result" /><p className="help" role="status" style={{ marginTop: 14 }}>{status}</p></>);
   return (<div className="cols" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section>{head1}{strip}
     <div className="qtopic">{q.topic}</div><h1 ref={head} tabIndex={-1} className="qtext"><Md inline>{q.q}</Md></h1>
-    <div style={{ marginTop: 26, maxWidth: 760 }}><Options options={q.options} pick={pick} onPick={v => { setPick(v); setErr(""); }} /></div>
+    <div style={{ marginTop: 26, maxWidth: 760 }}><Answer q={q} pick={pick} onPick={v => { setPick(v); setErr(""); }} /></div>
     <div className="field" style={{ marginTop: 24, maxWidth: 760 }}><label className="fd" htmlFor="why">Say why in one line, aloud or typed</label><input id="why" className="in" value={why} onChange={e => setWhy(e.target.value)} /><span className="help">For you only. It is not stored.</span></div></section>
-    <aside style={{ paddingTop: 88 }}>{pick === null ? <p className="sub" style={{ fontSize: "1.125rem" }}>Choose an answer. Then say how sure you are, and the explanation appears.</p>
+    <aside style={{ paddingTop: 88 }}>{!answered(q, pick) ? <p className="sub" style={{ fontSize: "1.125rem" }}>Choose an answer. Then say how sure you are, and the explanation appears.</p>
       : <Certainty value={level} onChange={lock} scored groupRef={certRef} hint="Tap one to lock in your answer. The explanation appears straight away." />}{err && <Fail m={err} />}
       <div className="rule acc" style={{ marginTop: 36, paddingTop: 10 }}><strong>Why a paper:</strong> a paper is marked on your certainty as well as your answer, which shows where you are over-sure.</div>{exit}</aside></div>);
 }

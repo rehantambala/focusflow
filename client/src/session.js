@@ -90,3 +90,25 @@ export function coverageLine(c) {
 }
 
 export const sourceLine = src => (!src ? "" : src.page ? `From ${src.unit || "page"} ${src.page}` : "Source not confirmed in your notes.");
+
+/* ---------- Kinds of question: one option (mcq), several (msq) or a number (nat) ---------- */
+export const kindOf = q => (q?.type === "msq" || q?.type === "nat" ? q.type : "mcq");
+const numberFrom = v => (typeof v === "number" || String(v ?? "").trim() ? Number(v) : NaN);
+export function answered(q, pick) {
+  if (kindOf(q) === "msq") return Array.isArray(pick) && pick.length > 0;
+  if (kindOf(q) === "nat") return Number.isFinite(numberFrom(pick));
+  return pick !== null && pick !== undefined;
+}
+// Marked here to show the result at once; the server marks the paper again from its own copy of the key.
+export function judge(q, pick) {
+  if (!answered(q, pick)) return false;
+  if (kindOf(q) === "msq") return pick.length === q.answer.length && pick.every(x => q.answer.includes(x));
+  if (kindOf(q) === "nat") { const x = numberFrom(pick); return x >= q.answer.min && x <= q.answer.max; }
+  return pick === q.answer;
+}
+// An answer in words: "B", "A and C", or "9.7 to 9.9 m/s^2".
+export function answerText(q, value = q.answer) {
+  if (kindOf(q) === "msq") { const l = [...value].sort().map(letter); return l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0] || ""; }
+  if (kindOf(q) === "nat") return `${typeof value === "object" ? (value.min === value.max ? value.min : `${value.min} to ${value.max}`) : value}${q.unit ? " " + q.unit : ""}`;
+  return letter(value);
+}

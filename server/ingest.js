@@ -102,12 +102,12 @@ export function partsOf(text, size = 3000) {
 export const groups = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
 const ASSUMED_PAGE_CHARS = 2500; // for a page the model has still to read
-// The model calls an upload will need: reading weak pages, notes on the parts of a long file, then summary, questions and (with a syllabus) tags.
+// The model calls an upload will need: reading weak pages, notes on the parts of a long file, then summary, questions, their second check and (with a syllabus) tags.
 export function estimateCalls(pages, { unit = "page", tagging = true } = {}) {
   const weak = pages.filter(p => p.route === "weak").length, stand = "x ".repeat(ASSUMED_PAGE_CHARS / 2);
   const chunks = chunkPages(pages.map(p => (p.route === "weak" && !p.text?.trim() ? { ...p, text: stand } : p)), unit).length;
   const reading = Math.ceil(weak / LIMITS.readBatch), notes = chunks > 1 ? Math.ceil(chunks / LIMITS.chunksPerCall) : 0;
-  return { reading, notes, total: reading + notes + 2 + (tagging ? 1 : 0) };
+  return { reading, notes, total: reading + notes + 3 + (tagging ? 1 : 0) }; // summary, questions, the second check, tags
 }
 
 // What the learner can choose from when a file is too long: its headings, or blocks of pages where it has none.

@@ -54,7 +54,7 @@ Faults found and fixed on the way:
 - CrewAI ran a failed task twice more, whatever the error.
 - Helmet's default headers would have broken Google's sign-in pop-up when the server serves the client.
 
-Still open: a real Google sign-in; R2; numerical and multiple-select questions are not generated, and a numerical response would be truncated to a whole number before marking; the landing page scrolls sideways below 376 px wide.
+Still open: a real Google sign-in; R2; multiple-select and numerical questions are generated, checked by a second call and marked (2026-12-12, stand-in model only); the landing page scrolls sideways below 376 px wide.
 
 ## Goals, planner and limits (12 December 2026)
 

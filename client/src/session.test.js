@@ -1,4 +1,4 @@
-import assert from "node:assert/strict"; import { fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, suggestError, verdictFlag, letter, ERROR_TYPES, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine, retryLine, tooBig, readingLine, coverageLine, sourceLine } from "./session.js";
+import assert from "node:assert/strict"; import { fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, suggestError, verdictFlag, letter, ERROR_TYPES, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine, retryLine, tooBig, readingLine, coverageLine, sourceLine, answered, judge, answerText } from "./session.js";
 assert.deepEqual([1, 2, 3].map(l => mark(l, true)), [1, 2, 3]); assert.deepEqual([1, 2, 3].map(l => mark(l, false)), [0, -2, -6]);
 assert.deepEqual(GRADES.map(g => g.grade), [0, 1, 2, 3]); assert.deepEqual(GRADES.map(g => g.label), ["Again", "Hard", "Good", "Easy"]); assert.deepEqual([0, 1, 2, 3].map(recalled), [false, true, true, true]);
 const log = [{ topic: "A", level: 3, right: true }, { topic: "A", level: 3, right: false }, { topic: "B", level: 1, right: false }, { topic: "B", level: 2, right: true }];
@@ -53,3 +53,8 @@ assert.equal(readingLine({ page: 40, of: 180 }), "Reading page 40 of 180."); ass
 assert.equal(coverageLine({ unit: "page", covered: 39, total: 200, routes: { failed: 1 } }), "Read 39 of 200 pages. 1 could not be read.");
 assert.equal(coverageLine({ unit: "slide", covered: 4, total: 4, routes: {} }), ""); assert.match(coverageLine({ covered: 1000, total: 2000 }), /first 1,000 of 2,000 characters/);
 assert.equal(sourceLine({ unit: "page", page: 12 }), "From page 12"); assert.equal(sourceLine({ unit: "slide", page: 3 }), "From slide 3"); assert.match(sourceLine({ status: "unverified" }), /not confirmed/); assert.equal(sourceLine(undefined), "");
+const msq = { type: "msq", answer: [0, 2] }, nat = { type: "nat", answer: { min: 9.7, max: 9.9 }, unit: "m/s^2" }, mcq = { answer: 1 };
+assert.equal(judge(msq, [2, 0]), true); assert.equal(judge(msq, [0]), false); assert.equal(judge(msq, [0, 1, 2]), false); assert.equal(answered(msq, []), false);
+assert.equal(judge(nat, "9.8"), true); assert.equal(judge(nat, "9.9"), true); assert.equal(judge(nat, "10"), false); assert.equal(answered(nat, ""), false); assert.equal(answered(nat, "-0.5"), true);
+assert.equal(judge(mcq, 1), true); assert.equal(judge(mcq, null), false);
+assert.equal(answerText(msq), "A and C"); assert.equal(answerText(nat), "9.7 to 9.9 m/s^2"); assert.equal(answerText(mcq), "B");
