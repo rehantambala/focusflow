@@ -290,7 +290,7 @@ Could not be reproduced here, and tested only against stand-ins or not at all:
 - a real three-hour video, a real rotated photograph read by the model, a spent daily allowance from Google;
 - a computer actually sleeping during a mock test, and two real browser tabs;
 - two-column pages whose text is stored row by row across both columns: only column-by-column order is kept;
-- Devanagari and Telugu line height at 200 per cent zoom was not looked at on screen (stages 12 and 15).
+- Devanagari and Telugu line height at 200 per cent zoom: looked at later, see Languages below.
 
 ## Quotation of the day (2026-12-12)
 
@@ -301,4 +301,8 @@ Seen while testing: at 390 px the sign-in column moves about 30 px shortly after
 ## Motion (2026-12-13)
 
 `tests/browser/motion.py` (Chromium, processor slowed four times, 390 px and 1440 px, stand-in API) recorded six moments to `.claude/plan/motion/`. Long tasks of 50 to 66 ms were seen on the first screen load, on the ticket press (which loads the page), and in some runs on the card flip and test result; "how we work" and the rings and heat map had none. The runs vary. No animation was removed for slower devices: none of these tasks was shown to come from an animation. Nobody has watched the videos for smoothness, and no real phone was used. The optional hero canvas was not built. Added in this stage: the lamp lighting, "how we work" rising as it is reached, certainty rings, and counting marks on the result.
+
+## Languages (2026-12-13)
+
+One live call each in Hindi and Telugu through the notes route, on a short invented passage: every letter outside the quoted English, formulas and page marks was in the right script (304 Devanagari, 332 Telugu). Screenshots at 390 px and at a 640 px window (a 1280 px window at 200 per cent) showed no missing-glyph boxes and no sideways scroll. Three sentences of each are in `.claude/plan/LANG_SAMPLES.md` for the owner. Quality was not judged. Summaries, cards and questions in these languages were not generated live, and most screen text stays in English.
 
