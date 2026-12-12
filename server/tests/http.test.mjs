@@ -37,7 +37,7 @@ Result.exists = async f => { rec("Result.exists", f); if (slow) await new Promis
 Result.insertMany = async l => { rec("Result.insertMany", l); if (insertFails) throw insertFails; l.forEach(x => storedAttempts.add(x.attempt)); }; Attempt.insertMany = async l => rec("Attempt.insertMany", l);
 Result.createIndexes = async () => rec("Result.createIndexes"); let planned = new Set(); Score.updateOne = async (...a) => { rec("Score.updateOne", ...a); if (a[1]?.$set?.planned) planned.add(a[0].attempt); }; Score.exists = async f => (planned.has(f.attempt) ? { _id: 1 } : null);
 Attempt.find = () => q([]); Result.aggregate = async () => [];
-AgentCall.create = async d => rec("AgentCall.create", d); AgentCall.deleteMany = async f => rec("AgentCall.deleteMany", f); Score.deleteMany = async f => rec("Score.deleteMany", f);
+AgentCall.create = async d => rec("AgentCall.create", d); AgentCall.findOne = () => ({ sort: () => ({ lean: async () => null }) }); AgentCall.find = () => ({ select: () => ({ lean: async () => [] }) }); AgentCall.updateMany = async () => ({}); AgentCall.deleteMany = async f => rec("AgentCall.deleteMany", f); Score.deleteMany = async f => rec("Score.deleteMany", f);
 const reset = () => { planned = new Set(); calls.length = 0; googleReply = null; storedAttempts = new Set(); slow = 0; insertFails = null; };
 
 let base;

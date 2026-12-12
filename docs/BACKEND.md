@@ -8,33 +8,33 @@ Generated from the code by `node scripts/routes.mjs`; do not edit the table by h
 | Service | Method | Path | Who | Limit | Source |
 |---|---|---|---|---|---|
 | API | GET | `/api/health` | public | none | server/index.js:56 |
-| API | POST | `/api/auth/register` | public | registerByIp | server/index.js:207 |
-| API | POST | `/api/auth/login` | public | signInByIp, signInByAccount | server/index.js:214 |
-| API | POST | `/api/auth/google` | public | signInByIp | server/index.js:220 |
-| API | POST | `/api/auth/logout` | signed in | none | server/index.js:229 |
-| API | PATCH | `/api/me` | signed in | perUser | server/index.js:231 |
-| API | DELETE | `/api/me` | signed in | deleteLimit | server/index.js:245 |
-| API | POST | `/api/upload` | signed in | uploadLimit | server/index.js:267 |
-| API | DELETE | `/api/decks/:id` | signed in | perUser | server/index.js:303 |
-| API | GET | `/api/decks` | signed in | perUser | server/index.js:307 |
-| API | GET | `/api/today` | signed in | perUser | server/index.js:311 |
-| API | POST | `/api/review` | signed in | perUser | server/index.js:315 |
-| API | GET | `/api/session` | signed in | perUser | server/index.js:334 |
-| API | POST | `/api/results` | signed in | perUser | server/index.js:355 |
-| API | POST | `/api/reflections` | signed in | perUser | server/index.js:360 |
-| API | GET | `/api/progress` | signed in | perUser | server/index.js:362 |
-| API | GET | `/api/confidence` | signed in | perUser | server/index.js:369 |
-| API | GET | `/api/calibration` | signed in | perUser | server/index.js:370 |
-| API | POST | `/api/plan/initial` | signed in | perUser | server/index.js:371 |
-| API | GET | `/api/plan` | signed in | perUser | server/index.js:375 |
-| API | POST | `/api/plan/rebuild` | signed in | perUser | server/index.js:378 |
-| API | GET | `/api/plan/feasibility` | signed in | perUser | server/index.js:392 |
-| API | PATCH | `/api/plan/day` | signed in | perUser | server/index.js:395 |
-| API | POST | `/api/test/submit` | signed in | planLimit | server/index.js:401 |
+| API | POST | `/api/auth/register` | public | registerByIp | server/index.js:220 |
+| API | POST | `/api/auth/login` | public | signInByIp, signInByAccount | server/index.js:227 |
+| API | POST | `/api/auth/google` | public | signInByIp | server/index.js:233 |
+| API | POST | `/api/auth/logout` | signed in | none | server/index.js:242 |
+| API | PATCH | `/api/me` | signed in | perUser | server/index.js:244 |
+| API | DELETE | `/api/me` | signed in | deleteLimit | server/index.js:258 |
+| API | POST | `/api/upload` | signed in | uploadLimit | server/index.js:280 |
+| API | DELETE | `/api/decks/:id` | signed in | perUser | server/index.js:316 |
+| API | GET | `/api/decks` | signed in | perUser | server/index.js:321 |
+| API | GET | `/api/today` | signed in | perUser | server/index.js:325 |
+| API | POST | `/api/review` | signed in | perUser | server/index.js:329 |
+| API | GET | `/api/session` | signed in | perUser | server/index.js:348 |
+| API | POST | `/api/results` | signed in | perUser | server/index.js:369 |
+| API | POST | `/api/reflections` | signed in | perUser | server/index.js:374 |
+| API | GET | `/api/progress` | signed in | perUser | server/index.js:376 |
+| API | GET | `/api/confidence` | signed in | perUser | server/index.js:383 |
+| API | GET | `/api/calibration` | signed in | perUser | server/index.js:384 |
+| API | POST | `/api/plan/initial` | signed in | perUser | server/index.js:385 |
+| API | GET | `/api/plan` | signed in | perUser | server/index.js:389 |
+| API | POST | `/api/plan/rebuild` | signed in | perUser | server/index.js:392 |
+| API | GET | `/api/plan/feasibility` | signed in | perUser | server/index.js:406 |
+| API | PATCH | `/api/plan/day` | signed in | perUser | server/index.js:409 |
+| API | POST | `/api/test/submit` | signed in | planLimit | server/index.js:415 |
 | Agents | POST | `/summarise` | agents token | one job slot per model call | agents/service.py:106 |
 | Agents | POST | `/plan` | agents token | one job slot per model call | agents/service.py:122 |
-| Agents | GET | `/jobs/{job_id}` | agents token | none | agents/service.py:156 |
-| Agents | GET | `/health` | public | none | agents/service.py:163 |
+| Agents | GET | `/jobs/{job_id}` | agents token | none | agents/service.py:158 |
+| Agents | GET | `/health` | public | none | agents/service.py:165 |
 <!-- routes:end -->
 
 The API also serves Socket.io study rooms (`room:join`, `room:leave`, `room:progress`) and sends `job` events while an upload or a plan is being made.
@@ -46,7 +46,7 @@ The API also serves Socket.io study rooms (`room:join`, `room:leave`, `room:prog
 - `results`: one row per topic of one attempt; unique on user, attempt and topic.
 - `attempts`: one row per answered question: choice, certainty, error type, outcome and marks.
 - `scores`: the marks of one paper under the learner's exam rule.
-- `agentcalls`: one row per job sent to the agents: route, calls, retries, fallback, model and time taken.
+- `agentcalls`: one row per job sent to the agents: route, upload, calls, retries, fallback, model, time taken, the hash of the request and its result.
 - `ratelimits`: request counts, only when `RATE_LIMIT_STORE=mongo`.
 
 ## Data flow, steps 3 to 10 of the brief
@@ -59,6 +59,19 @@ The API also serves Socket.io study rooms (`room:join`, `room:leave`, `room:prog
 8. `GET /api/session` and `POST /api/review` drive study (FSRS); `POST /api/test/submit` marks a paper in code.
 9. The API gathers totals per topic and calls `POST /plan`; the AutoGen Analyst ranks the weak topics.
 10. The AutoGen Planner returns the new timetable, which is checked and saved on the user.
+
+## Model calls
+
+| Limit | Setting | Default |
+|---|---|---|
+| Model calls per account in 24 hours, retries included | `AGENTS_DAILY_CALLS` (API) | 60, our own choice |
+| Model calls by one agents process, for a measured run | `AGENTS_LIVE_CALL_LIMIT` (agents) | no limit |
+| Turns in the Analyst and Planner chat | fixed | 2 |
+| Output tokens (summariser, quiz, analyst, planner) | `agents/schemas.py` | 8192, 12288, 4096, 16384 |
+
+- The same request from the same person is answered from the stored result without a call. Deleting an upload removes its stored result.
+- One upload is one request per agent. The first 24,000 characters go together; the material is never sent a chunk at a time.
+- The Summariser, Quiz and Planner answers must match a response schema.
 
 ## What could fail
 

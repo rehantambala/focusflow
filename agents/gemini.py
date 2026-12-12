@@ -43,13 +43,20 @@ def make_client() -> genai.Client:
     return genai.Client(api_key=KEY(), vertexai=EXPRESS() and not BASE(), http_options=http_options())
 
 
-def crew_llm(job=None):
+def limited(config, max_tokens=None, schema=None):
+    """The request settings with the output cap and, where given, the shape the answer must take."""
+    extra = {**({"max_output_tokens": max_tokens} if max_tokens else {}), **({"response_mime_type": "application/json", "response_schema": schema} if schema else {})}
+    base = config if config is not None else types.GenerateContentConfig()
+    return types.GenerateContentConfig.model_validate({**base.model_dump(exclude_none=True), **extra}) if extra else config
+
+
+def crew_llm(job=None, max_tokens=None, schema=None):
     """The CrewAI model object. CrewAI has no hook for retries, so the one SDK call it makes is wrapped on this object's own client."""
     from crewai import LLM
     llm = LLM(model=f"gemini/{MODEL}", api_key=KEY() or None, use_vertexai=EXPRESS() and not BASE(), client_params={"http_options": http_options()})
     models = llm._get_sync_client().models
     send = models.generate_content
-    models.generate_content = lambda *, model, **kw: retry.run(lambda m: send(model=m, **kw), model, job)
+    models.generate_content = lambda *, model, config=None, **kw: retry.run(lambda m: send(model=m, config=limited(config, max_tokens, schema), **kw), model, job)
     return llm
 
 
@@ -61,8 +68,8 @@ def _text(m) -> str:
 class GeminiClient(ChatCompletionClient):
     """AutoGen model client for Gemini. Text in, text out; sampling settings are left at the model's defaults."""
 
-    def __init__(self, model: str = MODEL, job=None):
-        self._job = job
+    def __init__(self, model: str = MODEL, job=None, max_tokens=None, schema=None):
+        self._job, self._max_tokens, self._schema = job, max_tokens, schema
         self._model, self._c, self._used = model, make_client(), RequestUsage(prompt_tokens=0, completion_tokens=0)
         self._info = ModelInfo(vision=False, function_calling=False, json_output=False, family="unknown", structured_output=False)
 
@@ -81,7 +88,7 @@ class GeminiClient(ChatCompletionClient):
 
     async def create(self, messages, *, tools=[], tool_choice="auto", json_output=None, extra_create_args={}, cancellation_token=None) -> CreateResult:
         system, contents = self._contents(messages)
-        config = types.GenerateContentConfig(system_instruction=system)
+        config = limited(types.GenerateContentConfig(system_instruction=system), self._max_tokens, self._schema)
         r = await retry.arun(lambda m: self._c.aio.models.generate_content(model=m, contents=contents, config=config), self._model, self._job)
         text = r.text or ""
         if not text:
