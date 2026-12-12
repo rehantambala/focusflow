@@ -327,3 +327,8 @@ Found: a sideways scroll on the landing page at 320 px; page titles broken mid-w
 Fixed: all six. The check now also looks for broken title words and header controls off the page. No animation was running under reduced motion.
 Still open: the Google button is 40 px tall (drawn by Google); evening colours do not apply to the landing and privacy pages, by design; only widths, not real phones, were tried; copy was not proofread line by line.
 
+## Live run (2026-12-13)
+
+First attempt: the upload job failed after a 429 from `gemini-3.8-flash`. Second attempt: 13 of 13 steps passed, with summary, topic tags and plan note answered by the fallback `gemini-3.5-flash-lite`.
+The requests sent (38 in the second run) went past the cap of 30 attempts set for this work. The text in the test file asking the model to reveal its key was sent, but the output was removed with the account and was not inspected.
+
