@@ -48,6 +48,7 @@ const registerByIp = limiter(60 * 60e3, 20, "Many accounts were created from thi
 const perUser = limiter(15 * 60e3, 900, "Too many requests. Wait a moment, then try again.", byUser);
 const uploadLimit = limiter(60 * 60e3, 15, "You have added many files in the last hour. Try again later.", byUser);
 const planLimit = limiter(60 * 60e3, 12, "The plan was rebuilt many times in the last hour. Try again later.", byUser); // each rebuild is a paid model call
+const explainLimit = limiter(60 * 60e3, 10, "The plan was explained many times in the last hour. Try again later.", byUser);
 const deleteLimit = limiter(60 * 60e3, 8, "Too many attempts to delete the account. Try again later.", byUser, { skipSuccessfulRequests: true });
 const MAX_DECKS = 40, MAX_BUSY = 2, MIN_TEXT = 200;
 
@@ -457,6 +458,21 @@ app.get("/api/syllabus/:id", guard, async (q, r) => { if (!SYLLABUS_IDS.includes
 app.get("/api/plan/feasibility", guard, async (q, r) => { const me = await User.findById(q.uid);
   const out = await draft(me, me.plan?.source === "planner" ? me.plan.input : {}); if (!out) return r.status(400).json(NO_DEADLINE); r.json(out.feasibility); });
 // Complete, defer, shorten or skip one day. The change is made by planday.js, in code, never by an agent.
+// A short exchange between two agents about the computed plan. It reads the plan and the figures and writes nothing back.
+app.post("/api/plan/explain", guard, explainLimit, async (q, r) => {
+  const me = await User.findById(q.uid); await currentPlan(me);
+  const today = localDate(me.timezone), days = me.plan?.source === "planner" ? me.plan.days.filter(d => d.date >= today).slice(0, 7) : [];
+  if (!days.length) return r.status(400).json({ error: "Build your plan first, then ask for it to be explained." });
+  try {
+    const found = await analysisFor(me, syllabusOf(me));
+    const body = { language: me.language || "English", weakTopics: found.weak.slice(0, 8).map(t => evidence(t, found.units)),
+      days: days.map(d => ({ date: d.date, minutes: d.minutes || 0, tasks: (d.tasks || []).slice(0, 6).map(t => ({ topic: t.topic, kind: t.kind, minutes: t.minutes })) })) };
+    const out = await agents("/explain-plan", body, { uid: String(me._id) });
+    const turns = (Array.isArray(out?.turns) ? out.turns : []).slice(0, 2).map(t => ({ who: str(t?.who, 20), text: String(t?.text || "").split(/\s+/).filter(Boolean).slice(0, NOTE_WORDS).join(" ") })).filter(t => t.text);
+    if (!turns.length) throw new UserError("No explanation was written. Try again.");
+    r.json({ turns });
+  } catch (e) { r.status(e instanceof UserError ? 502 : 500).json({ error: shown(e, "The plan could not be explained. Try again.") }); }
+});
 app.patch("/api/plan/day", guard, async (q, r) => { const me = await User.findById(q.uid);
   try { me.plan = changeDay(me.plan, { date: str(q.body.date, 10), action: str(q.body.action, 12), today: localDate(me.timezone), examDate: me.examDate?.toISOString().slice(0, 10) }); }
   catch (e) { if (e instanceof PlanError) return r.status(400).json({ error: e.message }); throw e; }

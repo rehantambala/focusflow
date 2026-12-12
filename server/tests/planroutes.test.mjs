@@ -66,3 +66,17 @@ test("today gives one session and the report, with nothing about missed days", a
   fresh(); await call("POST", "/plan/rebuild", {}); const r = await call("GET", "/today");
   assert.equal(r.d.source, "planner"); assert.ok(r.d.day.tasks.length > 0); assert.ok(r.d.feasibility.deferred.every(d => d.reason && d.topic)); assert.doesNotMatch(JSON.stringify(r.d), /missed|overdue/i);
 });
+
+test("explaining the plan asks about the computed days and changes nothing", async () => {
+  const { AgentCall } = await import("../index.js"), real = globalThis.fetch, sent = [];
+  AgentCall.findOne = () => ({ sort() { return this; }, lean: async () => null }); AgentCall.find = () => q([]); AgentCall.create = async () => ({});
+  globalThis.fetch = async (url, o) => { if (!String(url).endsWith("/explain-plan")) return real(url, o); sent.push(JSON.parse(o.body));
+    return new Response(JSON.stringify({ turns: [{ who: "Analyst", text: "word ".repeat(90) }, { who: "Planner", text: "The days are set." }, { who: "Planner", text: "more" }] }), { status: 200 }); };
+  try {
+    fresh(); assert.equal((await call("POST", "/plan/explain", {})).s, 400);
+    await call("POST", "/plan/rebuild", {}); const before = JSON.stringify(me.plan);
+    const r = await call("POST", "/plan/explain", {});
+    assert.equal(r.s, 200); assert.equal(r.d.turns.length, 2); assert.equal(r.d.turns[0].text.split(" ").length, 60);
+    assert.ok(sent[0].days.length <= 7 && sent[0].days.length > 0); assert.equal(JSON.stringify(me.plan), before);
+  } finally { globalThis.fetch = real; }
+});

@@ -135,6 +135,18 @@ function Practice() {
 }
 
 /* ---------- Plan ---------- */
+// Shown only on request. The words come from the model; the days above are unaffected by them.
+function ExplainPlan() {
+  const [state, setState] = useState({});
+  async function ask() { setState({ busy: true }); try { setState(await api("/plan/explain", { method: "POST", json: {} })); } catch (e) { setState({ error: e.message }); } }
+  return <div style={{ marginTop: 22, maxWidth: 640 }}>
+    {!state.turns && <button type="button" className="lk" disabled={state.busy} onClick={ask}>{state.busy ? "Writing the explanation…" : "Explain my plan"}</button>}
+    {state.error && <Fail m={state.error} />}
+    {state.turns && <section aria-label="Explanation of the plan"><span className="lab acc" style={{ display: "block" }}>Your plan, explained by the AI</span>
+      {state.turns.map(x => <p key={x.who} style={{ marginTop: 8 }}><strong>{x.who}.</strong> {x.text}</p>)}</section>}
+  </div>;
+}
+
 function Plan() {
   const [tick] = useState(0), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [msg, setMsg] = useState(""), [local, setLocal] = useState(null), [sel, setSel] = useState(null), s = useAsync(() => api("/plan"), [tick]), u = session.user();
   const decks = useAsync(() => api("/decks"), []), noMaterial = !!decks.data && !hasReadyMaterial(decks.data); // with nothing ready there is nothing to schedule
@@ -171,6 +183,7 @@ function Plan() {
     <div role="status" className="small" style={{ marginTop: 10, minHeight: 24 }}>{msg}</div>{err && <Fail m={err} />}
     {more > 0 && <p className="small">{plural(more, "more day is", "more days are")} planned up to your exam date.</p>}
     {p.note && <p style={{ marginTop: 22, maxWidth: 640 }}><span className="lab acc" style={{ display: "block" }}>A note from the AI</span>{p.note}</p>}
+    {p.source === "planner" && <ExplainPlan key={keyNow} />}
     {p.feasibility && <div style={{ marginTop: 28, maxWidth: 640 }}><Feasibility report={p.feasibility} /></div>}
     {p.weakTopics?.length > 0 && <section style={{ marginTop: 28, maxWidth: 640 }}><h2 className="lab acc">Topics to work on first</h2><div className="stack" style={{ marginTop: 10, "--g": "14px" }}>{p.weakTopics.map(w => <div key={w.topic} className="stack" style={{ "--g": "6px" }}><span className="num">{w.topic}: accuracy {Math.round(w.accuracy * 100)}%</span><Bar v={w.accuracy * 100} label={`${w.topic} accuracy`} /></div>)}</div></section>}
     <div className="row" style={{ marginTop: 28 }}><div className="tk-wrap" style={{ flex: "1 1 320px" }}><Ticket href="#app/test">Take a mock test</Ticket></div><span className="small" style={{ maxWidth: 380 }}>Its results change what comes next.</span></div></>);
