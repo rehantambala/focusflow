@@ -70,3 +70,18 @@ export function confidenceLine(c) {
 
 // Shown while the agents wait to call the model again.
 export const retryLine = e => `The model is busy: retrying, attempt ${e.attempt} of ${e.of}.`;
+
+/* ---------- Uploads ---------- */
+export const UPLOAD = { mb: 50, pages: 300, accept: ".pdf,.docx,.pptx,.txt,.md,.png,.jpg,.jpeg" };
+export const tooBig = file => (file && file.size > UPLOAD.mb * 1048576 ? `That file is larger than ${UPLOAD.mb} MB. Split it, or export it with smaller images, then choose it again.` : "");
+export const readingLine = e => (e?.page ? `Reading page ${e.page} of ${e.of}.` : "");
+// What was read of one upload. Older uploads recorded characters; files now record pages.
+export function coverageLine(c) {
+  if (!c) return "";
+  const n = v => Number(v).toLocaleString("en-GB");
+  if (!c.unit) return c.covered < c.total ? `Read the first ${n(c.covered)} of ${n(c.total)} characters. Split the file to cover the rest.` : "";
+  const missed = c.routes?.failed || 0, parts = [];
+  if (c.covered < c.total) parts.push(`Read ${n(c.covered)} of ${n(c.total)} ${c.unit}s.`);
+  if (missed) parts.push(`${n(missed)} could not be read.`);
+  return parts.join(" ");
+}

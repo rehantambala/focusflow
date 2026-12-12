@@ -90,3 +90,32 @@ The API also serves Socket.io study rooms (`room:join`, `room:leave`, `room:prog
 8. Rate limits are counted per process unless `RATE_LIMIT_STORE=mongo`.
 9. Deleting an account reports stored files it could not remove, but nothing retries the removal.
 10. Backups, database encryption and monitoring are left to the host and are not set up in this repository.
+
+## Uploads and limits
+
+Accepted: PDF, DOCX, PPTX, TXT, MD, PNG and JPEG. The name and the first bytes must agree. DOC and PPT are refused with advice to save as DOCX or PPTX.
+
+Where the "too large" messages came from: the API's upload handler (multer, 25 MB: "That file is larger than 25 MB.", now 50 MB with advice) and its JSON body parser (100 kB: "That request is too large."). The client and the agents service had no such message.
+
+| Limit | Value | Set by | Where enforced |
+|---|---|---|---|
+| File size | 50 MB | `MAX_UPLOAD_MB` | API (multer), agents (`/extract`, `/read-pages`), client (before sending) |
+| Pages or slides (sections in DOCX) | 300 | `MAX_PAGES` | agents (`extract.py`) |
+| Text kept from one file | 1,500,000 characters | `MAX_CHARS` | API |
+| Office file unzipped / entries | 200 MB / 2,000 | `MAX_UNZIPPED_MB`, `MAX_ZIP_ENTRIES` | agents |
+| Extraction time / memory | 60 s / 1,536 MB | `EXTRACT_SECONDS`, `EXTRACT_MEMORY_MB` | agents (child process) |
+| Model calls for one upload | 12 (retries are not counted) | `MAX_UPLOAD_CALLS` | API; above it the learner chooses chapters |
+| Pages per reading call / parts per notes call | 15 (agents accept 20) / 5 | code (`ingest.js`) | API |
+| Size of one part | 12,000 characters (about 3,000 tokens, our default) | code (`ingest.js`) | API |
+| Text sent to the summariser in one request | 1,000,000 characters | code (`safety.py`) | agents |
+| Pasted text / JSON body | 100,000 characters / 100 kB | code | API |
+| Least text to study from | 200 characters | code | API |
+| Files per account / being read at once | 40 / 2 | code | API |
+| Uploads per hour / model calls per day | 15 / 60 | code, `AGENTS_DAILY_CALLS` | API |
+
+How a file is read: `POST /extract` reads it in a child process with no model call (pypdfium2 for PDF pages, MarkItDown's converters for DOCX and PPTX). A PDF page with under 200 characters of text, or mostly unreadable or vowel-less letter runs (a sign of a legacy Hindi or Telugu font; a heuristic), is marked weak, as are pictures and, on request, every page of a PDF. Weak pages go to Gemini through the Files API (inline in Vertex express mode), and the uploaded copy is deleted after the call. The route each page took (`local`, `model`, `failed`) is stored in the `materials` collection.
+
+Model calls for a 100-page file with a text layer (about 2,500 characters a page, stand-in test): 5 for notes on 25 parts, 2 for summary and questions, 1 for syllabus tags: 8. A 100-page scan would need 7 more for reading, so the learner is asked to choose chapters first.
+
+Docling could replace `agents/extract.py`: anything that returns `{"unit", "pages": [{"n", "text", "route"}]}` fits. It is not installed.
+
