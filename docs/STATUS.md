@@ -292,3 +292,9 @@ Could not be reproduced here, and tested only against stand-ins or not at all:
 - two-column pages whose text is stored row by row across both columns: only column-by-column order is kept;
 - Devanagari and Telugu line height at 200 per cent zoom was not looked at on screen (stages 12 and 15).
 
+## Quotation of the day (2026-12-12)
+
+`client/src/data/quotes.json` holds 42 quotations from 26 authors. Each was matched word for word (punctuation apart) on at least two online copies, listed in `verifiedBy`, at least one of them a text or edition rather than Wikiquote alone. Page numbers are not given; chapter or section is. The earlier Tagore, Newton, Einstein and Johnson (Life of Milton) lines are not in the file: they did not pass this check or were not submitted to it. No portraits have been supplied yet, so the drawing is shown. Checked in Chromium with stand-in images (`tests/browser/quote.py`); the change of portrait at midnight has not been watched.
+
+Seen while testing: at 390 px the sign-in column moves about 30 px shortly after load (layout shift 0.07), apparently when the fonts arrive. The quotation panel is not the cause.
+

@@ -579,3 +579,32 @@ html[data-theme="evening"] .heat .l4{background:#D6EEEA;color:#0B2223}
 .tree summary::after{content:"+";margin-left:auto}
 .tree details[open]>summary::after{content:"−"}
 .tree summary::-webkit-details-marker{display:none}
+
+/* ---------- The quotation and its portrait ---------- */
+.qp{display:flex;flex-direction:column;gap:28px;flex:1}
+.pt-hold{position:relative;align-self:center;width:220px;max-width:100%;aspect-ratio:4/5}
+.pt{position:absolute;inset:0;margin:0;padding:10px;background:#FBFAF4;
+  -webkit-mask:radial-gradient(circle 6px at 0 50%,#0000 98%,#000) 0 0/51% 20px repeat-y,radial-gradient(circle 6px at 100% 50%,#0000 98%,#000) 100% 0/51% 20px repeat-y;
+  mask:radial-gradient(circle 6px at 0 50%,#0000 98%,#000) 0 0/51% 20px repeat-y,radial-gradient(circle 6px at 100% 50%,#0000 98%,#000) 100% 0/51% 20px repeat-y}
+.pt-clip{width:100%;height:100%;overflow:hidden}
+.pt img{display:block;width:100%;height:100%;object-fit:cover}
+.pt-old{display:none}
+.qw{display:inline-block;overflow:hidden;vertical-align:bottom}
+.qw>span{display:inline-block}
+.land-q .qa{position:relative;display:inline-block}
+.land-q .qy{font-weight:400}
+html.fx .pt{animation:pt-frame var(--d-slow) var(--e-inOut) both}
+html.fx .pt img{animation:pt-curtain 900ms var(--e-out) var(--d-slow) both,pt-drift 20s ease-in-out 2s infinite alternate}
+html.fx .qw>span{animation:q-rise var(--d-slow) var(--e-out) both;animation-delay:calc(900ms + var(--l,0) * 60ms)}
+html.fx .land-q .qa::after{content:"";position:absolute;left:0;right:0;bottom:-3px;height:2px;background:currentColor;transform-origin:left;animation:q-line var(--d-slow) var(--e-out) 1.4s both}
+html.fx .land-q .qs{animation:q-fade var(--d-slow) ease 1.7s both}
+html.fx .pt-old{display:block;z-index:1;animation:pt-tear 650ms var(--e-inOut) both}
+html.fx .paused img{animation-play-state:paused}
+@keyframes pt-frame{from{clip-path:inset(0 100% 100% 0)}to{clip-path:inset(0)}}
+@keyframes pt-curtain{from{clip-path:inset(0 0 100% 0);transform:scale(1.06)}to{clip-path:inset(0);transform:scale(1)}}
+@keyframes pt-drift{from{transform:scale(1)}to{transform:scale(1.03)}}
+@keyframes q-rise{from{transform:translateY(105%)}to{transform:none}}
+@keyframes q-line{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes q-fade{from{opacity:0}to{opacity:1}}
+/* The old portrait comes away along a perforation. */
+@keyframes pt-tear{from{transform:none;opacity:1;clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}to{transform:translate(24px,40px) rotate(7deg);opacity:0;clip-path:polygon(0 8%,100% 0,100% 100%,0 100%)}}

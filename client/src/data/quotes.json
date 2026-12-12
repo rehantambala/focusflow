@@ -1,0 +1,937 @@
+[
+ {
+  "id": "bacon-1",
+  "text": "Reading maketh a full man; conference a ready man; and writing an exact man.",
+  "author": "Francis Bacon",
+  "slug": "bacon",
+  "years": "1561–1626",
+  "source": {
+   "work": "Essays, \"Of Studies\"",
+   "year": 1625,
+   "location": "Essay 50",
+   "address": "https://gutenberg.pglaf.org/cache/epub/575/pg575.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/575/pg575.txt",
+   "https://gutenberg.pglaf.org/cache/epub/56463/pg56463.txt",
+   "https://en.wikiquote.org/w/index.php?title=Francis%20Bacon&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "bacon-2",
+  "text": "Some books are to be tasted, others to be swallowed, and some few to be chewed and digested.",
+  "author": "Francis Bacon",
+  "slug": "bacon",
+  "years": "1561–1626",
+  "source": {
+   "work": "Essays, \"Of Studies\"",
+   "year": 1625,
+   "location": "Essay 50",
+   "address": "https://gutenberg.pglaf.org/cache/epub/575/pg575.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/575/pg575.txt",
+   "https://gutenberg.pglaf.org/cache/epub/56463/pg56463.txt",
+   "https://en.wikiquote.org/w/index.php?title=Francis%20Bacon&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "bacon-3",
+  "text": "Studies serve for delight, for ornament, and for ability.",
+  "author": "Francis Bacon",
+  "slug": "bacon",
+  "years": "1561–1626",
+  "source": {
+   "work": "Essays, \"Of Studies\"",
+   "year": 1625,
+   "location": "Essay 50",
+   "address": "https://gutenberg.pglaf.org/cache/epub/575/pg575.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/575/pg575.txt",
+   "https://gutenberg.pglaf.org/cache/epub/56463/pg56463.txt"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "shakespeare-1",
+  "text": "Our doubts are traitors And make us lose the good we oft might win By fearing to attempt.",
+  "author": "William Shakespeare",
+  "slug": "shakespeare",
+  "years": "1564–1616",
+  "source": {
+   "work": "Measure for Measure",
+   "year": 1623,
+   "location": "Act 1, Scene 4",
+   "address": "https://shakespeare.mit.edu/measure/full.html"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://shakespeare.mit.edu/measure/full.html",
+   "https://en.wikiquote.org/w/index.php?title=Measure%20for%20Measure&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "shakespeare-2",
+  "text": "Ignorance is the curse of God, Knowledge the wing wherewith we fly to heaven.",
+  "author": "William Shakespeare",
+  "slug": "shakespeare",
+  "years": "1564–1616",
+  "source": {
+   "work": "Henry VI, Part 2",
+   "year": 1623,
+   "location": "Act 4, Scene 7",
+   "address": "https://shakespeare.mit.edu/2henryvi/full.html"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://shakespeare.mit.edu/2henryvi/full.html",
+   "https://en.wikiquote.org/w/index.php?title=Henry%20VI%2C%20Part%202&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "thoreau-1",
+  "text": "If you have built castles in the air, your work need not be lost; that is where they should be. Now put the foundations under them.",
+  "author": "Henry David Thoreau",
+  "slug": "thoreau",
+  "years": "1817–1862",
+  "source": {
+   "work": "Walden",
+   "year": 1854,
+   "location": "Conclusion",
+   "address": "https://gutenberg.pglaf.org/cache/epub/205/pg205.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/205/pg205.txt",
+   "https://en.wikisource.org/w/index.php?title=Walden%20%281854%29%20Thoreau/Conclusion&action=render",
+   "https://en.wikiquote.org/w/index.php?title=Walden&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "thoreau-2",
+  "text": "If one advances confidently in the direction of his dreams, and endeavors to live the life which he has imagined, he will meet with a success unexpected in common hours.",
+  "author": "Henry David Thoreau",
+  "slug": "thoreau",
+  "years": "1817–1862",
+  "source": {
+   "work": "Walden",
+   "year": 1854,
+   "location": "Conclusion",
+   "address": "https://gutenberg.pglaf.org/cache/epub/205/pg205.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/205/pg205.txt",
+   "https://en.wikisource.org/w/index.php?title=Walden%20%281854%29%20Thoreau/Conclusion&action=render",
+   "https://en.wikiquote.org/w/index.php?title=Walden&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "thoreau-3",
+  "text": "To read well, that is, to read true books in a true spirit, is a noble exercise.",
+  "author": "Henry David Thoreau",
+  "slug": "thoreau",
+  "years": "1817–1862",
+  "source": {
+   "work": "Walden",
+   "year": 1854,
+   "location": "Reading",
+   "address": "https://gutenberg.pglaf.org/cache/epub/205/pg205.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/205/pg205.txt",
+   "https://en.wikiquote.org/w/index.php?title=Walden&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "emerson-1",
+  "text": "Nothing great was ever achieved without enthusiasm.",
+  "author": "Ralph Waldo Emerson",
+  "slug": "emerson",
+  "years": "1803–1882",
+  "source": {
+   "work": "Essays: First Series, \"Circles\"",
+   "year": 1841,
+   "location": "Circles",
+   "address": "https://gutenberg.pglaf.org/cache/epub/2944/pg2944.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/2944/pg2944.txt",
+   "https://en.wikisource.org/w/index.php?title=Essays%3A%20First%20Series/Circles&action=render"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "emerson-2",
+  "text": "Nothing is at last sacred but the integrity of your own mind.",
+  "author": "Ralph Waldo Emerson",
+  "slug": "emerson",
+  "years": "1803–1882",
+  "source": {
+   "work": "Essays: First Series, \"Self-Reliance\"",
+   "year": 1841,
+   "location": "Self-Reliance",
+   "address": "https://gutenberg.pglaf.org/cache/epub/2944/pg2944.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/2944/pg2944.txt",
+   "https://en.wikisource.org/w/index.php?title=Essays%3A%20First%20Series/Self-Reliance&action=render"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "milton-2",
+  "text": "Give me the liberty to know, to utter, and to argue freely according to conscience, above all liberties.",
+  "author": "John Milton",
+  "slug": "milton",
+  "years": "1608–1674",
+  "source": {
+   "work": "Areopagitica",
+   "year": 1644,
+   "location": "near the end",
+   "address": "https://gutenberg.pglaf.org/cache/epub/608/pg608.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/608/pg608.txt",
+   "https://en.wikiquote.org/w/index.php?title=Areopagitica&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "plato-1",
+  "text": "Wonder is the feeling of a philosopher, and philosophy begins in wonder.",
+  "author": "Plato",
+  "slug": "plato",
+  "years": "c. 428–348 BC",
+  "source": {
+   "work": "Theaetetus",
+   "year": null,
+   "location": "155d",
+   "address": "https://gutenberg.pglaf.org/cache/epub/1726/pg1726.txt"
+  },
+  "translator": "Benjamin Jowett",
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/1726/pg1726.txt",
+   "http://classics.mit.edu/Plato/theatu.html",
+   "https://en.wikiquote.org/w/index.php?title=Plato&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "plato-2",
+  "text": "Knowledge which is acquired under compulsion obtains no hold on the mind.",
+  "author": "Plato",
+  "slug": "plato",
+  "years": "c. 428–348 BC",
+  "source": {
+   "work": "Republic",
+   "year": null,
+   "location": "Book 7, 536e",
+   "address": "http://classics.mit.edu/Plato/republic.8.vii.html"
+  },
+  "translator": "Benjamin Jowett",
+  "verifiedBy": [
+   "http://classics.mit.edu/Plato/republic.8.vii.html",
+   "https://en.wikiquote.org/w/index.php?title=Republic%20%28Plato%29&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "plato-3",
+  "text": "The beginning is the most important part of any work.",
+  "author": "Plato",
+  "slug": "plato",
+  "years": "c. 428–348 BC",
+  "source": {
+   "work": "Republic",
+   "year": null,
+   "location": "Book 2, 377a",
+   "address": "https://gutenberg.pglaf.org/cache/epub/1497/pg1497.txt"
+  },
+  "translator": "Benjamin Jowett",
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/1497/pg1497.txt",
+   "http://classics.mit.edu/Plato/republic.3.ii.html",
+   "https://en.wikiquote.org/w/index.php?title=Plato&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "confucius-1",
+  "text": "Learning without thought is labour lost; thought without learning is perilous.",
+  "author": "Confucius",
+  "slug": "confucius",
+  "years": "551–479 BC",
+  "source": {
+   "work": "Analects",
+   "year": null,
+   "location": "2.15",
+   "address": "https://gutenberg.pglaf.org/cache/epub/3330/pg3330.txt"
+  },
+  "translator": "James Legge",
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/3330/pg3330.txt",
+   "https://en.wikisource.org/w/index.php?title=The%20Chinese%20Classics/Volume%201/Confucian%20Analects/II&action=render"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "confucius-2",
+  "text": "When you know a thing, to hold that you know it; and when you do not know a thing, to allow that you do not know it;—this is knowledge.",
+  "author": "Confucius",
+  "slug": "confucius",
+  "years": "551–479 BC",
+  "source": {
+   "work": "Analects",
+   "year": null,
+   "location": "2.17",
+   "address": "https://gutenberg.pglaf.org/cache/epub/3330/pg3330.txt"
+  },
+  "translator": "James Legge",
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/3330/pg3330.txt",
+   "http://classics.mit.edu/Confucius/analects.1.1.html",
+   "https://en.wikisource.org/w/index.php?title=The%20Chinese%20Classics/Volume%201/Confucian%20Analects/II&action=render"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "aristotle-1",
+  "text": "All men by nature desire to know.",
+  "author": "Aristotle",
+  "slug": "aristotle",
+  "years": "384–322 BC",
+  "source": {
+   "work": "Metaphysics",
+   "year": null,
+   "location": "Book 1, part 1",
+   "address": "http://classics.mit.edu/Aristotle/metaphysics.1.i.html"
+  },
+  "translator": "W. D. Ross",
+  "verifiedBy": [
+   "http://classics.mit.edu/Aristotle/metaphysics.1.i.html",
+   "https://en.wikisource.org/w/index.php?title=Metaphysics%20%28Ross%2C%201908%29/Book%201&action=render",
+   "https://en.wikiquote.org/w/index.php?title=Aristotle&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "aristotle-2",
+  "text": "The things we have to learn before we can do them, we learn by doing them.",
+  "author": "Aristotle",
+  "slug": "aristotle",
+  "years": "384–322 BC",
+  "source": {
+   "work": "Nicomachean Ethics",
+   "year": null,
+   "location": "Book 2, chapter 1",
+   "address": "http://classics.mit.edu/Aristotle/nicomachaen.2.ii.html"
+  },
+  "translator": "W. D. Ross",
+  "verifiedBy": [
+   "http://classics.mit.edu/Aristotle/nicomachaen.2.ii.html",
+   "https://en.wikisource.org/w/index.php?title=Nicomachean%20Ethics%20%28Ross%29/Book%20Two&action=render"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "darwin-1",
+  "text": "Ignorance more frequently begets confidence than does knowledge.",
+  "author": "Charles Darwin",
+  "slug": "darwin",
+  "years": "1809–1882",
+  "source": {
+   "work": "The Descent of Man",
+   "year": 1871,
+   "location": "Introduction",
+   "address": "https://gutenberg.pglaf.org/cache/epub/2300/pg2300.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/2300/pg2300.txt",
+   "https://en.wikisource.org/w/index.php?title=The%20Descent%20of%20Man%20%28Darwin%29/Introduction&action=render",
+   "https://www.gutenberg.org/files/2300/2300-h/2300-h.htm"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "mill-1",
+  "text": "He who knows only his own side of the case, knows little of that.",
+  "author": "John Stuart Mill",
+  "slug": "mill",
+  "years": "1806–1873",
+  "source": {
+   "work": "On Liberty",
+   "year": 1859,
+   "location": "Chapter 2",
+   "address": "https://gutenberg.pglaf.org/cache/epub/34901/pg34901.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/34901/pg34901.txt",
+   "https://en.wikiquote.org/w/index.php?title=John%20Stuart%20Mill&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "washington-1",
+  "text": "Success is to be measured not so much by the position that one has reached in life as by the obstacles which he has overcome while trying to succeed.",
+  "author": "Booker T. Washington",
+  "slug": "washington",
+  "years": "1856–1915",
+  "source": {
+   "work": "Up from Slavery",
+   "year": 1901,
+   "location": "Chapter 2",
+   "address": "https://gutenberg.pglaf.org/cache/epub/2376/pg2376.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/2376/pg2376.txt",
+   "https://en.wikiquote.org/w/index.php?title=Booker%20T.%20Washington&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "keller-1",
+  "text": "Optimism is the faith that leads to achievement; nothing can be done without hope.",
+  "author": "Helen Keller",
+  "slug": "keller",
+  "years": "1880–1968",
+  "source": {
+   "work": "Optimism",
+   "year": 1903,
+   "location": "Part 3",
+   "address": "https://en.wikisource.org/w/index.php?title=Optimism%20%28Keller%29&action=render"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://en.wikisource.org/w/index.php?title=Optimism%20%28Keller%29&action=render",
+   "https://gutenberg.pglaf.org/cache/epub/31622/pg31622.txt",
+   "https://en.wikiquote.org/w/index.php?title=Helen%20Keller&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "huxley-1",
+  "text": "Perhaps the most valuable result of all education is the ability to make yourself do the thing you have to do, when it ought to be done, whether you like it or not.",
+  "author": "Thomas Henry Huxley",
+  "slug": "huxley",
+  "years": "1825–1895",
+  "source": {
+   "work": "Technical Education",
+   "year": 1877,
+   "location": "Science and Education",
+   "address": "https://gutenberg.pglaf.org/cache/epub/7150/pg7150.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/7150/pg7150.txt",
+   "https://en.wikiquote.org/w/index.php?title=Thomas%20Henry%20Huxley&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "huxley-2",
+  "text": "The great end of life is not knowledge but action.",
+  "author": "Thomas Henry Huxley",
+  "slug": "huxley",
+  "years": "1825–1895",
+  "source": {
+   "work": "Technical Education",
+   "year": 1877,
+   "location": "Science and Education",
+   "address": "https://gutenberg.pglaf.org/cache/epub/7150/pg7150.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/7150/pg7150.txt",
+   "https://en.wikiquote.org/w/index.php?title=Thomas%20Henry%20Huxley&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "dewey-1",
+  "text": "Education, therefore, is a process of living and not a preparation for future living.",
+  "author": "John Dewey",
+  "slug": "dewey",
+  "years": "1859–1952",
+  "source": {
+   "work": "My Pedagogic Creed",
+   "year": 1897,
+   "location": "Article 2",
+   "address": "https://en.wikisource.org/w/index.php?title=My%20Pedagogic%20Creed&action=render"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://en.wikisource.org/w/index.php?title=My%20Pedagogic%20Creed&action=render",
+   "http://dewey.pragmatism.org/creed.htm"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "longfellow-1",
+  "text": "The heights by great men reached and kept Were not attained by sudden flight, But they, while their companions slept, Were toiling upward in the night.",
+  "author": "Henry Wadsworth Longfellow",
+  "slug": "longfellow",
+  "years": "1807–1882",
+  "source": {
+   "work": "The Ladder of Saint Augustine",
+   "year": 1850,
+   "location": "stanza 10",
+   "address": "https://gutenberg.pglaf.org/cache/epub/1365/pg1365.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/1365/pg1365.txt",
+   "https://en.wikiquote.org/w/index.php?title=Henry%20Wadsworth%20Longfellow&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "tennyson-1",
+  "text": "To strive, to seek, to find, and not to yield.",
+  "author": "Alfred, Lord Tennyson",
+  "slug": "tennyson",
+  "years": "1809–1892",
+  "source": {
+   "work": "Ulysses",
+   "year": 1842,
+   "location": "final line",
+   "address": "https://en.wikisource.org/w/index.php?title=Ulysses%20%28Tennyson%29&action=render"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://en.wikisource.org/w/index.php?title=Ulysses%20%28Tennyson%29&action=render",
+   "https://gutenberg.pglaf.org/cache/epub/8601/pg8601.txt",
+   "https://en.wikiquote.org/w/index.php?title=Alfred%2C%20Lord%20Tennyson&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "smiles-1",
+  "text": "The spirit of self-help is the root of all genuine growth in the individual.",
+  "author": "Samuel Smiles",
+  "slug": "smiles",
+  "years": "1812–1904",
+  "source": {
+   "work": "Self-Help",
+   "year": 1859,
+   "location": "Chapter 1",
+   "address": "https://gutenberg.pglaf.org/cache/epub/935/pg935.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/935/pg935.txt",
+   "https://en.wikiquote.org/w/index.php?title=Samuel%20Smiles&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "wollstonecraft-1",
+  "text": "Strengthen the female mind by enlarging it, and there will be an end to blind obedience.",
+  "author": "Mary Wollstonecraft",
+  "slug": "wollstonecraft",
+  "years": "1759–1797",
+  "source": {
+   "work": "A Vindication of the Rights of Woman",
+   "year": 1792,
+   "location": "Chapter 2",
+   "address": "https://gutenberg.pglaf.org/cache/epub/3420/pg3420.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/3420/pg3420.txt",
+   "https://en.wikisource.org/w/index.php?title=A%20Vindication%20of%20the%20Rights%20of%20Woman/Chapter%20II&action=render"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "james-1",
+  "text": "Keep the faculty of effort alive in you by a little gratuitous exercise every day.",
+  "author": "William James",
+  "slug": "james",
+  "years": "1842–1910",
+  "source": {
+   "work": "The Principles of Psychology",
+   "year": 1890,
+   "location": "Chapter 4, Habit",
+   "address": "https://psychclassics.yorku.ca/James/Principles/prin4.htm"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://psychclassics.yorku.ca/James/Principles/prin4.htm",
+   "https://en.wikiquote.org/w/index.php?title=William%20James&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "seneca-1",
+  "text": "Men learn while they teach.",
+  "author": "Seneca",
+  "slug": "seneca",
+  "years": "c. 4 BC–AD 65",
+  "source": {
+   "work": "Moral Letters to Lucilius",
+   "year": null,
+   "location": "Letter 7",
+   "address": "https://en.wikisource.org/w/index.php?title=Moral%20letters%20to%20Lucilius/Letter%207&action=render"
+  },
+  "translator": "Richard M. Gummere",
+  "verifiedBy": [
+   "https://en.wikisource.org/w/index.php?title=Moral%20letters%20to%20Lucilius/Letter%207&action=render",
+   "https://en.wikiquote.org/w/index.php?title=Seneca%20the%20Younger&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "aurelius-1",
+  "text": "If it is not right, do not do it: if it is not true, do not say it.",
+  "author": "Marcus Aurelius",
+  "slug": "aurelius",
+  "years": "121–180",
+  "source": {
+   "work": "Meditations",
+   "year": null,
+   "location": "12.17",
+   "address": "http://classics.mit.edu/Antoninus/meditations.12.twelve.html"
+  },
+  "translator": "George Long",
+  "verifiedBy": [
+   "http://classics.mit.edu/Antoninus/meditations.12.twelve.html",
+   "https://en.wikiquote.org/w/index.php?title=Marcus%20Aurelius&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "feynman-1",
+  "text": "The first principle is that you must not fool yourself—and you are the easiest person to fool.",
+  "author": "Richard Feynman",
+  "slug": "feynman",
+  "years": "1918–1988",
+  "source": {
+   "work": "Cargo Cult Science (Caltech commencement address)",
+   "year": 1974,
+   "location": "address",
+   "address": "https://calteches.library.caltech.edu/51/2/CargoCult.htm"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://calteches.library.caltech.edu/51/2/CargoCult.htm",
+   "https://en.wikiquote.org/w/index.php?title=Richard%20Feynman&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "franklin-1",
+  "text": "Diligence is the mother of good luck.",
+  "author": "Benjamin Franklin",
+  "slug": "franklin",
+  "years": "1706–1790",
+  "source": {
+   "work": "The Way to Wealth",
+   "year": 1758,
+   "location": "Poor Richard's sayings",
+   "address": "https://gutenberg.pglaf.org/cache/epub/43855/pg43855.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/43855/pg43855.txt",
+   "https://en.wikiquote.org/w/index.php?title=Poor%20Richard%27s%20Almanack&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "bacon-4",
+  "text": "Crafty men contemn studies, simple men admire them, and wise men use them.",
+  "author": "Francis Bacon",
+  "slug": "bacon",
+  "years": "1561–1626",
+  "source": {
+   "work": "Essays, \"Of Studies\"",
+   "year": 1625,
+   "location": "Essay 50",
+   "address": "https://gutenberg.pglaf.org/cache/epub/575/pg575.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/575/pg575.txt",
+   "https://gutenberg.pglaf.org/cache/epub/56463/pg56463.txt"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "thoreau-4",
+  "text": "It is never too late to give up our prejudices.",
+  "author": "Henry David Thoreau",
+  "slug": "thoreau",
+  "years": "1817–1862",
+  "source": {
+   "work": "Walden",
+   "year": 1854,
+   "location": "Economy",
+   "address": "https://gutenberg.pglaf.org/cache/epub/205/pg205.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/205/pg205.txt",
+   "https://en.wikiquote.org/w/index.php?title=Walden&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "emerson-3",
+  "text": "There is a time in every man's education when he arrives at the conviction that envy is ignorance; that imitation is suicide.",
+  "author": "Ralph Waldo Emerson",
+  "slug": "emerson",
+  "years": "1803–1882",
+  "source": {
+   "work": "Essays: First Series, \"Self-Reliance\"",
+   "year": 1841,
+   "location": "Self-Reliance",
+   "address": "https://gutenberg.pglaf.org/cache/epub/2944/pg2944.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/2944/pg2944.txt",
+   "https://en.wikisource.org/w/index.php?title=Essays%3A%20First%20Series/Self-Reliance&action=render"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "chesterfield-1",
+  "text": "Whatever is worth doing at all, is worth doing well.",
+  "author": "Lord Chesterfield",
+  "slug": "chesterfield",
+  "years": "1694–1773",
+  "source": {
+   "work": "Letters to His Son",
+   "year": 1746,
+   "location": "Letter of 10 March 1746",
+   "address": "https://gutenberg.pglaf.org/cache/epub/3361/pg3361.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/3361/pg3361.txt",
+   "https://en.wikiquote.org/w/index.php?title=Philip%20Stanhope%2C%204th%20Earl%20of%20Chesterfield&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "wordsworth-1",
+  "text": "Come forth into the light of things, Let Nature be your teacher.",
+  "author": "William Wordsworth",
+  "slug": "wordsworth",
+  "years": "1770–1850",
+  "source": {
+   "work": "The Tables Turned",
+   "year": 1798,
+   "location": "stanza 4",
+   "address": "https://gutenberg.pglaf.org/cache/epub/9622/pg9622.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/9622/pg9622.txt",
+   "https://en.wikiquote.org/w/index.php?title=William%20Wordsworth&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "darwin-2",
+  "text": "I have steadily endeavoured to keep my mind free so as to give up any hypothesis, however much beloved.",
+  "author": "Charles Darwin",
+  "slug": "darwin",
+  "years": "1809–1882",
+  "source": {
+   "work": "Autobiography",
+   "year": 1887,
+   "location": "Mental qualities",
+   "address": "https://gutenberg.pglaf.org/cache/epub/2010/pg2010.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/2010/pg2010.txt",
+   "https://en.wikiquote.org/w/index.php?title=Charles%20Darwin&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "johnson-3",
+  "text": "Knowledge is of two kinds. We know a subject ourselves, or we know where we can find information upon it.",
+  "author": "Samuel Johnson",
+  "slug": "johnson",
+  "years": "1709–1784",
+  "source": {
+   "work": "Boswell, Life of Johnson",
+   "year": 1791,
+   "location": "18 April 1775",
+   "address": "https://gutenberg.pglaf.org/cache/epub/1564/pg1564.txt"
+  },
+  "translator": null,
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/1564/pg1564.txt",
+   "https://en.wikiquote.org/w/index.php?title=Samuel%20Johnson&action=raw"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ },
+ {
+  "id": "confucius-3",
+  "text": "Is it not pleasant to learn with a constant perseverance and application?",
+  "author": "Confucius",
+  "slug": "confucius",
+  "years": "551–479 BC",
+  "source": {
+   "work": "Analects",
+   "year": null,
+   "location": "1.1",
+   "address": "https://gutenberg.pglaf.org/cache/epub/3330/pg3330.txt"
+  },
+  "translator": "James Legge",
+  "verifiedBy": [
+   "https://gutenberg.pglaf.org/cache/epub/3330/pg3330.txt",
+   "http://classics.mit.edu/Confucius/analects.1.1.html"
+  ],
+  "portrait": null,
+  "credit": null,
+  "licence": null,
+  "pageUrl": null
+ }
+]

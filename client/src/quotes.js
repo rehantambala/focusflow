@@ -1,12 +1,17 @@
-// The quote of the day. The list is short on purpose: every entry was checked against a source, and `checked` says which.
-// Wording that could not be checked is not here. Add an entry only after its wording and source have been read.
-export const QUOTES = [
-  { text: "The first principle is that you must not fool yourself—and you are the easiest person to fool.", author: "Richard Feynman", source: "Caltech commencement address, 1974", checked: "Caltech's published text of the address" },
-  { text: "If I have seen further, it is by standing on the shoulders of giants.", author: "Isaac Newton", source: "Letter to Robert Hooke, 5 February 1675/6; spelling modernised", checked: "Historical Society of Pennsylvania description of the letter; Wikiquote" },
-  { text: "I have no special talents. I am only passionately curious.", author: "Albert Einstein", source: "Letter to Carl Seelig, 11 March 1952; translated", checked: "Einstein Archives 39-013 as cited by Wikiquote and Mental Floss; the German wording is a translation, so English versions vary" },
-  { text: "What we hope ever to do with ease, we may learn first to do with diligence.", author: "Samuel Johnson", source: "Life of Milton", checked: "samueljohnson.com index of his works; some printings read “must” for “may”" },
-  { text: "The highest education is that which does not merely give us information but makes our life in harmony with all existence.", author: "Rabindranath Tagore", source: "", checked: "wording agrees across infed.org and several quotation sites; the work it comes from was not confirmed, so none is named" },
-];
-// Days since 1 January 1970 in the reader's own calendar, so the quote changes at their midnight.
-export const dayNumber = (d = new Date()) => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
-export const quoteFor = (d = new Date(), list = QUOTES) => list[((dayNumber(d) % list.length) + list.length) % list.length];
+// The quotation of the day. Every entry in data/quotes.json was matched word for word against the addresses in its `verifiedBy`.
+// Add one only after doing the same; a line that cannot be sourced stays out.
+import QUOTES from "./data/quotes.json" with { type: "json" };
+export { QUOTES };
+const DAY = 864e5, IST = 5.5 * 36e5; // India keeps no summer time
+export const dayNumber = (d = new Date()) => Math.floor((+d + IST) / DAY);
+// Portraits take over once seven entries have one.
+export const poolOf = list => { const shown = list.filter(q => q.portrait); return shown.length >= 7 ? shown : list; };
+const hash = s => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+// A fixed shuffle that takes each author's first line before anyone's second, so one author does not come two days running.
+export const orderOf = list => { const seen = {}; return list.map(q => ({ q, turn: (seen[q.slug] = (seen[q.slug] ?? -1) + 1), h: hash(q.slug) }))
+  .sort((a, b) => a.turn - b.turn || a.h - b.h || a.q.id.localeCompare(b.q.id)).map(x => x.q); };
+export function quoteFor(d = new Date(), list = QUOTES) {
+  const order = orderOf(poolOf(list)), n = dayNumber(d);
+  return order[((n % order.length) + order.length) % order.length];
+}
+export const sourceText = q => [q.source.work, q.source.year, q.source.location].filter(Boolean).join(", ") + (q.translator ? `. Translated by ${q.translator}` : "");

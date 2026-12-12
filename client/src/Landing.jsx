@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { quoteFor } from "./quotes.js"; import { todayStr } from "./dates.js";
+import { api, session } from "./api.js"; import { t } from "./i18n.js"; import Quote from "./Quote.jsx"; import { todayStr } from "./dates.js";
 import DatePicker from "./ui/DatePicker.jsx"; import ThemeToggle from "./ui/ThemeToggle.jsx"; import { keepButtonDrawn } from "./gsi.js"; import Logo from "./Logo.jsx"; import { Ticket, Flag, Words, sz } from "./ui.jsx"; import { parallax } from "./fx.js"; import { Fail } from "./parts.jsx";
 
 export const EXAMS = ["University semester", "GATE", "JEE", "NEET", "Other"], LANGS = ["English", "Hindi", "Telugu"];
@@ -26,7 +26,7 @@ const Rule = ({ n, head, children }) => (<li><span className="n" aria-hidden="tr
 
 export default function Landing({ onDone }) {
   const [mode, setMode] = useState("login"), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [show, setShow] = useState(false), [f, setF] = useState({ email: "", password: "" });
-  const gid = import.meta.env.VITE_GOOGLE_CLIENT_ID, gref = useRef(), landRef = useRef(), q = quoteFor();
+  const gid = import.meta.env.VITE_GOOGLE_CLIENT_ID, gref = useRef(), landRef = useRef();
   useEffect(() => parallax(landRef.current), []);
   useEffect(() => { document.title = "FocusFlow: a study coach for Indian exams"; }, []);
   async function finish(path, json) {
@@ -42,9 +42,7 @@ export default function Landing({ onDone }) {
   return (<div className="land" ref={landRef}><a className="skip" href="#signin" onClick={e => { e.preventDefault(); document.getElementById("em")?.focus(); }}>Skip to sign in</a>
     <section className="land-q" aria-label="Quote of the day">
       <div className="row" style={{ justifyContent: "space-between" }}><Logo size={44} /><div className="E qd" style={{ fontSize: ".75rem", letterSpacing: ".06em" }}>Quote of the day</div></div>
-      <Sketch />
-      <blockquote><p>{"“"}{q.text}{"”"}</p><footer>{q.author}{q.source ? `, ${q.source}` : ""}</footer>
-        <div className="fine">The quote changes each day. The drawing is a fictional character, not a portrait of the author.</div></blockquote>
+      <Quote drawing={<Sketch />} />
     </section>
     <main className="land-m" id="signin" data-ground="cream">
       <div className="row" style={{ justifyContent: "space-between" }}><Flag>GATE, JEE, NEET and university exams</Flag>
