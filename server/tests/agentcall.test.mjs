@@ -8,7 +8,10 @@ const fake = http.createServer((q, r) => { seen.push({ url: q.url, job: q.header
 let agents, AgentCall; const rows = [];
 before(async () => { await new Promise(r => fake.listen(0, "127.0.0.1", r));
   Object.assign(process.env, { FOCUSFLOW_TEST: "1", JWT_SECRET: "test-secret-".repeat(4), AGENTS_TOKEN: "test-agents-token-12345", AGENTS_URL: `http://127.0.0.1:${fake.address().port}`, AGENTS_POLL_MS: "20" });
-  ({ agents, AgentCall } = await import("../index.js")); AgentCall.create = async d => { rows.push(d); }; });
+  ({ agents, AgentCall } = await import("../index.js")); AgentCall.create = async d => { rows.push(d); };
+  const q = v => { const o = { sort: () => o, select: () => o, lean: async () => v() }; return o; };
+  AgentCall.findOne = f => q(() => rows.filter(x => x.user === f.user && x.hash === f.hash && x.ok && x.cached === false).at(-1) || null);
+  AgentCall.find = f => q(() => rows.filter(x => x.user === f.user)); });
 after(() => new Promise(r => fake.close(r)));
 
 test("each new retry is passed on once, and the cost is recorded", async () => {
@@ -17,7 +20,7 @@ test("each new retry is passed on once, and the cost is recorded", async () => {
   assert.deepEqual(told, [{ attempt: 2, of: 8 }]);
   const post = seen.find(x => x.url === "/summarise"), polls = seen.filter(x => x.url.startsWith("/jobs/"));
   assert.ok(post.job && polls.length && polls.every(p => p.url === "/jobs/" + post.job && p.token === process.env.AGENTS_TOKEN));
-  const { ms, job, ...row } = rows.at(-1); assert.equal(job, post.job); assert.ok(ms >= 100);
+  const { ms, job, hash, deck: _deck, output, cached, ...row } = rows.at(-1); assert.deepEqual([hash.length, output, cached], [64, { ok: 1 }, false]); assert.equal(job, post.job); assert.ok(ms >= 100);
   assert.deepEqual(row, { user: "u1", route: "/summarise", ok: true, calls: 3, retries: 2, fallback: false, model: "main" });
 });
 
@@ -25,4 +28,24 @@ test("a job that used the fallback and still failed is recorded as such", async 
   status = { status: "running" }; answer = { code: 502, cost: { calls: 9, retries: 8, fallback: true, model: "spare" } };
   await assert.rejects(agents("/plan", {}, { uid: "u2" }), /It failed\./);
   assert.equal(rows.at(-1).ok, false); assert.equal(rows.at(-1).fallback, true); assert.equal(rows.at(-1).model, "spare");
+});
+
+test("the same request again is answered from the stored result, with no call and its upload recorded", async () => {
+  answer = { code: 200, cost: { calls: 2 } };
+  await agents("/summarise", { text: "one" }, { uid: "u3", deck: "d1" });
+  const sent = seen.filter(x => x.url === "/summarise").length;
+  assert.deepEqual(await agents("/summarise", { text: "one" }, { uid: "u3", deck: "d2" }), { ok: 1 });
+  assert.equal(seen.filter(x => x.url === "/summarise").length, sent);
+  assert.deepEqual([rows.at(-2).deck, rows.at(-2).calls, rows.at(-1).deck, rows.at(-1).calls, rows.at(-1).cached], ["d1", 2, "d2", 0, true]);
+  await agents("/summarise", { text: "two" }, { uid: "u3" }); await agents("/summarise", { text: "one" }, { uid: "u4" }); // other material, or another person
+  assert.equal(seen.filter(x => x.url === "/summarise").length, sent + 2);
+});
+
+test("a failed job is not kept, and the day's limit stops the next one", async () => {
+  answer = { code: 502, cost: { calls: 60 } };
+  await assert.rejects(agents("/summarise", { text: "three" }, { uid: "u5" }), /It failed/);
+  assert.equal(rows.at(-1).output, undefined);
+  const sent = seen.filter(x => x.url === "/summarise").length;
+  await assert.rejects(agents("/summarise", { text: "three" }, { uid: "u5" }), /today's limit/);
+  assert.equal(seen.filter(x => x.url === "/summarise").length, sent);
 });

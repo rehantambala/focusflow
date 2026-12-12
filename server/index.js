@@ -88,7 +88,8 @@ const Attempt = mongoose.model("Attempt", new mongoose.Schema({ user: mongoose.T
 const Score = mongoose.model("Score", new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, rule: String, exam: String, marks: Number, penalty: Number, net: Number, maxMarks: Number,
   correct: Number, wrong: Number, unattempted: Number, seconds: Number, planned: { type: Boolean, default: false }, at: { type: Date, default: Date.now } }));
 // What each job sent to the agents cost: model calls, retries, and whether the fallback model was used.
-const AgentCall = mongoose.model("AgentCall", new mongoose.Schema({ user: mongoose.Types.ObjectId, job: String, route: String, ok: Boolean, calls: Number, retries: Number, fallback: Boolean, model: String, ms: Number, at: { type: Date, default: Date.now } }));
+const AgentCall = mongoose.model("AgentCall", new mongoose.Schema({ user: mongoose.Types.ObjectId, job: String, route: String, ok: Boolean, calls: Number, retries: Number, fallback: Boolean, model: String, ms: Number,
+  hash: String, deck: String, cached: Boolean, output: Object, at: { type: Date, default: Date.now } })); // hash and output: the same material is not sent to the model twice; deck: what each upload cost
 const cleanAnswers = list => (Array.isArray(list) ? list : []).slice(0, 200).filter(a => a && typeof a === "object").map(a => ({ topic: plain(a.topic, 120), deck: str(a.deck, 40),
   qIndex: Number.isFinite(+a.i) ? Math.floor(+a.i) : -1, chosen: Number.isFinite(+a.chosen) ? Math.floor(+a.chosen) : -1, right: !!a.right,
   certainty: [1, 2, 3].includes(+a.level) ? +a.level : 0, errorType: ERROR_TYPES.includes(a.errorType) ? a.errorType : undefined, kind: a.kind === "recall" ? "recall" : "mixed" })).filter(a => a.topic); // certainty 0 is kept: the learner chose not to say how sure they were
@@ -146,14 +147,26 @@ const watchJob = (job, retrying) => { let seen = 0, done = false;
   const timer = setInterval(async () => { try { const s = await (await fetch(`${AGENTS_URL}/jobs/${job}`, { headers: agentHeaders(), signal: AbortSignal.timeout(2000) })).json();
     if (!done && s.status === "retrying" && s.attempt !== seen) { seen = s.attempt; retrying({ attempt: s.attempt, of: s.of }); } } catch { /* the job's own answer reports failures */ } }, POLL_MS);
   return () => { done = true; clearInterval(timer); }; };
-const agents = async (path, body, { uid, retrying } = {}) => { let r; const job = crypto.randomUUID(), began = Date.now(), stop = retrying && watchJob(job, retrying);
+// Model calls one account may cause in 24 hours (an upload is two, a plan after a test is two; retries count). Jobs already running can pass it slightly.
+const DAILY_CALLS = whole(process.env.AGENTS_DAILY_CALLS, 1, 100000, 60);
+const agents = async (path, body, { uid, retrying, deck } = {}) => {
+  // The same request from the same person is answered from the stored result: no call, and nothing counted against the day.
+  const hash = crypto.createHash("sha256").update(path + "\n" + JSON.stringify(body)).digest("hex");
+  const hit = await AgentCall.findOne({ user: uid, hash, ok: true, cached: false }).sort({ at: -1 }).lean();
+  if (hit?.output) { await AgentCall.create({ user: uid, job: crypto.randomUUID(), route: path, ok: true, calls: 0, retries: 0, fallback: false, model: hit.model, ms: 0, hash, deck, cached: true }); return structuredClone(hit.output); }
+  const spent = (await AgentCall.find({ user: uid, at: mongoose.trusted({ $gt: new Date(Date.now() - 864e5) }) }).select("calls").lean()).reduce((n, x) => n + (x.calls || 0), 0);
+  if (spent >= DAILY_CALLS) throw new UserError("You have reached today's limit for work by the study agents. Try again tomorrow.");
+  let r, output; const job = crypto.randomUUID(), began = Date.now(), stop = retrying && watchJob(job, retrying);
   const record = () => { let cost = {}; try { cost = JSON.parse(r?.headers.get("x-agent-call") || "{}"); } catch { /* recorded without the figures */ }
-    AgentCall.create({ user: uid, job, route: path, ok: !!r?.ok, calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ms: Date.now() - began }).catch(e => console.error("agent call not recorded:", e.message)); };
-  try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": "application/json", "x-job-id": job, ...agentHeaders() }, body: JSON.stringify(body), signal: AbortSignal.timeout(180000) }); }
-  catch (e) { throw new UserError(e.name === "TimeoutError" ? "The agents service took too long to answer. Try again." : "The agents service could not be reached. Start it, then check AGENTS_URL."); }
-  finally { stop?.(); record(); }
-  if (r.status === 401) throw new UserError("The agents service refused the request. Check that AGENTS_TOKEN is the same in the API and the agents service.");
-  if (!r.ok) { const d = (await r.json().catch(() => ({}))).detail; throw new UserError(typeof d === "string" ? d : `The agents service refused the request (${r.status}).`); } return r.json(); };
+    return AgentCall.create({ user: uid, job, route: path, ok: !!output, calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ms: Date.now() - began, hash, deck, cached: false, output }).catch(e => console.error("agent call not recorded:", e.message)); };
+  try {
+    try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": "application/json", "x-job-id": job, ...agentHeaders() }, body: JSON.stringify(body), signal: AbortSignal.timeout(180000) }); }
+    catch (e) { throw new UserError(e.name === "TimeoutError" ? "The agents service took too long to answer. Try again." : "The agents service could not be reached. Start it, then check AGENTS_URL."); }
+    finally { stop?.(); }
+    if (r.status === 401) throw new UserError("The agents service refused the request. Check that AGENTS_TOKEN is the same in the API and the agents service.");
+    if (!r.ok) { const d = (await r.json().catch(() => ({}))).detail; throw new UserError(typeof d === "string" ? d : `The agents service refused the request (${r.status}).`); }
+    return (output = await r.json());
+  } finally { record(); } };
 
 // The starter timetable is built without a model, so a plan exists as soon as material and an exam date do.
 // The Planner agent replaces it after the first mock test, when there are scores to plan from.
@@ -291,7 +304,7 @@ app.post("/api/upload", guard, uploadLimit, upload.single("file"), async (q, r) 
     if (text.trim().length < MIN_TEXT) throw new UserError("There is too little text to study from. Try a longer file.");
     emit("summarising");
     const out = await agents("/summarise", { text, language: me.language, exam: me.exam || "University semester" },
-      { uid: q.uid, retrying: n => io.to(String(q.uid)).emit("job", { id: deck.id, stage: "retrying", ...n }) });
+      { uid: q.uid, deck: deck.id, retrying: n => io.to(String(q.uid)).emit("job", { id: deck.id, stage: "retrying", ...n }) });
     emit("cards");
     Object.assign(deck, { summary: out.summary, outline: out.outline, mcqs: out.mcqs, cards: out.cards, status: "ready", coverage: { covered: out.covered, total: out.total } });
     await deck.save(); await refreshStarter(q.uid).catch(e => console.error("starter plan:", e.message)); emit("ready");
@@ -303,6 +316,7 @@ app.post("/api/upload", guard, uploadLimit, upload.single("file"), async (q, r) 
 app.delete("/api/decks/:id", guard, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
   const d = await Deck.findOneAndDelete({ _id: q.params.id, user: q.uid }); if (!d) return r.sendStatus(404);
   if (d.fileKey) await removeFile(d.fileKey).catch(e => console.error("stored file not removed:", e.message));
+  await AgentCall.updateMany({ user: q.uid, deck: String(d._id) }, { $unset: { output: 1 } }).catch(e => console.error("stored result not removed:", e.message));
   r.json({ deleted: true }); });
 app.get("/api/decks", guard, async (q, r) => r.json(await Deck.find({ user: q.uid }).select("-cards.a -fileKey").sort("-_id")));
 
