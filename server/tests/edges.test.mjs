@@ -205,12 +205,12 @@ test("a second submission of the same paper is refused", { skip }, async () => {
 
 // ---------- accounts and data ----------
 test("there is no password reset, and it is recorded as missing", { skip }, async () => {
-  const signedIn = await person(); for (const p of ["/auth/reset", "/auth/forgot", "/auth/password"]) assert.equal((await real(base + p, { method: "POST", headers: { "x-requested-with": "focusflow" } })).status, 404, p);
+  for (const p of ["/auth/reset", "/auth/forgot", "/auth/password"]) assert.equal((await real(base + p, { method: "POST", headers: { "x-requested-with": "focusflow" } })).status, 404, p);
   assert.match((await (await import("node:fs/promises")).readFile(new URL("../../docs/STATUS.md", import.meta.url), "utf8")), /[Pp]assword reset.*(missing|not built)/);
 });
 test("signing out ends every sign-in", { skip }, async () => {
   const who = await person(), second = { token: app.issue({ cookie() {} }, who.u).token };
-  assert.equal((await call(signedIn, "POST", "/auth/logout", {})).s, 200);
+  assert.equal((await call(who, "POST", "/auth/logout", {})).s, 200);
   assert.equal((await call(second, "GET", "/decks")).s, 401);
 });
 test("stored model answers are kept for one person only", { skip }, async () => {
