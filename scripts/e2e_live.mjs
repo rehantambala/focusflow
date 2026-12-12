@@ -50,9 +50,14 @@ async function main() {
   row("weak topics returned with evidence numbers", !!hit && weak.every(w => Number.isFinite(w.accuracy) && w.accuracy >= 0 && w.accuracy <= 1) && hit.accuracy < 0.5, weak.map(w => `${w.topic} ${w.accuracy}`).join(", ") || "none");
   const after = must(await api("/plan"), "plan");
   row("the plan changed", after?.source === "agents" && after.days.length > 0 && JSON.stringify(after.days) !== JSON.stringify(before?.days), `${before?.source} to ${after?.source}, ${after?.days?.length} days`);
-  const report = res.d.feasibility || after?.feasibility;
-  row("the feasibility report is present", !!report, report ? "" : "the reply and the stored plan have no such field");
-
+  // The planner's report, worked out in code (no model call). The GATE syllabus has 10 sections and the exam is 30 days away.
+  const adds = f => Number.isFinite(f?.hoursNeeded) && Math.abs(f.shortfallHours - Math.max(0, f.hoursNeeded - f.hoursAvailable)) <= 0.15 && f.feasible === (f.shortfallHours === 0);
+  const report = must(await api("/plan/feasibility"), "feasibility");
+  row("the feasibility report covers the syllabus and adds up", report.topics === 10 && adds(report), `${report.hoursNeeded} h needed, ${report.hoursAvailable} h available, short ${report.shortfallHours} h`);
+  const tight = must(await api("/plan/rebuild", { method: "POST", json: { within: { value: 6, unit: "hours" } } }), "rebuild"), f = tight.feasibility;
+  row("a 6-hour goal states the shortfall and what is put off", tight.days.length === 1 && f.hoursAvailable === 6 && f.shortfallHours > 0 && f.deferred.length > 0 && adds(f), `short ${f.shortfallHours} h, ${f.deferred.length} put off`);
+  const shown = must(await api("/today"), "today");
+  row("today shows the rebuilt session", shown.day?.tasks?.length > 0 && shown.day.minutes <= 360, `${shown.day?.minutes} min, ${shown.day?.tasks?.length || 0} tasks`);
   if (db) { const calls = await db.collection("agentcalls").find({ user: uid }).toArray();
     row("model calls recorded", calls.length === 2 && calls.every(c => c.ok && c.calls > 0), calls.map(c => `${c.route} ${c.calls}${c.fallback ? " fallback" : ""}`).join(", ")); }
 }
