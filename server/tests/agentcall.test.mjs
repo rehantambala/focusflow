@@ -21,7 +21,7 @@ test("each new retry is passed on once, and the cost is recorded", async () => {
   const post = seen.find(x => x.url === "/summarise"), polls = seen.filter(x => x.url.startsWith("/jobs/"));
   assert.ok(post.job && polls.length && polls.every(p => p.url === "/jobs/" + post.job && p.token === process.env.AGENTS_TOKEN));
   const { ms, job, hash, deck: _deck, output, cached, ...row } = rows.at(-1); assert.deepEqual([hash.length, output, cached], [64, { ok: 1 }, false]); assert.equal(job, post.job); assert.ok(ms >= 100);
-  assert.deepEqual(row, { user: "u1", route: "/summarise", ok: true, calls: 3, retries: 2, fallback: false, model: "main" });
+  assert.deepEqual(row, { user: "u1", route: "/summarise", ok: true, calls: 3, retries: 2, fallback: false, model: "main", status: 200 });
 });
 
 test("a job that used the fallback and still failed is recorded as such", async () => {
