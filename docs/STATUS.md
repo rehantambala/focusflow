@@ -310,3 +310,13 @@ One live call each in Hindi and Telugu through the notes route, on a short inven
 
 `node scripts/rooms_check.mjs` passed against a local API: presence, one message, the shared timer, leaving, 8 messages in ten seconds from one connection, and 40 people in a room. Messages and the timer were added for this; the check is of the server, and the new controls have not been tried on screen. A message can be read by anyone who knows the room name; there is no reporting or blocking of messages.
 
+## Hardening (2026-12-13)
+
+- Limits: sign-in per address and per account; uploads and model routes per person and per address; 50 MB a file, 300 pages, 12 model calls an upload. File type is checked by content.
+- Note text is fenced as data and no agent holds a tool (`agents/tests/test_injection.py`, a PDF that gives orders, stand-in model). That a real model ignores such orders is not proved by this.
+- Added: data export (`GET /api/me/export`), request ids, versions in the health reply, an error screen, an offline line, a draft privacy notice (`#privacy`) for the owner to review.
+- Accessibility: `tests/browser/a11y.py` found no serious or critical axe findings on landing, set-up, Today, session, test, heat map and settings in either theme (Chromium, 390 px, reduced motion). It is not a manual or screen-reader check. The Google button is drawn by Google and is under 44 px tall.
+- Backups: `node scripts/backup.mjs --test` restored a local test database with matching counts. Uploaded files need their own copy.
+- Bundle: first script 353 kB (109 kB gzipped); formatted-text renderer 437 kB (131 kB gzipped), loaded only when needed; style sheet 65 kB (13 kB gzipped). Fonts use `font-display: swap`.
+- Secret scan of tracked files and history: no key, token, private key or password-bearing address. Two matches of the loose "assigned secret" pattern are fixtures in `server/tests/http.test.mjs`. `.env` is not tracked and never was.
+

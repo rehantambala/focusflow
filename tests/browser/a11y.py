@@ -1,0 +1,33 @@
+"""axe-core on the main screens in both themes. Fails on any serious or critical finding. The landing and set-up screens have no
+evening colours by design; they are checked with the preference both ways all the same.
+    cd client && npm run build && npx vite preview --port 4173 --strictPort &
+    BASE=http://localhost:4173/ tests/browser/.venv/bin/python tests/browser/a11y.py"""
+import json, os, pathlib, sys
+from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from render_screens import BASE, fixtures, user
+
+AXE = (pathlib.Path(__file__).parents[2] / "client/node_modules/axe-core/axe.min.js").read_text()
+RUN = """async src => { (0, eval)(src); const a = await axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa'] });
+  return { bad: a.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ' ' + v.nodes[0].target.join(' ')), minor: a.violations.length }; }"""
+new = dict(user()); new.pop("examDate")
+SCREENS = [("landing", "", None, ".land"), ("onboarding", "", new, "form"), ("today", "#app/today", user(), ".sess"), ("session", "#app/session?new=1&minutes=25&mode=both", user(), ".cert"),
+           ("test", "#app/test", user(), ".ops"), ("heatmap", "#app/progress", user(), ".heat"), ("settings", "#app/settings", user(), "h1")]
+failed = 0
+with sync_playwright() as pw:
+    browser = pw.chromium.launch()
+    for theme in ("off", "on"):
+        for name, route, who, ready in SCREENS:
+            c = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+            stored = f"localStorage.setItem('ff.evening','{theme}');" + (f"localStorage.setItem('ff.user',{json.dumps(json.dumps(who))});" if who else "")
+            c.add_init_script(stored)
+            if who: c.route("**/api/**", fixtures)
+            else: c.route("**/api/**", lambda r: r.fulfill(status=401, json={"error": "Sign in to continue."}))
+            c.route("**/socket.io/**", lambda r: r.abort()); c.route("https://accounts.google.com/**", lambda r: r.abort())
+            p = c.new_page(); p.goto(BASE + route); p.wait_for_selector(ready); p.wait_for_timeout(1200)
+            out = p.evaluate(RUN, AXE)
+            shown = p.evaluate("document.documentElement.dataset.theme || 'day'")
+            print(f"{'evening' if theme == 'on' else 'day':<8}{name:<12}{shown:<9}serious or critical: {out['bad'] or 'none'}; all findings: {out['minor']}")
+            failed += len(out["bad"]); c.close()
+    browser.close()
+sys.exit(1 if failed else 0)
