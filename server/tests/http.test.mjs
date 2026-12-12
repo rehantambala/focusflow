@@ -456,7 +456,7 @@ test("a submitted paper is marked under the learner's exam rule, from the answer
 });
 
 test("the profile names the marking rule for the learner's exam", async () => {
-  for (const [exam, id] of [["GATE", "GATE"], ["JEE", "JEE_MAIN"], ["NEET", "generic"]]) {
+  for (const [exam, id] of [["GATE", "GATE"], ["JEE", "JEE_MAIN"], ["NEET", "NEET"], ["Other", "generic"]]) {
     const { t } = sessionFor({ examDate: new Date(Date.now() + 30 * 864e5) }); const me = await call("PATCH", "/api/me", { token: t, json: { exam } });
     assert.equal(me.status, 200, String(exam)); assert.equal(me.body.user.scoring.id, id, String(exam)); assert.match(me.body.user.scoring.line, /^Marking:/);
   }

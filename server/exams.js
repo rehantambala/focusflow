@@ -24,6 +24,14 @@ export const RULES = {
     marks: { flat: 4 },
     penalty: { mcq: { flat: 1 }, msq: { flat: 1 }, nat: { flat: 1 } }, // msq is not a JEE Main type; it follows mcq here so that the scorer is total
   },
+  // Marking and length only, taken from the 2026 pattern. No NEET syllabus file is shipped: there is no official 2027 document to take it from.
+  NEET: {
+    id: "NEET", label: "NEET",
+    line: "Marking: NEET, provisional. +4 for a correct answer, -1 for an incorrect one, 0 if unanswered; the full paper has 180 questions. 2026 pattern; the 2027 bulletin has not been published.",
+    marks: { flat: 4 },
+    penalty: { mcq: { flat: 1 }, msq: { flat: 1 }, nat: { flat: 1 } }, // NEET sets mcq only; the other two follow it so that the scorer is total
+    questions: 180, provisional: true, note: "2026 pattern; the 2027 bulletin has not been published",
+  },
   GATE: {
     id: "GATE", label: "GATE",
     line: "Marking: GATE. 1 or 2 marks a question; a wrong multiple-choice answer costs one third of its marks; no penalty for multiple-select or numerical questions; no partial credit.",
@@ -33,7 +41,7 @@ export const RULES = {
 };
 
 // The marking rule for the exam a learner chose in Settings. Any exam without a rule of its own is marked as before.
-const RULE_OF_EXAM = { GATE: "GATE", JEE: "JEE_MAIN" };
+const RULE_OF_EXAM = { GATE: "GATE", JEE: "JEE_MAIN", NEET: "NEET" };
 export const ruleIdFor = exam => (typeof exam === "string" && Object.hasOwn(RULE_OF_EXAM, exam) ? RULE_OF_EXAM[exam] : "generic");
 export const ruleFor = exam => RULES[ruleIdFor(exam)];
 

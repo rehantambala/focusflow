@@ -77,5 +77,5 @@ function Paper({ init, resumed }) {
     <div className="field" style={{ marginTop: 24, maxWidth: 760 }}><label className="fd" htmlFor="why">Say why in one line, aloud or typed</label><input id="why" className="in" value={why} onChange={e => setWhy(e.target.value)} /><span className="help">For you only. It is not stored.</span></div></section>
     <aside style={{ paddingTop: 88 }}>{!answered(q, pick) ? <p className="sub" style={{ fontSize: "1.125rem" }}>Choose an answer. Then say how sure you are, and the explanation appears.</p>
       : <Certainty value={level} onChange={lock} scored groupRef={certRef} hint="Tap one to lock in your answer. The explanation appears straight away." />}{err && <Fail m={err} />}
-      <div className="rule acc" style={{ marginTop: 36, paddingTop: 10 }}><strong>Why a paper:</strong> a paper is marked on your certainty as well as your answer, which shows where you are over-sure.</div>{exit}</aside></div>);
+      <div className="rule acc" style={{ marginTop: 36, paddingTop: 10 }}>{session.user()?.scoring?.provisional && <p className="small">{session.user().scoring.line}</p>}<strong>Why a paper:</strong> a paper is marked on your certainty as well as your answer, which shows where you are over-sure.</div>{exit}</aside></div>);
 }
