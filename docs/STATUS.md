@@ -43,7 +43,7 @@ Not verified, from this work:
 |---|---|---|
 | Marking rules | Closed. JEE Main: NTA Information Bulletin 2027, section 2.4, pp. 16-17. GATE: https://gate2027.iitm.ac.in/question_paper_pattern. Verified by the project owner; NEET has no rule. Numerical keys are ranges | `cd server && npm test` |
 | Gemini 429, 500, 503, 504 | Closed. At most eight attempts, then one on the fallback model; `AgentCall` records calls and fallback; the job shows "retrying". No live 503 was seen | `agents/tests/test_retry.py` (stubs, and a local stand-in under CrewAI and AutoGen), `server/tests/agentcall.test.mjs` |
-| Live run, plan and weak topics | **Partly closed.** 8 of 9 checks pass with real Gemini (4 calls). **There is no feasibility report in the code** | `node scripts/e2e_live.mjs` |
+| Live run, plan and weak topics | **Partly closed.** An earlier run passed 8 of 9 checks with real Gemini; the latest did not finish (see below). The feasibility report now exists | `node scripts/e2e_live.mjs` |
 | S3 storage | S3 path verified against MinIO; R2 itself unverified. The app has no download route: the read-back used the S3 library | `server/tests/e2e_s3.mjs` |
 | Google sign-in | Partly closed. Server checks audience, expiry, issuer and signature (stand-in certificates); button width checked with a stand-in script. No real sign-in | `server/tests/google.test.mjs`, `tests/browser/google_button.py` |
 | YouTube transcripts | Closed for one video with captions and one that must fail | Run once by hand through the API |
@@ -54,7 +54,25 @@ Faults found and fixed on the way:
 - CrewAI ran a failed task twice more, whatever the error.
 - Helmet's default headers would have broken Google's sign-in pop-up when the server serves the client.
 
-Still open: the feasibility report; a real Google sign-in; R2; numerical and multiple-select questions are not generated, and a numerical response would be truncated to a whole number before marking; the landing page scrolls sideways below 376 px wide.
+Still open: a real Google sign-in; R2; numerical and multiple-select questions are not generated, and a numerical response would be truncated to a whole number before marking; the landing page scrolls sideways below 376 px wide.
+
+## Goals, planner and limits (12 December 2026)
+
+The goals and their proof are in `GOALS.md` (`node scripts/goals.mjs`); the routes, collections and limits are in `BACKEND.md`.
+
+- Syllabus files for JEE Main Paper 1 (54 units: 14 mathematics, 20 physics, 20 chemistry) and GATE CS (10 sections), copied from the official 2027 documents. Four formulae or letters in the JEE text could not be read and are marked `[symbol]`.
+- A timetable worked out in code (`server/planner.js`) with a feasibility report. Its figures, such as 3 hours a topic and 3 hours a day, are our own defaults. Only the back end uses it: the app has no control for it yet.
+- Stored results are reused for the same request, model calls are limited per day, and answers are capped and follow a response schema.
+
+| Check | Result |
+|---|---|
+| Server tests and lint | Pass (127 tests) |
+| Client tests and lint | Pass (48 tests; no client change) |
+| Agents tests | Pass (54 tests) |
+| `scripts/e2e_live.mjs` with real Gemini, limit 4 calls | **Fail.** Sign-up, upload (12 cards, 6 questions) and today's plan passed; Gemini answered 503 twice, the retries spent the limit and the Planner call was refused. The account was deleted with no records left |
+| The same script with the local stand-in model | Pass (11 of 11). It found that a 6-hour goal was planned as 359 minutes; fixed, with a unit test, and rerun: 11 of 11 |
+
+Not checked: the Planner's response schema and the new 30-day instruction against real Gemini and the feasibility checks in a real-model run.
 
 ## Checks run on this release
 
