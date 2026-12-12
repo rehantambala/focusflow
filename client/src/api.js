@@ -16,7 +16,15 @@ const OWN_SIGN_IN = /^\/auth\//;
 export async function api(path, opts = {}) {
   const headers = { ...GUARD, ...(opts.headers || {}) }, init = { ...opts, headers, credentials: "same-origin" }, before = session.user();
   if (opts.json) { headers["content-type"] = "application/json"; init.body = JSON.stringify(opts.json); }
-  let r; try { r = await fetch("/api" + path, init); } catch { throw new Error("The server could not be reached. Check that it is running, then try again."); }
+  // Reading is safe to repeat, so a dropped connection or a restarting server is tried twice more before it is shown.
+  const again = !init.method || init.method === "GET" ? [300, 900] : [];
+  let r;
+  for (let i = 0; ; i++) {
+    try { r = await fetch("/api" + path, init); } catch { r = null; }
+    if ((r && ![502, 503, 504].includes(r.status)) || i >= again.length) break;
+    await new Promise(done => setTimeout(done, again[i]));
+  }
+  if (!r) throw new Error("The server could not be reached. Check that it is running, then try again.");
   const d = await r.json().catch(() => null);
   if (r.status === 401 && before && !OWN_SIGN_IN.test(path) && session.user()) { session.clear(); location.hash = ""; location.reload(); throw new Error("Your sign-in has ended. Sign in again to continue."); }
   if (!r.ok) throw Object.assign(new Error(d?.error || `The server returned status ${r.status}.`), { status: r.status, code: d?.code });

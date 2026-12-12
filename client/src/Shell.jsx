@@ -47,7 +47,7 @@ function Tabs({ items, route }) {
 function Frame({ route, ground, onSignOut, children }) {
   const u = session.user(), flag = examFlag(daysLeft(u?.examDate)), [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [route]);
-  return (<div className="app" data-ground={ground}><a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById("main")?.focus(); }}>Skip to content</a>
+  return (<div className="app" data-ground={ground} data-script={["Hindi", "Telugu"].includes(session.user()?.language) ? "indic" : undefined}><a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById("main")?.focus(); }}>Skip to content</a>
     <header className="top"><a href="#app/today" className="brand" aria-label="FocusFlow, Today"><Logo size={40} /></a>
       <Tabs items={NAV} route={route} />
       {flag && <span className="fl pgflag">{flag}</span>}
@@ -232,6 +232,7 @@ function Materials() {
             <div className="small">{ready ? `${plural(d.cards?.length || 0, "card", "cards")}, ${plural(d.mcqs?.length || 0, "question", "questions")}` : failed ? "This file could not be processed. Remove it and try a smaller or clearer file." : waiting ? "Waiting for your choice" : "Being prepared"}</div>
             {coverageLine(d.coverage) && <div className="small">{coverageLine(d.coverage)}</div>}
             {waiting && d.chapters?.length > 0 && <Chapters deck={d} onSent={() => { setErr(""); setStage(0); setTick(x => x + 1); }} onError={setErr} />}
+            {failed && d.ext && <button type="button" className="lk" onClick={async () => { try { await api(`/decks/${d._id}/retry`, { method: "POST", json: {} }); setErr(""); setStage(0); setTick(x => x + 1); } catch (x) { setErr(x.message); } }}>Try again</button>}{" "}
             <button type="button" className="lk" onClick={() => setDel(d)}>Delete uploaded file</button></div>
             <Flag tone={ready ? "teal" : failed ? "err" : "amber"}>{ready ? "Ready" : failed ? "Needs attention" : waiting ? "Choose chapters" : "Processing"}</Flag></div>); })}</div></section></div>
     <Dialog open={!!del} title="Delete this uploaded file?" confirm="Delete uploaded file" cancel="Keep file" danger busy={busy} onConfirm={remove} onCancel={() => setDel(null)}>

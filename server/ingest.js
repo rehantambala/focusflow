@@ -31,9 +31,40 @@ const SECTION = /\n(?=#{1,6}\s+\S|(?:Chapter|Unit|Module|Lecture|CHAPTER|UNIT|MO
 const titleOf = line => line.replace(/^#+\s*/, "").trim().slice(0, 120);
 const labelOf = unit => unit[0].toUpperCase() + unit.slice(1);
 
+const PAGE_NUMBER = /^(?:page\s*)?\d{1,4}(?:\s*(?:of|\/)\s*\d{1,4})?$/i, EDGE = 2, SHORT = 100;
+const edgeKey = line => line.trim().toLowerCase().replace(/\d+/g, "#");
+// Running headers, footers and page numbers: short lines at the top or bottom of most pages. They are left out of what is sent to
+// the model; the stored page keeps them.
+export function stripRepeated(pages) {
+  const split = pages.map(p => String(p.text || "").split("\n"));
+  const edges = lines => { const full = lines.map((l, i) => [l.trim(), i]).filter(([l]) => l); return [...new Set([...full.slice(0, EDGE), ...full.slice(-EDGE)].map(([, i]) => i))]; };
+  const seen = new Map();
+  for (const lines of split) for (const key of new Set(edges(lines).filter(i => lines[i].length < SHORT).map(i => edgeKey(lines[i])))) seen.set(key, (seen.get(key) || 0) + 1);
+  const least = Math.max(3, Math.ceil(pages.length * 0.6));
+  return pages.map((p, n) => {
+    const lines = split[n], drop = new Set(edges(lines).filter(i => PAGE_NUMBER.test(lines[i].trim()) || (lines[i].length < SHORT && seen.get(edgeKey(lines[i])) >= least)));
+    return drop.size && drop.size < lines.filter(l => l.trim()).length ? { ...p, text: lines.filter((_, i) => !drop.has(i)).join("\n") } : p;
+  });
+}
+
+// ---------- YouTube ----------
+export function videoLink(href) {
+  const u = new URL(href);
+  if (u.pathname === "/playlist" || (u.pathname === "/watch" && !u.searchParams.get("v"))) return { error: "Paste the link of one video, not a playlist." };
+  const short = /^\/(?:shorts|live)\/([\w-]{11})/.exec(u.pathname); // the transcript library reads only the watch form
+  return { url: short ? `https://www.youtube.com/watch?v=${short[1]}` : href };
+}
+export function transcriptProblem(e) {
+  const kind = e?.constructor?.name || "";
+  if (/TooManyRequest/.test(kind)) return "YouTube is refusing requests from this server just now. Paste the transcript as text, or try again later.";
+  if (/VideoUnavailable/.test(kind)) return "That video is unavailable. It may be private, removed, age-restricted or still live. Choose another, or paste the notes as text.";
+  if (/Disabled|NotAvailable/.test(kind)) return "That video has no captions that can be read. Choose another, or paste the notes as text.";
+  return "The transcript of that video could not be read. It may be private, age-restricted, live or without captions, or YouTube may be refusing the request. Try another video, or paste the notes as text.";
+}
+
 // Parts of at most about 3,000 tokens, cut at headings first, then between pages or paragraphs. Each keeps its page marks.
-export function chunkPages(pages, unit = "page", size = LIMITS.chunkChars) {
-  const out = [];
+export function chunkPages(given, unit = "page", size = LIMITS.chunkChars) {
+  const pages = stripRepeated(given), out = [];
   let now = null;
   const close = () => { if (now) out.push({ text: now.text.trim(), from: now.from, to: now.to }); now = null; };
   for (const p of pages) {

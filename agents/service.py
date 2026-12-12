@@ -1,5 +1,6 @@
 """FocusFlow agents. CrewAI: Summariser -> Quiz agent. Topic tags and short notes are single calls. Model: Gemini."""
 import asyncio, json, os, re, sys, tempfile
+from contextlib import asynccontextmanager
 from pathlib import Path
 from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")   # project-root .env; real environment variables win
@@ -22,6 +23,8 @@ PROD = os.getenv("NODE_ENV") == "production"
 TOKEN = lambda: os.getenv("AGENTS_TOKEN", "")
 if PROD and not TOKEN():
     sys.exit("AGENTS_TOKEN is required in production: without it, anyone who can reach this service can spend the Gemini key.")
+if PROD and not KEY():
+    sys.exit("Missing environment variable: GEMINI_API_KEY.")
 if not PROD and not TOKEN():
     print("AGENTS_TOKEN is not set: fine while this service listens only on 127.0.0.1, but set it before it is reachable from anywhere else.", file=sys.stderr)
 MAX_JOBS = int(os.getenv("AGENTS_MAX_JOBS", "4"))
@@ -29,7 +32,30 @@ JOB_SECONDS = float(os.getenv("AGENTS_JOB_TIMEOUT", "170"))   # less than the 18
 JOBS = asyncio.Semaphore(MAX_JOBS)    # each job is a paid model call, so only a few run at once
 
 # The interactive pages (/docs, /openapi.json) list every route and field, so they are off in production.
-app = FastAPI(title="FocusFlow agents", **({"docs_url": None, "redoc_url": None, "openapi_url": None} if PROD else {}))
+MODEL_FOUND: bool | None = None
+
+async def check_model() -> None:
+    """Asks once, at start-up, whether the configured model exists. It costs nothing, and a wrong name is said here rather than at the first upload."""
+    global MODEL_FOUND
+    try:
+        client = gemini.make_client()
+        try:
+            await client.aio.models.get(model=MODEL)
+            MODEL_FOUND = True
+        finally:
+            await client.aio.aclose()
+    except Exception as e:
+        MODEL_FOUND = False if getattr(e, "code", None) == 404 else None
+        print(f"The configured model {MODEL} " + ("was not found. Check FOCUSFLOW_MODEL." if MODEL_FOUND is False else f"could not be checked ({type(e).__name__})."), file=sys.stderr)
+
+@asynccontextmanager
+async def lifespan(_app):
+    task = asyncio.create_task(check_model()) if KEY() and not gemini.BASE() and not gemini.EXPRESS() else None
+    yield
+    if task:
+        task.cancel()
+
+app = FastAPI(title="FocusFlow agents", lifespan=lifespan, **({"docs_url": None, "redoc_url": None, "openapi_url": None} if PROD else {}))
 
 def authorised(x_agents_token: str | None) -> bool:
     return not TOKEN() or safety.same_secret(x_agents_token, TOKEN())
@@ -52,11 +78,14 @@ def cost(job: retry.Job) -> dict:
     return {"x-agent-call": json.dumps(job.report())}
 
 def as_json(raw: str):
-    return json.loads(safety.json_text(raw))
+    return safety.repaired_json(raw)
 
 def failed(what: str, e: Exception, job: retry.Job):
     """The reason goes to this service's log (with the key removed); the caller gets a message that names no internals."""
     print(f"{what} failed: {type(e).__name__}: {safety.scrub(e, KEY(), TOKEN())}", file=sys.stderr)
+    if getattr(e, "code", None) == 429 or "RESOURCE_EXHAUSTED" in str(e):   # the model's allowance, not a fault here
+        return HTTPException(429, "The model's daily allowance is used up, or it is refusing requests for now. Reviews, your plan and tests already made "
+                             "still work. Try new material again tomorrow.", headers=cost(job))
     return HTTPException(502, f"{what} could not finish. The reason is in the agents service log.", headers=cost(job))
 
 def too_slow(what: str, job: retry.Job):
@@ -214,6 +243,10 @@ async def read_pages(request: Request, response: Response, ext: str, pages: str 
                     part = os.path.join(folder, "part.pdf")
                     await child(["split", ext, path, part, pages])
                     path = part
+                else:
+                    turned = os.path.join(folder, "upright." + ext)
+                    await child(["upright", ext, path, turned])
+                    path = turned
                 client = gemini.make_client()
                 if gemini.EXPRESS():       # Vertex express mode has no Files API, so the bytes go with the request
                     with open(path, "rb") as f:
@@ -369,4 +402,4 @@ def job_status(job_id: str):
 @app.get("/health")
 def health(x_agents_token: str | None = Header(default=None)):
     """Anyone may ask whether the service is up. Which model and whether a key is set go only to a caller that holds the token."""
-    return {"ok": True, **({"model": MODEL, "key": bool(KEY()), "token": bool(TOKEN())} if authorised(x_agents_token) else {})}
+    return {"ok": True, **({"model": MODEL, "key": bool(KEY()), "token": bool(TOKEN()), **({} if MODEL_FOUND is None else {"modelFound": MODEL_FOUND})} if authorised(x_agents_token) else {})}

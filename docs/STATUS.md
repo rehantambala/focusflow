@@ -276,3 +276,19 @@ The Gemini key was pasted into a chat. It is in `.env` only, which is excluded f
 - Checked: stand-in tests with files made by code (`agents/tests/test_extract.py`, `server/tests/ingest.test.mjs`); PDFs of 12 and 30 MB uploaded through a running API and agents service and a 60 MB one refused, with a local stand-in for Gemini; one live run of 2 calls (`gemini-3.8-flash`) that read a two-page image-only PDF and noted it.
 - Not checked: the Files API deletion against Google (only that the call is made); Hindi or Telugu legacy-font detection on real documents; a large real scan; the new upload screen in a browser.
 
+## Accounts (2026-12-12)
+
+- Password reset is missing: it is not built, and needs an email service.
+- Google sign-in with an address first registered by password: Google's verified address is taken as proof of ownership, the password is removed and earlier sign-ins end (`server/tests/google.test.mjs`). The owner may prefer to ask for the password first.
+
+## Edge cases (2026-12-12)
+
+Named tests: `server/tests/edges.test.mjs` (real routes and a temporary MongoDB, the agents stood in for), `agents/tests/test_edges.py`, `client/src/edges.test.js`, `tests/browser/google_button.py`.
+
+Could not be reproduced here, and tested only against stand-ins or not at all:
+- private, age-restricted and live videos, and a transcript blocked by YouTube (the library's error types are simulated);
+- a real three-hour video, a real rotated photograph read by the model, a spent daily allowance from Google;
+- a computer actually sleeping during a mock test, and two real browser tabs;
+- two-column pages whose text is stored row by row across both columns: only column-by-column order is kept;
+- Devanagari and Telugu line height at 200 per cent zoom was not looked at on screen (stages 12 and 15).
+

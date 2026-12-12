@@ -570,3 +570,5 @@ html[data-theme="evening"] .heat .l4{background:#D6EEEA;color:#0B2223}
 /* Formulas: a long one scrolls inside its own line and never widens the page. */
 .katex-display{overflow-x:auto;overflow-y:hidden;padding:2px 0}
 .a p+p,.sub p+p{margin-top:.6em}
+/* Devanagari and Telugu sit higher and lower than Latin: give their lines room, also when zoomed. */
+.app[data-script="indic"] :is(h1,h2,h3,p,li,label,button,.qtext,.sub,.a,.small,.op .t,.answer .a){line-height:1.6}

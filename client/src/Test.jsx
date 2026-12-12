@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { useAsync, useGround, useStepFocus } from "./hooks.js";
 import { Certainty, Fail, Options, Strip } from "./parts.jsx"; import { Flag, Ticket, sz, plural } from "./ui.jsx"; import Feedback from "./Feedback.jsx";
-import { byTopic, fmt, retryLine, summarise } from "./session.js";
+import { byTopic, elapsedSince, fmt, retryLine, summarise } from "./session.js";
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
 import { answerPending, discardDraft, readDraft, resumeLine, writeDraft } from "./testdraft.js";
@@ -27,7 +27,7 @@ function Paper({ init, resumed }) {
   const { attempt, qs } = init;
   const pending = answerPending(init) ? init.log[init.i] : null; // an answer was given and its explanation was on screen when the page closed
   const [i, setI] = useState(init.i), [log, setLog] = useState(init.log), [step, setStep] = useState(pending ? "review" : "choose"), [pick, setPick] = useState(pending ? pending.chosen : null), [level, setLevel] = useState(pending ? pending.level : 0), [why, setWhy] = useState("");
-  const [busy, setBusy] = useState(false), [score, setScore] = useState(null), [err, setErr] = useState(""), [retry, setRetry] = useState(""), [status, setStatus] = useState(resumed ? "Resumed where you stopped." : ""), certRef = useRef(), began = useRef(Date.now() - (init.elapsed || 0) * 1000), secs = () => (Date.now() - began.current) / 1000, latest = useRef();
+  const [busy, setBusy] = useState(false), [score, setScore] = useState(null), [err, setErr] = useState(""), [retry, setRetry] = useState(""), [status, setStatus] = useState(resumed ? "Resumed where you stopped." : ""), certRef = useRef(), began = useRef(Date.now() - (init.elapsed || 0) * 1000), secs = () => elapsedSince(began.current), latest = useRef();
   const done = i >= qs.length, q = qs[i];
   useGround(done ? "crimson" : null);
   const head = useStepFocus(`${i}-${step}-${done}`);

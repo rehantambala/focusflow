@@ -12,6 +12,7 @@ OFFICE = ("docx", "pptx")
 IMAGES = ("png", "jpg", "jpeg")
 WEAK_CHARS = 200            # a PDF page with less text than this is probably a picture of text
 SECTION_CHARS = 3000        # a DOCX has no pages: one section of about this size counts as one
+MAX_PIXELS = 60_000_000     # a larger picture is refused before it is decoded
 
 
 def number(name: str, default: int) -> int:
@@ -78,7 +79,7 @@ def open_pdf(path: str):
     except pdfium.PdfiumError as e:
         if "password" in str(e).lower():
             raise Refused("That PDF is protected by a password. Remove the password and upload it again.")
-        raise Refused("That PDF is damaged and could not be opened. Save it again and upload it.")
+        raise Refused("That PDF could not be opened: it is damaged or has no pages. Save it again and upload it.")
     if not n:
         raise Refused("That PDF has no pages. Check the file and upload it again.")
     return pdf, n
@@ -131,6 +132,7 @@ def read_office(path: str, ext: str, report) -> dict:
     except Exception:
         raise Refused(f"That .{ext} file could not be read. Open it, save it again and upload the new copy.")
     if ext == "pptx":
+        markdown = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", markdown)     # pictures on slides have no words to study
         texts = [t.strip() for t in re.split(r"<!--\s*Slide number:\s*\d+\s*-->", markdown)[1:]]
         unit = "slide"
     else:
@@ -140,6 +142,32 @@ def read_office(path: str, ext: str, report) -> dict:
     return {"unit": unit, "pages": [{"n": i + 1, "text": t, "route": "local"} for i, t in enumerate(texts)]}
 
 
+def open_picture(path: str):
+    from PIL import Image
+    try:
+        image = Image.open(path)        # reads the header only
+        wide, high = image.size
+        if wide * high > MAX_PIXELS:
+            raise Refused(f"That picture is {wide} by {high} pixels, more than {MAX_PIXELS // 1_000_000} megapixels. Make it smaller and upload it again.")
+        image.load()
+    except Refused:
+        raise
+    except Image.DecompressionBombError:
+        raise Refused(f"That picture is more than {MAX_PIXELS // 1_000_000} megapixels. Make it smaller and upload it again.")
+    except Exception:
+        raise Refused("That picture is damaged and could not be opened. Save it again and upload it.")
+    return image
+
+
+def upright(path: str, ext: str, out: str) -> None:
+    """A photograph turned the way it was taken (the camera records that beside the pixels), with nothing else it recorded."""
+    from PIL import ImageOps
+    image = ImageOps.exif_transpose(open_picture(path))
+    if ext != "png" and image.mode not in ("RGB", "L"):
+        image = image.convert("RGB")
+    image.save(out, "PNG" if ext == "png" else "JPEG", **({} if ext == "png" else {"quality": 90}))
+
+
 def read(ext: str, path: str, report=lambda i, n: None) -> dict:
     with open(path, "rb") as f:
         check_magic(ext, f.read(1024))
@@ -147,6 +175,7 @@ def read(ext: str, path: str, report=lambda i, n: None) -> dict:
         return read_pdf(path, report)
     if ext in OFFICE:
         return read_office(path, ext, report)
+    open_picture(path)
     return {"unit": "page", "pages": [{"n": 1, "text": "", "route": "weak"}]}   # a picture: only the model can read it
 
 
@@ -181,9 +210,12 @@ def main(argv: list[str]) -> int:
         if mode == "split":
             split(path, out, [int(x) for x in argv[4].split(",")])
             return 0
+        if mode == "upright":
+            upright(path, ext, out)
+            return 0
         result = read(ext, path, lambda i, n: print(json.dumps({"page": i, "of": n}), flush=True))
     except Refused as e:
-        if mode == "split":
+        if mode != "read":
             print(str(e), file=sys.stderr)
             return 3
         result = {"error": str(e)}
