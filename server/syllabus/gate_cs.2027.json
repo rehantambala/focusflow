@@ -1,12 +1,30 @@
 {
  "exam": "GATE CS",
  "year": 2027,
- "source": "https://gate2027.iitm.ac.in/static/doc/GATE2027_Syllabus/CS_GATE2027_Syllabus.pdf",
+ "sources": [
+  {
+   "url": "https://gate2027.iitm.ac.in/static/doc/GATE2027_Syllabus/GA_GATE2027_Syllabus.pdf",
+   "subjects": [
+    "ga"
+   ]
+  },
+  {
+   "url": "https://gate2027.iitm.ac.in/static/doc/GATE2027_Syllabus/CS_GATE2027_Syllabus.pdf",
+   "subjects": [
+    "cs"
+   ]
+  }
+ ],
  "retrievedOn": "2026-12-12",
  "notes": [
-  "Units are the document's sections; topics are its text divided at semicolons and sentence ends."
+  "Units are each document's sections; name keeps its wording and title is the display form.",
+  "Topics are the document's text divided at semicolons and sentence ends."
  ],
  "subjects": [
+  {
+   "id": "ga",
+   "name": "General Aptitude"
+  },
   {
    "id": "cs",
    "name": "Computer Science and Information Technology"
@@ -14,9 +32,54 @@
  ],
  "units": [
   {
+   "id": "gate-ga-01",
+   "subject": "ga",
+   "name": "Verbal Aptitude",
+   "title": "Verbal aptitude",
+   "topics": [
+    "Basic English grammar: tenses, articles, adjectives, prepositions, conjunctions, verb-noun agreement, and other parts of speech",
+    "Basic vocabulary: words, idioms, and phrases in context",
+    "Reading and comprehension, Narrative sequencing"
+   ],
+   "weight": null
+  },
+  {
+   "id": "gate-ga-02",
+   "subject": "ga",
+   "name": "Quantitative Aptitude",
+   "title": "Quantitative aptitude",
+   "topics": [
+    "Data interpretation: data graphs (bar graphs, pie charts, and other graphs representing data), 2-and 3-dimensional plots, maps, and tables",
+    "Numerical computation and estimation: ratios, percentages, powers, exponents and logarithms, permutations and combinations, and series",
+    "Mensuration and geometry, Elementary statistics and probability"
+   ],
+   "weight": null
+  },
+  {
+   "id": "gate-ga-03",
+   "subject": "ga",
+   "name": "Analytical Aptitude",
+   "title": "Analytical aptitude",
+   "topics": [
+    "Logic: deduction and induction, Analogy, Numerical relations and reasoning"
+   ],
+   "weight": null
+  },
+  {
+   "id": "gate-ga-04",
+   "subject": "ga",
+   "name": "Spatial Aptitude",
+   "title": "Spatial aptitude",
+   "topics": [
+    "Transformation of shapes: translation, rotation, scaling, mirroring, assembling, and grouping paper folding, cutting, and patterns in 2 and 3 dimensions"
+   ],
+   "weight": null
+  },
+  {
    "id": "gate-cs-01",
    "subject": "cs",
    "name": "Engineering Mathematics",
+   "title": "Engineering mathematics",
    "topics": [
     "Discrete Mathematics: Propositional and first order logic",
     "Sets, relations, functions, partial orders and lattices",
@@ -35,6 +98,7 @@
    "id": "gate-cs-02",
    "subject": "cs",
    "name": "Digital Logic",
+   "title": "Digital logic",
    "topics": [
     "Boolean algebra and minimization – algebraic technique, Karnaugh map, tabular method",
     "Design of combinational and sequential circuits",
@@ -46,6 +110,7 @@
    "id": "gate-cs-03",
    "subject": "cs",
    "name": "Computer Organization and Architecture",
+   "title": "Computer organisation and architecture",
    "topics": [
     "Instruction set and addressing modes",
     "Design of arithmetic and logic unit (ALU)",
@@ -60,6 +125,7 @@
    "id": "gate-cs-04",
    "subject": "cs",
    "name": "Programming and Data Structures",
+   "title": "Programming and data structures",
    "topics": [
     "Programming in C. Recursion",
     "Arrays, stacks, queues, linked lists, trees, binary search trees, binary heaps, graphs"
@@ -70,6 +136,7 @@
    "id": "gate-cs-05",
    "subject": "cs",
    "name": "Algorithms",
+   "title": "Algorithms",
    "topics": [
     "Searching, sorting, hashing",
     "Asymptotic worst case time and space complexity",
@@ -82,6 +149,7 @@
    "id": "gate-cs-06",
    "subject": "cs",
    "name": "Theory of Computation",
+   "title": "Theory of computation",
    "topics": [
     "Regular expressions and finite automata",
     "Context-free grammars and push-down automata",
@@ -94,6 +162,7 @@
    "id": "gate-cs-07",
    "subject": "cs",
    "name": "Compiler Design",
+   "title": "Compiler design",
    "topics": [
     "Lexical analysis, parsing, syntax-directed translation",
     "Runtime environments",
@@ -106,6 +175,7 @@
    "id": "gate-cs-08",
    "subject": "cs",
    "name": "Operating System",
+   "title": "Operating system",
    "topics": [
     "System calls, processes, threads, inter‐process communication, concurrency and synchronization",
     "Deadlock",
@@ -119,6 +189,7 @@
    "id": "gate-cs-09",
    "subject": "cs",
    "name": "Databases",
+   "title": "Databases",
    "topics": [
     "ER‐model",
     "Relational model: relational algebra, tuple calculus, SQL",
@@ -132,6 +203,7 @@
    "id": "gate-cs-10",
    "subject": "cs",
    "name": "Computer Networks",
+   "title": "Computer networks",
    "topics": [
     "Principles of Layering",
     "Basics of switching (circuit, packet and virtual circuit) and performance metrics",

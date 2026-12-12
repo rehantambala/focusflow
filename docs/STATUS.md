@@ -60,7 +60,7 @@ Still open: a real Google sign-in; R2; numerical and multiple-select questions a
 
 The goals and their proof are in `GOALS.md` (`node scripts/goals.mjs`); the routes, collections and limits are in `BACKEND.md`.
 
-- Syllabus files for JEE Main Paper 1 (54 units: 14 mathematics, 20 physics, 20 chemistry) and GATE CS (10 sections), copied from the official 2027 documents. Four formulae or letters in the JEE text could not be read and are marked `[symbol]`.
+- Syllabus files for JEE Main Paper 1 (54 units: 14 mathematics, 20 physics, 20 chemistry) and GATE CS (General Aptitude, 4 units, and 10 technical sections), copied from the official 2027 documents. Where a formula or letter in the JEE text could not be read, it is left out and the topic says so. Each unit keeps its printed name and has a corrected `title` for display.
 - A timetable worked out in code (`server/planner.js`) with a feasibility report. Its figures, such as 3 hours a topic and 3 hours a day, are our own defaults. Only the back end uses it: the app has no control for it yet.
 - Stored results are reused for the same request, model calls are limited per day, and answers are capped and follow a response schema.
 
