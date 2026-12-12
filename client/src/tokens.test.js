@@ -14,9 +14,6 @@ need(GROUNDS.cream.accent, GROUNDS.cream.ground, 4.5, "crimson text on cream"); 
 // Button on the three teal screens and on a crimson ticket
 need(P.cream, P.crimson, 4.5, "cream on crimson"); need(P.cream, P.teal, 4.5, "cream on teal"); need(P.oxblood, P.amber, 4.5, "oxblood on amber highlight");
 need(P.oxblood, P.cream, 7, "oxblood on cream"); need(P.cream, P.oxblood, 7, "cream on the landing panel"); need(P.amber, P.oxblood, 4.5, "amber on the landing panel");
-// Heatmap squares: the number is always printed, and each shade keeps its label readable
-need(P.oxblood, P.light, 4.5, "empty square"); need(P.oxblood, P.amberSoft, 4.5, "light square"); need(P.oxblood, P.amber, 4.5, "mid square");
-need(P.cream, P.teal, 4.5, "strong square"); need(P.cream, P.tealDeep, 7, "deepest square");
 // Flags: crimson, amber, error and cream flags
 need(P.cream, P.error, 4.5, "cream on error flag"); need(P.oxblood, P.cream, 4.5, "oxblood on cream flag");
 // The perforated ticket on Today: cream on crimson, amber flag on crimson

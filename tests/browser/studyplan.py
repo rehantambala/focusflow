@@ -59,6 +59,14 @@ with sync_playwright() as p:
 
             status, after = api(page, "POST", "/test/submit", {"attempt": "qa-1", "elapsed": 60, "topics": [{"topic": "Kinetics", "correct": 0, "total": 3}], "answers": []})
             check(status == 200 and after["source"] == "planner", f"{name}: the plan after a mock test ({status})")
+            answers = [{"topic": "jee-math-01", "right": r, "level": 3, "kind": "recall"} for r in (True, False, False)]
+            check(api(page, "POST", "/results", {"attempt": "qa-2", "topics": [{"topic": "jee-math-01", "correct": 1, "total": 3}], "answers": answers})[0] == 200, f"{name}: results not stored")
+            page.goto(f"{BASE}/#app/progress"); page.locator(".heat").wait_for()
+            check(page.locator(".heat .cell:visible").count() >= 54, f"{name}: a cell for every chapter")
+            check(page.locator(".heat .cell", has_text="Sets, relations and functions").locator("b").inner_text() == "33%", f"{name}: the figure in the cell")
+            fits(page, f"{name} progress")
+            page.locator(".heat summary").click(); page.get_by_role("columnheader", name="Confident errors").wait_for()
+            fits(page, f"{name} progress table")
             check(not errors, f"{name}: page errors {errors[:2]}")
         finally:
             check(api(page, "DELETE", "/me", {"password": PW})[0] == 200, f"{name}: the account {email} was not removed")

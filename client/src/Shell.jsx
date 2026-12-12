@@ -6,7 +6,7 @@ import DatePicker from "./ui/DatePicker.jsx"; import PlanSetup, { Feasibility } 
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
 import { GROUND_OF } from "./tokens.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
 import { LENGTHS, confidenceLine, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst, retryLine } from "./session.js";
-import { verdict } from "./planform.js"; import { cleanPoints } from "./points.js";
+import { verdict } from "./planform.js"; import Heatmap from "./Heatmap.jsx"; import { cleanPoints } from "./points.js";
 
 const NAV = [["today", "Today"], ["plan", "Plan"], ["progress", "Progress"], ["materials", "Materials"]], DOCK = NAV.slice(0, 3);
 const MENU = [["learn", "Learn"], ["practice", "Practice"], ["materials", "Materials"], ["rooms", "Rooms"], ["settings", "Settings"], ["help", "Help"]];
@@ -240,26 +240,19 @@ function Learn() {
 }
 
 /* ---------- Progress ---------- */
-const shade = (c, n) => (!n ? "sx" : c / n < .25 ? "s0" : c / n < .5 ? "s1" : c / n < .65 ? "s2" : c / n < .8 ? "s3" : "s4"), pc = (c, n) => `${Math.round(c / n * 100)}%`;
+const pc = (c, n) => `${Math.round(c / n * 100)}%`;
 // Columns run from the oldest week that holds an answer (at least four columns) to the last seven days, so the table has no run of empty weeks.
-const weeksFor = rows => { const oldest = Math.max(3, ...rows.flatMap(r => (r.weeks || []).map((w, i) => (w.total ? i : -1)))); return Array.from({ length: oldest + 1 }, (_, i) => oldest - i); };
-const weekName = w => w === 0 ? "the last seven days" : w === 1 ? "one week earlier" : `${w} weeks earlier`;
 function Progress() {
-  const s = useAsync(() => Promise.all([api("/progress"), api("/calibration"), api("/confidence")]), []);
+  const s = useAsync(() => Promise.all([api("/progress"), api("/calibration"), api("/confidence"), api("/analysis")]), []);
   if (s.loading) return <Load>Loading evidence…</Load>; if (s.error) return <Fail m={s.error} />;
-  const [rows, cal, conf] = s.data, WEEKS = weeksFor(rows);
-  const weakest = Math.max(0, rows.reduce((b, r, i) => (r.total && (rows[b].total === 0 || r.correct / r.total < rows[b].correct / rows[b].total) ? i : b), 0)); // the ripple starts here, at this week
+  const [rows, cal, conf, analysis] = s.data;
   if (!rows.length) return (<><Title m={44} x={84}>Progress</Title><div style={{ marginTop: 24 }}><Empty title="No practice evidence yet." text="Finish a session or a mock test and your results appear here, by topic." actions={<Ticket href="#app/practice">Go to Practice</Ticket>} /></div></>);
   const all = rows.reduce((a, r) => ({ c: a.c + r.correct, t: a.t + r.total, e: a.e + r.confidentWrong }), { c: 0, t: 0, e: 0 }), first = workFirst(rows);
   const top = cal?.[2], sure = top && top.n >= 5 ? Math.round(top.right / top.n * 100) : null;
   return (<div className="cols" style={{ "--a": "7fr", "--b": "5fr" }}><section><Title m={44} x={84}>Progress</Title>
     <p className="N" style={{ fontSize: "1.375rem", letterSpacing: ".06em", marginTop: 10 }}>{plural(all.t, "answer", "answers")} · {all.t ? pc(all.c, all.t) : "–"} correct · {plural(all.e, "confident error", "confident errors")}</p>
-    <div className="hm" style={{ marginTop: 18, overflowX: "auto" }} tabIndex={0} role="region" aria-label="Topic by week"><h2 className="lab">Topic by week: correct answers</h2>
-      <table className="hmt"><thead><tr><th scope="col"><span className="sr">Topic</span></th>{WEEKS.map(w => <th key={w} scope="col"><span className="sr">{weekName(w)}</span><span aria-hidden="true">{w === 0 ? "Now" : `${w}w`}</span></th>)}</tr></thead>
-        <tbody>{rows.map((r, ri) => <tr key={r.topic}><th scope="row">{r.topic}</th>{WEEKS.map(w => { const c = r.weeks?.[w] || { correct: 0, total: 0 };
-          return <td key={w}><div className={"sq " + shade(c.correct, c.total)} style={{ "--r": Math.abs(ri - weakest) + w }} title={c.total ? `${r.topic}, ${weekName(w)}: ${c.correct} of ${c.total} correct` : `${r.topic}, ${weekName(w)}: no answers`}>{c.total ? <><b>{c.correct}</b><small>of {c.total}</small><span className="sr"> correct</span></> : <><b aria-hidden="true">{"–"}</b><span className="sr">no answers</span></>}</div></td>; })}</tr>)}</tbody></table>
-      <div className="hm-key" aria-label="Key"><span><i className="k0" />Under 25%</span><span><i style={{ background: "#F6D470" }} />25 to 49%</span><span><i style={{ background: "#FEB914" }} />50 to 64%</span><span><i style={{ background: "#1D5F61" }} />65 to 79%</span><span><i style={{ background: "#0F3A3C" }} />80% or more</span></div>
-      <div className="tiny" style={{ marginTop: 10 }}>Each square shows the number as well as the shade. Each column is a week; the last is the last seven days. A topic is secure only after correct, independent answers on a later day.</div></div></section>
+    <Heatmap analysis={analysis} />
+    <p className="tiny" style={{ marginTop: 10 }}>A topic is secure only after correct, independent answers on a later day.</p></section>
     <aside style={{ paddingTop: 36 }}>{first.length > 0 && <><h2 className="lab acc">Work on these first</h2><ol className="work rule" style={{ marginTop: 6 }}>{first.map((r, i) => <li key={r.topic}><div className="N">{i + 1}&nbsp; {r.topic}</div><div>{pc(r.correct, r.total)} right in {plural(r.total, "answer", "answers")}{r.confidentWrong ? `; ${plural(r.confidentWrong, "confident error", "confident errors")}` : ""}.</div></li>)}</ol></>}
       <h2 className="lab acc" style={{ marginTop: 30 }}>Certainty and accuracy</h2>
       <div className="cal">{(cal || []).map(c => <div key={c.level}><div className="N">{c.n ? <Count n={Math.round(c.right / c.n * 100)} format={v => Math.round(v) + "%"} /> : "–"}</div><div className="small">{["Guessing", "Fairly sure", "Certain"][c.level - 1]}</div><div className="tiny">{c.n ? `${c.right} of ${c.n}` : "no answers"}</div></div>)}</div>
