@@ -1,15 +1,14 @@
 // Marking rules as data, and a pure scorer. Nothing here reads a database or the network.
 //
-// Sources and confidence:
-//  - JEE Main: the structure (single-correct multiple-choice and numerical questions) and the presence of negative marking come from the
-//    NTA notice of 24 Oct 2026. The amounts (+4 and -1) and the application of the penalty to numerical questions come from secondary
-//    pages and are UNVERIFIED.
-//  - GATE: every rule below (1 or 2 marks, a penalty of one third of the marks for a wrong multiple-choice answer, no penalty for
-//    multiple-select or numerical questions, no partial credit) comes from secondary pages and is UNVERIFIED.
+// Sources:
+//  - JEE Main: verified against the NTA Information Bulletin 2027, section 2.4, pp. 16-17: +4 for a correct answer, -1 for an incorrect one
+//    in Section A and in Section B, 0 if unanswered.
+//  - GATE: verified against https://gate2027.iitm.ac.in/question_paper_pattern: a wrong MCQ costs 1/3 on a 1-mark question and 2/3 on a
+//    2-mark question; no penalty for MSQ or NAT; no partial marking in MSQ.
 //  - generic: the app's own certainty marking, unchanged from before exam rules existed.
 //
 // Question types: "mcq" (one option, `answer` is its index), "msq" (several options, `answer` is a list of indices, an exact match is needed)
-// and "nat" (a number, `answer` is the value, compared within a tolerance).
+// and "nat" (a number, `answer` is a range {min, max}, both ends included, as official GATE keys give it; a single number means min equals max).
 
 export const TYPES = ["mcq", "msq", "nat"];
 
@@ -21,13 +20,13 @@ export const RULES = {
   },
   JEE_MAIN: {
     id: "JEE_MAIN", label: "JEE Main",
-    line: "Marking: JEE Main. +4 for a correct answer, -1 for a wrong multiple-choice or numerical answer, 0 if unattempted (amounts UNVERIFIED).",
+    line: "Marking: JEE Main. +4 for a correct answer, -1 for a wrong multiple-choice or numerical answer, 0 if unattempted.",
     marks: { flat: 4 },
     penalty: { mcq: { flat: 1 }, msq: { flat: 1 }, nat: { flat: 1 } }, // msq is not a JEE Main type; it follows mcq here so that the scorer is total
   },
   GATE: {
     id: "GATE", label: "GATE",
-    line: "Marking: GATE. 1 or 2 marks a question; a wrong multiple-choice answer costs one third of its marks; no penalty for multiple-select or numerical questions; no partial credit (UNVERIFIED).",
+    line: "Marking: GATE. 1 or 2 marks a question; a wrong multiple-choice answer costs one third of its marks; no penalty for multiple-select or numerical questions; no partial credit.",
     marks: { fromQuestion: [1, 2], fallback: 1 },
     penalty: { mcq: { fractionOfMarks: 1 / 3 }, msq: { flat: 0 }, nat: { flat: 0 } },
   },
@@ -53,8 +52,13 @@ const penaltyFor = (rule, type, marks) => {
   return "flat" in p ? p.flat : marks * p.fractionOfMarks;
 };
 
-// Is the response right? `tolerance` is the largest difference allowed for a numerical answer.
-export function isCorrect(type, answer, response, tolerance = 0) {
+// A numerical key as a range, or null if it is not one. A single number is the range from itself to itself.
+export function natKey(answer) {
+  const { min, max } = typeof answer === "number" ? { min: answer, max: answer } : answer || {};
+  return Number.isFinite(min) && Number.isFinite(max) && min <= max ? { min, max } : null;
+}
+
+export function isCorrect(type, answer, response) {
   if (type === "mcq") return Number.isInteger(response) && response === answer;
   if (type === "msq") {
     if (!Array.isArray(response) || !Array.isArray(answer)) return false;
@@ -63,17 +67,18 @@ export function isCorrect(type, answer, response, tolerance = 0) {
   }
   if (type === "nat") {
     const x = typeof response === "string" ? (response.trim() === "" ? NaN : Number(response)) : response;
-    return typeof x === "number" && Number.isFinite(x) && Number.isFinite(answer) && Math.abs(x - answer) <= tolerance;
+    const key = natKey(answer);
+    return key !== null && typeof x === "number" && x >= key.min && x <= key.max;
   }
   return false;
 }
 
 // One question. Returns { outcome: "correct" | "wrong" | "unattempted", marks, penalty, net }; marks and penalty are never negative.
 // For the generic rule, `certainty` (1 to 3) decides the marks and the cost of a wrong answer.
-export function scoreQuestion(rule, q, response, { tolerance = 0.01, certainty = 0 } = {}) {
+export function scoreQuestion(rule, q, response, { certainty = 0 } = {}) {
   const type = typeOf(q);
   if (isBlank(response)) return { outcome: "unattempted", marks: 0, penalty: 0, net: 0 };
-  const right = isCorrect(type, q.answer, response, tolerance);
+  const right = isCorrect(type, q.answer, response);
   if (rule.certainty) {
     if (![1, 2, 3].includes(certainty)) return { outcome: right ? "correct" : "wrong", marks: 0, penalty: 0, net: 0 }; // no confidence stated: no certainty marks either way
     const level = certainty;
@@ -87,8 +92,8 @@ export function scoreQuestion(rule, q, response, { tolerance = 0.01, certainty =
 }
 
 // A paper: items are { q, response, certainty }. Returns every question's result and the totals.
-export function scoreTest(rule, items, opts = {}) {
-  const questions = items.map(it => ({ ...scoreQuestion(rule, it.q, it.response, { ...opts, certainty: it.certainty }), type: typeOf(it.q) }));
+export function scoreTest(rule, items) {
+  const questions = items.map(it => ({ ...scoreQuestion(rule, it.q, it.response, { certainty: it.certainty }), type: typeOf(it.q) }));
   const sum = k => round(questions.reduce((s, x) => s + x[k], 0));
   const maxMarks = rule.certainty ? questions.length * 3 : round(items.reduce((s, it) => s + marksFor(rule, it.q), 0));
   return {

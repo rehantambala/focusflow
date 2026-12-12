@@ -9,7 +9,7 @@ Built:
 - Upload of PDF, text or Markdown files, or a YouTube link; extraction of key points; flashcards and multiple-choice questions.
 - Spaced review scheduled by FSRS, with a certainty level recorded for each answer.
 - A daily plan and a timetable to the exam date, rebuilt after a mock test.
-- Marking under the learner's exam rule (JEE Main, GATE; the amounts are marked UNVERIFIED in the code), mock tests saved as they are answered with a "Resume test" offer, an optional "How sure are you?" question, four recall ratings, and a retention target that rises towards the exam date.
+- Marking under the learner's exam rule (JEE Main, GATE; the sources of the amounts are cited in the code), mock tests saved as they are answered with a "Resume test" offer, an optional "How sure are you?" question, four recall ratings, and a retention target that rises towards the exam date.
 - Practice sessions, a mock test, and a progress view by topic and week.
 - Study rooms that show presence and progress counts only.
 - An evening colour scheme, reduced-motion support, and English, Hindi and Telugu text for part of the interface.
