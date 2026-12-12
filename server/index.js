@@ -220,7 +220,7 @@ app.delete("/api/me", guard, deleteLimit, async (q, r) => {
   const decks = await Deck.find({ user: q.uid }).select("fileKey").lean();
   const gone = await Promise.allSettled(decks.filter(d => d.fileKey).map(d => removeFile(d.fileKey)));
   if (!s3) await fs.rm(path.join(UPLOAD_DIR, String(q.uid)), { recursive: true, force: true }).catch(e => console.error("upload folder:", e.message));
-  await Promise.all([Deck.deleteMany({ user: q.uid }), Result.deleteMany({ user: q.uid }), Attempt.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), User.findByIdAndDelete(q.uid)]);
+  await Promise.all([Deck.deleteMany({ user: q.uid }), Result.deleteMany({ user: q.uid }), Attempt.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), Score.deleteMany({ user: q.uid }), User.findByIdAndDelete(q.uid)]);
   io.in(String(q.uid)).disconnectSockets(true); r.clearCookie(COOKIE, COOKIE_OPTIONS);
   const left = gone.filter(x => x.status === "rejected").length; if (left) console.error(`Account ${q.uid} deleted; ${left} stored file(s) could not be removed.`);
   r.json({ deleted: true, filesNotRemoved: left }); });

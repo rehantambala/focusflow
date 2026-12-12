@@ -37,7 +37,7 @@ Result.exists = async f => { rec("Result.exists", f); if (slow) await new Promis
 Result.insertMany = async l => { rec("Result.insertMany", l); if (insertFails) throw insertFails; l.forEach(x => storedAttempts.add(x.attempt)); }; Attempt.insertMany = async l => rec("Attempt.insertMany", l);
 Result.createIndexes = async () => rec("Result.createIndexes"); let planned = new Set(); Score.updateOne = async (...a) => { rec("Score.updateOne", ...a); if (a[1]?.$set?.planned) planned.add(a[0].attempt); }; Score.exists = async f => (planned.has(f.attempt) ? { _id: 1 } : null);
 Attempt.find = () => q([]); Result.aggregate = async () => [];
-AgentCall.create = async d => rec("AgentCall.create", d); AgentCall.deleteMany = async f => rec("AgentCall.deleteMany", f);
+AgentCall.create = async d => rec("AgentCall.create", d); AgentCall.deleteMany = async f => rec("AgentCall.deleteMany", f); Score.deleteMany = async f => rec("Score.deleteMany", f);
 const reset = () => { planned = new Set(); calls.length = 0; googleReply = null; storedAttempts = new Set(); slow = 0; insertFails = null; };
 
 let base;
@@ -216,7 +216,7 @@ test("deleting an account removes its data and ends its sessions", async () => {
   const { t, u } = sessionFor(); decks = [{ user: u.id, fileKey: `${u.id}/a.pdf`, status: "ready", _id: hex() }];
   await fs.mkdir(`${process.env.UPLOAD_DIR}/${u.id}`, { recursive: true }); await fs.writeFile(`${process.env.UPLOAD_DIR}/${u.id}/a.pdf`, "x"); reset();
   const r = await call("DELETE", "/api/me", { token: t }); assert.equal(r.status, 200); assert.deepEqual(r.body, { deleted: true, filesNotRemoved: 0 });
-  for (const n of ["Deck.deleteMany", "Result.deleteMany", "Attempt.deleteMany", "AgentCall.deleteMany", "User.findByIdAndDelete"]) assert.equal(seen(n).length, 1, n);
+  for (const n of ["Deck.deleteMany", "Result.deleteMany", "Attempt.deleteMany", "AgentCall.deleteMany", "Score.deleteMany", "User.findByIdAndDelete"]) assert.equal(seen(n).length, 1, n);
   assert.equal(existsSync(`${process.env.UPLOAD_DIR}/${u.id}`), false, "the uploaded files are gone");
   assert.equal((await call("GET", "/api/decks", { token: t })).status, 401);
 });
