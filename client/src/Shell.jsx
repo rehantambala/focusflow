@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { io } from "socket.io-client"; import { isStill, manualScroll, pageChanged, stamp } from "./nav.js"; import { flash, themeTransition } from "./fx.js";
+import { io } from "socket.io-client"; import { isStill, manualScroll, pageChanged, stamp } from "./nav.js"; import { flash } from "./fx.js"; import { setPref } from "./theme.js"; import ThemeToggle from "./ui/ThemeToggle.jsx";
 import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { useAsync, GroundCtx, useGround } from "./hooks.js"; import { Bar, Dialog, Fail } from "./parts.jsx";
 import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as resumeRoom, myKey, subscribe as watchRoom, validRoom } from "./rooms.js";
 import DatePicker from "./ui/DatePicker.jsx"; import Logo from "./Logo.jsx"; import { Count, Flag, Skeleton, Stamp, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
-import { GROUND_OF, isEvening } from "./tokens.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
+import { GROUND_OF } from "./tokens.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
 import { LENGTHS, confidenceLine, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst, retryLine } from "./session.js";
 import { cleanPoints } from "./points.js";
 
@@ -13,27 +13,6 @@ const MENU = [["learn", "Learn"], ["practice", "Practice"], ["materials", "Mater
 const TITLES = { today: "Today", length: "How long today?", plan: "Plan", progress: "Progress", materials: "Materials", learn: "Learn", practice: "Practice", rooms: "Rooms", settings: "Settings", help: "Help", session: "Practice session", test: "Mock test" };
 const parse = () => location.hash.replace(/^#app\/?/, "").split("?")[0] || "today";
 const KIND = { cards: "Review cards", test: "Mock test", read: "Read your notes" };
-
-// Evening mode: after 9 pm and before 5 am unless the learner has turned it on or off in Settings.
-const eveningNow = () => isEvening(localStorage.getItem("ff.evening") || "auto", new Date().getHours());
-function useEveningState() {
-  const [on, set] = useState(eveningNow);
-  useEffect(() => { const f = () => set(eveningNow()), id = setInterval(f, 60000); addEventListener("ff-prefs", f); return () => { clearInterval(id); removeEventListener("ff-prefs", f); }; }, []);
-  return on;
-}
-// Where the colour change should start: the centre of the control the learner used. Automatic changes (the clock) have none, so they start from the middle of the screen.
-let themeOrigin = null;
-const markOrigin = e => { const r = e?.currentTarget?.getBoundingClientRect?.(); themeOrigin = r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; };
-function useEvening() { // sets the theme on the page; used once, by Shell
-  const on = useEveningState(), first = useRef(true);
-  useEffect(() => {
-    const apply = () => { document.documentElement.dataset.theme = on ? "evening" : ""; };
-    if (first.current) { first.current = false; apply(); return; } // the first paint has no transition
-    const o = themeOrigin; themeOrigin = null; themeTransition(apply, o);
-  }, [on]);
-  useEffect(() => () => { document.documentElement.dataset.theme = ""; }, []);
-}
-const setPref = (k, v, e) => { if (k === "ff.evening") markOrigin(e); localStorage.setItem(k, v); dispatchEvent(new Event("ff-prefs")); };
 
 function MenuSheet({ open, onClose, route, onSignOut }) {
   const ref = useRef();
@@ -71,7 +50,7 @@ function Frame({ route, ground, onSignOut, children }) {
     <header className="top"><a href="#app/today" className="brand" aria-label="FocusFlow, Today"><Logo size={40} /></a>
       <Tabs items={NAV} route={route} />
       {flag && <span className="fl pgflag">{flag}</span>}
-      <button type="button" className="lk menu" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t("Menu")}</button></header>
+      <ThemeToggle /><button type="button" className="lk menu" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t("Menu")}</button></header>
     <main id="main" className="page" data-route={route} tabIndex={-1}>{children}</main>
     <div className="dock"><Tabs items={DOCK} route={route} /></div>
     <div className="scallop" aria-hidden="true" />
@@ -83,7 +62,7 @@ const Load = ({ children = "Loading…" }) => <Skeleton label={children} />;
 
 /* ---------- Today ---------- */
 function Today() {
-  const u = session.user(), days = daysLeft(u?.examDate), eve = days === 1, over = days != null && days < 0, theme = useEveningState();
+  const u = session.user(), days = daysLeft(u?.examDate), eve = days === 1, over = days != null && days < 0;
   const [min] = useState(+localStorage.getItem("ff.minutes") || 25), mode = localStorage.getItem("ff.mode") === "recall" ? "recall" : "both", sv = savedSession(), when = localStorage.getItem("ff.when");
   useGround(eve || days === 0 ? "teal" : null);
   const s = useAsync(() => Promise.all([api(`/session?minutes=${eve ? 25 : min}&mode=${eve ? "recall" : mode}${eve ? "&only=returning" : ""}`), api("/plan")]), [eve, min, mode]);
@@ -106,7 +85,6 @@ function Today() {
   return (<div className="today cols" style={{ "--a": "7fr", "--b": "5fr" }}><section>
     <div className="row lg-only" style={{ gap: 20 }}>{examFlag(days) && <Flag>{examFlag(days)}</Flag>}<span className="E">{longDay(today)}</span></div>
     <div className="E sm-only" style={{ marginTop: 12 }}>{longDay(today)}</div>
-    {theme && <div className="row" style={{ marginTop: 10, gap: 10 }}><Flag>Evening mode</Flag><button type="button" className="lk" onClick={e => setPref("ff.evening", "off", e)}>Switch to day colours</button></div>}
     <Title m={60} x={132} style={{ marginTop: 12 }}>Today</Title>
     {total ? <><section className="sess" aria-label="Recommended session"><div className="sess-main"><Flag tone="amber">{sv ? "In progress" : "Start here"}</Flag><div className="tp">{title}</div><div className="big"><Count n={minutes} /> min</div>
         <div style={{ fontSize: "1.1875rem" }}>{mode === "recall" ? `${plural(recall.length, "card", "cards")}, review only` : `${plural(recall.length, "card", "cards")} and ${plural(mixed.length, "mixed question", "mixed questions")}`}</div></div>
@@ -307,7 +285,8 @@ function Rooms() {
 function Settings({ onGone }) {
   const u = session.user(), [lang, setLang] = useState(u?.language || "English"), [exam, setExam] = useState(u?.exam || EXAMS[1]), [date, setDate] = useState(String(u?.examDate || "").slice(0, 10)), [msg, setMsg] = useState(""), [err, setErr] = useState(""), [ask, setAsk] = useState(false), [busy, setBusy] = useState(false), [pw, setPw] = useState(""), [pwErr, setPwErr] = useState("");
   const [text, setText] = useState(localStorage.getItem("ff.text") || ""), [motion, setMotion] = useState(localStorage.getItem("ff.motion") || ""), [evening, setEvening] = useState(localStorage.getItem("ff.evening") || "auto");
-  const pref = (k, v, set, e) => { if (k === "ff.evening") markOrigin(e); set(v); localStorage.setItem(k, v); if (k === "ff.text" || k === "ff.motion") document.documentElement.dataset[k.slice(3)] = v; dispatchEvent(new Event("ff-prefs")); };
+  const pref = (k, v, set, e) => { set(v); if (k === "ff.text" || k === "ff.motion") document.documentElement.dataset[k.slice(3)] = v; setPref(k, v, e); };
+  useEffect(() => { const f = () => setEvening(localStorage.getItem("ff.evening") || "auto"); addEventListener("ff-prefs", f); return () => removeEventListener("ff-prefs", f); }, []); // the header's toggle changes it too
   async function patch(json, ok) { setErr(""); setMsg(""); try { const d = await api("/me", { method: "PATCH", json }); session.set(d.user); setMsg(typeof ok === "function" ? ok(d) : ok); return true; } catch (e) { setErr(e.message); return false; } }
   async function erase() {
     if (u?.hasPassword && !pw) return setPwErr("Enter your password to confirm.");
@@ -340,7 +319,6 @@ function Help() {
 
 export default function Shell({ onSignOut }) {
   const [r, setR] = useState(parse()), [over, setOver] = useState(null), at = useRef(r);
-  useEvening();
   // A change of address moves between pages with a forward or back movement (see nav.js); the browser's own scroll restoring is replaced by nav.js, which knows when the new page is in place.
   useEffect(() => { if (!location.hash.startsWith("#app")) history.replaceState(null, "", "#app/today"); stamp(); manualScroll(true); at.current = parse(); setR(at.current);
     const h = () => { if (!location.hash.startsWith("#app")) return; const to = parse(), from = at.current; at.current = to; pageChanged(from, to, () => setR(to)); };

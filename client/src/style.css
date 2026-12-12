@@ -311,9 +311,9 @@ html[data-theme="evening"] .app{isolation:isolate}
 html[data-theme="evening"] .app::before,html[data-theme="evening"] .app::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
 html[data-theme="evening"] .app::before{background:radial-gradient(ellipse 62% 46% at 24% 16%,rgb(210 56 79 / .16),transparent 70%)}
 html[data-theme="evening"] .app::after{opacity:.05;mix-blend-mode:screen;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
-html[data-theme="evening"] .sess{background:var(--surface);border:2px solid var(--line);border-radius:0;color:var(--ink);--ink:inherit}
+html[data-theme="evening"] .sess{background:var(--surface);box-shadow:inset 0 0 0 2px var(--line);border-radius:0;color:var(--ink);--ink:inherit}
 html[data-theme="evening"] .sess-why{border-left-color:var(--line)}
-html[data-theme="evening"] .in{background:var(--surface);padding:0 10px}
+html[data-theme="evening"] .app .in{background:var(--surface);padding:0 10px}
 html[data-theme="evening"] .wk-day{background:var(--surface)}
 html[data-theme="evening"] .drop{background:var(--surface)}
 html[data-theme="evening"] .hm{background:var(--surface);color:var(--ink);--ink:inherit;--accent:inherit}
@@ -519,3 +519,28 @@ input:autofill{color:var(--ink);box-shadow:0 0 0 100px var(--surface,var(--groun
   .dp-pop{position:fixed;top:auto;left:0;right:0;bottom:0;width:auto;max-height:92vh;max-height:92dvh;overflow:auto;border-width:3px 0 0;padding:10px 4px 16px}
   .dp-pop::before,.dp-pop::after{display:none}
 }
+
+/* ---------- Day and night: the toggle, the lamp on the landing drawing, and the sky that plays over the change ---------- */
+.theme-toggle{flex:none;width:44px;height:44px;display:inline-grid;place-items:center;border:2px solid var(--line,var(--ink));border-radius:0;background:transparent;color:var(--ink);cursor:pointer}
+.lamp-cone{opacity:0;transition:opacity 600ms ease}
+html[data-theme="evening"] .lamp-cone{opacity:1}
+html[data-nav=theme]::view-transition-old(root),html[data-nav=theme]::view-transition-new(root){animation:none;mix-blend-mode:normal}
+.sky{position:fixed;inset:0;z-index:2147483000;overflow:hidden;pointer-events:none;view-transition-name:ff-sky;--r:min(58vh,44vw);animation:ff-sky-out var(--sky-ms) linear both}
+.sky-veil{position:absolute;inset:0;animation:ff-sky-veil 600ms ease both}
+.sky-orbit{position:absolute;left:50%;bottom:56px;width:0;height:0;animation:ff-sky-rise var(--sky-ms) cubic-bezier(.45,0,.25,1) both}
+.sky-orbit>i{position:absolute;left:-34px;top:-34px;width:68px;height:68px;border-radius:50%;transform:translateY(calc(-1 * var(--r)))}
+.sky-sun>i{background:#FEB914;box-shadow:0 0 0 7px rgba(254,185,20,.35),0 0 34px 12px rgba(254,185,20,.4)}
+.sky-moon>i{background:radial-gradient(circle at 70% 32%,transparent 0 24px,#F6D470 25px)}
+.sky-dusk .sky-sun,.sky-dawn .sky-moon{animation-name:ff-sky-set}
+.sky-star{position:absolute;display:block;color:#F0BC4E;opacity:0;animation:ff-sky-star-in 420ms ease-out both}
+.sky-star svg{display:block;width:100%;height:100%}
+.sky-dawn .sky-star{color:#B21236;animation-name:ff-sky-star-out}
+.sky-gentle .sky-star{animation-duration:900ms}
+.sky-border{position:absolute;left:0;right:0;bottom:0;height:72px;background:radial-gradient(circle at 22px 22px,#1D5F61 22px,transparent 23px) 0 0/44px 22px repeat-x,linear-gradient(transparent 22px,#1D5F61 22px);animation:ff-sky-border var(--sky-ms) ease both}
+@keyframes ff-sky-out{0%,85%{opacity:1}100%{opacity:0}}
+@keyframes ff-sky-veil{from{opacity:1}to{opacity:0}}
+@keyframes ff-sky-set{from{transform:rotate(34deg)}to{transform:rotate(118deg)}}
+@keyframes ff-sky-rise{from{transform:rotate(-118deg)}to{transform:rotate(-34deg)}}
+@keyframes ff-sky-star-in{from{opacity:0;transform:scale(.2) rotate(-45deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+@keyframes ff-sky-star-out{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(.2) rotate(45deg)}}
+@keyframes ff-sky-border{0%{transform:translateY(100%)}15%,85%{transform:translateY(0)}100%{transform:translateY(100%)}}

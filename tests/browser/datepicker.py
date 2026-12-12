@@ -28,7 +28,7 @@ with sync_playwright() as pw:
                 c = b.new_context(viewport={"width": width, "height": height}, has_touch=True, timezone_id="Asia/Kolkata", reduced_motion="reduce")
                 who = user(40) if place == "settings" else {"name": "Rehan", "email": "s@example.com", "language": "English"}
                 c.add_init_script(f"localStorage.setItem('ff.user',{json.dumps(json.dumps(who))});localStorage.setItem('ff.evening','{evening}')")
-                c.route("**/api/**", fixtures); c.route("**/socket.io/**", lambda r: r.abort())
+                c.route("**/api/**", fixtures); c.route("**/socket.io/**", lambda r: r.abort()); c.route("https://accounts.google.com/**", lambda r: r.abort())
                 p = c.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
                 p.goto(BASE + ("#app/settings" if place == "settings" else "")); field = p.locator("#ed" if place == "settings" else "#d"); field.wait_for()
                 check(p.locator('input[type="date"]').count() == 0, f"{tag}: a native date input remains")
