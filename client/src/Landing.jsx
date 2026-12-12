@@ -66,7 +66,7 @@ export default function Landing({ onDone }) {
         <Ticket type="submit" busy={busy} style={{ marginTop: 14 }}>{busy ? (reg ? "Creating account…" : "Signing in…") : reg ? t("Create account") : t("Sign in")}</Ticket>
         {gid && <><div className="small" style={{ margin: "8px 0" }}>or</div><div ref={gref} style={{ minWidth: 0, width: "100%" }} /></>}
       </form>
-      <p className="small" style={{ maxWidth: 520 }}>FocusFlow supports your study. It does not replace your teachers or your textbooks.</p>
+      <p className="small" style={{ maxWidth: 520 }}>FocusFlow supports your study. It does not replace your teachers or your textbooks. <a className="lk" href="#privacy">Privacy notice (draft)</a></p>
     </main>
     <div className="scallop" aria-hidden="true" /></div>);
 }

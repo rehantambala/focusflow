@@ -1,0 +1,20 @@
+// A draft for the owner to review. It states what the code does today; it is not legal advice.
+export default function Privacy() {
+  return (<main style={{ padding: "40px 24px", maxWidth: 720, margin: "0 auto" }}>
+    <p><a className="lk" href="#">Back to FocusFlow</a></p>
+    <h1>Privacy notice (draft)</h1>
+    <p><strong>This is a draft that the owner of FocusFlow has not yet reviewed.</strong></p>
+    <h2>What is kept</h2>
+    <p>Your email address, your name if you give one, a one-way hash of your password, your exam and language settings, the material you add (files or text, and the text read from them), cards, questions, answers, scores, plans, reflections and reports of questions.</p>
+    <h2>Who else receives it</h2>
+    <p>To make summaries, cards and questions, and to read pages that are pictures, the text or page images of your material are sent to Google’s Gemini service. YouTube is asked for a transcript when you add a video address. If you sign in with Google, Google learns that you did. No advertising or analytics service is used by the app.</p>
+    <h2>Study rooms</h2>
+    <p>Others in a room see your name, how many items you have finished and any message you send there. Messages are not stored.</p>
+    <h2>Cookies and device storage</h2>
+    <p>One cookie keeps you signed in for up to seven days. Settings and an unfinished session or test are kept in your browser.</p>
+    <h2>Your choices</h2>
+    <p>In Settings you can download your data as a JSON file, or delete your account. Deletion removes your material, cards and results from the database and the file store. Copies in backups remain until the backup is deleted.</p>
+    <h2>Not yet decided</h2>
+    <p>The owner has still to state a contact address, how long backups are kept, the legal basis for processing and any age limit.</p>
+  </main>);
+}

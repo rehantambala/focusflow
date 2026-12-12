@@ -621,4 +621,5 @@ html.fx .land .lamp-cone{animation:ff-lamp 700ms ease 1.5s forwards}
 html.fx .ring-arc{animation:ff-ring var(--d-max) var(--e-out) both}
 @keyframes ff-ring{from{clip-path:polygon(50% 50%,50% 0,50% 0,50% 0,50% 0,50% 0,50% 0)}25%{clip-path:polygon(50% 50%,50% 0,100% 0,100% 50%,100% 50%,100% 50%,100% 50%)}
   50%{clip-path:polygon(50% 50%,50% 0,100% 0,100% 100%,50% 100%,50% 100%,50% 100%)}75%{clip-path:polygon(50% 50%,50% 0,100% 0,100% 100%,0 100%,0 50%,0 50%)}to{clip-path:polygon(50% 50%,50% 0,100% 0,100% 100%,0 100%,0 0,50% 0)}}
-
+.offline{position:sticky;top:0;z-index:60;background:#FEB914;color:#2A0A0D;padding:10px 16px;font-weight:700;text-align:center}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
