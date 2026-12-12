@@ -1,0 +1,69 @@
+// One learner from sign-up to a rebuilt plan, against a running stack and the model it is configured with. This spends about four model calls.
+// Usage (from the project root, after node scripts/dev.mjs):  node scripts/e2e_live.mjs
+//   API_URL    default http://localhost:4000
+//   PDF        default server/tests/sample.pdf
+//   MONGO_URL  optional; when set, the script also checks the recorded model calls and that nothing of the account is left
+// The account (qa-…@example.com) is deleted through the app at the end, also when a step fails.
+import { readFile } from "node:fs/promises"; import { createRequire } from "node:module"; import { randomBytes } from "node:crypto";
+const B = (process.env.API_URL || "http://localhost:4000") + "/api", PDF = process.env.PDF || new URL("../server/tests/sample.pdf", import.meta.url);
+const rows = [], row = (step, ok, note = "") => rows.push(`${ok ? "PASS" : "FAIL"}  ${step}${note ? "  (" + note + ")" : ""}`);
+let token = "";
+async function api(path, { method = "GET", json, form } = {}) {
+  const r = await fetch(B + path, { method, headers: { ...(json && { "content-type": "application/json" }), ...(token && { authorization: "Bearer " + token }) }, body: json ? JSON.stringify(json) : form });
+  return { s: r.status, d: await r.json().catch(() => null) };
+}
+const must = (r, what) => { if (r.s >= 300) throw new Error(`${what}: ${r.s} ${r.d?.error || ""}`); return r.d; };
+const email = `qa-${Date.now()}@example.com`, password = randomBytes(12).toString("base64url");
+let db, uid;
+async function main() {
+  token = must(await api("/auth/register", { method: "POST", json: { email, password, name: "QA Learner" } }), "sign-up").token;
+  const exam = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+  if (db) uid = (await db.collection("users").findOne({ email }))?._id;
+  must(await api("/me", { method: "PATCH", json: { examDate: exam, exam: "GATE", language: "English", timezone: "Asia/Kolkata" } }), "exam date");
+  row("sign up and set the exam date", true, exam);
+
+  const form = new FormData(); form.append("file", new Blob([await readFile(PDF)], { type: "application/pdf" }), "qa-notes.pdf");
+  const id = must(await api("/upload", { method: "POST", form }), "upload").id;
+  let deck; for (let i = 0; i < 200 && deck?.status !== "ready" && deck?.status !== "failed"; i++) { await new Promise(r => setTimeout(r, 1000)); deck = must(await api("/decks"), "materials").find(d => d._id === id); }
+  row("upload a PDF and wait for the job", deck?.status === "ready", deck?.status === "ready" ? `${deck.cards.length} cards, ${deck.mcqs.length} questions` : `status ${deck?.status}`);
+  if (deck?.status !== "ready") return;
+
+  const today = must(await api("/today"), "today"), before = must(await api("/plan"), "plan");
+  row("today has cards due and a plan day", today.due.length > 0 && today.day?.tasks?.length > 0, `${today.due.length} due, ${today.day?.tasks?.length || 0} tasks`);
+
+  // The topic with the most questions is answered wrongly every time, the others correctly. The Analyst ranks a topic from three answers,
+  // so a topic with fewer questions than that is practised first.
+  const count = {}; deck.mcqs.forEach(m => count[m.topic] = (count[m.topic] || 0) + 1);
+  const target = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
+  const answer = (m, i) => { const miss = m.topic === target, chosen = miss ? (m.answer + 1) % m.options.length : m.answer;
+    return { topic: m.topic, deck: id, i, chosen, right: !miss, level: miss ? 3 : 2, kind: "mixed" }; };
+  const paper = deck.mcqs.map(answer), totals = list => Object.values(list.reduce((t, a) => { const o = t[a.topic] ||= { topic: a.topic, correct: 0, total: 0, confidentWrong: 0 }; o.total++; o.correct += a.right ? 1 : 0; o.confidentWrong += !a.right && a.level >= 2 ? 1 : 0; return t; }, {}));
+  const practice = Array.from({ length: Math.max(0, 3 - count[target]) }, () => paper.find(a => a.topic === target));
+  if (practice.length) must(await api("/results", { method: "POST", json: { attempt: "qa-practice", topics: totals(practice), answers: practice } }), "practice");
+  const missed = count[target] + practice.length;
+
+  const res = await api("/test/submit", { method: "POST", json: { attempt: "qa-paper", topics: totals(paper), answers: paper, elapsed: 120 } });
+  row("submit a mock test with one topic missed", res.s === 200 && res.d?.score?.rule === "GATE", res.s === 200 ? `${target}: 0 of ${missed}; marks ${res.d.score?.net} of ${res.d.score?.maxMarks}` : `${res.s} ${res.d?.error || ""}`);
+  if (res.s !== 200) return;
+
+  const weak = res.d.weakTopics || [], hit = weak.find(w => w.topic === target);
+  row("weak topics returned with evidence numbers", !!hit && weak.every(w => Number.isFinite(w.accuracy) && w.accuracy >= 0 && w.accuracy <= 1) && hit.accuracy < 0.5, weak.map(w => `${w.topic} ${w.accuracy}`).join(", ") || "none");
+  const after = must(await api("/plan"), "plan");
+  row("the plan changed", after?.source === "agents" && after.days.length > 0 && JSON.stringify(after.days) !== JSON.stringify(before?.days), `${before?.source} to ${after?.source}, ${after?.days?.length} days`);
+  const report = res.d.feasibility || after?.feasibility;
+  row("the feasibility report is present", !!report, report ? "" : "the reply and the stored plan have no such field");
+
+  if (db) { const calls = await db.collection("agentcalls").find({ user: uid }).toArray();
+    row("model calls recorded", calls.length === 2 && calls.every(c => c.ok && c.calls > 0), calls.map(c => `${c.route} ${c.calls}${c.fallback ? " fallback" : ""}`).join(", ")); }
+}
+try {
+  if (process.env.MONGO_URL) { const mongoose = createRequire(new URL("../server/package.json", import.meta.url))("mongoose"); db = (await mongoose.createConnection(process.env.MONGO_URL).asPromise()).db; }
+  await main();
+} catch (e) { row("run", false, e.message); }
+finally {
+  if (token) { const r = await api("/me", { method: "DELETE", json: { password } });
+    let left = 0; if (db && uid) for (const c of ["decks", "results", "attempts", "scores", "agentcalls"]) left += await db.collection(c).countDocuments({ user: uid });
+    row("delete the account through the app", r.s === 200 && r.d?.filesNotRemoved === 0 && !left, `filesNotRemoved ${r.d?.filesNotRemoved}${db ? `, ${left} records left` : ""}`); }
+  console.log(rows.join("\n"));
+  process.exit(rows.some(r => r.startsWith("FAIL")) ? 1 : 0);
+}

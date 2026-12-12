@@ -9,7 +9,7 @@ import { MongoStore } from "./ratestore.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
 const prod = process.env.NODE_ENV === "production", TEST = process.env.FOCUSFLOW_TEST === "1"; // TEST: tests import the app without a port or a database
-// Every filter value is treated as data: a body such as {"email": {"$ne": null}} cannot become a query operator. Unknown filter fields are dropped.
+// Every filter value is treated as data: a body such as {"email": {"$ne": null}} cannot become a query operator. Unknown filter fields are dropped. An operator the server writes itself must be wrapped in mongoose.trusted().
 mongoose.set("sanitizeFilter", true); mongoose.set("strictQuery", true);
 const COST = 12, PWNED = process.env.PWNED_CHECK === "true", AGENTS_TOKEN = process.env.AGENTS_TOKEN || "";
 if (prod && !AGENTS_TOKEN) { console.error("AGENTS_TOKEN is required in production: without it anyone who can reach the agents service can spend the Gemini key."); process.exit(1); }
@@ -94,7 +94,7 @@ const saveAnswers = (uid, attempt, list, extra = []) => Attempt.insertMany(clean
 // Marks a paper under the learner's exam rule. The right answer is read from the learner's own decks, not from what the browser says it was.
 async function scoreAnswers(me, answers) {
   const list = cleanAnswers(answers), ids = [...new Set(list.filter(a => a.kind === "mixed" && oid(a.deck)).map(a => a.deck))];
-  const decks = ids.length ? await Deck.find({ user: me._id, _id: { $in: ids } }) : [], byId = new Map(decks.map(d => [String(d._id), d]));
+  const decks = ids.length ? await Deck.find({ user: me._id, _id: mongoose.trusted({ $in: ids }) }) : [], byId = new Map(decks.map(d => [String(d._id), d]));
   const mixed = list.map((a, i) => [a, i]).filter(([a]) => a.kind === "mixed"), rule = ruleFor(me.exam);
   const items = mixed.map(([a]) => { const m = byId.get(a.deck)?.mcqs?.[a.qIndex], response = a.chosen >= 0 ? a.chosen : null;
     // A question that can no longer be found (its material was deleted) is scored from the answer the browser recorded.
@@ -220,7 +220,7 @@ app.delete("/api/me", guard, deleteLimit, async (q, r) => {
   const decks = await Deck.find({ user: q.uid }).select("fileKey").lean();
   const gone = await Promise.allSettled(decks.filter(d => d.fileKey).map(d => removeFile(d.fileKey)));
   if (!s3) await fs.rm(path.join(UPLOAD_DIR, String(q.uid)), { recursive: true, force: true }).catch(e => console.error("upload folder:", e.message));
-  await Promise.all([Deck.deleteMany({ user: q.uid }), Result.deleteMany({ user: q.uid }), Attempt.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), User.findByIdAndDelete(q.uid)]);
+  await Promise.all([Deck.deleteMany({ user: q.uid }), Result.deleteMany({ user: q.uid }), Attempt.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), Score.deleteMany({ user: q.uid }), User.findByIdAndDelete(q.uid)]);
   io.in(String(q.uid)).disconnectSockets(true); r.clearCookie(COOKIE, COOKIE_OPTIONS);
   const left = gone.filter(x => x.status === "rejected").length; if (left) console.error(`Account ${q.uid} deleted; ${left} stored file(s) could not be removed.`);
   r.json({ deleted: true, filesNotRemoved: left }); });
@@ -335,7 +335,7 @@ app.get("/api/progress", guard, async (q, r) => { const rows = await Result.find
   r.json(Object.values(by).sort((a, b) => a.topic.localeCompare(b.topic))); });
 
 // How sure the learner said they were, over the last seven days, from stored attempts only.
-app.get("/api/confidence", guard, async (q, r) => r.json(confidenceSummary(await Attempt.find({ user: q.uid, at: { $gt: new Date(Date.now() - 7 * 864e5) } }).select("certainty right at").lean())));
+app.get("/api/confidence", guard, async (q, r) => r.json(confidenceSummary(await Attempt.find({ user: q.uid, at: mongoose.trusted({ $gt: new Date(Date.now() - 7 * 864e5) }) }).select("certainty right at").lean())));
 app.get("/api/calibration", guard, async (q, r) => r.json((await readAnswers(q.uid)).by));
 app.post("/api/plan/initial", guard, async (q, r) => { const me = await User.findById(q.uid);
   if (!me.examDate) return r.status(400).json({ error: "Set your exam date first." });
