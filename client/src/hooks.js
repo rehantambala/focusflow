@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 export function useAsync(fn, deps) {
-  const [s, set] = useState({ loading: true });
-  useEffect(() => { let live = true; set({ loading: true }); fn().then(data => live && set({ data }), e => live && set({ error: e.message })); return () => { live = false; }; }, deps);
-  return s;
+  const [s, set] = useState({ loading: true }), [again, setAgain] = useState(0);
+  useEffect(() => { let live = true; set({ loading: true }); fn().then(data => live && set({ data }), e => live && set({ error: e.message })); return () => { live = false; }; }, [...deps, again]);
+  return { ...s, retry: () => setAgain(n => n + 1) };
 }
 // Moves keyboard and screen-reader focus to the new step's heading, so a change of step is announced.
 export function useStepFocus(key) { const ref = useRef(); useEffect(() => { ref.current?.focus({ preventScroll: true }); }, [key]); return ref; }

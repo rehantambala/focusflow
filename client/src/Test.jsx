@@ -16,7 +16,7 @@ export default function Test() {
     <div className="row"><div className="tk-wrap" style={{ flex: "1 1 260px" }}><Ticket onClick={() => setUse("resume")}>Resume test</Ticket></div><button type="button" className="lk" onClick={() => { clearSavedTest(); setUse("new"); }}>Discard it and start a new test</button></div>
     <p className="help">Your answers stay on this device until you submit the paper or discard it.</p></div>);
   if (!saved && !s.error && (s.loading || !s.data)) return <p role="status" className="sub">Loading questions…</p>;
-  if (!saved && s.error) return <Fail m={s.error} />;
+  if (!saved && s.error) return <Fail m={s.error} retry={s.retry} />;
   const qs = saved ? saved.qs : s.data.filter(d => d.status === "ready").flatMap(d => (d.mcqs || []).map((m, i) => ({ ...m, deck: d._id, i }))).filter(m => !m.hidden).slice(0, 10);
   if (!qs.length) return (<div className="stack" style={{ maxWidth: 560 }}><h1 className="H h1" style={sz(40, 72)}>No questions yet</h1><p className="sub">Add study material first. The questions are written from it.</p>
     <div className="row"><div className="tk-wrap" style={{ flex: "1 1 260px" }}><Ticket href="#app/materials">Add study material</Ticket></div><a className="lk" href="#app/practice">Back to Practice</a></div></div>);

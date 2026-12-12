@@ -623,3 +623,13 @@ html.fx .ring-arc{animation:ff-ring var(--d-max) var(--e-out) both}
   50%{clip-path:polygon(50% 50%,50% 0,100% 0,100% 100%,50% 100%,50% 100%,50% 100%)}75%{clip-path:polygon(50% 50%,50% 0,100% 0,100% 100%,0 100%,0 50%,0 50%)}to{clip-path:polygon(50% 50%,50% 0,100% 0,100% 100%,0 100%,0 0,50% 0)}}
 .offline{position:sticky;top:0;z-index:60;background:#FEB914;color:#2A0A0D;padding:10px 16px;font-weight:700;text-align:center}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+/* A long flag wraps on a narrow phone instead of widening the page. */
+@media (max-width:420px){.land .fl{white-space:normal;line-height:1.5;max-width:100%}}
+/* On the narrowest phones a long page title is made smaller, so that no word is broken. */
+@media (max-width:420px){.page .h1,.land .h1{font-size:clamp(26px,9.4vw,calc(var(--m,40)*1px))}}
+main h2+p{margin-top:6px}
+
+.note .lk{display:inline-flex;align-items:center;min-height:44px}
+/* At 320 px the header needs smaller gaps, or Menu is pushed off the page. */
+@media (max-width:360px){.top{gap:8px;padding-left:14px;padding-right:14px}.top .pgflag{min-width:0;flex:0 1 auto;font-size:.625rem;padding-left:8px;padding-right:14px;white-space:normal;line-height:1.3}}

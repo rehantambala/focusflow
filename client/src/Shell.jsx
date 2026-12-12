@@ -60,6 +60,8 @@ function Frame({ route, ground, onSignOut, children }) {
 }
 const Title = ({ children, m = 44, x = 120, style }) => <h1 className="H h1" style={{ ...sz(m, x), ...style }}>{children}</h1>;
 const Empty = ({ title, text, actions }) => (<div className="stack" style={{ maxWidth: 560 }}><h2 className="lab acc">{title}</h2><p className="sub">{text}</p><div className="row">{actions}</div></div>);
+// A page that could not load still says which page it is, and offers another try.
+const Failed = ({ title, s }) => <><Title>{title}</Title><div style={{ marginTop: 20 }}><Fail m={s.error} retry={s.retry} /></div></>;
 const Load = ({ children = "Loading…" }) => <Skeleton label={children} />;
 
 /* ---------- Today ---------- */
@@ -69,7 +71,7 @@ function Today() {
   useGround(eve || days === 0 ? "teal" : null);
   // /today comes first: it re-plans a plan made before today, so a missed day changes nothing the learner has to see.
   const s = useAsync(async () => { const now = await api("/today"); return [...await Promise.all([api(`/session?minutes=${eve ? 25 : min}&mode=${eve ? "recall" : mode}${eve ? "&only=returning" : ""}`), api("/plan")]), now]; }, [eve, min, mode]);
-  if (s.loading) return <Load>Loading today’s session…</Load>; if (s.error) return <Fail m={s.error} />;
+  if (s.loading) return <Load>Loading today’s session…</Load>; if (s.error) return <Failed title="Today" s={s} />;
   const [{ recall, mixed, minutes, dueCount, returning }, plan, now] = s.data, today = todayStr(), total = recall.length + mixed.length;
   const dayPlan = now.day || plan?.days?.find(d => d.date === today), planned = now.source === "planner" && dayPlan?.tasks?.length ? dayPlan : null, next = plan?.days?.find(d => d.date > today && !d.rest && d.tasks?.length), week = weekOf(today);
   if (over) return (<div className="stack" style={{ maxWidth: 620 }}><Title m={44} x={96}>Exam date passed</Title><p className="sub">The exam date you set was {longDay(String(u.examDate).slice(0, 10))}. Set the next one in Settings and the plan will be worked backwards from it.</p><div className="tk-wrap"><Ticket href="#app/settings">Open Settings</Ticket></div></div>);
@@ -125,7 +127,7 @@ function Length() {
 /* ---------- Practice chooser ---------- */
 function Practice() {
   const s = useAsync(() => api("/session?minutes=25"), []), tst = savedTest();
-  if (s.loading) return <Load>Loading practice…</Load>; if (s.error) return <Fail m={s.error} />;
+  if (s.loading) return <Load>Loading practice…</Load>; if (s.error) return <Failed title="Practice" s={s} />;
   const { recall, mixed, dueCount } = s.data;
   const Row = ({ href, n, head, text, off }) => off ? <div className="op big" style={{ opacity: .7 }}><b className="l">{n}</b><span className="t"><b>{head}</b> <span className="small">{text}</span></span></div>
     : <a className="op big" href={href} style={{ textDecoration: "none" }}><b className="l">{n}</b><span className="t"><b>{head}</b> <span className="small">{text}</span></span></a>;
@@ -159,7 +161,7 @@ function Plan() {
     if (prev && prev.key !== keyNow) setBefore(prev.days);
     try { localStorage.setItem("ff.plan.last", JSON.stringify({ key: keyNow, days: Object.fromEntries(nowPlan.days.map(d => [d.date, d.minutes || 0])) })); } catch { /* storage full */ }
   }, [keyNow]);
-  if (s.loading) return <Load>Loading the timetable…</Load>; if (s.error) return <Fail m={s.error} />;
+  if (s.loading) return <Load>Loading the timetable…</Load>; if (s.error) return <Failed title="Plan" s={s} />;
   const p = local || s.data, today = todayStr(), n = daysLeft(u?.examDate);
   async function build() { setBusy(true); setErr(""); try { await api("/plan/rebuild", { method: "POST", json: {} }); setLocal(await api("/plan")); } catch (e) { setErr(e.message); } setBusy(false); }
   if (!p) return (<><Title>Plan</Title><div style={{ marginTop: 24 }}><Empty title="Your plan is not built yet." text="The plan is worked backwards from your deadline, over your syllabus or the topics in your material. Choose these in Settings, or build it now with what is saved."
@@ -250,7 +252,7 @@ function Learn() {
     setOpened(o => ({ ...o, [id]: true }));
     requestAnimationFrame(() => { const el = document.getElementById(id); if (!el) return; el.scrollIntoView({ block: "start", behavior: isStill() ? "auto" : "smooth" }); el.querySelector("button")?.focus({ preventScroll: true }); flash(el.querySelector(".sec-h")); });
   };
-  if (s.loading) return <Load>Loading topics…</Load>; if (s.error) return <Fail m={s.error} />;
+  if (s.loading) return <Load>Loading topics…</Load>; if (s.error) return <Failed title="Learn" s={s} />;
   const ready = s.data.filter(d => d.status === "ready");
   if (!ready.length) return (<><Title m={44} x={96}>Learn</Title><div style={{ marginTop: 24 }}><Empty title="No topics yet." text="Add study material and the topics found in it appear here." actions={<Ticket href="#app/materials">Add study material</Ticket>} /></div></>);
   const d = ready[Math.min(i, ready.length - 1)], mine = guess[d._id] ?? localStorage.getItem("ff.guess." + d._id) ?? "";
@@ -277,7 +279,7 @@ const pc = (c, n) => `${Math.round(c / n * 100)}%`;
 // Columns run from the oldest week that holds an answer (at least four columns) to the last seven days, so the table has no run of empty weeks.
 function Progress() {
   const s = useAsync(() => Promise.all([api("/progress"), api("/calibration"), api("/confidence"), api("/analysis"), api("/mistakes").catch(() => [])]), []);
-  if (s.loading) return <Load>Loading evidence…</Load>; if (s.error) return <Fail m={s.error} />;
+  if (s.loading) return <Load>Loading evidence…</Load>; if (s.error) return <Failed title="Progress" s={s} />;
   const [rows, cal, conf, analysis, mistakes] = s.data;
   if (!rows.length) return (<><Title m={44} x={84}>Progress</Title><div style={{ marginTop: 24 }}><Empty title="No practice evidence yet." text="Finish a session or a mock test and your results appear here, by topic." actions={<Ticket href="#app/practice">Go to Practice</Ticket>} /></div></>);
   const all = rows.reduce((a, r) => ({ c: a.c + r.correct, t: a.t + r.total, e: a.e + r.confidentWrong }), { c: 0, t: 0, e: 0 }), first = workFirst(rows);

@@ -1,0 +1,63 @@
+"""Every screen at 320, 390, 768 and 1280 px in both themes, plus empty and error states, with the fixtures of render_screens.py.
+Reports sideways overflow, words wider than their box, targets under 44 px, animations still running with reduced motion and page
+errors, and saves a screenshot of each under OUT.
+    cd client && npm run build && npx vite preview --port 4173 --strictPort &
+    BASE=http://localhost:4173/ OUT=/tmp/polish tests/browser/.venv/bin/python tests/browser/polish.py"""
+import json, os, sys
+from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from render_screens import BASE, OUT, fixtures, user
+
+APP = ["today", "length", "practice", "plan", "materials", "learn", "progress", "rooms", "settings", "help", "session?new=1&minutes=25&mode=both", "test"]
+CHECK = """() => { const vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && !e.closest('dialog:not([open]), .vh, .skip'); };
+  const name = e => (e.tagName + ' ' + (e.innerText || e.getAttribute('aria-label') || e.id || '')).replace(/\\s+/g, ' ').slice(0, 40);
+  const out = [];
+  if (document.documentElement.scrollWidth > innerWidth + 1) out.push('page scrolls sideways by ' + (document.documentElement.scrollWidth - innerWidth) + 'px');
+  for (const e of document.querySelectorAll('h1,h2,h3,.N,.tn,.qtext,button,a')) if (vis(e) && e.clientWidth && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflowX !== 'auto') out.push('wider than its box: ' + name(e));
+  for (const e of document.querySelectorAll('a,button,input:not([type=file]):not([type=checkbox]),select,summary,label.op')) {
+    if (!vis(e) || (e.tagName === 'A' && e.closest('p,[id^=gsi]'))) continue; const r = e.getBoundingClientRect(); if (r.height < 43.5) out.push('under 44px: ' + name(e) + ' ' + Math.round(r.height)); }
+  for (const h of document.querySelectorAll('h1')) if (vis(h)) { const t = document.createTreeWalker(h, NodeFilter.SHOW_TEXT); let n; while ((n = t.nextNode())) for (const m of n.textContent.matchAll(/\\S+/g)) {
+    const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); if (new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1) out.push('heading word broken: ' + m[0]); } }
+  for (const e of document.querySelectorAll('header a, header button')) if (vis(e) && e.getBoundingClientRect().right > innerWidth + 1) out.push('header control off the page: ' + name(e));
+  const moving = document.getAnimations().filter(a => a.playState === 'running').length; if (moving) out.push(moving + ' animations running with reduced motion');
+  return out; }"""
+new = dict(user()); new.pop("examDate")
+
+
+def empty(route, req):
+    u = req.url.split("/api", 1)[1].split("?")[0]
+    if u in ("/decks", "/progress", "/calibration", "/mistakes"): return route.fulfill(json=[])
+    if u == "/session": return route.fulfill(json={"recall": [], "mixed": [], "due": 0})
+    return fixtures(route, req)
+
+
+def broken(route, req): route.fulfill(status=500, json={"error": "Something went wrong on the server. Try again."})
+
+
+found = {}
+os.makedirs(OUT, exist_ok=True)
+with sync_playwright() as pw:
+    browser = pw.chromium.launch()
+    for width in (320, 390, 768, 1280):
+        for theme in ("off", "on"):
+            screens = [("landing", "", None, fixtures), ("privacy", "#privacy", None, fixtures), ("setup", "", new, fixtures)]
+            screens += [(h.split("?")[0], "#app/" + h, user(), fixtures) for h in APP]
+            screens += [("empty-" + h, "#app/" + h, user(), empty) for h in ("today", "materials", "learn", "progress")]
+            screens += [("error-" + h, "#app/" + h, user(), broken) for h in ("today", "materials", "progress")]
+            for name, path, who, api in screens:
+                c = browser.new_context(viewport={"width": width, "height": 800}, reduced_motion="reduce", has_touch=width < 500)
+                c.add_init_script(f"localStorage.setItem('ff.evening','{theme}');" + (f"localStorage.setItem('ff.user',{json.dumps(json.dumps(who))});" if who else ""))
+                c.route("**/api/**", api if who else (lambda r: r.fulfill(status=401, json={"error": "Sign in to continue."})))
+                c.route("**/socket.io/**", lambda r: r.abort()); c.route("https://accounts.google.com/**", lambda r: r.abort())
+                p = c.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)[:120]))
+                p.goto(BASE + path); p.wait_for_timeout(900)
+                issues = p.evaluate(CHECK) + ["page error: " + e for e in errors]
+                if len(p.inner_text("body").strip()) < 30: issues.append("the page is nearly blank")
+                if name.startswith("error-") and "went wrong" not in p.inner_text("body"): issues.append("the failure is not shown")
+                if name in ("error-today", "error-progress") and not p.locator("h1").count(): issues.append("a failed page has no heading")
+                for i in issues: found.setdefault(f"{name}: {i}", []).append(f"{width}{'e' if theme == 'on' else ''}")
+                p.screenshot(path=f"{OUT}/{name}-{width}-{theme}.png", full_page=True); c.close()
+    browser.close()
+for k, v in sorted(found.items()): print(f"{k}  [{', '.join(v[:4])}{' …' if len(v) > 4 else ''}]")
+print(len(found), "distinct findings")
+sys.exit(1 if found else 0)
