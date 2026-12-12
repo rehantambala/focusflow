@@ -6,7 +6,7 @@ const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-4, `${a} is not ${b}`);
 
 test("an exam maps to a rule; anything else is marked as before", () => {
   assert.equal(ruleIdFor("GATE"), "GATE"); assert.equal(ruleIdFor("JEE"), "JEE_MAIN");
-  for (const e of ["NEET", "University semester", "Other", "", undefined, null, "gate", "constructor", "__proto__"]) assert.equal(ruleIdFor(e), "generic", String(e));
+  for (const e of ["University semester", "Other", "", undefined, null, "gate", "constructor", "__proto__"]) assert.equal(ruleIdFor(e), "generic", String(e));
   assert.equal(ruleFor("JEE").id, "JEE_MAIN");
 });
 
@@ -113,3 +113,11 @@ test("a whole paper totals marks, penalty and counts", () => {
   const c = scoreTest(RULES.generic, [{ q: mcq(0), response: 0, certainty: 3 }, { q: mcq(0), response: 1, certainty: 2 }]); assert.equal(c.net, 1); assert.equal(c.penalty, 2); assert.equal(c.maxMarks, 6);
   const e = scoreTest(RULES.GATE, []); assert.deepEqual([e.net, e.maxMarks, e.questions.length], [0, 0, 0]);
 });
+test("NEET is marked +4, -1, 0 over 180 questions and says it is provisional", () => {
+  const r = RULES.NEET;
+  assert.equal(ruleIdFor("NEET"), "NEET"); assert.equal(r.provisional, true); assert.equal(r.questions, 180);
+  assert.equal(r.note, "2026 pattern; the 2027 bulletin has not been published"); assert.ok(r.line.includes(r.note));
+  const q = { type: "mcq", answer: 1 }, one = response => scoreQuestion(r, q, response).net;
+  assert.deepEqual([one(1), one(2), one(null)], [4, -1, 0]);
+});
+

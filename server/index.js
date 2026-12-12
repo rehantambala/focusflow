@@ -139,7 +139,7 @@ const readAnswers = async uid => { const rows = await Attempt.find({ user: uid }
 const COOKIE = "ff_session", WEEK = 7 * 86400, now_s = () => Math.floor(Date.now() / 1000);
 const COOKIE_OPTIONS = { httpOnly: true, sameSite: "strict", secure: prod, path: "/" };
 const sign = (id, v, st) => jwt.sign({ uid: String(id), v: v || 0, st: st || now_s() }, SECRET, { algorithm: "HS256", expiresIn: WEEK });
-const profile = u => ({ email: u.email, name: u.name, examDate: u.examDate, exam: u.exam, language: u.language, timezone: u.timezone, hasPassword: !!u.hash, scoring: (({ id, label, line }) => ({ id, label, line }))(ruleFor(u.exam)) });
+const profile = u => ({ email: u.email, name: u.name, examDate: u.examDate, exam: u.exam, language: u.language, timezone: u.timezone, hasPassword: !!u.hash, scoring: (({ id, label, line, provisional, note }) => ({ id, label, line, provisional, note }))(ruleFor(u.exam)) });
 const issue = (res, u, st) => { const t = sign(u.id, u.tokenVersion, st); res.cookie(COOKIE, t, { ...COOKIE_OPTIONS, maxAge: WEEK * 1000 }); return { token: t, user: profile(u) }; };
 async function who(raw) { const p = jwt.verify(String(raw || ""), SECRET, { algorithms: ["HS256"] });
   const u = oid(p.uid) ? await User.findById(p.uid).select("tokenVersion").lean() : null;
