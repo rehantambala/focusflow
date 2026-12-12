@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { quoteFor } from "./quotes.js"; import { todayStr } from "./dates.js";
-import { keepButtonDrawn } from "./gsi.js"; import Logo from "./Logo.jsx"; import { Ticket, Flag, Words, sz } from "./ui.jsx"; import { parallax } from "./fx.js"; import { Fail } from "./parts.jsx";
+import DatePicker from "./ui/DatePicker.jsx"; import { keepButtonDrawn } from "./gsi.js"; import Logo from "./Logo.jsx"; import { Ticket, Flag, Words, sz } from "./ui.jsx"; import { parallax } from "./fx.js"; import { Fail } from "./parts.jsx";
 
 export const EXAMS = ["University semester", "GATE", "JEE", "NEET", "Other"], LANGS = ["English", "Hindi", "Telugu"];
 export const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
@@ -93,7 +93,7 @@ export function Setup({ onDone }) {
           <span className="help">Kept on this device only. Today shows it back to you, because a planned time is easier to keep.</span></div></section>
       <section style={{ paddingTop: 8 }}>
         <h2 className="lab acc">Your exam</h2>{pick("exam", EXAMS)}
-        <div className="field" style={{ marginTop: 26 }}><label className="fd" htmlFor="d">Exam date</label><input id="d" className="in" type="date" value={f.examDate} min={todayStr()} onChange={e => setF({ ...f, examDate: e.target.value })} required /></div>
+        <div className="field" style={{ marginTop: 26 }}><label className="fd" htmlFor="d">Exam date</label><DatePicker id="d" value={f.examDate} onChange={v => setF(x => ({ ...x, examDate: v }))} lang={f.language} required /></div>
         <h2 className="lab acc" style={{ marginTop: 26 }}>Explanations in</h2>{pick("language", LANGS)}
         {err && <div style={{ marginTop: 16 }}><Fail m={err} /></div>}
         <div className="tk-wrap" style={{ marginTop: 26 }}><Ticket type="submit" busy={busy}>{busy ? "Saving…" : t("Save and continue")}</Ticket></div></section>

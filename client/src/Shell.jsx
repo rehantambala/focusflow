@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { io } from "socket.io-client"; import { isStill, manualScroll, pageChanged, stamp } from "./nav.js"; import { flash, themeTransition } from "./fx.js";
 import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { useAsync, GroundCtx, useGround } from "./hooks.js"; import { Bar, Dialog, Fail } from "./parts.jsx";
 import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as resumeRoom, myKey, subscribe as watchRoom, validRoom } from "./rooms.js";
-import Logo from "./Logo.jsx"; import { Count, Flag, Skeleton, Stamp, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
+import DatePicker from "./ui/DatePicker.jsx"; import Logo from "./Logo.jsx"; import { Count, Flag, Skeleton, Stamp, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
 import { GROUND_OF, isEvening } from "./tokens.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
 import { LENGTHS, confidenceLine, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst, retryLine } from "./session.js";
@@ -320,7 +320,7 @@ function Settings({ onGone }) {
     <div role="status" className="small" style={{ marginTop: 12, minHeight: 24 }}>{msg}</div>{err && <Fail m={err} />}</section>
     <section className="stack" style={{ "--g": "26px", paddingTop: 8 }}>
       <div><h2 className="lab acc">Explanations in</h2>{group(lang, LANGS.map(l => [l, l]), v => { setLang(v); patch({ language: v }, "Saved."); }, "Language")}</div>
-      <div><h2 className="lab acc">Your exam</h2>{group(exam, EXAMS.map(l => [l, l]), setExam, "Exam")}<div className="field" style={{ marginTop: 16 }}><label className="fd" htmlFor="ed">Exam date</label><input id="ed" className="in" type="date" value={date} onChange={e => setDate(e.target.value)} /></div>
+      <div><h2 className="lab acc">Your exam</h2>{group(exam, EXAMS.map(l => [l, l]), setExam, "Exam")}<div className="field" style={{ marginTop: 16 }}><label className="fd" htmlFor="ed">Exam date</label><DatePicker id="ed" value={date} onChange={setDate} lang={lang} /></div>
         <div className="tk-wrap" style={{ marginTop: 16 }}><Ticket onClick={() => { if (!date) return setErr("Choose your exam date."); if (date < todayStr()) return setErr("The exam date is in the past. Choose a date from today onwards."); patch({ exam, examDate: date, timezone: tz() }, d => (d.planReset ? "Exam saved. Your timetable has been rebuilt for the new date." : "Exam saved.")); }}>Save exam</Ticket></div></div>
       <div><h2 className="lab acc">Text size</h2>{group(text, [["", "Default"], ["large", "Large"]], v => pref("ff.text", v, setText), "Text size")}</div>
       <div><h2 className="lab acc">Motion</h2>{group(motion, [["", "System setting"], ["reduce", "Reduce motion"], ["on", "Motion on"]], v => pref("ff.motion", v, setMotion), "Motion")}</div>
