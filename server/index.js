@@ -27,7 +27,9 @@ const originOk = (origin, host) => { if (!origin) return true; try { if (new URL
 const hostOf = q => (process.env.TRUST_PROXY && q.headers["x-forwarded-host"]) || q.headers.host;
 const app = express(), server = http.createServer(app), io = new Server(server, { cors: { origin: ORIGIN, credentials: true }, allowRequest: (q, cb) => cb(null, originOk(q.headers.origin, hostOf(q))) });
 if (process.env.TRUST_PROXY) app.set("trust proxy", /^\d+$/.test(process.env.TRUST_PROXY) ? +process.env.TRUST_PROXY : process.env.TRUST_PROXY); // set when a proxy or load balancer sits in front, so limits count real visitors
-app.use(helmet({ contentSecurityPolicy: { useDefaults: false, directives: contentSecurityPolicy({ google: !!GOOGLE_CLIENT_ID }) }, crossOriginEmbedderPolicy: false }));
+app.use(helmet({ contentSecurityPolicy: { useDefaults: false, directives: contentSecurityPolicy({ google: !!GOOGLE_CLIENT_ID }) }, crossOriginEmbedderPolicy: false,
+  // Google's sign-in pop-up cannot answer a page that is cut off from it, and Google recommends that the page's origin is sent to its script.
+  ...(GOOGLE_CLIENT_ID && { crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" }, referrerPolicy: { policy: "strict-origin-when-cross-origin" } }) }));
 app.use(cors({ origin: ORIGIN, credentials: true, exposedHeaders: ["x-token"] }), express.json({ limit: "100kb" }));
 app.use("/api", (q, r, n) => { r.set("Cache-Control", "no-store"); n(); }); // nothing personal is kept by a browser cache or a shared one
 // In production this server also serves the built client, so the headers above (including the content security policy) apply to the pages too.

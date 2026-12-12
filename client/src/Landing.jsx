@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { quoteFor } from "./quotes.js"; import { todayStr } from "./dates.js";
-import Logo from "./Logo.jsx"; import { Ticket, Flag, Words, sz } from "./ui.jsx"; import { parallax } from "./fx.js"; import { Fail } from "./parts.jsx";
+import { keepButtonDrawn } from "./gsi.js"; import Logo from "./Logo.jsx"; import { Ticket, Flag, Words, sz } from "./ui.jsx"; import { parallax } from "./fx.js"; import { Fail } from "./parts.jsx";
 
 export const EXAMS = ["University semester", "GATE", "JEE", "NEET", "Other"], LANGS = ["English", "Hindi", "Telugu"];
 export const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
@@ -34,10 +34,10 @@ export default function Landing({ onDone }) {
     try { const d = await api(path, { method: "POST", json }); session.set(d.user); onDone(); }
     catch (e) { setErr(e.message); setBusy(false); }
   }
-  useEffect(() => { if (!gid) return; const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true;
-    s.onload = () => { window.google.accounts.id.initialize({ client_id: gid, callback: r => finish("/auth/google", { credential: r.credential }) });
-      window.google.accounts.id.renderButton(gref.current, { theme: "outline", size: "large", text: "continue_with", width: 320 }); };
-    document.head.appendChild(s); return () => s.remove(); }, []);
+  useEffect(() => { if (!gid) return; let stop; const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true;
+    s.onload = () => { if (!gref.current) return; window.google.accounts.id.initialize({ client_id: gid, callback: r => finish("/auth/google", { credential: r.credential }) });
+      stop = keepButtonDrawn(gref.current, window.google.accounts.id); };
+    document.head.appendChild(s); return () => { s.onload = null; stop?.(); s.remove(); }; }, []);
   const reg = mode === "register", set = k => e => setF({ ...f, [k]: e.target.value });
   return (<div className="land" ref={landRef}><a className="skip" href="#signin" onClick={e => { e.preventDefault(); document.getElementById("em")?.focus(); }}>Skip to sign in</a>
     <section className="land-q" aria-label="Quote of the day">
@@ -65,7 +65,7 @@ export default function Landing({ onDone }) {
           <button type="button" className="lk" aria-pressed={show} onClick={() => setShow(!show)}>{show ? "Hide password" : "Show password"}</button></div>
         {err && <Fail m={err} />}
         <Ticket type="submit" busy={busy} style={{ marginTop: 14 }}>{busy ? (reg ? "Creating account…" : "Signing in…") : reg ? t("Create account") : t("Sign in")}</Ticket>
-        {gid && <><div className="small" style={{ margin: "8px 0" }}>or</div><div ref={gref} /></>}
+        {gid && <><div className="small" style={{ margin: "8px 0" }}>or</div><div ref={gref} style={{ minWidth: 0, width: "100%" }} /></>}
       </form>
       <p className="small" style={{ maxWidth: 520 }}>FocusFlow supports your study. It does not replace your teachers or your textbooks.</p>
     </main>

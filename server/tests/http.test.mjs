@@ -70,7 +70,7 @@ test("health tells the public only whether the server is up", async () => {
 test("security headers, no CORS for other origins, and no framework banner", async () => {
   const r = await fetch(base + "/api/health", { headers: { origin: "https://evil.example" } });
   assert.equal(r.headers.get("access-control-allow-origin"), null); assert.equal(r.headers.get("x-powered-by"), null);
-  assert.equal(r.headers.get("x-content-type-options"), "nosniff"); assert.equal(r.headers.get("referrer-policy"), "no-referrer");
+  assert.equal(r.headers.get("x-content-type-options"), "nosniff"); assert.equal(r.headers.get("referrer-policy"), "strict-origin-when-cross-origin"); assert.equal(r.headers.get("cross-origin-opener-policy"), "same-origin-allow-popups"); // Google sign-in is configured in these tests
   const csp = r.headers.get("content-security-policy"); assert.match(csp, /default-src 'self'/); assert.match(csp, /frame-ancestors 'none'/); assert.match(csp, /script-src 'self' https:\/\/accounts\.google\.com\/gsi\/client/); assert.doesNotMatch(csp, /script-src[^;]*unsafe/);
   assert.match(r.headers.get("strict-transport-security") || "", /max-age=/);
 });

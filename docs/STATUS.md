@@ -30,12 +30,31 @@ Not verified, from this work:
 
 - Firefox. Playwright's Firefox could not start on this machine ("Could not find profile folder"), so the Firefox checks were not run.
 - WebKit is an approximation of Safari, not Safari. One WebKit check fails: after Back, the Plan page returns lower than where it was left (17 px at desktop width, 31 px on a phone). It fails the same way in the build from before the motion work.
-- The marking amounts. The JEE Main structure and the presence of negative marking come from the NTA notice of 24 Oct 2026; the +4 and -1 amounts, and every GATE rule, come from secondary pages and are UNVERIFIED (see `server/exams.js`).
+- The marking amounts were unverified when this was written; see 12 December below.
 - Multiple-select and numerical questions are scored by the scorer but no such questions are generated yet.
 - The autosave of mock tests is on the device only, not on the server. A paper does not follow the learner to another device.
 - The Score, the new Attempt fields and `/api/confidence` against a real MongoDB. Stand-in models only.
 - The rising retention target changes real due dates only after real reviews; its effect on recall was not measured, and no claim is made about learning outcomes.
 - A live call to Gemini was not made in this work.
+
+## Added on 12 December 2026
+
+| Gap | State | How it was checked |
+|---|---|---|
+| Marking rules | Closed. JEE Main: NTA Information Bulletin 2027, section 2.4, pp. 16-17. GATE: https://gate2027.iitm.ac.in/question_paper_pattern. Verified by the project owner; NEET has no rule. Numerical keys are ranges | `cd server && npm test` |
+| Gemini 429, 500, 503, 504 | Closed. At most eight attempts, then one on the fallback model; `AgentCall` records calls and fallback; the job shows "retrying". No live 503 was seen | `agents/tests/test_retry.py` (stubs, and a local stand-in under CrewAI and AutoGen), `server/tests/agentcall.test.mjs` |
+| Live run, plan and weak topics | **Partly closed.** 8 of 9 checks pass with real Gemini (4 calls). **There is no feasibility report in the code** | `node scripts/e2e_live.mjs` |
+| S3 storage | S3 path verified against MinIO; R2 itself unverified. The app has no download route: the read-back used the S3 library | `server/tests/e2e_s3.mjs` |
+| Google sign-in | Partly closed. Server checks audience, expiry, issuer and signature (stand-in certificates); button width checked with a stand-in script. No real sign-in | `server/tests/google.test.mjs`, `tests/browser/google_button.py` |
+| YouTube transcripts | Closed for one video with captions and one that must fail | Run once by hand through the API |
+
+Faults found and fixed on the way:
+- On a real database a mock test could not be submitted, and the seven-day confidence figures failed: `sanitizeFilter` was treating the server's own `$in` and `$gt` as data. Stand-in models had hidden this.
+- Deleting an account left the marks of its papers (`Score`) behind.
+- CrewAI ran a failed task twice more, whatever the error.
+- Helmet's default headers would have broken Google's sign-in pop-up when the server serves the client.
+
+Still open: the feasibility report; a real Google sign-in; R2; numerical and multiple-select questions are not generated, and a numerical response would be truncated to a whole number before marking; the landing page scrolls sideways below 376 px wide.
 
 ## Checks run on this release
 
@@ -95,7 +114,7 @@ The ten steps of the user-story diagram were driven end to end then, against a s
 | Feature | State |
 |---|---|
 | Login with Google or email | Email built. Google built (token verified on the server; the button shows when `VITE_GOOGLE_CLIENT_ID` is set), never run against Google |
-| Upload PDFs, notes, YouTube link | PDF, text and Markdown built. YouTube not proven |
+| Upload PDFs, notes, YouTube link | PDF, text, Markdown and YouTube transcripts built |
 | Summaries and mind-map outlines | Built. The map is drawn from the headings of the file |
 | Flashcards with spaced repetition | Built with FSRS (`ts-fsrs`) |
 | AI mock tests with explanations | Built. Each answer carries a certainty level, an explanation and an error type the learner confirms |
