@@ -9,3 +9,6 @@ pydantic>=2.12.5,<3
 uvicorn>=0.56.0,<1
 tiktoken>=0.14.0,<1
 python-dotenv>=1.2.4,<2
+# Text from PDF, DOCX and PPTX files (extract.py). Only these three extras. pypdfium2 comes with the pdf extra and reads PDF pages.
+markitdown[pdf,docx,pptx]==0.1.10
+pypdfium2==5.15.2

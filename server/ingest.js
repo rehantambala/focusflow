@@ -1,0 +1,95 @@
+// The rules for an uploaded file that need no network and no database: what is accepted, how it is cut up, and what it will cost.
+const whole = (v, fallback) => (Number.isInteger(+v) && +v > 0 ? +v : fallback);
+export const LIMITS = {
+  uploadMb: whole(process.env.MAX_UPLOAD_MB, 50),   // 50 MB is also the most Gemini's Files API takes for one PDF
+  pages: whole(process.env.MAX_PAGES, 300),
+  chars: whole(process.env.MAX_CHARS, 1_500_000),   // text kept from one file
+  calls: whole(process.env.MAX_UPLOAD_CALLS, 12),   // model calls one upload may make
+  readBatch: 15,        // pages the model reads in one call
+  chunkChars: 12_000,   // about 3,000 tokens
+  chunksPerCall: 5,
+};
+export const tooLarge = () => `That file is larger than ${LIMITS.uploadMb} MB. Split it, or export it with smaller images, then upload it again.`;
+
+const starts = (b, bytes) => b.length >= bytes.length && bytes.every((v, i) => b[i] === v);
+const zip = b => starts(b, [0x50, 0x4b, 0x03, 0x04]), jpeg = b => starts(b, [0xff, 0xd8, 0xff]), plainText = b => !b.subarray(0, 8192).includes(0);
+const TYPES = { pdf: b => b.subarray(0, 1024).includes("%PDF-"), docx: zip, pptx: zip, txt: plainText, md: plainText,
+  png: b => starts(b, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), jpg: jpeg, jpeg };
+
+// The name says how a file is read, and its first bytes must agree. Returns { ext } or { error }.
+export function checkFile(name, buffer) {
+  const ext = (/\.([a-z0-9]+)$/i.exec(name || "")?.[1] || "").toLowerCase();
+  if (ext === "doc" || ext === "ppt") return { error: "Save the file as .docx or .pptx and upload it again." };
+  if (!Object.hasOwn(TYPES, ext)) return { error: "Upload a PDF, Word (.docx), PowerPoint (.pptx), text, Markdown, PNG or JPEG file." };
+  if (!buffer?.length) return { error: "That file is empty. Choose another." };
+  if (!TYPES[ext](buffer)) return { error: `That file is not really a .${ext} file. Save it again in that format, or upload it under its true name.` };
+  return { ext };
+}
+
+const HEADING = /^(?:#{1,6}\s+\S|(?:chapter|unit|module|lecture)\s+[\divxlc]+\b)/i;
+const SECTION = /\n(?=#{1,6}\s+\S|(?:Chapter|Unit|Module|Lecture|CHAPTER|UNIT|MODULE|LECTURE)\s+[\dIVXLC]+\b)/;
+const titleOf = line => line.replace(/^#+\s*/, "").trim().slice(0, 120);
+const labelOf = unit => unit[0].toUpperCase() + unit.slice(1);
+
+// Parts of at most about 3,000 tokens, cut at headings first, then between pages or paragraphs. Each keeps its page marks.
+export function chunkPages(pages, unit = "page", size = LIMITS.chunkChars) {
+  const out = [];
+  let now = null;
+  const close = () => { if (now) out.push({ text: now.text.trim(), from: now.from, to: now.to }); now = null; };
+  for (const p of pages) {
+    if (!p.text?.trim()) continue;
+    const mark = `[${labelOf(unit)} ${p.n}]\n`;
+    for (const section of p.text.split(SECTION)) {
+      if (now && HEADING.test(section) && now.text.length > size / 3) close();
+      let rest = section.trim();
+      while (rest) {
+        if (now && now.text.length + mark.length + rest.length > size) close();
+        let piece = rest;
+        if (piece.length > size - mark.length) { // a page or paragraph longer than one part
+          const room = size - mark.length, cut = Math.max(piece.lastIndexOf("\n", room), piece.lastIndexOf(" ", room));
+          piece = piece.slice(0, cut > room / 2 ? cut : room);
+        }
+        rest = rest.slice(piece.length).trim();
+        now ||= { text: "", from: p.n, to: p.n };
+        now.text += mark + piece.trim() + "\n\n"; now.to = p.n;
+      }
+    }
+  }
+  close();
+  return out;
+}
+// Plain text has no pages of its own: it is held in parts of about one page, so that a very long one can still be chosen from.
+export function partsOf(text, size = 3000) {
+  const out = [];
+  for (let rest = text.trim(); rest; ) {
+    let cut = rest.length;
+    if (cut > size) { const at = Math.max(rest.lastIndexOf("\n", size), rest.lastIndexOf(" ", size)); cut = at > size / 2 ? at : size; }
+    out.push({ n: out.length + 1, text: rest.slice(0, cut).trim(), route: "local" }); rest = rest.slice(cut).trim();
+  }
+  return out;
+}
+export const groups = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+
+const ASSUMED_PAGE_CHARS = 2500; // for a page the model has still to read
+// The model calls an upload will need: reading weak pages, notes on the parts of a long file, then summary, questions and (with a syllabus) tags.
+export function estimateCalls(pages, { unit = "page", tagging = true } = {}) {
+  const weak = pages.filter(p => p.route === "weak").length, stand = "x ".repeat(ASSUMED_PAGE_CHARS / 2);
+  const chunks = chunkPages(pages.map(p => (p.route === "weak" && !p.text?.trim() ? { ...p, text: stand } : p)), unit).length;
+  const reading = Math.ceil(weak / LIMITS.readBatch), notes = chunks > 1 ? Math.ceil(chunks / LIMITS.chunksPerCall) : 0;
+  return { reading, notes, total: reading + notes + 2 + (tagging ? 1 : 0) };
+}
+
+// What the learner can choose from when a file is too long: its headings, or blocks of pages where it has none.
+export function chaptersOf(pages, unit = "page", block = 20) {
+  const found = [];
+  for (const p of pages) {
+    const line = (p.text || "").split("\n").map(l => l.trim()).filter(Boolean).slice(0, 3).find(l => HEADING.test(l));
+    if (line && titleOf(line) !== found.at(-1)?.title) found.push({ title: titleOf(line), from: p.n });
+  }
+  if (found.length < 2 || found.length > 60) {
+    return groups(pages, block).map(g => ({ title: `${labelOf(unit)}s ${g[0].n} to ${g.at(-1).n}`, from: g[0].n, to: g.at(-1).n }));
+  }
+  if (found[0].from > pages[0].n) found.unshift({ title: "Opening pages", from: pages[0].n });
+  return found.map((c, i) => ({ ...c, to: i + 1 < found.length ? Math.max(c.from, found[i + 1].from - 1) : pages.at(-1).n }));
+}
+export const inChapters = (pages, chapters, chosen) => pages.filter(p => chosen.some(i => chapters[i] && p.n >= chapters[i].from && p.n <= chapters[i].to));

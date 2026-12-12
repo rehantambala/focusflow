@@ -7,7 +7,7 @@ import test, { before, after } from "node:test"; import assert from "node:assert
 import { OAuth2Client } from "google-auth-library"; import { io as connect } from "socket.io-client"; import fs from "node:fs/promises";
 
 let googleReply = null; OAuth2Client.prototype.verifyIdToken = async () => { if (!googleReply) throw new Error("bad token"); return { getPayload: () => googleReply }; };
-const { server, io, User, Deck, Result, Attempt, Score, AgentCall, housekeeping } = await import("../index.js");
+const { server, io, User, Deck, Result, Attempt, Score, AgentCall, Material, ChunkNote, housekeeping } = await import("../index.js");
 const COOKIE = "ff_session";
 Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true });
 const SECRET = process.env.JWT_SECRET, hex = () => new mongoose.Types.ObjectId().toHexString();
@@ -37,6 +37,7 @@ Result.exists = async f => { rec("Result.exists", f); if (slow) await new Promis
 Result.insertMany = async l => { rec("Result.insertMany", l); if (insertFails) throw insertFails; l.forEach(x => storedAttempts.add(x.attempt)); }; Attempt.insertMany = async l => rec("Attempt.insertMany", l);
 Result.createIndexes = async () => rec("Result.createIndexes"); let planned = new Set(); Score.updateOne = async (...a) => { rec("Score.updateOne", ...a); if (a[1]?.$set?.planned) planned.add(a[0].attempt); }; Score.exists = async f => (planned.has(f.attempt) ? { _id: 1 } : null);
 Attempt.find = () => q([]); Result.aggregate = async () => [];
+for (const M of [Material, ChunkNote]) { M.updateOne = async () => ({}); M.deleteMany = async () => ({}); M.find = () => ({ lean: async () => [] }); }
 Result.find = () => ({ lean: async () => [] }); AgentCall.create = async d => rec("AgentCall.create", d); AgentCall.findOne = () => ({ sort: () => ({ lean: async () => null }) }); AgentCall.find = () => ({ select: () => ({ lean: async () => [] }) }); AgentCall.updateMany = async () => ({}); AgentCall.deleteMany = async f => rec("AgentCall.deleteMany", f); Score.deleteMany = async f => rec("Score.deleteMany", f);
 const reset = () => { planned = new Set(); calls.length = 0; googleReply = null; storedAttempts = new Set(); slow = 0; insertFails = null; };
 
@@ -190,7 +191,7 @@ test("uploads are refused before any job exists", async () => {
   }
   const empty = await call("POST", "/api/upload", { token: t, json: {} }); assert.equal(empty.status, 400);
   const fd = new FormData(); fd.append("file", new Blob(["MZ"], { type: "application/x-msdownload" }), "evil.exe");
-  const exe = await call("POST", "/api/upload", { token: t, body: fd }); assert.equal(exe.status, 400); assert.match(exe.body.error, /PDF, text or Markdown/);
+  const exe = await call("POST", "/api/upload", { token: t, body: fd }); assert.equal(exe.status, 400); assert.match(exe.body.error, /PowerPoint/);
   assert.equal(seen("Deck.create").length, 0);
   decks = Array.from({ length: 40 }, () => ({ user: u.id, status: "ready", _id: new mongoose.Types.ObjectId() }));
   const full = await call("POST", "/api/upload", { token: t, json: { text: "x".repeat(300) } }); assert.equal(full.status, 400); assert.match(full.body.error, /limit/);
@@ -208,8 +209,8 @@ test("an oversize or unreadable request body gets a clear answer", async () => {
   const { t } = sessionFor();
   const big = await call("POST", "/api/reflections", { token: t, json: { text: "x".repeat(200_000) } }); assert.equal(big.status, 413);
   const bad = await call("POST", "/api/reflections", { token: t, body: "{not json", headers: { "content-type": "application/json" } }); assert.equal(bad.status, 400);
-  const toolarge = new FormData(); toolarge.append("file", new Blob([Buffer.alloc(26e6)]), "big.pdf");
-  const r = await call("POST", "/api/upload", { token: t, body: toolarge }); assert.equal(r.status, 413); assert.match(r.body.error, /25 MB/);
+  const toolarge = new FormData(); toolarge.append("file", new Blob([Buffer.alloc(51 * 1024 * 1024)]), "big.pdf");
+  const r = await call("POST", "/api/upload", { token: t, body: toolarge }); assert.equal(r.status, 413); assert.match(r.body.error, /larger than 50 MB.*Split it/);
 });
 
 test("deleting an account removes its data and ends its sessions", async () => {
@@ -396,9 +397,15 @@ test("a failed upload tells the learner what to do and nothing about the server"
   const { t } = sessionFor(); decks = []; reset();
   const s = connect(base, { auth: { token: t }, transports: ["websocket"], reconnection: false, forceNew: true }); await new Promise((res, rej) => { s.on("connect", res); s.on("connect_error", rej); });
   const events = []; s.on("job", e => events.push(e));
-  const fd = new FormData(); fd.append("file", new Blob(["this is not a pdf at all"]), "notes.pdf");
-  assert.equal((await call("POST", "/api/upload", { token: t, body: fd })).status, 202); await new Promise(r => setTimeout(r, 800));
-  const failed = events.find(e => e.stage === "failed"); assert.ok(failed); assert.match(failed.error, /PDF could not be read/); assert.doesNotMatch(failed.error, /pdfjs|InvalidPDF|Error:|\.js:\d/);
+  const fake = new FormData(); fake.append("file", new Blob(["this is not a pdf at all"]), "notes.pdf");
+  const refused = await call("POST", "/api/upload", { token: t, body: fake }); assert.equal(refused.status, 400); assert.match(refused.body.error, /not really a \.pdf file/);
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, o) => (String(url).includes("/extract") ? new Response(JSON.stringify({ detail: "That PDF is damaged and could not be opened. Save it again and upload it." }), { status: 422 }) : real(url, o));
+  try {
+    const fd = new FormData(); fd.append("file", new Blob(["%PDF-1.7 broken"]), "notes.pdf");
+    assert.equal((await call("POST", "/api/upload", { token: t, body: fd })).status, 202); await new Promise(r => setTimeout(r, 800));
+  } finally { globalThis.fetch = real; }
+  const failed = events.find(e => e.stage === "failed"); assert.ok(failed); assert.match(failed.error, /damaged and could not be opened/); assert.doesNotMatch(failed.error, /pdfium|Error:|\.js:\d/);
   const fd2 = new FormData(); fd2.append("file", new Blob(["tiny"]), "notes.txt"); events.length = 0; assert.equal((await call("POST", "/api/upload", { token: t, body: fd2 })).status, 202); await new Promise(r => setTimeout(r, 500));
   assert.match(events.find(e => e.stage === "failed").error, /too little text/);
   const fd3 = new FormData(); fd3.append("file", new Blob(["x".repeat(300)], { type: "application/pdf" }), "plain.txt"); events.length = 0; assert.equal((await call("POST", "/api/upload", { token: t, body: fd3 })).status, 202); await new Promise(r => setTimeout(r, 500));

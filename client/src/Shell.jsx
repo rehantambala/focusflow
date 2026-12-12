@@ -5,7 +5,7 @@ import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as re
 import DatePicker from "./ui/DatePicker.jsx"; import PlanSetup, { Feasibility } from "./PlanSetup.jsx"; import Logo from "./Logo.jsx"; import { Count, Flag, Skeleton, Stamp, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
 import { GROUND_OF } from "./tokens.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
-import { LENGTHS, confidenceLine, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst, retryLine } from "./session.js";
+import { LENGTHS, UPLOAD, confidenceLine, coverageLine, readingLine, tooBig, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst, retryLine } from "./session.js";
 import { verdict } from "./planform.js"; import Heatmap from "./Heatmap.jsx"; import { cleanPoints } from "./points.js";
 
 const NAV = [["today", "Today"], ["plan", "Plan"], ["progress", "Progress"], ["materials", "Materials"]], DOCK = NAV.slice(0, 3);
@@ -191,34 +191,48 @@ function Plan() {
 
 /* ---------- Materials ---------- */
 const STAGE = ["Reading", "Summary", "Cards", "Ready"];
+// A file too long to read in one go: the learner says which parts matter.
+function Chapters({ deck, onSent, onError }) {
+  const [chosen, setChosen] = useState([]), [busy, setBusy] = useState(false);
+  async function go() { setBusy(true); try { await api(`/decks/${deck._id}/process`, { method: "POST", json: { chapters: chosen } }); onSent(); } catch (e) { onError(e.message); } setBusy(false); }
+  return <fieldset style={{ border: 0, padding: 0, margin: "8px 0" }}><legend className="small">This file is too long to read in one go. Choose the chapters you need first.</legend>
+    <div style={{ maxHeight: 260, overflowY: "auto", marginTop: 6 }}>{deck.chapters.map((c, i) => <label key={i} className="small" style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 44 }}>
+      <input type="checkbox" checked={chosen.includes(i)} onChange={e => setChosen(e.target.checked ? [...chosen, i] : chosen.filter(x => x !== i))} />
+      <span>{c.title} <span className="num">({c.from === c.to ? c.from : `${c.from} to ${c.to}`})</span></span></label>)}</div>
+    <button type="button" className="lk" disabled={!chosen.length || busy} onClick={go} style={{ opacity: chosen.length ? 1 : .5 }}>Read the chosen chapters</button></fieldset>;
+}
+
 function Materials() {
-  const [tick, setTick] = useState(0), decks = useAsync(() => api("/decks"), [tick]), [file, setFile] = useState(null), [url, setUrl] = useState(""), [stage, setStage] = useState(-1), [err, setErr] = useState(""), [del, setDel] = useState(null), [busy, setBusy] = useState(false), [over, setOver] = useState(false), [retry, setRetry] = useState(null);
+  const [tick, setTick] = useState(0), decks = useAsync(() => api("/decks"), [tick]), [file, setFile] = useState(null), [url, setUrl] = useState(""), [stage, setStage] = useState(-1), [err, setErr] = useState(""), [del, setDel] = useState(null), [busy, setBusy] = useState(false), [over, setOver] = useState(false), [formulas, setFormulas] = useState(false), [reading, setReading] = useState(null), [retry, setRetry] = useState(null);
   useEffect(() => { const s = io();
-    s.on("job", e => { if (e.kind === "plan") return; if (e.stage === "retrying") return setRetry(e); setRetry(null); if (e.stage === "failed") { setErr(`${e.error || "The upload failed."} Check the file or link, then try again.`); setStage(-1); setTick(x => x + 1); } else { setStage({ stored: 0, summarising: 1, cards: 2, ready: 3 }[e.stage] ?? 0); if (e.stage === "ready") { setTick(x => x + 1); setFile(null); setUrl(""); } } });
+    s.on("job", e => { if (e.kind === "plan") return; if (e.stage === "retrying") return setRetry(e); setRetry(null); setReading(e.stage === "reading" ? e : null); if (e.stage === "choose") { setStage(-1); setFile(null); setTick(x => x + 1); return; } if (e.stage === "failed") { setErr(`${e.error || "The upload failed."} Check the file or link, then try again.`); setStage(-1); setTick(x => x + 1); } else { setStage({ stored: 0, summarising: 1, cards: 2, ready: 3 }[e.stage] ?? 0); if (e.stage === "ready") { setTick(x => x + 1); setFile(null); setUrl(""); } } });
     return () => s.disconnect(); }, []);
   async function send(body) { setErr(""); setRetry(null); setStage(0); try { await api("/upload", { method: "POST", body }); } catch (x) { setErr(x.message); setStage(-1); } }
   const drop = e => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f) setFile(f); }, working = stage >= 0 && stage < 3;
   async function remove() { setBusy(true); try { await api(`/decks/${del._id}`, { method: "DELETE" }); setDel(null); setTick(x => x + 1); } catch (x) { setErr(x.message); setDel(null); } setBusy(false); }
   return (<><div className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "72px" }}><section><Title m={44} x={72}>Materials</Title>
     <p className="sub" style={{ marginTop: 12, maxWidth: 440, fontSize: "1.1875rem" }}>Cards and questions are written from your own files. Delete a file and what was made from it goes too.</p>
-    <div className={"drop" + (over ? " over" : "")} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}><div className="N">Drop a file here</div><div className="small" style={{ marginTop: 4 }}>PDF, text or Markdown, up to 25 MB.</div>
-      <label className="lk pick" style={{ marginTop: 8 }}>Choose a file<input type="file" className="sr" accept=".pdf,.txt,.md" onChange={e => setFile(e.target.files[0] || null)} /></label>
+    <div className={"drop" + (over ? " over" : "")} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}><div className="N">Drop a file here</div><div className="small" style={{ marginTop: 4 }}>PDF, Word, PowerPoint, text, Markdown, PNG or JPEG, up to {UPLOAD.mb} MB and {UPLOAD.pages} pages.</div>
+      <label className="lk pick" style={{ marginTop: 8 }}>Choose a file<input type="file" className="sr" accept={UPLOAD.accept} onChange={e => setFile(e.target.files[0] || null)} /></label>
       {file && <p className="num" style={{ marginTop: 6 }}>{file.name} · {(file.size / 1048576).toFixed(1)} MB</p>}
-      <div className="tk-wrap" style={{ marginTop: 14 }}><Ticket disabled={!file || working} onClick={() => { const fd = new FormData(); fd.append("file", file); send(fd); }}>{file ? "Analyse 1 file" : "Choose a file first"}</Ticket></div>
+      {tooBig(file) && <Fail m={tooBig(file)} />}
+      {/\.pdf$/i.test(file?.name || "") && <label className="small" style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 44 }}><input type="checkbox" checked={formulas} onChange={e => setFormulas(e.target.checked)} />My notes contain many formulas or diagrams</label>}
+      <div className="tk-wrap" style={{ marginTop: 14 }}><Ticket disabled={!file || working || !!tooBig(file)} onClick={() => { const fd = new FormData(); fd.append("file", file); if (formulas) fd.append("formulas", "1"); send(fd); }}>{file ? "Analyse 1 file" : "Choose a file first"}</Ticket></div>
       <label htmlFor="u" className="fd" style={{ marginTop: 18, fontSize: ".9375rem" }}>Or paste a YouTube link</label><input id="u" className="in" type="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://" />
       <button type="button" className="lk" disabled={!url || working} onClick={() => { const fd = new FormData(); fd.append("url", url); send(fd); }} style={{ opacity: !url || working ? .5 : 1 }}>Add video link</button></div></section>
     <section style={{ paddingTop: 12 }}><h2 className="lab acc">Progress of your uploads</h2>
       <div className="rl" style={{ marginTop: 10 }} role="list" aria-label="Upload stages">{STAGE.map((n, i) => <div key={n} role="listitem" className="E" aria-current={i === stage ? "step" : undefined} style={{ fontSize: ".6875rem" }}><span className={i === stage ? "lb hl" : "lb"} style={i === stage ? { margin: 0 } : undefined}>{i < stage || stage === 3 ? `${n} ✓` : n}</span></div>)}</div>
       <div className={"upl" + (stage === 3 ? " done" : "")} style={{ "--p": stage < 0 ? 0 : (stage + 1) / STAGE.length }} aria-hidden="true"><i className="fill" /><i className="mk" /></div>
-      <p className="small" role="status" style={{ marginTop: 8, minHeight: 24 }}>{stage < 0 ? "Nothing is being processed." : stage === 3 ? "Ready to review." : `Now: ${STAGE[stage].toLowerCase()}.`}{working && retry && ` ${retryLine(retry)}`}{stage === 3 && <Stamp tone="acc" aria-hidden="true">Ready</Stamp>}</p>
+      <p className="small" role="status" style={{ marginTop: 8, minHeight: 24 }}>{stage < 0 ? "Nothing is being processed." : stage === 3 ? "Ready to review." : `Now: ${STAGE[stage].toLowerCase()}.`}{working && reading?.page && ` ${readingLine(reading)}`}{working && retry && ` ${retryLine(retry)}`}{stage === 3 && <Stamp tone="acc" aria-hidden="true">Ready</Stamp>}</p>
       {err && <Fail m={err} />}
       <div style={{ marginTop: 10 }}>{decks.loading ? <Load>Loading…</Load> : decks.error ? <Fail m={decks.error} /> : !decks.data.length ? <p className="small">Nothing here yet. Add a file or a link on the left.</p> :
-        decks.data.map(d => { const ready = d.status === "ready", failed = d.status === "failed", cov = d.coverage;
+        decks.data.map(d => { const ready = d.status === "ready", failed = d.status === "failed", waiting = d.status === "choose";
           return (<div key={d._id} className="mrow"><div style={{ minWidth: 0 }}><div className="N">{d.title}</div>
-            <div className="small">{ready ? `${plural(d.cards?.length || 0, "card", "cards")}, ${plural(d.mcqs?.length || 0, "question", "questions")}` : failed ? "This file could not be processed. Remove it and try a smaller or clearer file." : "Being prepared"}</div>
-            {cov && cov.covered < cov.total && <div className="small">Read the first {cov.covered.toLocaleString("en-GB")} of {cov.total.toLocaleString("en-GB")} characters. Split the file to cover the rest.</div>}
+            <div className="small">{ready ? `${plural(d.cards?.length || 0, "card", "cards")}, ${plural(d.mcqs?.length || 0, "question", "questions")}` : failed ? "This file could not be processed. Remove it and try a smaller or clearer file." : waiting ? "Waiting for your choice" : "Being prepared"}</div>
+            {coverageLine(d.coverage) && <div className="small">{coverageLine(d.coverage)}</div>}
+            {waiting && d.chapters?.length > 0 && <Chapters deck={d} onSent={() => { setErr(""); setStage(0); setTick(x => x + 1); }} onError={setErr} />}
             <button type="button" className="lk" onClick={() => setDel(d)}>Delete uploaded file</button></div>
-            <Flag tone={ready ? "teal" : failed ? "err" : "amber"}>{ready ? "Ready" : failed ? "Needs attention" : "Processing"}</Flag></div>); })}</div></section></div>
+            <Flag tone={ready ? "teal" : failed ? "err" : "amber"}>{ready ? "Ready" : failed ? "Needs attention" : waiting ? "Choose chapters" : "Processing"}</Flag></div>); })}</div></section></div>
     <Dialog open={!!del} title="Delete this uploaded file?" confirm="Delete uploaded file" cancel="Keep file" danger busy={busy} onConfirm={remove} onCancel={() => setDel(null)}>
       <p>This removes {del?.title} and the {del?.cards?.length || 0} cards and {del?.mcqs?.length || 0} questions made from it. Your past results stay. This cannot be undone.</p></Dialog></>);
 }

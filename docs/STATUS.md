@@ -270,3 +270,9 @@ Found in this round and also fixed: a stalled Gemini call could hold an agent sl
 ## Key handling
 
 The Gemini key was pasted into a chat. It is in `.env` only, which is excluded from `focusflow.zip` and from version control. Rotate it in Google AI Studio when convenient and put the new one in `.env`.
+
+## Uploads (2026-12-12)
+
+- Checked: stand-in tests with files made by code (`agents/tests/test_extract.py`, `server/tests/ingest.test.mjs`); PDFs of 12 and 30 MB uploaded through a running API and agents service and a 60 MB one refused, with a local stand-in for Gemini; one live run of 2 calls (`gemini-3.8-flash`) that read a two-page image-only PDF and noted it.
+- Not checked: the Files API deletion against Google (only that the call is made); Hindi or Telugu legacy-font detection on real documents; a large real scan; the new upload screen in a browser.
+

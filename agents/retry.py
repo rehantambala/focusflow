@@ -62,6 +62,7 @@ class Job:
         self.deadline = time.monotonic() + seconds if seconds else None
         self.calls, self.retries, self.fallback, self.model = 0, 0, False, None
         self.attempt, self.stopped = 0, False    # attempt: the number being waited for or made again, 0 on a first try
+        self.page, self.of = 0, 0                # pages read so far, while a file is being read
 
     def begin(self, model: str):
         if self.stopped or (self.deadline is not None and time.monotonic() >= self.deadline):
@@ -73,7 +74,9 @@ class Job:
         return {"calls": self.calls, "retries": self.retries, "fallback": self.fallback, "model": self.model}
 
     def status(self) -> dict:
-        return {"status": "retrying", "attempt": self.attempt, "of": max_attempts()} if self.attempt else {"status": "running"}
+        if self.attempt:
+            return {"status": "retrying", "attempt": self.attempt, "of": max_attempts()}
+        return {"status": "running", **({"page": self.page, "pages": self.of} if self.of else {})}
 
 
 def retry_after(e: errors.APIError) -> float:
