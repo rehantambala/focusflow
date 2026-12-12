@@ -5,7 +5,7 @@ import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as re
 import Logo from "./Logo.jsx"; import { Count, Flag, Skeleton, Stamp, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
 import { GROUND_OF, isEvening } from "./tokens.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
-import { LENGTHS, confidenceLine, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst } from "./session.js";
+import { LENGTHS, confidenceLine, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst, retryLine } from "./session.js";
 import { cleanPoints } from "./points.js";
 
 const NAV = [["today", "Today"], ["plan", "Plan"], ["progress", "Progress"], ["materials", "Materials"]], DOCK = NAV.slice(0, 3);
@@ -197,11 +197,11 @@ function Plan() {
 /* ---------- Materials ---------- */
 const STAGE = ["Reading", "Summary", "Cards", "Ready"];
 function Materials() {
-  const [tick, setTick] = useState(0), decks = useAsync(() => api("/decks"), [tick]), [file, setFile] = useState(null), [url, setUrl] = useState(""), [stage, setStage] = useState(-1), [err, setErr] = useState(""), [del, setDel] = useState(null), [busy, setBusy] = useState(false), [over, setOver] = useState(false);
+  const [tick, setTick] = useState(0), decks = useAsync(() => api("/decks"), [tick]), [file, setFile] = useState(null), [url, setUrl] = useState(""), [stage, setStage] = useState(-1), [err, setErr] = useState(""), [del, setDel] = useState(null), [busy, setBusy] = useState(false), [over, setOver] = useState(false), [retry, setRetry] = useState(null);
   useEffect(() => { const s = io();
-    s.on("job", e => { if (e.stage === "failed") { setErr(`${e.error || "The upload failed."} Check the file or link, then try again.`); setStage(-1); setTick(x => x + 1); } else { setStage({ stored: 0, summarising: 1, cards: 2, ready: 3 }[e.stage] ?? 0); if (e.stage === "ready") { setTick(x => x + 1); setFile(null); setUrl(""); } } });
+    s.on("job", e => { if (e.kind === "plan") return; if (e.stage === "retrying") return setRetry(e); setRetry(null); if (e.stage === "failed") { setErr(`${e.error || "The upload failed."} Check the file or link, then try again.`); setStage(-1); setTick(x => x + 1); } else { setStage({ stored: 0, summarising: 1, cards: 2, ready: 3 }[e.stage] ?? 0); if (e.stage === "ready") { setTick(x => x + 1); setFile(null); setUrl(""); } } });
     return () => s.disconnect(); }, []);
-  async function send(body) { setErr(""); setStage(0); try { await api("/upload", { method: "POST", body }); } catch (x) { setErr(x.message); setStage(-1); } }
+  async function send(body) { setErr(""); setRetry(null); setStage(0); try { await api("/upload", { method: "POST", body }); } catch (x) { setErr(x.message); setStage(-1); } }
   const drop = e => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f) setFile(f); }, working = stage >= 0 && stage < 3;
   async function remove() { setBusy(true); try { await api(`/decks/${del._id}`, { method: "DELETE" }); setDel(null); setTick(x => x + 1); } catch (x) { setErr(x.message); setDel(null); } setBusy(false); }
   return (<><div className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "72px" }}><section><Title m={44} x={72}>Materials</Title>
@@ -215,7 +215,7 @@ function Materials() {
     <section style={{ paddingTop: 12 }}><h2 className="lab acc">Progress of your uploads</h2>
       <div className="rl" style={{ marginTop: 10 }} role="list" aria-label="Upload stages">{STAGE.map((n, i) => <div key={n} role="listitem" className="E" aria-current={i === stage ? "step" : undefined} style={{ fontSize: ".6875rem" }}><span className={i === stage ? "lb hl" : "lb"} style={i === stage ? { margin: 0 } : undefined}>{i < stage || stage === 3 ? `${n} ✓` : n}</span></div>)}</div>
       <div className={"upl" + (stage === 3 ? " done" : "")} style={{ "--p": stage < 0 ? 0 : (stage + 1) / STAGE.length }} aria-hidden="true"><i className="fill" /><i className="mk" /></div>
-      <p className="small" role="status" style={{ marginTop: 8, minHeight: 24 }}>{stage < 0 ? "Nothing is being processed." : stage === 3 ? "Ready to review." : `Now: ${STAGE[stage].toLowerCase()}.`}{stage === 3 && <Stamp tone="acc" aria-hidden="true">Ready</Stamp>}</p>
+      <p className="small" role="status" style={{ marginTop: 8, minHeight: 24 }}>{stage < 0 ? "Nothing is being processed." : stage === 3 ? "Ready to review." : `Now: ${STAGE[stage].toLowerCase()}.`}{working && retry && ` ${retryLine(retry)}`}{stage === 3 && <Stamp tone="acc" aria-hidden="true">Ready</Stamp>}</p>
       {err && <Fail m={err} />}
       <div style={{ marginTop: 10 }}>{decks.loading ? <Load>Loading…</Load> : decks.error ? <Fail m={decks.error} /> : !decks.data.length ? <p className="small">Nothing here yet. Add a file or a link on the left.</p> :
         decks.data.map(d => { const ready = d.status === "ready", failed = d.status === "failed", cov = d.coverage;

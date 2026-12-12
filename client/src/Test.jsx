@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { io } from "socket.io-client";
 import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { useAsync, useGround, useStepFocus } from "./hooks.js";
 import { Certainty, Fail, Options, Strip } from "./parts.jsx"; import { Flag, Ticket, sz, plural } from "./ui.jsx"; import Feedback from "./Feedback.jsx";
-import { byTopic, fmt, summarise } from "./session.js";
+import { byTopic, fmt, retryLine, summarise } from "./session.js";
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
 import { answerPending, discardDraft, readDraft, resumeLine, writeDraft } from "./testdraft.js";
@@ -25,7 +26,7 @@ function Paper({ init, resumed }) {
   const { attempt, qs } = init;
   const pending = answerPending(init) ? init.log[init.i] : null; // an answer was given and its explanation was on screen when the page closed
   const [i, setI] = useState(init.i), [log, setLog] = useState(init.log), [step, setStep] = useState(pending ? "review" : "choose"), [pick, setPick] = useState(pending ? pending.chosen : null), [level, setLevel] = useState(pending ? pending.level : 0), [why, setWhy] = useState("");
-  const [busy, setBusy] = useState(false), [score, setScore] = useState(null), [err, setErr] = useState(""), [status, setStatus] = useState(resumed ? "Resumed where you stopped." : ""), certRef = useRef(), began = useRef(Date.now() - (init.elapsed || 0) * 1000), secs = () => (Date.now() - began.current) / 1000, latest = useRef();
+  const [busy, setBusy] = useState(false), [score, setScore] = useState(null), [err, setErr] = useState(""), [retry, setRetry] = useState(""), [status, setStatus] = useState(resumed ? "Resumed where you stopped." : ""), certRef = useRef(), began = useRef(Date.now() - (init.elapsed || 0) * 1000), secs = () => (Date.now() - began.current) / 1000, latest = useRef();
   const done = i >= qs.length, q = qs[i];
   useGround(done ? "crimson" : null);
   const head = useStepFocus(`${i}-${step}-${done}`);
@@ -41,10 +42,12 @@ function Paper({ init, resumed }) {
   const chooseType = id => setLog(l => l.map((x, k) => (k === l.length - 1 ? { ...x, errorType: id } : x)));
   async function cont(note) { if (note) { try { await api("/reflections", { method: "POST", json: { text: note } }); } catch { /* the answer is already kept on this device */ } } next(); }
   async function update() {
-    setBusy(true); setErr("");
+    setBusy(true); setErr(""); setRetry("");
+    const socket = io(); socket.on("job", e => { if (e.kind === "plan" && e.stage === "retrying") setRetry(retryLine(e)); });
     try { const res = await api("/test/submit", { method: "POST", json: { attempt, topics: byTopic(log), answers: log, elapsed: Math.round(secs()) } }); clearSavedTest();
       if (res?.score && res.score.rule !== "generic") { setScore(res.score); setBusy(false); } else location.hash = "#app/plan"; } // an exam rule has its own marks: show them before leaving
     catch (e) { if (e.status === 409) { clearSavedTest(); location.hash = "#app/plan"; return; } setErr(e.message); setBusy(false); } // 409: this same paper is already being saved
+    finally { socket.close(); setRetry(""); }
   }
   const exit = <div style={{ marginTop: 20 }}><button type="button" className="lk" onClick={toPractice}>{t("Save and exit test")}</button><p className="help" role="status" style={{ marginTop: 2 }}>{status}</p></div>;
 
@@ -56,6 +59,7 @@ function Paper({ init, resumed }) {
         : <p className="small" style={{ marginTop: 10 }}>Marks under this rule are calculated when you submit.</p>}
       {rule && <p className="small" style={{ marginTop: 6, maxWidth: 520 }}>{rule.line}</p>}
       <p className="sub" style={{ marginTop: 14, maxWidth: 520 }}>Your plan is rebuilt from your results across all papers. This can take a minute. Submitting again does not count this paper twice.</p>
+      <p className="small" role="status" style={{ marginTop: 8 }}>{retry}</p>
       {err && <div style={{ marginTop: 14 }}><Fail m={err} retry={update} /></div>}
       <div className="tk-wrap" style={{ marginTop: 22 }}>{score ? <Ticket href="#app/plan">Open my plan</Ticket> : <Ticket busy={busy} onClick={update}>{busy ? "Updating your plan…" : t("Update my plan")}</Ticket>}</div>
       <p style={{ marginTop: 16 }}><button type="button" className="lk" onClick={toPractice}>Back to Practice without updating</button></p></section>

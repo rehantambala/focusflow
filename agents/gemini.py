@@ -8,11 +8,13 @@ Settings (environment):
   FOCUSFLOW_MODEL         default gemini-3.8-flash
   GEMINI_VERTEX_EXPRESS   "true" if the key only works on Vertex AI Express mode (some keys beginning "AQ." do)
   GEMINI_API_BASE         optional; used by the tests to point at a stand-in server
+Retries and the fallback model are in retry.py.
 """
 import os
 from google import genai
 from google.genai import types
 from autogen_core.models import (AssistantMessage, ChatCompletionClient, CreateResult, ModelInfo, RequestUsage, SystemMessage, UserMessage)
+import retry
 
 MODEL = os.getenv("FOCUSFLOW_MODEL", "gemini-3.8-flash")
 KEY = lambda: os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or ""
@@ -41,10 +43,14 @@ def make_client() -> genai.Client:
     return genai.Client(api_key=KEY(), vertexai=EXPRESS() and not BASE(), http_options=http_options())
 
 
-def crew_llm():
-    """The CrewAI model object."""
+def crew_llm(job=None):
+    """The CrewAI model object. CrewAI has no hook for retries, so the one SDK call it makes is wrapped on this object's own client."""
     from crewai import LLM
-    return LLM(model=f"gemini/{MODEL}", api_key=KEY() or None, use_vertexai=EXPRESS() and not BASE(), client_params={"http_options": http_options()})
+    llm = LLM(model=f"gemini/{MODEL}", api_key=KEY() or None, use_vertexai=EXPRESS() and not BASE(), client_params={"http_options": http_options()})
+    models = llm._get_sync_client().models
+    send = models.generate_content
+    models.generate_content = lambda *, model, **kw: retry.run(lambda m: send(model=m, **kw), model, job)
+    return llm
 
 
 def _text(m) -> str:
@@ -55,7 +61,8 @@ def _text(m) -> str:
 class GeminiClient(ChatCompletionClient):
     """AutoGen model client for Gemini. Text in, text out; sampling settings are left at the model's defaults."""
 
-    def __init__(self, model: str = MODEL):
+    def __init__(self, model: str = MODEL, job=None):
+        self._job = job
         self._model, self._c, self._used = model, make_client(), RequestUsage(prompt_tokens=0, completion_tokens=0)
         self._info = ModelInfo(vision=False, function_calling=False, json_output=False, family="unknown", structured_output=False)
 
@@ -74,7 +81,8 @@ class GeminiClient(ChatCompletionClient):
 
     async def create(self, messages, *, tools=[], tool_choice="auto", json_output=None, extra_create_args={}, cancellation_token=None) -> CreateResult:
         system, contents = self._contents(messages)
-        r = await self._c.aio.models.generate_content(model=self._model, contents=contents, config=types.GenerateContentConfig(system_instruction=system))
+        config = types.GenerateContentConfig(system_instruction=system)
+        r = await retry.arun(lambda m: self._c.aio.models.generate_content(model=m, contents=contents, config=config), self._model, self._job)
         text = r.text or ""
         if not text:
             raise RuntimeError(f"Gemini returned no text ({getattr(r.candidates[0], 'finish_reason', 'unknown') if r.candidates else 'no candidates'}).")

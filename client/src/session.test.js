@@ -1,4 +1,4 @@
-import assert from "node:assert/strict"; import { fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, suggestError, verdictFlag, letter, ERROR_TYPES, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine } from "./session.js";
+import assert from "node:assert/strict"; import { fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, suggestError, verdictFlag, letter, ERROR_TYPES, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine, retryLine } from "./session.js";
 assert.deepEqual([1, 2, 3].map(l => mark(l, true)), [1, 2, 3]); assert.deepEqual([1, 2, 3].map(l => mark(l, false)), [0, -2, -6]);
 assert.deepEqual(GRADES.map(g => g.grade), [0, 1, 2, 3]); assert.deepEqual(GRADES.map(g => g.label), ["Again", "Hard", "Good", "Easy"]); assert.deepEqual([0, 1, 2, 3].map(recalled), [false, true, true, true]);
 const log = [{ topic: "A", level: 3, right: true }, { topic: "A", level: 3, right: false }, { topic: "B", level: 1, right: false }, { topic: "B", level: 2, right: true }];
@@ -44,3 +44,7 @@ assert.deepEqual(byTopic([{ topic: "T", level: 0, right: false }]), [{ topic: "T
 assert.equal(confidenceLine({ days: 7, answers: 12, stated: 10, certainMisses: 2, sureMisses: 5 }), "In the last 7 days you stated how sure you were on 10 answers of 12. 2 answers you marked Certain were incorrect. Counting Fairly sure as well, 5 were incorrect.");
 assert.equal(confidenceLine({ days: 7, answers: 1, stated: 1, certainMisses: 1, sureMisses: 1 }), "In the last 7 days you stated how sure you were on 1 answer of 1. 1 answer you marked Certain was incorrect.");
 assert.equal(confidenceLine({ days: 7, answers: 3, stated: 3, certainMisses: 0, sureMisses: 0 }), "In the last 7 days you stated how sure you were on 3 answers of 3. None of the answers you marked Certain was incorrect.");
+
+
+// The retry line states the attempt.
+assert.equal(retryLine({ attempt: 3, of: 8 }), "The model is busy: retrying, attempt 3 of 8.");
