@@ -28,3 +28,4 @@ A row with no proof is marked UNVERIFIED. Stand-in tests show that the code beha
 | F10 | Flutter offline flashcards and daily nudges | deferred | UNVERIFIED (no code; deferred by the owner) | 2026-12-12 |
 | U1 | Lecture notes become flashcards so revision takes minutes | built but unconfirmed | `scripts/e2e_live.mjs` shows notes becoming cards; the time taken to revise is UNVERIFIED | 2026-12-12 |
 | U2 | A plan that adapts when I miss a day | done | `server/tests/planner.test.mjs`, `server/tests/planroutes.test.mjs`, `tests/browser/studyplan.py`; a real missed day was simulated in tests, not lived through | 2026-12-12 |
+| X1 | Explain my plan: a two-turn AutoGen exchange on request | built but unconfirmed | `agents/tests/test_service.py`, `server/tests/planroutes.test.mjs` (stand-in model; not run with the real model or seen in a browser) | 2026-12-12 |

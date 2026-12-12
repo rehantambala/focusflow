@@ -147,6 +147,14 @@ def safe_figures(topics) -> list[dict]:
     return out
 
 
+def safe_days(days) -> list[dict]:
+    """The first days of the computed timetable, rebuilt from known keys."""
+    rows = lambda v, n: [x for x in (v if isinstance(v, list) else [])[:n] if isinstance(x, dict)]
+    return [{"date": text(d.get("date"), 10), "minutes": count(d.get("minutes"), 0, 1440),
+             "tasks": [{"topic": text(t.get("topic"), 120), "kind": text(t.get("kind"), 8), "minutes": count(t.get("minutes"), 0, 1440)}
+                       for t in rows(d.get("tasks"), 6)]} for d in rows(days, 7)]
+
+
 def short_note(v) -> str:
     return " ".join(text(v, 600).split()[:NOTE_WORDS])
 
