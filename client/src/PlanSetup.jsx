@@ -1,0 +1,59 @@
+import { useState } from "react";
+import { api, session } from "./api.js"; import { useAsync } from "./hooks.js"; import { Fail } from "./parts.jsx"; import { Skeleton, Ticket } from "./ui.jsx";
+import DatePicker from "./ui/DatePicker.jsx";
+import { DEADLINES, RATINGS, figures, modeOf, rebuildBody, verdict } from "./planform.js";
+
+// Hours needed, hours available, the shortfall, and what was left out and why.
+export function Feasibility({ report }) {
+  if (!report) return null;
+  return (<section className="feas" aria-label="Does it fit?"><h2 className="lab acc">Does it fit?</h2>
+    <p className={report.shortfallHours > 0 ? "feas-short" : undefined}>{verdict(report)}</p>
+    <dl className="feas-figures">{figures(report).map(([k, v]) => <div key={k}><dt className="small">{k}</dt><dd className="N">{v}</dd></div>)}</dl>
+    {report.deferred.length > 0 && <details><summary className="lk">Topics left out ({report.deferred.length})</summary>
+      <ul className="feas-list">{report.deferred.map(d => <li key={d.id}><strong>{d.topic}</strong> <span className="small">{d.reason}</span></li>)}</ul></details>}
+    <p className="small">The hours a topic needs are our estimate, not a measured figure. Change them in Settings.</p></section>);
+}
+
+function Chapters({ syllabus, ratings, onRate }) {
+  const s = useAsync(() => api(`/syllabus/${syllabus}`), [syllabus]);
+  if (s.loading) return <Skeleton label="Loading the chapters…" />; if (s.error) return <Fail m={s.error} />;
+  const subjects = [...new Set(s.data.units.map(u => u.subject))];
+  const name = k => s.data.subjects?.find(x => x.id === k)?.name || k;
+  return (<div><h3 className="lab">Rate your chapters</h3><p className="small">0 is not studied, 3 is confident. Each choice is saved as you make it.</p>
+    {subjects.map(k => <details key={k} className="chapters"><summary className="lk">{name(k)}</summary>
+      {s.data.units.filter(u => u.subject === k).map(u => <div key={u.id} className="chapter" role="group" aria-label={u.title}><span>{u.title}</span>
+        <span className="rate">{RATINGS.map(([v, l]) => <button type="button" key={v} aria-pressed={(ratings[u.id] ?? 0) === v} aria-label={`${v}: ${l}`} title={l} onClick={() => onRate(u.id, v)}>{v}</button>)}</span></div>)}</details>)}</div>);
+}
+
+export default function PlanSetup({ onBuilt }) {
+  const s = useAsync(() => api("/plan/settings"), []);
+  if (s.loading) return <Skeleton label="Loading your study plan…" />; if (s.error) return <Fail m={s.error} />;
+  return <Form saved={s.data} onBuilt={onBuilt} />;
+}
+
+function Form({ saved, onBuilt }) {
+  const [form, setForm] = useState({ syllabus: saved.syllabus, mode: modeOf(saved), at: saved.at ? localValue(saved.at) : "", amount: saved.within?.days ?? saved.within?.hours ?? "", unit: saved.within?.hours ? "hours" : "days", hoursPerDay: saved.hoursPerDay, hoursPerTopic: saved.hoursPerTopic });
+  const [ratings, setRatings] = useState(saved.ratings), [report, setReport] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [msg, setMsg] = useState("");
+  const set = k => v => setForm(f => ({ ...f, [k]: v?.target ? v.target.value : v }));
+  async function rate(id, v) { const before = ratings; setErr(""); setRatings({ ...ratings, [id]: v }); try { await api("/plan/ratings", { method: "PUT", json: { ratings: { [id]: v } } }); } catch (e) { setRatings(before); setErr(e.message); } }
+  async function build() { setErr(""); setMsg(""); setBusy(true);
+    try { const d = await api("/plan/rebuild", { method: "POST", json: rebuildBody(form) }); setReport(d.feasibility); setMsg("Your plan is built."); onBuilt?.(d); } catch (e) { setErr(e.message); }
+    setBusy(false); }
+  const choose = (cur, opts, on, label) => <div className="ops" role="group" aria-label={label}>{opts.map(([v, l]) => <button type="button" key={v} className="op" aria-pressed={cur === v} onClick={() => on(v)}><span className="t">{l}</span></button>)}</div>;
+  return (<div className="stack" style={{ "--g": "18px" }}>
+    <div><h3 className="lab">Syllabus</h3>{choose(form.syllabus, [...saved.syllabuses.map(x => [x.id, x.label]), ["none", "None: use the topics in my material"]], set("syllabus"), "Syllabus")}</div>
+    <div><h3 className="lab">Work towards</h3>{choose(form.mode, DEADLINES, set("mode"), "Deadline")}
+      {form.mode === "at" && <div className="field" style={{ marginTop: 12 }}><label className="fd" htmlFor="pat">Exam date and time</label><DatePicker id="pat" value={form.at} onChange={set("at")} withTime lang={session.user()?.language} /></div>}
+      {form.mode === "within" && <div className="row" style={{ marginTop: 12, alignItems: "flex-end" }}><div className="field" style={{ width: 120 }}><label className="fd" htmlFor="pwn">Within</label><input id="pwn" className="in" type="number" min="1" inputMode="numeric" value={form.amount} onChange={set("amount")} /></div>
+        <div className="rate" role="group" aria-label="Hours or days">{["hours", "days"].map(u => <button type="button" key={u} aria-pressed={form.unit === u} onClick={() => set("unit")(u)}>{u}</button>)}</div></div>}</div>
+    <div className="row" style={{ gap: 24 }}><div className="field"><label className="fd" htmlFor="phd">Study hours a day</label><input id="phd" className="in" type="number" min="0.5" max="16" step="0.5" value={form.hoursPerDay} onChange={set("hoursPerDay")} aria-describedby="pest" /></div>
+      <div className="field"><label className="fd" htmlFor="pht">Hours a topic needs</label><input id="pht" className="in" type="number" min="0.5" max="50" step="0.5" value={form.hoursPerTopic} onChange={set("hoursPerTopic")} aria-describedby="pest" /></div></div>
+    <p className="small" id="pest">{saved.defaults.hoursPerDay} hours a day and {saved.defaults.hoursPerTopic} hours a topic are our estimates. Change them to suit you.</p>
+    {saved.syllabuses.some(x => x.id === form.syllabus) && <Chapters key={form.syllabus} syllabus={form.syllabus} ratings={ratings} onRate={rate} />}
+    <div className="tk-wrap"><Ticket busy={busy} onClick={build}>{busy ? "Building…" : "Build my plan"}</Ticket></div>
+    <div role="status" className="small">{msg}</div>{err && <Fail m={err} />}
+    <Feasibility report={report} /></div>);
+}
+
+// An ISO moment as the local "YYYY-MM-DDTHH:MM" the date picker works with.
+function localValue(iso) { const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }

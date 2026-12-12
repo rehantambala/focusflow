@@ -5,7 +5,7 @@ import { OAuth2Client } from "google-auth-library"; import { extractText, getDoc
 import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./fsrs.js"; import { ruleFor, scoreTest } from "./exams.js"; import { confidenceSummary, isLevel } from "./confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./security.js";
-import { MongoStore } from "./ratestore.js"; import { PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./syllabus.js";
+import { MongoStore } from "./ratestore.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./syllabus.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
 const prod = process.env.NODE_ENV === "production", TEST = process.env.FOCUSFLOW_TEST === "1"; // TEST: tests import the app without a port or a database
@@ -68,7 +68,7 @@ const s3 = S3_BUCKET ? new S3Client({ region: process.env.AWS_REGION || "ap-sout
 
 const User = mongoose.model("User", new mongoose.Schema({ email: { type: String, unique: true, required: true, lowercase: true, trim: true }, hash: String,
   emailVerified: { type: Boolean, default: false }, tokenVersion: { type: Number, default: 0 }, // emailVerified: set only when Google has confirmed the address
-  name: String, examDate: Date, exam: String, selfRatings: Array, language: { type: String, default: "English" }, plan: Object, timezone: String, reflections: [{ text: String, at: { type: Date, default: Date.now } }] }));
+  name: String, examDate: Date, exam: String, selfRatings: Array, planSettings: Object, language: { type: String, default: "English" }, plan: Object, timezone: String, reflections: [{ text: String, at: { type: Date, default: Date.now } }] }));
 const Deck = mongoose.model("Deck", new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
   outline: Array, mcqs: Array, status: String, fileKey: String, coverage: Object,
   cards: [{ topic: String, q: String, a: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
@@ -188,10 +188,10 @@ const SYLLABUS_FOR = { JEE: "jee_main.2027", GATE: "gate_cs.2027" };
 const materialTopics = decks => [...new Set(decks.flatMap(d => d.cards.map(c => c.topic)))].filter(Boolean).map(t => ({ id: t, name: t, weight: null }));
 async function draft(me, input = {}) {
   const syllabus = input.syllabus || SYLLABUS_FOR[me.exam] || "material", timezone = me.timezone || "Asia/Kolkata";
-  const topics = syllabus === "material" ? materialTopics(await Deck.find({ user: me._id, status: "ready" })) : loadSyllabus(syllabus).units;
+  const topics = syllabus === "material" || syllabus === "none" ? materialTopics(await Deck.find({ user: me._id, status: "ready" })) : loadSyllabus(syllabus).units;
   const deadline = input.deadline || me.examDate; if (!deadline) return null;
   const mastery = masteryFrom(topics, await Result.find({ user: me._id }).lean(), Object.fromEntries(me.selfRatings || []));
-  return buildPlan(topics, mastery, new Date(), deadline, { timezone, studied: Object.fromEntries(input.studied || []), ...(input.hoursPerDay && { hoursPerDay: input.hoursPerDay }) });
+  return buildPlan(topics, mastery, new Date(), deadline, { timezone, studied: Object.fromEntries(input.studied || []), ...(input.hoursPerDay && { hoursPerDay: input.hoursPerDay }), ...(input.hoursPerTopic && { hoursPerTopic: input.hoursPerTopic }) });
 }
 // A plan made again from what remains. Days marked complete count as studied; a change the learner made to today or a later day is kept;
 // an earlier day that was not completed is simply planned again, so nothing is ever shown as overdue.
@@ -202,9 +202,22 @@ async function replan(me, input) {
   const changed = new Map((old?.days || []).filter(d => d.status && d.date >= today).map(d => [d.date, d]));
   return { source: "planner", builtOn: today, weakTopics: [], days: out.days.map(d => changed.get(d.date) || d), feasibility: out.feasibility, input: next };
 }
+// What the learner chose in Settings. A date-time or goal that has passed is dropped, and the plan is worked back from the exam date again.
+const chosen = me => { const s = me.planSettings || {}, deadline = s.deadline && new Date(s.deadline.at) > new Date() ? s.deadline : null;
+  return { syllabus: s.syllabus, hoursPerDay: s.hoursPerDay, hoursPerTopic: s.hoursPerTopic, deadline }; };
+const planInput = me => (me.plan?.source === "planner" ? { ...me.plan.input, deadline: chosen(me).deadline } : chosen(me));
+// At most 60 words from the model about figures worked out in code. It cannot change the plan, and the plan does not depend on it succeeding.
+const NOTE_WORDS = 60;
+async function studyNote(me, topics, retrying) {
+  if (!topics.length) return undefined;
+  try { const out = await agents("/explain", { language: me.language, topics: topics.slice(0, 8) }, { uid: String(me._id), retrying });
+    return String(out?.note || "").split(/\s+/).filter(Boolean).slice(0, NOTE_WORDS).join(" ") || undefined;
+  } catch (e) { console.warn("study note not written:", e.message); return undefined; }
+}
 async function currentPlan(me) {
   if (me?.plan?.source !== "planner" || me.plan.builtOn >= localDate(me.timezone)) return;
-  const next = await replan(me, me.plan.input || {}); if (!next) return; // no deadline left to plan towards: the stored plan stays
+  const next = await replan(me, me.plan.input || {}); if (!next) return;
+  Object.assign(next, { note: me.plan.note, weakTopics: me.plan.weakTopics || [] }); // no deadline left to plan towards: the stored plan stays
   me.plan = next; await me.save();
 }
 // force: the exam date changed, so a plan built for the old date (an agent's, or one the learner edited) no longer fits and is replaced by a new starter plan.
@@ -325,7 +338,7 @@ const DUE_SHOWN = 40; // one day's worth: a long absence must not turn into a pi
 app.get("/api/today", guard, async (q, r) => { const me = await User.findById(q.uid); await currentPlan(me); const d = localDate(me.timezone);
   const due = (await Deck.find({ user: q.uid, status: "ready" })).flatMap(k => k.cards.filter(c => c.due <= new Date()).map(c => ({ deck: k.id, id: c.id, q: c.q, a: c.a, topic: c.topic, at: +c.due })))
     .sort((a, b) => a.at - b.at).slice(0, DUE_SHOWN).map(({ at, ...c }) => c);
-  r.json({ day: me.plan?.days?.find(x => x.date === d) || null, due }); });
+  r.json({ day: me.plan?.days?.find(x => x.date === d) || null, due, source: me.plan?.source || null, feasibility: me.plan?.feasibility || null }); });
 app.post("/api/review", guard, async (q, r) => { const { deck, card, grade, certainty = 0 } = q.body; // grade 0 again, 1 hard, 2 good, 3 easy
   if (!oid(deck) || !oid(card) || !validGrade(grade) || ![0, 1, 2, 3].includes(certainty)) return r.status(400).json({ error: "That review could not be read." });
   const k = await Deck.findOne({ _id: deck, user: q.uid }), c = k?.cards.id(card); if (!c) return r.sendStatus(404);
@@ -389,20 +402,36 @@ app.post("/api/plan/initial", guard, async (q, r) => { const me = await User.fin
 app.get("/api/plan", guard, async (q, r) => { const me = await User.findById(q.uid); await currentPlan(me); r.json(me.plan || null); });
 const NO_DEADLINE = { error: "Set your exam date first, or give a goal such as 6 hours." };
 // The planner's routes. No model is called, so a rebuild costs nothing beyond the ordinary request limit.
-app.post("/api/plan/rebuild", guard, async (q, r) => { const { within, hoursPerDay, syllabus, selfRatings } = q.body;
-  if (syllabus !== undefined && syllabus !== "material" && !SYLLABUS_IDS.includes(syllabus)) return r.status(400).json({ error: "Choose one of the listed syllabuses." });
-  if (hoursPerDay !== undefined && !(typeof hoursPerDay === "number" && hoursPerDay >= 0.5 && hoursPerDay <= 16)) return r.status(400).json({ error: "Give between half an hour and 16 hours a day." });
-  const ratings = selfRatings === undefined ? null : selfRatings && typeof selfRatings === "object" && !Array.isArray(selfRatings) ? Object.entries(selfRatings) : false;
-  if (ratings === false || ratings?.length > 200 || ratings?.some(([k, v]) => k.length > 120 || ![0, 1, 2, 3].includes(v))) return r.status(400).json({ error: "Rate each chapter from 0 to 3." });
+const number = (v, lo, hi) => typeof v === "number" && v >= lo && v <= hi;
+const ratingList = v => { if (v === undefined) return null; if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const list = Object.entries(v); return list.length > 200 || list.some(([k, x]) => k.length > 120 || ![0, 1, 2, 3].includes(x)) ? false : list; };
+const BAD_RATING = { error: "Rate each chapter from 0 to 3." };
+const addRatings = (me, list) => { me.selfRatings = [...new Map([...(me.selfRatings || []), ...list])]; };
+app.post("/api/plan/rebuild", guard, async (q, r) => { const { within, at, hoursPerDay, hoursPerTopic, syllabus, selfRatings } = q.body;
+  if (syllabus !== undefined && !["material", "none", ...SYLLABUS_IDS].includes(syllabus)) return r.status(400).json({ error: "Choose one of the listed syllabuses." });
+  if (hoursPerDay !== undefined && !number(hoursPerDay, 0.5, 16)) return r.status(400).json({ error: "Give between half an hour and 16 hours a day." });
+  if (hoursPerTopic !== undefined && !number(hoursPerTopic, 0.5, 50)) return r.status(400).json({ error: "Give between half an hour and 50 hours a topic." });
+  const ratings = ratingList(selfRatings); if (ratings === false) return r.status(400).json(BAD_RATING);
   const me = await User.findById(q.uid);
   try {
-    let deadline = null; if (within !== undefined) { const x = resolveDeadline({ within }, new Date()); deadline = { at: x.at.toISOString(), hourly: x.hourly }; }
+    let deadline = null;
+    if (within !== undefined) { const x = resolveDeadline({ within }, new Date()); deadline = { at: x.at.toISOString(), hourly: x.hourly }; }
+    else if (at !== undefined) { const x = resolveDeadline(String(at), new Date()); if (x.at <= new Date()) return r.status(400).json({ error: "Choose a date and time that are still to come." }); deadline = { at: x.at.toISOString(), hourly: false }; }
     if (!deadline && !me.examDate) return r.status(400).json(NO_DEADLINE);
-    if (ratings) { me.selfRatings = ratings; await me.save(); }
-    const next = await replan(me, { syllabus, hoursPerDay, deadline, studied: me.plan?.source === "planner" ? me.plan.input?.studied : [] });
+    if (ratings) addRatings(me, ratings);
+    me.planSettings = { syllabus, hoursPerDay, hoursPerTopic, deadline, within: within ?? null, at: at ?? null };
+    const next = await replan(me, { syllabus, hoursPerDay, hoursPerTopic, deadline, studied: me.plan?.source === "planner" ? me.plan.input?.studied : [] });
     if (!next.feasibility.topics) return r.status(400).json({ error: "Add some study material first, so the plan has topics to schedule." });
     me.plan = next; await me.save(); r.json({ days: next.days, feasibility: next.feasibility });
   } catch (e) { if (e instanceof PlannerError) return r.status(400).json({ error: e.message }); throw e; } });
+// What Settings shows: the saved choices, the syllabuses there are, and our default estimates.
+app.get("/api/plan/settings", guard, async (q, r) => { const me = await User.findById(q.uid), s = me.planSettings || {};
+  r.json({ syllabus: s.syllabus || SYLLABUS_FOR[me.exam] || "none", within: s.within || null, at: s.at || null, hoursPerDay: s.hoursPerDay || DEFAULTS.hoursPerDay, hoursPerTopic: s.hoursPerTopic || DEFAULTS.hoursPerTopic,
+    defaults: { hoursPerDay: DEFAULTS.hoursPerDay, hoursPerTopic: DEFAULTS.hoursPerTopic }, ratings: Object.fromEntries(me.selfRatings || []), syllabuses: SYLLABUS_IDS.map(id => ({ id, label: `${loadSyllabus(id).exam} ${loadSyllabus(id).year}` })) }); });
+app.put("/api/plan/ratings", guard, async (q, r) => { const ratings = ratingList(q.body.ratings); if (!ratings) return r.status(400).json(BAD_RATING);
+  const me = await User.findById(q.uid); addRatings(me, ratings); await me.save(); r.json({ ok: true }); });
+app.get("/api/syllabus/:id", guard, async (q, r) => { if (!SYLLABUS_IDS.includes(q.params.id)) return r.sendStatus(404);
+  const s = loadSyllabus(q.params.id); r.json({ id: q.params.id, exam: s.exam, subjects: s.subjects, units: s.units.map(u => ({ id: u.id, subject: u.subject, title: u.title })) }); });
 app.get("/api/plan/feasibility", guard, async (q, r) => { const me = await User.findById(q.uid);
   const out = await draft(me, me.plan?.source === "planner" ? me.plan.input : {}); if (!out) return r.status(400).json(NO_DEADLINE); r.json(out.feasibility); });
 // Complete, defer, shorten or skip one day. The change is made by planday.js, in code, never by an agent.
@@ -422,12 +451,12 @@ app.post("/api/test/submit", guard, planLimit, async (q, r) => { const attempt =
     const stored = await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers, marked.extra);
     const { questions: _perQuestion, ...total } = marked.score;
     if (stored === "stored") await Score.updateOne({ user: me._id, attempt }, { $setOnInsert: { ...total, exam: me.exam, user: me._id, attempt, seconds: seconds(q.body.elapsed), at: new Date() } }, { upsert: true });
-    const read = await readAnswers(me._id);
     const all = await Result.aggregate([{ $match: { user: me._id } }, { $group: { _id: "$topic", correct: { $sum: "$correct" }, total: { $sum: "$total" }, confidentWrong: { $sum: "$confidentWrong" } } }]);
-    me.plan = { source: "agents", ...await agents("/plan", { examDate: me.examDate.toISOString().slice(0, 10), today: localDate(me.timezone), language: me.language,
-      topics: all.map(a => ({ topic: a._id, correct: a.correct, total: a.total, confidentWrong: a.confidentWrong, ...(read.topics[a._id] || {}) })), notes: (me.reflections || []).slice(-3).map(x => x.text) },
-      { uid: q.uid, retrying: n => io.to(String(q.uid)).emit("job", { kind: "plan", stage: "retrying", ...n }) }) };
-    await me.save(); if (attempt) await Score.updateOne({ user: me._id, attempt }, { $set: { planned: true } });
+    const weak = all.filter(a => a.total >= 3 && a.correct / a.total < 0.6).map(a => ({ topic: a._id, attempts: a.total, correct: a.correct, accuracy: a.correct / a.total, confidentErrors: a.confidentWrong || 0 })).sort((a, b) => a.accuracy - b.accuracy);
+    // The timetable is rebuilt in code (planner.js). The model may only add a short note about the figures.
+    const next = await replan(me, planInput(me));
+    next.weakTopics = weak; next.note = await studyNote(me, weak, n => io.to(String(q.uid)).emit("job", { kind: "plan", stage: "retrying", ...n }));
+    me.plan = next; await me.save(); if (attempt) await Score.updateOne({ user: me._id, attempt }, { $set: { planned: true } });
     r.json({ ...me.plan, score: stored === "stored" ? { ...total, line: marked.rule.line } : null });
   } catch (e) { r.status(e instanceof UserError ? 502 : 500).json({ error: shown(e, "The test could not be saved or the plan could not be rebuilt. Try again.") }); }
   finally { release(); } });

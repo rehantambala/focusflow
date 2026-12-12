@@ -37,7 +37,7 @@ Result.exists = async f => { rec("Result.exists", f); if (slow) await new Promis
 Result.insertMany = async l => { rec("Result.insertMany", l); if (insertFails) throw insertFails; l.forEach(x => storedAttempts.add(x.attempt)); }; Attempt.insertMany = async l => rec("Attempt.insertMany", l);
 Result.createIndexes = async () => rec("Result.createIndexes"); let planned = new Set(); Score.updateOne = async (...a) => { rec("Score.updateOne", ...a); if (a[1]?.$set?.planned) planned.add(a[0].attempt); }; Score.exists = async f => (planned.has(f.attempt) ? { _id: 1 } : null);
 Attempt.find = () => q([]); Result.aggregate = async () => [];
-AgentCall.create = async d => rec("AgentCall.create", d); AgentCall.findOne = () => ({ sort: () => ({ lean: async () => null }) }); AgentCall.find = () => ({ select: () => ({ lean: async () => [] }) }); AgentCall.updateMany = async () => ({}); AgentCall.deleteMany = async f => rec("AgentCall.deleteMany", f); Score.deleteMany = async f => rec("Score.deleteMany", f);
+Result.find = () => ({ lean: async () => [] }); AgentCall.create = async d => rec("AgentCall.create", d); AgentCall.findOne = () => ({ sort: () => ({ lean: async () => null }) }); AgentCall.find = () => ({ select: () => ({ lean: async () => [] }) }); AgentCall.updateMany = async () => ({}); AgentCall.deleteMany = async f => rec("AgentCall.deleteMany", f); Score.deleteMany = async f => rec("Score.deleteMany", f);
 const reset = () => { planned = new Set(); calls.length = 0; googleReply = null; storedAttempts = new Set(); slow = 0; insertFails = null; };
 
 let base;
@@ -386,8 +386,8 @@ test("results are keyed by a unique index that is built on purpose, not by accid
 test("the test route answers a duplicate in flight with 409 and shows only messages meant for the learner", async () => {
   const { t } = sessionFor({ examDate: new Date(Date.now() + 30 * 864e5) }); reset(); slow = 150; const body = { attempt: "mock-1", topics: [{ topic: "Kinetics", correct: 1, total: 4 }], answers: [] };
   const both = await Promise.all([call("POST", "/api/test/submit", { token: t, json: body }), call("POST", "/api/test/submit", { token: t, json: body })]);
-  assert.deepEqual(both.map(x => x.status).sort(), [409, 502], "one request goes on (and fails here only because no agents service is running); the other is refused");
-  assert.match(both.find(x => x.status === 502).body.error, /agents service could not be reached/); assert.equal(seen("Result.insertMany").length, 1);
+  assert.deepEqual(both.map(x => x.status).sort(), [200, 409], "one request goes on, with no agents service running; the other is refused");
+  assert.equal(both.find(x => x.status === 200).body.source, "planner"); assert.equal(seen("Result.insertMany").length, 1);
   slow = 0; insertFails = new Error("MongoServerError: connection <10.0.0.5:27017> secret_host closed"); const leak = await call("POST", "/api/test/submit", { token: t, json: { ...body, attempt: "mock-2" } });
   assert.equal(leak.status, 500); assert.doesNotMatch(JSON.stringify(leak.body), /Mongo|10\.0\.0\.5|secret_host/); assert.match(leak.body.error, /Try again/);
 });
@@ -454,20 +454,33 @@ test("the profile names the marking rule for the learner's exam", async () => {
   }
 });
 
-test("a paper saved after a reload is submitted once; a second submit is refused with 409, and a failed plan can be retried", async () => {
+test("a paper saved after a reload is submitted once; a second submit is refused with 409, and the plan does not depend on the model", async () => {
   const { t } = sessionFor({ examDate: new Date(Date.now() + 30 * 864e5) }); reset();
-  const real = globalThis.fetch; let plans = 0, failPlan = true;
-  globalThis.fetch = async (url, opt) => { if (!String(url).includes("/plan")) return real(url, opt); plans++; return failPlan ? new Response("{}", { status: 500 }) : new Response(JSON.stringify({ days: [] }), { status: 200, headers: { "content-type": "application/json" } }); };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, opt) => (String(url).includes("/explain") ? new Response("{}", { status: 500 }) : real(url, opt));
   try {
     const body = { attempt: "resume-1", elapsed: 754.9, topics: [{ topic: "Kinetics", correct: 1, total: 1 }], answers: [{ topic: "Kinetics", level: 2, right: true, kind: "recall" }] };
-    const first = await call("POST", "/api/test/submit", { token: t, json: body }); assert.notEqual(first.status, 200, "the plan could not be built, so the paper is not finished");
+    const first = await call("POST", "/api/test/submit", { token: t, json: body }); assert.equal(first.status, 200, "the plan is made in code, so a paper is finished even when the model fails");
+    assert.equal(first.body.source, "planner"); assert.equal(first.body.note, undefined);
     assert.equal(seen("Result.insertMany").length, 1); assert.equal(seen("Score.updateOne")[0].args[1].$setOnInsert.seconds, 754, "the time spent is kept with the marks");
-    failPlan = false; const retry = await call("POST", "/api/test/submit", { token: t, json: body }); assert.equal(retry.status, 200, "a retry builds the plan");
-    assert.equal(seen("Result.insertMany").length, 1, "the answers are not stored twice"); assert.equal(plans, 2);
-    const again = await call("POST", "/api/test/submit", { token: t, json: body }); assert.equal(again.status, 409); assert.equal(again.body.submitted, true); assert.equal(plans, 2, "no third plan is built");
+    const again = await call("POST", "/api/test/submit", { token: t, json: body }); assert.equal(again.status, 409); assert.equal(again.body.submitted, true);
     const other = await call("POST", "/api/test/submit", { token: t, json: { ...body, attempt: "resume-2", elapsed: -5 } }); assert.equal(other.status, 200, "another paper is its own attempt");
     assert.equal(seen("Score.updateOne").find(c => c.args[0].attempt === "resume-2" && c.args[1].$setOnInsert).args[1].$setOnInsert.seconds, undefined, "a negative time is dropped");
   } finally { globalThis.fetch = real; }
+});
+
+test("after a mock test the plan is made in code; the model adds at most 60 words and cannot change a day", async () => {
+  const real = globalThis.fetch, aggregate = Result.aggregate; let sent;
+  Result.aggregate = async () => [{ _id: "Kinetics", correct: 0, total: 3, confidentWrong: 2 }];
+  globalThis.fetch = async (url, opt) => { if (!String(url).includes("/explain")) return real(url, opt); sent = JSON.parse(opt.body);
+    return new Response(JSON.stringify({ note: Array(90).fill("word").join(" "), days: [{ date: "2000-01-01", minutes: 999, tasks: [] }] }), { status: 200, headers: { "content-type": "application/json" } }); };
+  try {
+    const { t } = sessionFor({ exam: "JEE", examDate: new Date(Date.now() + 40 * 864e5) });
+    const r = await call("POST", "/api/test/submit", { token: t, json: { attempt: "note-1", topics: [], answers: [] } });
+    assert.equal(r.status, 200); assert.equal(r.body.source, "planner"); assert.equal(r.body.note.split(" ").length, 60);
+    assert.ok(r.body.days.length > 30 && r.body.days.every(d => d.date > "2000-01-01" && d.minutes <= 180), "the days are the planner's");
+    assert.deepEqual(sent.topics[0], { topic: "Kinetics", attempts: 3, correct: 0, accuracy: 0, confidentErrors: 2 });
+  } finally { globalThis.fetch = real; Result.aggregate = aggregate; }
 });
 
 test("the confidence figures come from stored attempts, and an answer without a level is kept as not stated", async () => {
@@ -485,7 +498,7 @@ test("the confidence figures come from stored attempts, and an answer without a 
 test("a confidence outside 0 to 3 is refused on a review and cleaned on a paper", async () => {
   const { t, u } = sessionFor({ examDate: new Date(Date.now() + 30 * 864e5) }); reset();
   for (const certainty of [4, -1, 1.5, "3", null]) { const r = await call("POST", "/api/review", { token: t, json: { deck: hex(), card: hex(), grade: 2, certainty } }); assert.equal(r.status, 400, String(certainty)); }
-  const real = globalThis.fetch; globalThis.fetch = async (url, o) => (String(url).includes("/plan") ? new Response(JSON.stringify({ days: [] }), { status: 200, headers: { "content-type": "application/json" } }) : real(url, o));
+  const real = globalThis.fetch; globalThis.fetch = async (url, o) => (String(url).includes("/explain") ? new Response(JSON.stringify({ days: [] }), { status: 200, headers: { "content-type": "application/json" } }) : real(url, o));
   try {
     const answers = [{ topic: "K", level: 9, right: true, kind: "recall" }, { topic: "K", level: 3, right: false, kind: "recall" }, { topic: "K", level: 0, right: true, kind: "recall" }];
     const r = await call("POST", "/api/test/submit", { token: t, json: { attempt: "conf-1", topics: [{ topic: "K", correct: 2, total: 3 }], answers } }); assert.equal(r.status, 200);

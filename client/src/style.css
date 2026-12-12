@@ -544,3 +544,17 @@ html[data-nav=theme]::view-transition-old(root),html[data-nav=theme]::view-trans
 @keyframes ff-sky-star-in{from{opacity:0;transform:scale(.2) rotate(-45deg)}to{opacity:1;transform:scale(1) rotate(0)}}
 @keyframes ff-sky-star-out{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(.2) rotate(45deg)}}
 @keyframes ff-sky-border{0%{transform:translateY(100%)}15%,85%{transform:translateY(0)}100%{transform:translateY(100%)}}
+
+/* ---------- Study plan: feasibility, chapter ratings ---------- */
+.feas{display:grid;gap:10px}
+.feas-short{font-weight:700;border-left:6px solid var(--accent);padding-left:12px}
+.feas-figures{display:flex;flex-wrap:wrap;gap:8px 32px;margin:0}
+.feas-figures dd{margin:0;font-size:2rem;line-height:1.1}
+.feas-list{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:8px}
+.chapters{border-bottom:2px solid var(--line, var(--ink));padding:4px 0}
+.chapters summary,.feas summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+.chapter{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px 0}
+.chapter>span:first-child{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
+.rate{display:flex;gap:4px}
+.rate button{min-width:44px;min-height:44px;border:2px solid var(--line, var(--ink));background:transparent;color:var(--ink);font:inherit;cursor:pointer}
+.rate button[aria-pressed="true"]{background:var(--hl);color:var(--on-hl);font-weight:700}

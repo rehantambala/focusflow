@@ -197,5 +197,23 @@ def safe_topics(topics) -> list[dict]:
     return out
 
 
+NOTE_WORDS = 60
+
+
+def safe_figures(topics) -> list[dict]:
+    """The computed figures sent to be explained, rebuilt from known keys."""
+    out = []
+    for t in (topics if isinstance(topics, list) else [])[:8]:
+        if isinstance(t, dict) and text(t.get("topic"), 120):
+            total = count(t.get("attempts"), 0, 100000)
+            out.append({"topic": text(t.get("topic"), 120), "attempts": total, "correct": count(t.get("correct"), 0, total),
+                        "accuracy": ratio(t.get("accuracy")), "confidentErrors": count(t.get("confidentErrors"), 0, total)})
+    return out
+
+
+def short_note(v) -> str:
+    return " ".join(text(v, 600).split()[:NOTE_WORDS])
+
+
 def safe_notes(notes) -> list[str]:
     return [n for n in (text(x, 500) for x in (notes if isinstance(notes, list) else [])[:3]) if n]

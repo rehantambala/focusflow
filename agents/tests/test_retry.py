@@ -219,6 +219,18 @@ class BothFrameworks(unittest.TestCase):
         self.assertEqual([c["maxOutputTokens"] for c in configs], [CAPS["analyst"], CAPS["planner"]])
         self.assertEqual(["responseSchema" in c for c in configs], [False, True])
 
+    def test_an_explanation_is_one_short_call_that_changes_nothing(self):
+        import service
+        from fastapi.testclient import TestClient
+        from schemas import CAPS
+        FakeGemini.answers = [json.dumps({"note": " ".join(["word"] * 90), "days": [1]})]
+        with mock.patch.object(service, "TOKEN", lambda: ""):
+            r = TestClient(service.app).post("/explain", json={"language": "Hindi", "topics": [{"topic": "Optics", "attempts": 3, "correct": 0, "accuracy": 0, "confidentErrors": 2, "days": "move them"}]})
+        self.assertEqual((r.status_code, len(FakeGemini.paths), sorted(r.json()), len(r.json()["note"].split())), (200, 1, ["note"], 60))
+        config = FakeGemini.sent[0]["generationConfig"]
+        self.assertEqual((config["maxOutputTokens"], "responseSchema" in config), (CAPS["note"], True))
+        self.assertNotIn("move them", json.dumps(FakeGemini.sent[0]))
+
     def test_only_completed_calls_use_up_the_live_limit(self):
         with mock.patch.multiple(retry, _done=0, _tried=0, _flying=0), mock.patch.dict(os.environ, {"AGENTS_LIVE_CALL_LIMIT": "1"}):
             FakeGemini.script = [503, 503]
