@@ -25,3 +25,7 @@ export function Count({ n, format }) {
 }
 // Loading: grey bars with a light band passing over them, in place of a line of text. The words stay for screen readers.
 export const Skeleton = ({ label = "Loading…" }) => <div role="status" aria-busy="true" className="skel"><span className="sr">{label}</span><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" /></div>;
+
+// A ring filled to a percentage. It is drawn once and swept into view with a clip, so nothing is laid out again while it moves.
+export const Ring = ({ pct, children }) => (<div className="ring"><span className="ring-arc" aria-hidden="true" style={{ "--p": Math.max(0, Math.min(100, pct)) }} /><span className="ring-in">{children}</span></div>);
+

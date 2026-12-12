@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { useAsync, useGround, useStepFocus } from "./hooks.js";
-import { Answer, Certainty, Fail, Strip } from "./parts.jsx"; import { Flag, Ticket, sz, plural } from "./ui.jsx"; import Feedback from "./Feedback.jsx";
+import { Answer, Certainty, Fail, Strip } from "./parts.jsx"; import { Count, Flag, Ticket, sz, plural } from "./ui.jsx"; import Feedback from "./Feedback.jsx";
 import { answered, judge, kindOf, byTopic, elapsedSince, fmt, retryLine, summarise } from "./session.js";
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
@@ -55,8 +55,8 @@ function Paper({ init, resumed }) {
   if (done) { const sm = summarise(log), rule = session.user()?.scoring;
     return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr", "--gap": "72px" }}><section><Flag tone="amber">Paper complete</Flag>
       <h1 ref={head} tabIndex={-1} className="H h1" style={{ ...sz(40, 96), marginTop: 14 }}>{sm.right} of {sm.total} right</h1>
-      {!rule || rule.id === "generic" ? <div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}>{fmt(sm.score)} marks</div>
-        : score ? <><div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}>{fmt(score.net)} of {fmt(score.maxMarks)} marks</div><p className="small" style={{ marginTop: 6 }}>{fmt(score.marks)} earned, {fmt(score.penalty)} deducted, {plural(score.unattempted, "question", "questions")} not attempted.</p></>
+      {!rule || rule.id === "generic" ? <div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}><Count n={sm.score} format={v => fmt(Math.round(v))} /> marks</div>
+        : score ? <><div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}><Count n={score.net} format={v => fmt(Math.round(v * 100) / 100)} /> of {fmt(score.maxMarks)} marks</div><p className="small" style={{ marginTop: 6 }}>{fmt(score.marks)} earned, {fmt(score.penalty)} deducted, {plural(score.unattempted, "question", "questions")} not attempted.</p></>
         : <p className="small" style={{ marginTop: 10 }}>Marks under this rule are calculated when you submit.</p>}
       {rule && <p className="small" style={{ marginTop: 6, maxWidth: 520 }}>{rule.line}</p>}
       <p className="sub" style={{ marginTop: 14, maxWidth: 520 }}>Your plan is rebuilt from your results across all papers. This can take a minute. Submitting again does not count this paper twice.</p>

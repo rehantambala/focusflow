@@ -298,3 +298,7 @@ Could not be reproduced here, and tested only against stand-ins or not at all:
 
 Seen while testing: at 390 px the sign-in column moves about 30 px shortly after load (layout shift 0.07), apparently when the fonts arrive. The quotation panel is not the cause.
 
+## Motion (2026-12-13)
+
+`tests/browser/motion.py` (Chromium, processor slowed four times, 390 px and 1440 px, stand-in API) recorded six moments to `.claude/plan/motion/`. Long tasks of 50 to 66 ms were seen on the first screen load, on the ticket press (which loads the page), and in some runs on the card flip and test result; "how we work" and the rings and heat map had none. The runs vary. No animation was removed for slower devices: none of these tasks was shown to come from an animation. Nobody has watched the videos for smoothness, and no real phone was used. The optional hero canvas was not built. Added in this stage: the lamp lighting, "how we work" rising as it is reached, certainty rings, and counting marks on the result.
+
