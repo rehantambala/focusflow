@@ -8,37 +8,38 @@ Generated from the code by `node scripts/routes.mjs`; do not edit the table by h
 | Service | Method | Path | Who | Limit | Source |
 |---|---|---|---|---|---|
 | API | GET | `/api/health` | public | none | server/index.js:56 |
-| API | POST | `/api/auth/register` | public | registerByIp | server/index.js:233 |
-| API | POST | `/api/auth/login` | public | signInByIp, signInByAccount | server/index.js:240 |
-| API | POST | `/api/auth/google` | public | signInByIp | server/index.js:246 |
-| API | POST | `/api/auth/logout` | signed in | none | server/index.js:255 |
-| API | PATCH | `/api/me` | signed in | perUser | server/index.js:257 |
-| API | DELETE | `/api/me` | signed in | deleteLimit | server/index.js:271 |
-| API | POST | `/api/upload` | signed in | uploadLimit | server/index.js:293 |
-| API | DELETE | `/api/decks/:id` | signed in | perUser | server/index.js:329 |
-| API | GET | `/api/decks` | signed in | perUser | server/index.js:334 |
-| API | GET | `/api/today` | signed in | perUser | server/index.js:338 |
-| API | POST | `/api/review` | signed in | perUser | server/index.js:342 |
-| API | GET | `/api/session` | signed in | perUser | server/index.js:361 |
-| API | POST | `/api/results` | signed in | perUser | server/index.js:382 |
-| API | POST | `/api/reflections` | signed in | perUser | server/index.js:387 |
-| API | GET | `/api/progress` | signed in | perUser | server/index.js:389 |
-| API | GET | `/api/confidence` | signed in | perUser | server/index.js:396 |
-| API | GET | `/api/calibration` | signed in | perUser | server/index.js:397 |
-| API | POST | `/api/plan/initial` | signed in | perUser | server/index.js:398 |
-| API | GET | `/api/plan` | signed in | perUser | server/index.js:402 |
-| API | POST | `/api/plan/rebuild` | signed in | perUser | server/index.js:410 |
-| API | GET | `/api/plan/settings` | signed in | perUser | server/index.js:428 |
-| API | PUT | `/api/plan/ratings` | signed in | perUser | server/index.js:431 |
-| API | GET | `/api/syllabus/:id` | signed in | perUser | server/index.js:433 |
-| API | GET | `/api/plan/feasibility` | signed in | perUser | server/index.js:435 |
-| API | PATCH | `/api/plan/day` | signed in | perUser | server/index.js:438 |
-| API | POST | `/api/test/submit` | signed in | planLimit | server/index.js:444 |
-| Agents | POST | `/summarise` | agents token | one job slot per model call | agents/service.py:112 |
-| Agents | POST | `/plan` | agents token | one job slot per model call | agents/service.py:128 |
-| Agents | POST | `/explain` | agents token | one job slot per model call | agents/service.py:164 |
-| Agents | GET | `/jobs/{job_id}` | agents token | none | agents/service.py:190 |
-| Agents | GET | `/health` | public | none | agents/service.py:197 |
+| API | POST | `/api/auth/register` | public | registerByIp | server/index.js:244 |
+| API | POST | `/api/auth/login` | public | signInByIp, signInByAccount | server/index.js:251 |
+| API | POST | `/api/auth/google` | public | signInByIp | server/index.js:257 |
+| API | POST | `/api/auth/logout` | signed in | none | server/index.js:266 |
+| API | PATCH | `/api/me` | signed in | perUser | server/index.js:268 |
+| API | DELETE | `/api/me` | signed in | deleteLimit | server/index.js:282 |
+| API | POST | `/api/upload` | signed in | uploadLimit | server/index.js:304 |
+| API | DELETE | `/api/decks/:id` | signed in | perUser | server/index.js:340 |
+| API | GET | `/api/decks` | signed in | perUser | server/index.js:345 |
+| API | GET | `/api/today` | signed in | perUser | server/index.js:349 |
+| API | POST | `/api/review` | signed in | perUser | server/index.js:353 |
+| API | GET | `/api/session` | signed in | perUser | server/index.js:372 |
+| API | POST | `/api/results` | signed in | perUser | server/index.js:393 |
+| API | POST | `/api/reflections` | signed in | perUser | server/index.js:398 |
+| API | GET | `/api/progress` | signed in | perUser | server/index.js:400 |
+| API | GET | `/api/confidence` | signed in | perUser | server/index.js:407 |
+| API | GET | `/api/calibration` | signed in | perUser | server/index.js:408 |
+| API | POST | `/api/plan/initial` | signed in | perUser | server/index.js:409 |
+| API | GET | `/api/plan` | signed in | perUser | server/index.js:413 |
+| API | POST | `/api/plan/rebuild` | signed in | perUser | server/index.js:421 |
+| API | GET | `/api/plan/settings` | signed in | perUser | server/index.js:439 |
+| API | PUT | `/api/plan/ratings` | signed in | perUser | server/index.js:442 |
+| API | GET | `/api/syllabus/:id` | signed in | perUser | server/index.js:444 |
+| API | GET | `/api/plan/feasibility` | signed in | perUser | server/index.js:446 |
+| API | PATCH | `/api/plan/day` | signed in | perUser | server/index.js:449 |
+| API | POST | `/api/test/submit` | signed in | planLimit | server/index.js:455 |
+| Agents | POST | `/summarise` | agents token | one job slot per model call | agents/service.py:117 |
+| Agents | POST | `/plan` | agents token | one job slot per model call | agents/service.py:133 |
+| Agents | POST | `/explain` | agents token | one job slot per model call | agents/service.py:169 |
+| Agents | POST | `/tag` | agents token | one job slot per model call | agents/service.py:195 |
+| Agents | GET | `/jobs/{job_id}` | agents token | none | agents/service.py:221 |
+| Agents | GET | `/health` | public | none | agents/service.py:228 |
 <!-- routes:end -->
 
 The API also serves Socket.io study rooms (`room:join`, `room:leave`, `room:progress`) and sends `job` events while an upload or a plan is being made.
@@ -72,9 +73,10 @@ The API also serves Socket.io study rooms (`room:join`, `room:leave`, `room:prog
 | Completed model calls by one agents process, for a measured run | `AGENTS_LIVE_CALL_LIMIT` (agents) | no limit |
 | Calls tried in that run, failures included | `AGENTS_LIVE_ATTEMPT_LIMIT` (agents) | 20 when the limit above is set |
 | Turns in the Analyst and Planner chat | fixed | 2 |
-| Output tokens (summariser, quiz, analyst, planner) | `agents/schemas.py` | 8192, 12288, 4096, 16384 |
+| Output tokens (summariser, quiz, analyst, planner, tagger, note) | `agents/schemas.py` | 8192, 12288, 4096, 16384, 6144, 2048 |
 
 - The same request from the same person is answered from the stored result without a call. Deleting an upload removes its stored result.
+- After the cards are written, one `POST /tag` call files them under units of the learner's syllabus. An id that is not in the syllabus file is ignored, and a card without one stays unmapped. Cards made before this are not sent.
 - One upload is one request per agent. The first 24,000 characters go together; the material is never sent a chunk at a time.
 - The Summariser, Quiz and Planner answers must match a response schema.
 

@@ -516,3 +516,21 @@ test("the server's own query operators survive the filter sanitising", async () 
   assert.equal(filters.filter(([m]) => m === Deck).length, 1); assert.ok(filters.some(([, f]) => f.at), "the confidence filter was recorded");
   for (const [model, f] of filters) { const x = mongoose.Model.find.call(model, f); x._castConditions(); assert.ok(!x.error(), `${model.modelName} ${String(x.error()?.message)}`); }
 });
+
+test("an upload files its cards under syllabus units in one call; unknown ids and a failed call leave them unmapped", async () => {
+  const real = globalThis.fetch; let tagged = 0, answer = 200;
+  const reply = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+  globalThis.fetch = async (url, o) => {
+    if (String(url).includes("/summarise")) return reply({ summary: "s", outline: [], mcqs: [], cards: [{ topic: "Sets", q: "a?", a: "b" }, { topic: "Poetry", q: "c?", a: "d" }], covered: 300, total: 300 });
+    if (!String(url).endsWith("/tag")) return real(url, o);
+    tagged++; assert.equal(JSON.parse(o.body).topics.length, 54);
+    return reply({ tags: [{ card: 0, topicId: "jee-math-01" }, { card: 1, topicId: "made-up" }] }, answer);
+  };
+  const upload = async exam => { const { t } = sessionFor({ exam }); decks = []; const fd = new FormData(); fd.append("file", new Blob(["x".repeat(300)]), "n.txt");
+    assert.equal((await call("POST", "/api/upload", { token: t, body: fd })).status, 202); await new Promise(r => setTimeout(r, 300)); return decks[0]; };
+  try {
+    const d = await upload("JEE"); assert.equal(d.status, "ready"); assert.deepEqual(d.cards.map(c => c.topicId), ["jee-math-01", undefined]); assert.equal(tagged, 1);
+    answer = 500; const failed = await upload("JEE"); assert.equal(failed.status, "ready", "the upload does not depend on the tags"); assert.deepEqual(failed.cards.map(c => c.topicId), [undefined, undefined]);
+    const other = await upload("Other"); assert.equal(other.status, "ready"); assert.equal(tagged, 2, "without a syllabus there is no call");
+  } finally { globalThis.fetch = real; }
+});

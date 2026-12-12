@@ -215,5 +215,28 @@ def short_note(v) -> str:
     return " ".join(text(v, 600).split()[:NOTE_WORDS])
 
 
+UNMAPPED = "unmapped"
+
+
+def safe_units(topics) -> list[dict]:
+    """The syllabus units a card may be filed under."""
+    return [{"id": text(t.get("id"), 60), "title": text(t.get("title"), 160)} for t in (topics if isinstance(topics, list) else [])[:200]
+            if isinstance(t, dict) and text(t.get("id"), 60)]
+
+
+def safe_cards(cards) -> list[dict]:
+    return [{"card": i, "topic": text(c.get("topic"), 120), "q": text(c.get("q"), 300)} for i, c in enumerate((cards if isinstance(cards, list) else [])[:80]) if isinstance(c, dict)]
+
+
+def clean_tags(v, units, cards) -> list[dict]:
+    """Only a real card filed under a real unit is kept; everything else stays unmapped. The first answer for a card wins."""
+    ids, numbers, out, seen = {u["id"] for u in units}, {c["card"] for c in cards}, [], set()
+    for t in (v.get("tags") if isinstance(v, dict) and isinstance(v.get("tags"), list) else []):
+        if isinstance(t, dict) and type(t.get("card")) is int and t["card"] in numbers - seen and t.get("topicId") in ids:
+            seen.add(t["card"])
+            out.append({"card": t["card"], "topicId": t["topicId"]})
+    return out
+
+
 def safe_notes(notes) -> list[str]:
     return [n for n in (text(x, 500) for x in (notes if isinstance(notes, list) else [])[:3]) if n]

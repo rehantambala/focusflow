@@ -71,7 +71,7 @@ const User = mongoose.model("User", new mongoose.Schema({ email: { type: String,
   name: String, examDate: Date, exam: String, selfRatings: Array, planSettings: Object, language: { type: String, default: "English" }, plan: Object, timezone: String, reflections: [{ text: String, at: { type: Date, default: Date.now } }] }));
 const Deck = mongoose.model("Deck", new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
   outline: Array, mcqs: Array, status: String, fileKey: String, coverage: Object,
-  cards: [{ topic: String, q: String, a: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
+  cards: [{ topic: String, q: String, a: String, topicId: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
     due: { type: Date, default: Date.now }, recheck: Date, memory: Object }] }));
 const resultSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, topic: String, correct: Number,
   total: Number, confidentWrong: { type: Number, default: 0 }, attempt: String, at: { type: Date, default: Date.now } }, { autoIndex: false });
@@ -147,7 +147,7 @@ const watchJob = (job, retrying) => { let seen = 0, done = false;
   const timer = setInterval(async () => { try { const s = await (await fetch(`${AGENTS_URL}/jobs/${job}`, { headers: agentHeaders(), signal: AbortSignal.timeout(2000) })).json();
     if (!done && s.status === "retrying" && s.attempt !== seen) { seen = s.attempt; retrying({ attempt: s.attempt, of: s.of }); } } catch { /* the job's own answer reports failures */ } }, POLL_MS);
   return () => { done = true; clearInterval(timer); }; };
-// Model calls one account may cause in 24 hours (an upload is two, a plan after a test is two; retries count). Jobs already running can pass it slightly.
+// Model calls one account may cause in 24 hours (an upload is three, a mock test one for its note; retries count). Jobs already running can pass it slightly.
 const DAILY_CALLS = whole(process.env.AGENTS_DAILY_CALLS, 1, 100000, 60);
 const agents = async (path, body, { uid, retrying, deck } = {}) => {
   // The same request from the same person is answered from the stored result: no call, and nothing counted against the day.
@@ -183,6 +183,17 @@ const starterPlan = (me, decks) => {
   return { source: "starter", weakTopics: [], days };
 };
 // The planner (planner.js) works from a syllabus where there is one for the exam, else from the topics of the learner's own material.
+// Files each new card under a unit of the learner's syllabus, in one call. An id the file does not have is ignored, and a card left
+// without one is "unmapped". The upload does not depend on it.
+async function tagCards(me, cards, meta) {
+  const id = me.planSettings?.syllabus || SYLLABUS_FOR[me.exam]; if (!SYLLABUS_IDS.includes(id) || !cards?.length) return cards;
+  const units = loadSyllabus(id).units, known = new Set(units.map(u => u.id));
+  try {
+    const out = await agents("/tag", { topics: units.map(u => ({ id: u.id, title: u.title })), cards: cards.map(c => ({ topic: c.topic, q: c.q })) }, meta);
+    const tags = new Map((out?.tags || []).filter(t => known.has(t.topicId)).map(t => [t.card, t.topicId]));
+    return cards.map((c, i) => (tags.has(i) ? { ...c, topicId: tags.get(i) } : c));
+  } catch (e) { console.warn("cards not filed under topics:", e.message); return cards; }
+}
 // Only one GATE paper has a syllabus file so far (Computer Science).
 const SYLLABUS_FOR = { JEE: "jee_main.2027", GATE: "gate_cs.2027" };
 const materialTopics = decks => [...new Set(decks.flatMap(d => d.cards.map(c => c.topic)))].filter(Boolean).map(t => ({ id: t, name: t, weight: null }));
@@ -316,10 +327,10 @@ app.post("/api/upload", guard, uploadLimit, upload.single("file"), async (q, r) 
     text = text.replace(/\u0000/g, "").slice(0, 1_000_000);
     if (text.trim().length < MIN_TEXT) throw new UserError("There is too little text to study from. Try a longer file.");
     emit("summarising");
-    const out = await agents("/summarise", { text, language: me.language, exam: me.exam || "University semester" },
-      { uid: q.uid, deck: deck.id, retrying: n => io.to(String(q.uid)).emit("job", { id: deck.id, stage: "retrying", ...n }) });
+    const meta = { uid: q.uid, deck: deck.id, retrying: n => io.to(String(q.uid)).emit("job", { id: deck.id, stage: "retrying", ...n }) };
+    const out = await agents("/summarise", { text, language: me.language, exam: me.exam || "University semester" }, meta);
     emit("cards");
-    Object.assign(deck, { summary: out.summary, outline: out.outline, mcqs: out.mcqs, cards: out.cards, status: "ready", coverage: { covered: out.covered, total: out.total } });
+    Object.assign(deck, { summary: out.summary, outline: out.outline, mcqs: out.mcqs, cards: await tagCards(me, out.cards, meta), status: "ready", coverage: { covered: out.covered, total: out.total } });
     await deck.save(); await refreshStarter(q.uid).catch(e => console.error("starter plan:", e.message)); emit("ready");
   } catch (e) {
     const error = shown(e, "The file could not be processed. Try another file.");

@@ -231,6 +231,17 @@ class BothFrameworks(unittest.TestCase):
         self.assertEqual((config["maxOutputTokens"], "responseSchema" in config), (CAPS["note"], True))
         self.assertNotIn("move them", json.dumps(FakeGemini.sent[0]))
 
+    def test_cards_are_tagged_in_one_call_with_known_units_only(self):
+        import service
+        from fastapi.testclient import TestClient
+        from schemas import CAPS
+        FakeGemini.answers = [json.dumps({"tags": [{"card": 0, "topicId": "u1"}, {"card": 1, "topicId": "invented"}, {"card": 9, "topicId": "u1"}, {"card": 0, "topicId": "u2"}]})]
+        with mock.patch.object(service, "TOKEN", lambda: ""):
+            r = TestClient(service.app).post("/tag", json={"topics": [{"id": "u1", "title": "Optics"}, {"id": "u2", "title": "Waves"}], "cards": [{"topic": "Lenses", "q": "?"}, {"topic": "Other", "q": "?"}]})
+        self.assertEqual((r.status_code, r.json(), len(FakeGemini.paths)), (200, {"tags": [{"card": 0, "topicId": "u1"}]}, 1))
+        config = FakeGemini.sent[0]["generationConfig"]
+        self.assertEqual((config["maxOutputTokens"], "responseSchema" in config), (CAPS["tagger"], True))
+
     def test_only_completed_calls_use_up_the_live_limit(self):
         with mock.patch.multiple(retry, _done=0, _tried=0, _flying=0), mock.patch.dict(os.environ, {"AGENTS_LIVE_CALL_LIMIT": "1"}):
             FakeGemini.script = [503, 503]
