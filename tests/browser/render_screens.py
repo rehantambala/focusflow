@@ -66,6 +66,8 @@ def fixtures(route, req):
     if u in ("/plan/rebuild", "/plan/day", "/test/submit"): return j(PLAN)
     if u == "/progress": return j(PROGRESS)
     if u == "/calibration": return j(CAL)
+    if u == "/confidence": return j({"days": 7, "stated": 12, "answers": 14, "certainMisses": 1, "sureMisses": 2})
+    if u == "/mistakes": return j([{"topic": "Operating System", "mistakes": {"misread": 2, "slip": 1}}])
     if u in ("/results", "/review", "/reflections"): return j({"ok": True})
     if u == "/me": return j({"user": user(), "token": "t"})
     if u == "/auth/login" or u == "/auth/register": return j({"token": "t", "user": {"name": "Rehan", "email": "student@example.com", "language": "English"}})
@@ -118,7 +120,7 @@ def main(mode):
         shot(p, "17-session-mixed-ask")
         p.locator(".op").nth(1).click(); shot(p, "18-session-mixed-certainty")
         p.get_by_role("button", name="Certain").first.click(); shot(p, "19-session-feedback-wrong")
-        p.get_by_role("button", name="Change error type").first.click(); shot(p, "20-session-errortype")
+        p.get_by_role("button", name="Misread the question").first.click(); shot(p, "20-session-errortype")
         p.get_by_role("button", name="Save and continue").first.click() if p.get_by_role("button", name="Save and continue").count() else p.locator("button.tk").last.click()
         for _ in range(2):
             p.wait_for_timeout(300); p.locator(".op").nth(0).click(); p.get_by_role("button", name="Fairly sure").first.click(); p.wait_for_timeout(200); p.locator("button.tk").last.click()

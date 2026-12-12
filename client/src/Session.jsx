@@ -89,7 +89,7 @@ function Run({ init, resumed }) {
   if (item.kind === "recall") {
     if (step === "ask") return (<div key={n} className="cols q-in" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
       <div className="qtopic">Card · {item.topic}</div><h1 ref={head} tabIndex={-1} className="qtext"><Md inline>{item.q}</Md></h1>
-      <label className="row" style={{ marginTop: 20, gap: 10, minHeight: 44 }}><input type="checkbox" checked={typeFirst} onChange={e => { setTypeFirst(e.target.checked); recallFirst(e.target.checked); setErr(""); }} />Type your answer first</label>
+      <label className="row" style={{ marginTop: 20, gap: 10, minHeight: 44 }}><input type="checkbox" style={{ width: 24, height: 24 }} checked={typeFirst} onChange={e => { setTypeFirst(e.target.checked); recallFirst(e.target.checked); setErr(""); }} />Type your answer first</label>
       {typeFirst && <div className="field" style={{ marginTop: 8, maxWidth: 760 }}><label className="fd" htmlFor="mine">Your answer</label><textarea id="mine" className="in" value={mine} onChange={e => { setMine(e.target.value); setErr(""); }} /></div>}</section>
       <aside style={{ paddingTop: 88 }}><Certainty value={level} onChange={reveal} onSkip={() => reveal(0)} groupRef={certRef} hint={typeFirst ? "Type your answer, then tap one. The card's answer appears when you choose." : "Say the answer to yourself, then tap one. The card's answer appears when you choose."} />{err && <Fail m={err} />}
         <div className="rule acc" style={{ marginTop: 36, paddingTop: 10 }}><strong>Why this card:</strong> it is due. How soon it returns depends on your answer and how sure you were.</div>{exit}</aside></div>);
