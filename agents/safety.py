@@ -250,7 +250,8 @@ def clean_material(d, types=TYPES) -> dict:
     if not cards and not mcqs:
         raise ValueError("The agents returned no usable cards or questions.")
     mcqs = spread_answers(mcqs)
-    return {"summary": text(d.get("summary"), 6000, multiline=True), "outline": outline, "tree": clean_tree(d.get("tree")), "cards": cards, "mcqs": mcqs,
+    return {"summary": text(d.get("summary"), 6000, multiline=True), "outline": outline, "tree": clean_tree(d.get("tree")),
+            "prequestions": [t for t in (text(p, 300) for p in (d.get("prequestions") if isinstance(d.get("prequestions"), list) else [])[:3]) if t], "cards": cards, "mcqs": mcqs,
             "covered": count(d.get("covered"), 0, MAX_MATERIAL), "total": count(d.get("total"), 0, MAX_MATERIAL)}
 
 

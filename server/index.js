@@ -5,7 +5,7 @@ import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript }
 import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./fsrs.js"; import { ruleFor, scoreTest } from "./exams.js"; import { confidenceSummary, isLevel } from "./confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./security.js";
-import { MongoStore } from "./ratestore.js"; import { withSources } from "./evidence.js"; import { LIMITS, tooLarge, checkFile, chunkPages, chaptersOf, estimateCalls, groups, inChapters, partsOf, videoLink, transcriptProblem } from "./ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./syllabus.js"; import { analyse, unitsByName } from "./analyst.js";
+import { MongoStore } from "./ratestore.js"; import { withSources } from "./evidence.js"; import { interleaveTopics } from "./order.js"; import { LIMITS, tooLarge, checkFile, chunkPages, chaptersOf, estimateCalls, groups, inChapters, partsOf, videoLink, transcriptProblem } from "./ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./syllabus.js"; import { analyse, unitsByName } from "./analyst.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
 const prod = process.env.NODE_ENV === "production", TEST = process.env.FOCUSFLOW_TEST === "1"; // TEST: tests import the app without a port or a database
@@ -71,7 +71,7 @@ const User = mongoose.model("User", new mongoose.Schema({ email: { type: String,
   emailVerified: { type: Boolean, default: false }, tokenVersion: { type: Number, default: 0 }, // emailVerified: set only when Google has confirmed the address
   name: String, examDate: Date, exam: String, selfRatings: Array, planSettings: Object, language: { type: String, default: "English" }, plan: Object, timezone: String, reflections: [{ text: String, at: { type: Date, default: Date.now } }] }));
 const Deck = mongoose.model("Deck", new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
-  outline: Array, mcqs: Array, status: String, fileKey: String, coverage: Object, ext: String, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, solver: Object, tree: Array,
+  outline: Array, mcqs: Array, status: String, fileKey: String, coverage: Object, ext: String, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, solver: Object, tree: Array, prequestions: Array,
   cards: [{ topic: String, q: String, a: String, topicId: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
     due: { type: Date, default: Date.now }, recheck: Date, memory: Object, src: Object, lastReview: String }] }));
 // The text of one uploaded file, page by page, with the route each page took: "local" (read from the file), "model" or "failed".
@@ -88,7 +88,8 @@ resultSchema.index({ user: 1, attempt: 1, topic: 1 }, { unique: true, partialFil
 const Result = mongoose.model("Result", resultSchema);
 
 // One row per answered question: what was chosen, how sure the student was, and the error type the student confirmed.
-const ERROR_TYPES = ["misconception", "slip", "guess", "missing-knowledge"];
+// The learner's own tag on a wrong answer. The last two are older tags still held in stored answers.
+const ERROR_TYPES = ["did-not-know", "misread", "slip", "guess", "misconception", "missing-knowledge"];
 const Attempt = mongoose.model("Attempt", new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, topic: String, deck: String, qIndex: Number,
   chosen: mongoose.Schema.Types.Mixed, right: Boolean, certainty: Number, errorType: String, kind: String, outcome: String, marks: Number, penalty: Number, at: { type: Date, default: Date.now } }));
 // The marks of one paper under the learner's exam rule. One document per attempt; written with an upsert, so a repeat changes nothing.
@@ -99,6 +100,9 @@ const agentCallSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, job
   hash: String, deck: String, cached: Boolean, output: Object, at: { type: Date, default: Date.now } });
 agentCallSchema.index({ at: 1 }, { expireAfterSeconds: 90 * 86400 }); // kept for 90 days
 const AgentCall = mongoose.model("AgentCall", agentCallSchema); // hash and output: the same material is not sent to the model twice; deck: what each upload cost
+// A question reported as wrong or unclear. After two reports it is left out of new tests; scripts/reports.mjs lists them.
+const Report = mongoose.model("Report", new mongoose.Schema({ user: mongoose.Types.ObjectId, deck: String, qIndex: Number, question: String, reason: String, at: { type: Date, default: Date.now } }));
+const HIDE_AFTER = 2;
 // What was answered: an option for single choice, several for multiple select, a number for a numerical question; null or -1 if left.
 const cleanResponse = a => {
   if (a.type === "msq") { const chosen = [...new Set((Array.isArray(a.chosen) ? a.chosen : []).filter(x => Number.isInteger(x) && x >= 0 && x < 10))].sort(); return { type: "msq", chosen: chosen.length ? chosen : null }; }
@@ -219,7 +223,7 @@ const materialTopics = decks => [...new Set(decks.flatMap(d => d.cards.map(c => 
 // What the stored answers say (analyst.js), under the units of one syllabus where the cards are tagged.
 async function analysisFor(me, syllabus) {
   const units = SYLLABUS_IDS.includes(syllabus) ? loadSyllabus(syllabus).units : [];
-  const [answers, decks] = await Promise.all([Attempt.find({ user: me._id }).select("topic right certainty at").lean(), units.length ? Deck.find({ user: me._id, status: "ready" }) : []]);
+  const [answers, decks] = await Promise.all([Attempt.find({ user: me._id }).select("topic right certainty at errorType").lean(), units.length ? Deck.find({ user: me._id, status: "ready" }) : []]);
   return { units, ...analyse(answers, new Date(), unitsByName(decks, new Set(units.map(u => u.id)))) };
 }
 const masteryRows = list => list.map(t => ({ topic: t.id, correct: t.accuracy * t.attempts, total: t.attempts }));
@@ -314,7 +318,7 @@ app.delete("/api/me", guard, deleteLimit, async (q, r) => {
   const decks = await Deck.find({ user: q.uid }).select("fileKey").lean();
   const gone = await Promise.allSettled(decks.filter(d => d.fileKey).map(d => removeFile(d.fileKey)));
   if (!s3) await fs.rm(path.join(UPLOAD_DIR, String(q.uid)), { recursive: true, force: true }).catch(e => console.error("upload folder:", e.message));
-  await Promise.all([Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid }), Deck.deleteMany({ user: q.uid }), Result.deleteMany({ user: q.uid }), Attempt.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), Score.deleteMany({ user: q.uid }), User.findByIdAndDelete(q.uid)]);
+  await Promise.all([Report.deleteMany({ user: q.uid }), Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid }), Deck.deleteMany({ user: q.uid }), Result.deleteMany({ user: q.uid }), Attempt.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), Score.deleteMany({ user: q.uid }), User.findByIdAndDelete(q.uid)]);
   io.in(String(q.uid)).disconnectSockets(true); r.clearCookie(COOKIE, COOKIE_OPTIONS);
   const left = gone.filter(x => x.status === "rejected").length; if (left) console.error(`Account ${q.uid} deleted; ${left} stored file(s) could not be removed.`);
   r.json({ deleted: true, filesNotRemoved: left }); });
@@ -415,7 +419,7 @@ async function studyFile(me, deck, { unit, pages, total, buffer }, job) {
   const count = route => pages.filter(p => p.route === route).length;
   const coverage = { unit, covered: pages.filter(p => p.route !== "failed").length, total, routes: { local: count("local"), model: count("model"), failed: count("failed") } };
   const source = { material: deck.id, unit };
-  Object.assign(deck, { solver: out.solver, summary: out.summary, outline: out.outline, tree: out.tree, mcqs: withSources(out.mcqs, pages, source), cards: await tagCards(me, withSources(out.cards, pages, source), job.meta), status: "ready", coverage, chapters: [] });
+  Object.assign(deck, { solver: out.solver, summary: out.summary, outline: out.outline, tree: out.tree, prequestions: out.prequestions, mcqs: withSources(out.mcqs, pages, source), cards: await tagCards(me, withSources(out.cards, pages, source), job.meta), status: "ready", coverage, chapters: [] });
   await deck.save(); await refreshStarter(me.id || String(me._id)).catch(e => console.error("starter plan:", e.message)); job.emit("ready");
 }
 async function failDeck(deck, job, e) {
@@ -507,7 +511,7 @@ app.post("/api/decks/:id/process", guard, uploadLimit, async (q, r) => {
 app.delete("/api/decks/:id", guard, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
   const d = await Deck.findOneAndDelete({ _id: q.params.id, user: q.uid }); if (!d) return r.sendStatus(404);
   if (d.fileKey) await removeFile(d.fileKey).catch(e => console.error("stored file not removed:", e.message));
-  await Promise.all([Material.deleteMany({ user: q.uid, deck: String(d._id) }), ChunkNote.deleteMany({ user: q.uid, deck: String(d._id) })]).catch(e => console.error("file text not removed:", e.message));
+  await Promise.all([Report.deleteMany({ user: q.uid, deck: String(d._id) }), Material.deleteMany({ user: q.uid, deck: String(d._id) }), ChunkNote.deleteMany({ user: q.uid, deck: String(d._id) })]).catch(e => console.error("file text not removed:", e.message));
   await AgentCall.updateMany({ user: q.uid, deck: String(d._id) }, { $unset: { output: 1 } }).catch(e => console.error("stored result not removed:", e.message));
   r.json({ deleted: true }); });
 app.get("/api/decks", guard, async (q, r) => r.json(await Deck.find({ user: q.uid }).select("-cards.a -fileKey -fileHash").sort("-_id")));
@@ -541,8 +545,6 @@ app.post("/api/review", guard, async (q, r) => { const { deck, card, grade, cert
   } finally { release(); } });
 
 // A session is sized by the minutes the student chooses (10, 15, 25 or 40). Late cards come first, topics are mixed, and questions seen longest ago come back first.
-const interleave = (items, key, n) => { const g = new Map(); items.forEach(x => g.set(key(x), [...(g.get(key(x)) || []), x]));
-  const lists = [...g.values()], out = []; for (let i = 0; out.length < n && lists.some(l => l[i]); i++) lists.forEach(l => { if (l[i] && out.length < n) out.push(l[i]); }); return out; };
 // The text of one page of an upload, so that a learner can check where a card came from.
 app.get("/api/decks/:id/pages/:n", guard, async (q, r) => {
   if (!oid(q.params.id)) return r.sendStatus(404);
@@ -557,9 +559,9 @@ app.get("/api/session", guard, async (q, r) => { const now = new Date(), decks =
   const due = decks.flatMap(k => k.cards.filter(c => only ? c.recheck : c.due <= now || (c.recheck && c.recheck <= now))
     .map(c => ({ deck: k.id, id: c.id, q: c.q, a: c.a, topic: c.topic, src: c.src, late: now - c.due }))).sort((a, b) => b.late - a.late);
   const returningIds = new Set(decks.flatMap(k => k.cards.filter(c => c.recheck).map(c => c.id))); // cards that came back after an answer the learner was sure of and got wrong
-  const recall = interleave(due, c => c.topic, nRecall).map(({ late, ...c }) => c);
-  const pool = decks.flatMap(k => (k.mcqs || []).map((m, i) => ({ deck: k.id, i, ...m }))).sort((a, b) => (a.seenAt ? +new Date(a.seenAt) : 0) - (b.seenAt ? +new Date(b.seenAt) : 0));
-  const mixed = interleave(pool, m => m.topic, nMixed).map(({ seenAt, ...m }) => m);
+  const recall = interleaveTopics(due, c => c.topic, nRecall).map(({ late, ...c }) => c);
+  const pool = decks.flatMap(k => (k.mcqs || []).map((m, i) => ({ deck: k.id, i, ...m }))).filter(m => !m.hidden).sort((a, b) => (a.seenAt ? +new Date(a.seenAt) : 0) - (b.seenAt ? +new Date(b.seenAt) : 0));
+  const mixed = interleaveTopics(pool, m => m.topic, nMixed).map(({ seenAt, ...m }) => m);
   r.json({ recall, mixed, dueCount: due.length, returning: recall.filter(c => returningIds.has(c.id)).length, minutes: Math.max(1, Math.round(recall.length * .8 + mixed.length * 2)) }); });
 // An attempt is stored once. Two requests with the same attempt id at the same moment (a double tap, a retry) must not both be stored: the second is refused with 409 while the first
 // is running here, and a unique index on (user, attempt, topic) covers requests that reach different API processes.
@@ -586,6 +588,21 @@ app.get("/api/progress", guard, async (q, r) => { const rows = await Result.find
 
 // How sure the learner said they were, over the last seven days, from stored attempts only.
 app.get("/api/confidence", guard, async (q, r) => r.json(confidenceSummary(await Attempt.find({ user: q.uid, at: mongoose.trusted({ $gt: new Date(Date.now() - 7 * 864e5) }) }).select("certainty right at").lean())));
+app.post("/api/report", guard, async (q, r) => {
+  const { deck, i } = q.body, reason = plain(q.body.reason, 300);
+  if (!oid(deck) || !Number.isInteger(i) || i < 0 || !reason) return r.status(400).json({ error: "Say in a few words what is wrong with the question." });
+  const release = claim("report", q.uid, `${deck}:${i}`); // a double click is one report
+  if (!release) return r.status(409).json({ error: "That report is already being saved." });
+  try {
+    const d = await Deck.findOne({ _id: deck, user: q.uid }), m = d?.mcqs?.[i]; if (!m) return r.sendStatus(404);
+    await Report.create({ user: q.uid, deck, qIndex: i, question: String(m.q).slice(0, 600), reason });
+    const hidden = await Report.countDocuments({ user: q.uid, deck, qIndex: i }) >= HIDE_AFTER;
+    if (hidden) await Deck.updateOne({ _id: deck, user: q.uid }, { $set: { [`mcqs.${i}.hidden`]: true } });
+    r.json({ reported: true, hidden });
+  } finally { release(); } });
+// The Analyst's count of the learner's own tags, topic by topic.
+app.get("/api/mistakes", guard, async (q, r) => { const me = await User.findById(q.uid), found = await analysisFor(me, syllabusOf(me));
+  r.json(found.topics.filter(t => Object.keys(t.mistakes).length).map(t => ({ topic: found.units.find(u => u.id === t.id)?.title || t.id, mistakes: t.mistakes }))); });
 app.get("/api/calibration", guard, async (q, r) => r.json((await readAnswers(q.uid)).by));
 app.get("/api/plan", guard, async (q, r) => { const me = await User.findById(q.uid); await currentPlan(me); r.json(me.plan || null); });
 // Every unit of the syllabus with its figures (accuracy is null where nothing has been answered), then any topic filed under no unit.
@@ -713,7 +730,7 @@ async function housekeeping() {
   } catch (e) { console.warn("Upload clean-up skipped:", e.message); }
 }
 
-export { app, server, io, User, Deck, Material, ChunkNote, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, sweepStuck };
+export { app, server, io, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, sweepStuck };
 if (!TEST) {
   server.listen(PORT, () => console.log("API on " + PORT));
   for (;;) {

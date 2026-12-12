@@ -13,6 +13,8 @@ export const savedSession = readSaved; export const clearSavedSession = () => lo
 const toToday = () => { location.hash = "#app/today"; };
 const Count = ({ n, total, left }) => (<><div className="pcount"><div className="N" aria-hidden="true">{n + 1} / {total}</div><span className="E"><span className="hl" style={{ padding: "4px 8px", margin: 0 }}>{left} min left</span></span></div><Strip n={n} total={total} label={`Question ${n + 1} of ${total}`} /></>);
 
+// Whether this learner likes to type before looking. Kept on the device; storage may be refused.
+const recallFirst = on => { try { if (on === undefined) return localStorage.getItem("ff.typefirst") === "1"; localStorage.setItem("ff.typefirst", on ? "1" : ""); } catch { /* not kept */ } return false; };
 export default function Session() {
   const p = params(), saved = useMemo(() => (p.has("new") ? null : readSaved()), []), [tick, setTick] = useState(0);
   const s = useAsync(() => (saved ? Promise.resolve(null) : api(`/session?minutes=${p.get("minutes") || 25}&mode=${p.get("mode") || "both"}${p.get("only") ? `&only=${p.get("only")}` : ""}`)), [tick]);
@@ -27,7 +29,7 @@ export default function Session() {
 
 function Run({ init, resumed }) {
   const { attempt, queue } = init;
-  const [n, setN] = useState(init.n), [log, setLog] = useState(init.log), [step, setStep] = useState("ask"), [mine, setMine] = useState(""), [level, setLevel] = useState(0);
+  const [n, setN] = useState(init.n), [log, setLog] = useState(init.log), [step, setStep] = useState("ask"), [mine, setMine] = useState(""), [typeFirst, setTypeFirst] = useState(() => recallFirst()), [level, setLevel] = useState(0);
   const [pick, setPick] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [note, setNote] = useState("");
   const [stamp, setStamp] = useState(""), [saved, setSaved] = useState(false), [stored, setStored] = useState("pending"), [status, setStatus] = useState(resumed ? "Resumed where you stopped." : "");
   const certRef = useRef(), sent = useRef(false), item = queue[n], finished = n >= queue.length;
@@ -54,6 +56,7 @@ function Run({ init, resumed }) {
     catch (e) { setErr(e.message); } setBusy(false);
   }
   // Tapping a level locks the answer in and shows the explanation straight away.
+  const reveal = l => (typeFirst && !mine.trim() ? setErr("Type your answer first, or untick the box.") : recallLevel(l));
   function lock(l) {
     if (!answered(item, pick)) return; setLevel(l); setErr("");
     const right = judge(item, pick); setLog([...log, { topic: item.topic, level: l, right, kind: "mixed", deck: item.deck, i: item.i, chosen: pick, type: kindOf(item) }]); setStep("review");
@@ -86,8 +89,9 @@ function Run({ init, resumed }) {
   if (item.kind === "recall") {
     if (step === "ask") return (<div key={n} className="cols q-in" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
       <div className="qtopic">Card · {item.topic}</div><h1 ref={head} tabIndex={-1} className="qtext"><Md inline>{item.q}</Md></h1>
-      <div className="field" style={{ marginTop: 24, maxWidth: 760 }}><label className="fd" htmlFor="mine">Write or say your answer first</label><textarea id="mine" className="in" value={mine} onChange={e => setMine(e.target.value)} /></div></section>
-      <aside style={{ paddingTop: 88 }}><Certainty value={level} onChange={recallLevel} onSkip={() => recallLevel(0)} groupRef={certRef} hint="Write your answer first, then tap one. The answer appears when you choose. You may skip this." />{err && <Fail m={err} />}
+      <label className="row" style={{ marginTop: 20, gap: 10, minHeight: 44 }}><input type="checkbox" checked={typeFirst} onChange={e => { setTypeFirst(e.target.checked); recallFirst(e.target.checked); setErr(""); }} />Type your answer first</label>
+      {typeFirst && <div className="field" style={{ marginTop: 8, maxWidth: 760 }}><label className="fd" htmlFor="mine">Your answer</label><textarea id="mine" className="in" value={mine} onChange={e => { setMine(e.target.value); setErr(""); }} /></div>}</section>
+      <aside style={{ paddingTop: 88 }}><Certainty value={level} onChange={reveal} onSkip={() => reveal(0)} groupRef={certRef} hint={typeFirst ? "Type your answer, then tap one. The card's answer appears when you choose." : "Say the answer to yourself, then tap one. The card's answer appears when you choose."} />{err && <Fail m={err} />}
         <div className="rule acc" style={{ marginTop: 36, paddingTop: 10 }}><strong>Why this card:</strong> it is due. How soon it returns depends on your answer and how sure you were.</div>{exit}</aside></div>);
     return (<div key={n} className="cols q-in" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
       <div className="qtopic">Card · {item.topic}</div><p className="qtext sm"><Md inline>{item.q}</Md></p>

@@ -11,9 +11,12 @@ export function analyse(answers, now, unitOf = () => undefined, options = {}) {
     if (!key(a.topic)) continue;
     const unit = unitOf(a.topic), id = unit || String(a.topic).trim(), at = +new Date(a.at ?? now);
     const age = Math.max(0, +now - (Number.isFinite(at) ? at : +now)) / 864e5, weight = 0.5 ** (age / o.halfLifeDays);
-    const t = by.get(unit || key(id)) || { id, attempts: 0, correct: 0, confidentErrors: 0, weight: 0, right: 0 };
+    const t = by.get(unit || key(id)) || { id, attempts: 0, correct: 0, confidentErrors: 0, mistakes: {}, weight: 0, right: 0 };
     t.attempts++; t.weight += weight;
-    if (a.right) { t.correct++; t.right += weight; } else if (a.certainty === o.sure) t.confidentErrors++;
+    if (a.right) { t.correct++; t.right += weight; } else {
+      if (a.certainty === o.sure) t.confidentErrors++;
+      if (a.errorType) t.mistakes[a.errorType] = (t.mistakes[a.errorType] || 0) + 1;
+    }
     by.set(unit || key(id), t);
   }
   const topics = [...by.values()].map(({ weight, right, ...t }) => ({ ...t, accuracy: weight ? Math.round((right / weight) * 1000) / 1000 : 0 }));

@@ -1,4 +1,4 @@
-import assert from "node:assert/strict"; import { fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, suggestError, verdictFlag, letter, ERROR_TYPES, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine, retryLine, tooBig, readingLine, coverageLine, sourceLine, answered, judge, answerText } from "./session.js";
+import assert from "node:assert/strict"; import { fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, verdictFlag, letter, ERROR_TYPES, mistakeLine, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine, retryLine, tooBig, readingLine, coverageLine, sourceLine, answered, judge, answerText } from "./session.js";
 assert.deepEqual([1, 2, 3].map(l => mark(l, true)), [1, 2, 3]); assert.deepEqual([1, 2, 3].map(l => mark(l, false)), [0, -2, -6]);
 assert.deepEqual(GRADES.map(g => g.grade), [0, 1, 2, 3]); assert.deepEqual(GRADES.map(g => g.label), ["Again", "Hard", "Good", "Easy"]); assert.deepEqual([0, 1, 2, 3].map(recalled), [false, true, true, true]);
 const log = [{ topic: "A", level: 3, right: true }, { topic: "A", level: 3, right: false }, { topic: "B", level: 1, right: false }, { topic: "B", level: 2, right: true }];
@@ -17,8 +17,6 @@ assert.match(whyToday({ dueCount: 14, mixed: 3 }), /14 cards are due for review 
 assert.doesNotMatch(whyToday({ dueCount: 5, mixed: 3, mode: "recall" }), /mix topics/); assert.match(whyToday({ mixed: 4 }), /No cards are due/); assert.equal(whyToday({}), "Nothing is due today.");
 assert.doesNotMatch(whyToday({ dueCount: 40 }), /overdue|missed|behind/i);
 // Suggested error type
-assert.equal(suggestError(3, false), "misconception"); assert.equal(suggestError(2, false), "slip"); assert.equal(suggestError(1, false), "guess"); assert.equal(suggestError(3, true), null);
-assert.deepEqual(ERROR_TYPES.map(e => e.id), ["misconception", "slip", "guess", "missing-knowledge"]);
 assert.equal(verdictFlag(3, false), "Certain, and incorrect"); assert.equal(verdictFlag(2, true), "Fairly sure, and correct"); assert.equal(letter(0), "A"); assert.equal(letter(3), "D");
 // Work on these first: weak topics only, with enough answers, weakest first
 { const r = (topic, correct, total) => ({ topic, correct, total });
@@ -37,7 +35,6 @@ console.log("session tests passed");
 assert.equal(mark(0, true), 0); assert.equal(mark(0, false), 0); assert.equal(mark(3, false), -6);
 { const sm = summarise([{ level: 0, right: false }, { level: 0, right: true }, { level: 3, right: true }, { level: 2, right: false }]);
   assert.deepEqual([sm.score, sm.skipped, sm.right, sm.total, sm.confidentWrong], [1, 2, 2, 4, 1]); assert.equal(sm.by.reduce((a, b) => a + b.n, 0), 2); } // the levels count only stated answers
-assert.equal(suggestError(0, false), null); assert.equal(verdictFlag(0, true), "No certainty stated, and correct"); assert.equal(verdictFlag(3, false), "Certain, and incorrect");
 assert.deepEqual(byTopic([{ topic: "T", level: 0, right: false }]), [{ topic: "T", correct: 0, total: 1, confidentWrong: 0 }]);
 
 // The confidence line states only the figures it is given.
@@ -58,3 +55,5 @@ assert.equal(judge(msq, [2, 0]), true); assert.equal(judge(msq, [0]), false); as
 assert.equal(judge(nat, "9.8"), true); assert.equal(judge(nat, "9.9"), true); assert.equal(judge(nat, "10"), false); assert.equal(answered(nat, ""), false); assert.equal(answered(nat, "-0.5"), true);
 assert.equal(judge(mcq, 1), true); assert.equal(judge(mcq, null), false);
 assert.equal(answerText(msq), "A and C"); assert.equal(answerText(nat), "9.7 to 9.9 m/s^2"); assert.equal(answerText(mcq), "B");
+assert.deepEqual(ERROR_TYPES.map(e => e.id), ["did-not-know", "misread", "slip", "guess"]);
+assert.equal(mistakeLine({ misread: 2, slip: 1, misconception: 1 }), "Misread the question: 2 · Careless slip: 1 · Other: 1");

@@ -6,7 +6,7 @@ const a = (topic, right, certainty = 1, days = 0) => ({ topic, right, certainty,
 
 test("counts, confident errors and recency-weighted accuracy", () => {
   const { topics } = analyse([a("Optics", true, 2, 14), a("optics ", false, 3), a("Optics", false, 2)], now);
-  assert.deepEqual(topics, [{ id: "Optics", attempts: 3, correct: 1, confidentErrors: 1, accuracy: 0.2 }]); // 0.5 / 2.5: only certainty 3 and wrong is a confident error
+  assert.deepEqual(topics, [{ id: "Optics", attempts: 3, correct: 1, confidentErrors: 1, mistakes: {}, accuracy: 0.2 }]); // 0.5 / 2.5: only certainty 3 and wrong is a confident error
 });
 
 test("a topic is weak only with three answers and recent accuracy under 0.6; the worst comes first", () => {

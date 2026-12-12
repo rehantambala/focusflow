@@ -1,14 +1,27 @@
 import { useState } from "react";
 import { t } from "./i18n.js"; import { Marks, Options } from "./parts.jsx"; import { Cross, Ticket, sz } from "./ui.jsx";
-import { answerText, judge, kindOf, ERROR_TYPES, letter, suggestError, verdictFlag } from "./session.js";
+import { answerText, judge, kindOf, ERROR_TYPES, letter, verdictFlag } from "./session.js";
 import Md from "./Md.jsx"; import Source from "./Source.jsx";
+import { api } from "./api.js";
 
 // Shown after a locked-in answer, in practice and in the mock test. It states the verdict with the certainty, gives the answer and the reason,
 // and offers three things the learner may use or skip: an error type, a comparison of two methods, and one sentence about what they assumed.
+// A question that is wrong or unclear can be reported. Two reports leave it out of new tests.
+function ReportQuestion({ item }) {
+  const [open, setOpen] = useState(false), [reason, setReason] = useState(""), [said, setSaid] = useState("");
+  async function send(e) { e.preventDefault(); if (!reason.trim()) return;
+    try { const out = await api("/report", { method: "POST", json: { deck: item.deck, i: item.i, reason } });
+      setSaid(out.hidden ? "Reported. This question will not appear in new tests." : "Reported. Thank you."); setOpen(false); }
+    catch (x) { setSaid(x.message); } }
+  return (<div style={{ marginTop: 22 }}>{!open ? <button type="button" className="lk" onClick={() => { setOpen(true); setSaid(""); }}>Report this question</button>
+    : <form className="field" onSubmit={send}><label className="fd" htmlFor="why-wrong">What is wrong with it?</label><input id="why-wrong" className="in" value={reason} maxLength={300} onChange={e => setReason(e.target.value)} autoFocus />
+        <div className="row" style={{ gap: "0 24px" }}><button type="submit" className="lk" disabled={!reason.trim()}>Send report</button><button type="button" className="lk" onClick={() => setOpen(false)}>Cancel</button></div></form>}
+    <p className="small" role="status">{said}</p></div>);
+}
 export default function Feedback({ item, pick, level, n, total, last, headRef, onType, onContinue, finishLabel = "Finish session" }) {
-  const [near, setNear] = useState(null), [etype, setEtype] = useState(null), [changing, setChanging] = useState(false), [why, setWhy] = useState(""), [busy, setBusy] = useState(false);
-  const right = judge(item, pick), sug = suggestError(level, right), shown = ERROR_TYPES.find(e => e.id === (etype || sug));
-  const choose = id => { setEtype(id); setChanging(false); onType(id); };
+  const [near, setNear] = useState(null), [etype, setEtype] = useState(null), [why, setWhy] = useState(""), [busy, setBusy] = useState(false);
+  const right = judge(item, pick);
+  const choose = id => { setEtype(id); onType(id); };
   return (<div className="cols" style={{ "--a": "6fr", "--b": "6fr", "--gap": "72px" }}><section>
     <div className="row" style={{ gap: 20 }}><span className={"fl" + (right ? " teal" : " err")} role="status">{right ? "✓ " : <Cross />}{verdictFlag(level, right)}</span><span className="N" style={{ fontSize: "2.25rem", lineHeight: 1 }}>{n + 1} / {total}</span></div>
     <h1 ref={headRef} tabIndex={-1} className="H h1" style={{ ...sz(40, 72), marginTop: 14, lineHeight: .95 }}>{t("Answer")}: {answerText(item)}</h1>
@@ -16,10 +29,10 @@ export default function Feedback({ item, pick, level, n, total, last, headRef, o
     <Source src={item.src} />
     <p className="small" style={{ marginTop: 8 }}><Marks level={level} right={right} /></p>
     <div style={{ marginTop: 18, maxWidth: 640 }}>{kindOf(item) !== "nat" && <Options options={item.options} answer={item.answer} pick={pick} reveal />}</div>
-    {!right && <div className="errt" style={{ marginTop: 22 }}><div className="N" style={{ fontSize: "1.125rem", letterSpacing: ".06em", fontWeight: 700, color: "var(--accent)" }}>{etype ? "Error type" : "Suggested error type"}</div>
-      <div className="E" style={{ fontSize: "1.25rem", marginTop: 2 }}>{shown?.label}</div><p className="small" style={{ marginTop: 4 }}>{shown?.note}{!etype && " The type is suggested from your answer and your certainty, by a simple rule. Only you can say which it was."}</p>
-      {changing ? <div className="ops" role="group" aria-label="Error type" style={{ marginTop: 10 }}>{ERROR_TYPES.map((e, i) => <button type="button" key={e.id} className="op" aria-pressed={(etype || sug) === e.id} onClick={() => choose(e.id)}><b className="l">{letter(i)}</b><span className="t">{e.label}</span></button>)}</div>
-        : <div className="row" style={{ gap: "0 24px" }}>{!etype && <button type="button" className="lk" onClick={() => choose(sug)}>That fits</button>}<button type="button" className="lk" onClick={() => setChanging(true)}>Change error type</button>{etype && <span className="small" role="status">{"✓"} Saved with this answer.</span>}</div>}</div>}</section>
+    {!right && <div className="errt" style={{ marginTop: 22 }} role="group" aria-label="What went wrong"><div className="N" style={{ fontSize: "1.125rem", letterSpacing: ".06em", fontWeight: 700, color: "var(--accent)" }}>What went wrong?</div>
+      <div className="row" style={{ gap: "0 24px" }}>{ERROR_TYPES.map(e => <button type="button" key={e.id} className="lk" aria-pressed={etype === e.id} style={etype === e.id ? { fontWeight: 700 } : undefined} onClick={() => choose(e.id)}>{etype === e.id ? "✓ " : ""}{e.label}</button>)}</div>
+      <p className="small" style={{ marginTop: 4 }} role="status">{etype ? `${ERROR_TYPES.find(e => e.id === etype).note} Saved with this answer.` : "Optional. Only you can say which it was."}</p></div>}
+    {item.deck && <ReportQuestion item={item} />}</section>
     <section style={{ paddingTop: 8 }}>
       {item.approaches?.length > 1 && <><h2 className="N" style={{ fontSize: "1.625rem", letterSpacing: ".06em", fontWeight: 700 }}>Compare two methods</h2>
         <div className="cmp">{item.approaches.slice(0, 2).map((a, k) => (<div key={k}><div className="N big">{letter(k)}</div><div className="nm"><Md inline>{a.label}</Md></div><div className="small" style={{ marginTop: 4 }}><Md inline>{a.summary}</Md></div>
