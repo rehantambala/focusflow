@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { t } from "./i18n.js"; import { CERTAINTY, letter, signed, mark } from "./session.js";
+import Md from "./Md.jsx";
 export const Fail = ({ m, retry }) => (<div role="alert" className="note error"><strong>{t("Problem")}:</strong> {m}{retry && <> <button type="button" className="lk" onClick={retry}>{t("Try again")}</button></>}</div>);
 export const Bar = ({ v, label }) => (<div className="bar" role="progressbar" aria-label={label} aria-valuenow={Math.round(v)} aria-valuemin="0" aria-valuemax="100"><i style={{ width: `${v}%` }} /></div>);
 // One block per question, so progress can be counted at a glance: done, current, to come.
@@ -18,9 +19,9 @@ export function Certainty({ value, onChange, onSkip, scored, groupRef, hint }) {
 }
 export function Options({ options, answer, pick, reveal, onPick }) {
   if (!reveal) return (<div className="ops" role="group" aria-label="Options">{options.map((o, n) =>
-    <button type="button" key={n} className="op" aria-pressed={pick === n} onClick={() => onPick(n)}><b className="l">{letter(n)}</b><span className="t">{o}</span></button>)}</div>);
+    <button type="button" key={n} className="op" aria-pressed={pick === n} onClick={() => onPick(n)}><b className="l">{letter(n)}</b><span className="t"><Md inline>{o}</Md></span></button>)}</div>);
   return (<ul className="ops">{options.map((o, n) => (<li key={n} className={"op" + (n === answer ? " right" : n === pick ? " wrong" : "")}>
-    <b className="l">{letter(n)}</b><span className="t">{o}</span>{n === answer && <b className="tg"><svg className="tickdraw" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7.5 L5.5 11 L12 3" pathLength="1" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg> {t("Correct answer")}</b>}{n === pick && n !== answer && <b className="tg">{"✕"} {t("Your answer")}</b>}</li>))}</ul>);
+    <b className="l">{letter(n)}</b><span className="t"><Md inline>{o}</Md></span>{n === answer && <b className="tg"><svg className="tickdraw" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7.5 L5.5 11 L12 3" pathLength="1" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg> {t("Correct answer")}</b>}{n === pick && n !== answer && <b className="tg">{"✕"} {t("Your answer")}</b>}</li>))}</ul>);
 }
 export const Marks = ({ level, right }) => <span className="num">{signed(mark(level, right))} {t("marks")}</span>;
 export function Dialog({ open, title, children, confirm, cancel = "Cancel", danger, onConfirm, onCancel, busy }) {

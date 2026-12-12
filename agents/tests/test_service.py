@@ -58,7 +58,7 @@ print(json.dumps(out))""")
 res = c.post('/summarise', json={"text": "x" * 300}, headers={'x-agents-token': 'test-agents-token-12345'}).json()
 print(json.dumps({"keys": sorted(res), "card": sorted(res["cards"][0])}))""")
         self.assertEqual(r["keys"], ["cards", "covered", "mcqs", "outline", "summary", "total"])
-        self.assertEqual(r["card"], ["a", "q", "topic"])
+        self.assertEqual(r["card"], ["a", "page", "q", "quote", "topic"])
 
     def test_inputs_are_checked(self):
         r = run(PROD, SETUP + """

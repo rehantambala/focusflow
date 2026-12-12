@@ -119,3 +119,7 @@ Model calls for a 100-page file with a text layer (about 2,500 characters a page
 
 Docling could replace `agents/extract.py`: anything that returns `{"unit", "pages": [{"n", "text", "route"}]}` fits. It is not installed.
 
+## Sources of cards and questions
+
+Each card and question carries `src`: the upload (`material`), the page, slide, section or part, and a quoted span of at most 200 characters. The API looks for the span in that page's own text after evening out spacing, curly quotes, dashes, dollar signs, words split at a line end and letter case. A span found on another page corrects the number. Items whose span is not found are dropped; if none can be confirmed, all are kept and marked unverified. `GET /api/decks/:id/pages/:n` returns the page.
+

@@ -91,6 +91,13 @@ test("only pages without usable text go to the model, and a page it misses is ma
   assert.equal(deck.coverage.covered, 3); assert.equal(deck.coverage.total, 4);
 });
 
+test("a card keeps the page it came from, and that page can be opened", async () => {
+  const deck = await run("sourced.pdf", textPages(2));
+  assert.deepEqual(deck.cards[0].src, { material: deck.id, unit: "page", status: "unverified" }, "the stand-in gives no span");
+  const get = async n => { const r = await real(`${base}/decks/${deck.id}/pages/${n}`, { headers: { authorization: "Bearer " + token } }); return [r.status, await r.json()]; };
+  const [s, d] = await get(2); assert.equal(s, 200); assert.equal(d.unit, "page"); assert.match(d.text, /^Page 2 explains/); assert.equal((await get(9))[0], 404);
+});
+
 test("the formulas option sends every page to the model", async () => {
   const deck = await run("formulas.pdf", textPages(20), "page", { formulas: "1" });
   assert.equal(deck.status, "ready"); assert.equal(of("/read-pages"), 2);

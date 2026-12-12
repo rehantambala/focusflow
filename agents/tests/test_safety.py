@@ -85,7 +85,7 @@ class Material(unittest.TestCase):
     def test_a_good_reply_is_kept(self):
         out = S.clean_material({"summary": "S", "outline": [{"heading": "H", "points": ["p"]}], "cards": [{"topic": "T", "q": "Q", "a": "A"}], "mcqs": [good_mcq()], "covered": 10, "total": 20})
         self.assertEqual(out["summary"], "S")
-        self.assertEqual(out["cards"], [{"topic": "T", "q": "Q", "a": "A"}])
+        self.assertEqual(out["cards"], [{"topic": "T", "q": "Q", "a": "A", "page": 0, "quote": ""}])
         self.assertEqual(out["mcqs"][0]["answer"], 2)
         self.assertEqual(len(out["mcqs"][0]["approaches"]), 2)
         self.assertEqual((out["covered"], out["total"]), (10, 20))
@@ -93,8 +93,8 @@ class Material(unittest.TestCase):
     def test_unknown_fields_are_dropped(self):
         out = S.clean_material({"cards": [{"topic": "T", "q": "Q", "a": "A", "due": "1999", "memory": {"x": 1}, "ease": 99}], "mcqs": [good_mcq(seenAt="now", _id="x")], "evil": "<script>"})
         self.assertEqual(set(out), {"summary", "outline", "cards", "mcqs", "covered", "total"})
-        self.assertEqual(set(out["cards"][0]), {"topic", "q", "a"})
-        self.assertEqual(set(out["mcqs"][0]), {"topic", "q", "options", "answer", "explanation", "approaches"})
+        self.assertEqual(set(out["cards"][0]), {"topic", "q", "a", "page", "quote"})
+        self.assertEqual(set(out["mcqs"][0]), {"topic", "q", "options", "answer", "explanation", "approaches", "page", "quote"})
 
     def test_malformed_items_are_dropped(self):
         cards = [None, "x", 5, {"topic": "T", "q": "", "a": "A"}, {"topic": "T", "q": "Q"}, {"topic": {"$ne": 1}, "q": "Q", "a": "A"}, {"topic": "T", "q": "Q", "a": "A"}]
@@ -133,6 +133,18 @@ class Material(unittest.TestCase):
         self.assertEqual(out["cards"][0]["q"], "If x<5 and y>3, is x<y?")
         self.assertEqual(out["cards"][0]["a"], "<img src=x onerror=alert(1)>")      # the client shows text as text: it never inserts HTML
 
+
+
+class Sources(unittest.TestCase):
+    def test_the_notes_of_the_longest_file_reach_the_model_whole(self):
+        self.assertGreaterEqual(S.MODEL_WINDOW, 45 * 2500)   # nine notes calls of five parts, each note at most 2,500 characters
+
+    def test_cards_and_questions_keep_their_page_and_a_short_quote(self):
+        out = S.clean_material({"cards": [{"topic": "T", "q": "Q $\\frac{a}{b}$", "a": "A", "page": 4, "quote": "x" * 500}],
+                                "mcqs": [{"topic": "T", "q": "Q", "options": ["a", "b", "c", "d"], "answer": 0, "explanation": "e", "page": "7"}]})
+        self.assertEqual((out["cards"][0]["page"], len(out["cards"][0]["quote"])), (4, 200))
+        self.assertIn("\\frac{a}{b}", out["cards"][0]["q"])
+        self.assertEqual((out["mcqs"][0]["page"], out["mcqs"][0]["quote"]), (7, ""))
 
 if __name__ == "__main__":
     unittest.main()

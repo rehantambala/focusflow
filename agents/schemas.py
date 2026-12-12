@@ -15,8 +15,8 @@ def _object(**fields):
 
 SUMMARY = _object(summary=TEXT, outline=_list(_object(heading=TEXT, points=_list(TEXT))))
 QUIZ = _object(
-    cards=_list(_object(topic=TEXT, q=TEXT, a=TEXT)),
-    mcqs=_list(_object(topic=TEXT, q=TEXT, options=_list(TEXT), answer=WHOLE, explanation=TEXT, approaches=_list(_object(label=TEXT, summary=TEXT, correct=TRUTH)))))
+    cards=_list(_object(topic=TEXT, q=TEXT, a=TEXT, page=WHOLE, quote=TEXT)),
+    mcqs=_list(_object(topic=TEXT, q=TEXT, options=_list(TEXT), answer=WHOLE, explanation=TEXT, approaches=_list(_object(label=TEXT, summary=TEXT, correct=TRUTH)), page=WHOLE, quote=TEXT)))
 NOTE = _object(note=TEXT)
 PAGES = _object(pages=_list(_object(page=WHOLE, text=TEXT)))        # pages transcribed by the model
 DIGEST = _object(chunks=_list(_object(id=WHOLE, notes=TEXT)))        # notes on each part of a long file

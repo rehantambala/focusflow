@@ -567,3 +567,6 @@ html[data-theme="evening"] .heat .l4{background:#D6EEEA;color:#0B2223}
 .heat tbody th{overflow-wrap:anywhere}
 .heat th,.heat td{padding-right:4px!important}
 .heat th,.heat td{text-align:left;padding:6px 8px 6px 0;border-bottom:1px solid var(--ink);vertical-align:top}
+/* Formulas: a long one scrolls inside its own line and never widens the page. */
+.katex-display{overflow-x:auto;overflow-y:hidden;padding:2px 0}
+.a p+p,.sub p+p{margin-top:.6em}

@@ -5,7 +5,7 @@ import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript }
 import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./fsrs.js"; import { ruleFor, scoreTest } from "./exams.js"; import { confidenceSummary, isLevel } from "./confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./security.js";
-import { MongoStore } from "./ratestore.js"; import { LIMITS, tooLarge, checkFile, chunkPages, chaptersOf, estimateCalls, groups, inChapters, partsOf } from "./ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./syllabus.js"; import { analyse, unitsByName } from "./analyst.js";
+import { MongoStore } from "./ratestore.js"; import { withSources } from "./evidence.js"; import { LIMITS, tooLarge, checkFile, chunkPages, chaptersOf, estimateCalls, groups, inChapters, partsOf } from "./ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./syllabus.js"; import { analyse, unitsByName } from "./analyst.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
 const prod = process.env.NODE_ENV === "production", TEST = process.env.FOCUSFLOW_TEST === "1"; // TEST: tests import the app without a port or a database
@@ -73,7 +73,7 @@ const User = mongoose.model("User", new mongoose.Schema({ email: { type: String,
 const Deck = mongoose.model("Deck", new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
   outline: Array, mcqs: Array, status: String, fileKey: String, coverage: Object, ext: String, fileHash: String, chapters: Array,
   cards: [{ topic: String, q: String, a: String, topicId: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
-    due: { type: Date, default: Date.now }, recheck: Date, memory: Object }] }));
+    due: { type: Date, default: Date.now }, recheck: Date, memory: Object, src: Object }] }));
 // The text of one uploaded file, page by page, with the route each page took: "local" (read from the file), "model" or "failed".
 const Material = mongoose.model("Material", new mongoose.Schema({ user: mongoose.Types.ObjectId, deck: { type: String, index: true }, unit: String, pages: Array }));
 // What the model has already read or noted for this person, by the hash of what was sent, so that it is never paid for twice.
@@ -397,7 +397,8 @@ async function studyFile(me, deck, { unit, pages, total, buffer }, job) {
   job.emit("cards");
   const count = route => pages.filter(p => p.route === route).length;
   const coverage = { unit, covered: pages.filter(p => p.route !== "failed").length, total, routes: { local: count("local"), model: count("model"), failed: count("failed") } };
-  Object.assign(deck, { summary: out.summary, outline: out.outline, mcqs: out.mcqs, cards: await tagCards(me, out.cards, job.meta), status: "ready", coverage, chapters: [] });
+  const source = { material: deck.id, unit };
+  Object.assign(deck, { summary: out.summary, outline: out.outline, mcqs: withSources(out.mcqs, pages, source), cards: await tagCards(me, withSources(out.cards, pages, source), job.meta), status: "ready", coverage, chapters: [] });
   await deck.save(); await refreshStarter(me.id || String(me._id)).catch(e => console.error("starter plan:", e.message)); job.emit("ready");
 }
 async function failDeck(deck, job, e) {
@@ -469,7 +470,7 @@ app.get("/api/decks", guard, async (q, r) => r.json(await Deck.find({ user: q.ui
 // 7. Daily plan; 8. review and mock test
 const DUE_SHOWN = 40; // one day's worth: a long absence must not turn into a pile
 app.get("/api/today", guard, async (q, r) => { const me = await User.findById(q.uid); await currentPlan(me); const d = localDate(me.timezone);
-  const due = (await Deck.find({ user: q.uid, status: "ready" })).flatMap(k => k.cards.filter(c => c.due <= new Date()).map(c => ({ deck: k.id, id: c.id, q: c.q, a: c.a, topic: c.topic, at: +c.due })))
+  const due = (await Deck.find({ user: q.uid, status: "ready" })).flatMap(k => k.cards.filter(c => c.due <= new Date()).map(c => ({ deck: k.id, id: c.id, q: c.q, a: c.a, topic: c.topic, src: c.src, at: +c.due })))
     .sort((a, b) => a.at - b.at).slice(0, DUE_SHOWN).map(({ at, ...c }) => c);
   r.json({ day: me.plan?.days?.find(x => x.date === d) || null, due, source: me.plan?.source || null, feasibility: me.plan?.feasibility || null }); });
 app.post("/api/review", guard, async (q, r) => { const { deck, card, grade, certainty = 0 } = q.body; // grade 0 again, 1 hard, 2 good, 3 easy
@@ -491,12 +492,19 @@ app.post("/api/review", guard, async (q, r) => { const { deck, card, grade, cert
 // A session is sized by the minutes the student chooses (10, 15, 25 or 40). Late cards come first, topics are mixed, and questions seen longest ago come back first.
 const interleave = (items, key, n) => { const g = new Map(); items.forEach(x => g.set(key(x), [...(g.get(key(x)) || []), x]));
   const lists = [...g.values()], out = []; for (let i = 0; out.length < n && lists.some(l => l[i]); i++) lists.forEach(l => { if (l[i] && out.length < n) out.push(l[i]); }); return out; };
+// The text of one page of an upload, so that a learner can check where a card came from.
+app.get("/api/decks/:id/pages/:n", guard, async (q, r) => {
+  if (!oid(q.params.id)) return r.sendStatus(404);
+  const m = await Material.findOne({ user: q.uid, deck: q.params.id }).lean(), page = m?.pages.find(p => p.n === Number(q.params.n));
+  if (!page) return r.status(404).json({ error: "That page is no longer held." });
+  r.json({ n: page.n, unit: m.unit, text: page.text });
+});
 app.get("/api/session", guard, async (q, r) => { const now = new Date(), decks = await Deck.find({ user: q.uid, status: "ready" });
   const budget = [10, 15, 25, 40].includes(+q.query.minutes) ? +q.query.minutes : 25, mode = ["recall", "mixed"].includes(q.query.mode) ? q.query.mode : "both";
   const share = mode === "both" ? [.4, .6] : mode === "recall" ? [1, 0] : [0, 1], nRecall = Math.floor(budget * share[0] / .8), nMixed = Math.floor(budget * share[1] / 2);
   const only = q.query.only === "returning"; // the evening before the exam: only the answers the learner was sure about and got wrong
   const due = decks.flatMap(k => k.cards.filter(c => only ? c.recheck : c.due <= now || (c.recheck && c.recheck <= now))
-    .map(c => ({ deck: k.id, id: c.id, q: c.q, a: c.a, topic: c.topic, late: now - c.due }))).sort((a, b) => b.late - a.late);
+    .map(c => ({ deck: k.id, id: c.id, q: c.q, a: c.a, topic: c.topic, src: c.src, late: now - c.due }))).sort((a, b) => b.late - a.late);
   const returningIds = new Set(decks.flatMap(k => k.cards.filter(c => c.recheck).map(c => c.id))); // cards that came back after an answer the learner was sure of and got wrong
   const recall = interleave(due, c => c.topic, nRecall).map(({ late, ...c }) => c);
   const pool = decks.flatMap(k => (k.mcqs || []).map((m, i) => ({ deck: k.id, i, ...m }))).sort((a, b) => (a.seenAt ? +new Date(a.seenAt) : 0) - (b.seenAt ? +new Date(b.seenAt) : 0));
