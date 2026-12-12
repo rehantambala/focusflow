@@ -81,7 +81,7 @@ def main(mode):
         check(t < 900, f"an unpaused forward movement finishes in {t:.0f} ms")
 
         # scroll position: scroll down the Plan, leave, and come back with Back
-        p.wait_for_timeout(500); p.evaluate("window.scrollTo(0, 400)"); p.wait_for_timeout(100); y0 = p.evaluate("scrollY")
+        p.wait_for_timeout(500); p.evaluate("window.scrollTo({ top: 400, behavior: 'instant' })"); p.wait_for_timeout(100); y0 = p.evaluate("scrollY")
         if y0 > 60:
             link(p, "Progress").evaluate("e => e.click()"); p.evaluate(FIND); p.evaluate("window.__vt.forEach(a => a.finish())"); p.wait_for_timeout(400)  # a script click, so the browser does not scroll the link into view first
             check(p.evaluate("scrollY") == 0, "a page reached by a link starts at the top")

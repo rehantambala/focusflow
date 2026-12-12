@@ -4,7 +4,7 @@ import test from "node:test"; import assert from "node:assert/strict";
 const store = new Map(), anims = []; let hist = { state: null }, scrolled = [], mainFocused = 0, reduced = false;
 globalThis.localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
 globalThis.matchMedia = () => ({ matches: reduced });
-globalThis.innerWidth = 1000; globalThis.innerHeight = 800; globalThis.scrollY = 0; globalThis.scrollTo = (x, y) => { scrolled.push(y); globalThis.scrollY = y; };
+globalThis.innerWidth = 1000; globalThis.innerHeight = 800; globalThis.scrollY = 0; globalThis.scrollTo = (x, y) => { const top = typeof x === "object" ? x.top : y; scrolled.push(top); globalThis.scrollY = top; };
 globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {}; globalThis.requestAnimationFrame = f => setTimeout(f, 0);
 globalThis.history = { get state() { return hist.state; }, replaceState: (s) => { hist.state = s; } };
 const main = { animate: (k, o) => anims.push({ k, o }), focus: () => { mainFocused++; } };
