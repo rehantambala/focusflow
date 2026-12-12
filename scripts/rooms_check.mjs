@@ -1,0 +1,51 @@
+// Checks study rooms against a running API: presence, a message, the shared timer, leaving, the message limit and the room size cap.
+// It makes two throw-away accounts (qa-...@example.com) and removes them with the app's own account deletion.
+//   BASE=http://localhost:4000 node scripts/rooms_check.mjs
+import { createRequire } from "node:module"; import { randomBytes } from "node:crypto";
+const { io } = createRequire(new URL("../server/package.json", import.meta.url))("socket.io-client");
+const BASE = (process.env.BASE || "http://localhost:4000").replace(/\/$/, ""), room = "qa-" + randomBytes(5).toString("hex"), password = randomBytes(12).toString("base64url") + "aA1!";
+const sockets = [], failed = [];
+const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) failed.push(what); };
+const api = async (method, path, body, cookie) => fetch(BASE + "/api" + path, { method, headers: { "content-type": "application/json", "x-requested-with": "focusflow", ...(cookie && { cookie }) }, body: body && JSON.stringify(body) });
+async function account(name) {
+  const r = await api("POST", "/auth/register", { email: `qa-${randomBytes(6).toString("hex")}@example.com`, password, name });
+  if (!r.ok) throw new Error(`could not register: ${r.status} ${await r.text()}`);
+  return r.headers.getSetCookie().map(c => c.split(";")[0]).join("; ");
+}
+const next = (s, event, when = () => true, ms = 4000) => new Promise((resolve, reject) => {
+  const timer = setTimeout(() => { s.off(event, f); reject(new Error(`no ${event}`)); }, ms);
+  const f = v => { if (when(v)) { clearTimeout(timer); s.off(event, f); resolve(v); } }; s.on(event, f); });
+const open = async cookie => { const s = io(BASE, { extraHeaders: { cookie, origin: BASE }, transports: ["websocket"], forceNew: true }); sockets.push(s); await next(s, "connect"); return s; };
+
+const cookies = [];
+try {
+  cookies.push(await account("Room check one"), await account("Room check two"));
+  const stranger = io(BASE, { transports: ["websocket"], forceNew: true, reconnection: false }); sockets.push(stranger);
+  check((await next(stranger, "connect_error")).message === "auth", "a connection without a sign-in is refused");
+  const a = await open(cookies[0]), b = await open(cookies[1]);
+  a.emit("room:join", room); await next(a, "room:state");
+  let both = next(a, "room:state", s => s.members.length === 2); b.emit("room:join", room);
+  check((await both).members.map(m => m.name).join() === "Room check one,Room check two", "both are present, listed by name");
+  let got = next(b, "room:message"); a.emit("room:message", room, "Ready?");
+  check((await got).text === "Ready?", "a message reaches the other member");
+  got = next(b, "room:state", s => s.timer > 0); a.emit("room:timer", room, 25); const t = (await got).timer;
+  check(t > 1490 && t <= 1500, "the shared timer reaches the other member");
+  got = next(b, "room:state", s => s.timer === 0); a.emit("room:timer", room, 0); await got; check(true, "stopping the timer reaches the other member");
+  const limited = next(b, "room:limit"); let passed = 0; const count = () => passed++; a.on("room:message", count);
+  for (let i = 0; i < 20; i++) b.emit("room:message", room, "again " + i);
+  await limited; await new Promise(r => setTimeout(r, 600)); a.off("room:message", count);
+  check(passed === 8, `the message limit lets 8 of 20 through (let ${passed})`);
+  // The cap is 40 people: two are in, thirty-eight more fit and the next does not.
+  const more = [];
+  for (let i = 0; i < 38; i++) { const s = await open(cookies[i % 2]); s.emit("room:join", room); more.push(next(s, "room:state")); }
+  await Promise.all(more);
+  const late = await open(cookies[0]); let admitted = false; late.on("room:state", () => { admitted = true; }); late.emit("room:join", room);
+  await new Promise(r => setTimeout(r, 800)); check(!admitted, "the forty-first is not admitted");
+  got = next(a, "room:state", s => !s.members.some(m => m.name === "Room check two") || s.members.length < 40); b.disconnect();
+  check((await got).members.length === 39, "leaving is seen by the others");
+} catch (e) { check(false, e.message); }
+finally {
+  sockets.forEach(s => s.disconnect());
+  for (const c of cookies) { const r = await api("DELETE", "/me", { password }, c); check(r.ok, "a throw-away account is removed"); }
+}
+process.exit(failed.length ? 1 : 0);

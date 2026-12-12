@@ -23,7 +23,7 @@ A row with no proof is marked UNVERIFIED. Stand-in tests show that the code beha
 | F5 | AI mock tests with explanations | done | `server/tests/exams.test.mjs`, `scripts/e2e_live.mjs` | 2026-12-12 |
 | F6 | Exam-date adaptive timetable | done | `server/tests/planner.test.mjs`, `server/tests/syllabus.test.mjs`, `tests/browser/studyplan.py`, `scripts/e2e_live.mjs` | 2026-12-12 |
 | F7 | English, Hindi, Telugu | partial | `client/src/i18n.test.js` (interface keys only); model output in Hindi and Telugu is UNVERIFIED | 2026-12-12 |
-| F8 | Live study rooms (Socket.io) | built but unconfirmed | `server/tests/http.test.mjs` (sign-in and size limits); two learners together not re-run | 2026-12-12 |
+| F8 | Live study rooms (Socket.io): presence, counts, short messages, shared timer | built but unconfirmed | `scripts/rooms_check.mjs` against a running API (two accounts, 40-person cap, message limit), `server/tests/http.test.mjs`; the room screen has not been seen with two people | 2026-12-13 |
 | F9 | Weak-topic heatmap and dashboard | done | `server/tests/analyst.test.mjs`, `client/src/heat.test.js`, `tests/browser/studyplan.py` (Chromium, 390 px, both themes) | 2026-12-12 |
 | F10 | Flutter offline flashcards and daily nudges | deferred | UNVERIFIED (no code; deferred by the owner) | 2026-12-12 |
 | U1 | Lecture notes become flashcards so revision takes minutes | built but unconfirmed | `scripts/e2e_live.mjs` shows notes becoming cards; the time taken to revise is UNVERIFIED | 2026-12-12 |

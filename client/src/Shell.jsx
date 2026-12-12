@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { io } from "socket.io-client"; import { isStill, manualScroll, pageChanged, stamp } from "./nav.js"; import { flash } from "./fx.js"; import { setPref } from "./theme.js"; import ThemeToggle from "./ui/ThemeToggle.jsx";
 import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { useAsync, GroundCtx, useGround } from "./hooks.js"; import { Bar, Dialog, Fail } from "./parts.jsx";
-import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as resumeRoom, myKey, subscribe as watchRoom, validRoom } from "./rooms.js";
+import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as resumeRoom, myKey, subscribe as watchRoom, validRoom, say, setTimer } from "./rooms.js";
 import DatePicker from "./ui/DatePicker.jsx"; import PlanSetup, { Feasibility } from "./PlanSetup.jsx"; import Logo from "./Logo.jsx"; import { Ring, Count, Flag, Skeleton, Stamp, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
 import { GROUND_OF } from "./tokens.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
@@ -295,6 +295,20 @@ function Progress() {
 }
 
 /* ---------- Rooms ---------- */
+// The room's shared timer and its messages. Messages are passed on by the server and kept nowhere.
+function RoomTalk({ st }) {
+  const [text, setText] = useState(""), [now, setNow] = useState(() => Date.now());
+  useEffect(() => { if (!st.endsAt) return; const t = setInterval(() => setNow(Date.now()), 1000); setNow(Date.now()); return () => clearInterval(t); }, [st.endsAt]);
+  const left = Math.max(0, Math.round(((st.endsAt || 0) - now) / 1000)), clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  return (<div style={{ marginTop: 24, maxWidth: 620 }}><h2 className="lab acc">Shared timer</h2>
+    <div className="row" style={{ marginTop: 6 }}>{left > 0 ? <><span className="N" role="timer" style={{ fontSize: "2rem" }}>{clock}</span><button type="button" className="lk" onClick={() => setTimer(0)}>Stop timer</button></>
+      : [25, 50].map(m => <button type="button" className="lk" key={m} onClick={() => setTimer(m)}>Start {m} minutes</button>)}</div>
+    <h2 className="lab acc" style={{ marginTop: 18 }}>Messages</h2>
+    <ul className="rule" aria-live="polite" style={{ marginTop: 4 }}>{(st.messages || []).map((m, i) => <li key={i}><strong>{m.name}{m.k === myKey() ? " (you)" : ""}:</strong> {m.text}</li>)}</ul>
+    <form className="field" onSubmit={e => { e.preventDefault(); if (text.trim()) { say(text); setText(""); } }}><label className="fd" htmlFor="rm">Message to the room</label>
+      <input id="rm" className="in" value={text} maxLength={200} onChange={e => setText(e.target.value)} autoComplete="off" /><button type="submit" className="lk" disabled={!text.trim()}>Send</button></form>
+    <p className="small" role="status">{st.limited ? "Too many at once. Wait a few seconds and try again." : "Messages are not stored. Everyone in the room can read them."}</p></div>);
+}
 function Rooms() {
   const [code, setCode] = useState(""), [st, setSt] = useState({ room: null, members: [], connected: false }), [err, setErr] = useState(""), [copied, setCopied] = useState(false);
   useEffect(() => { resumeRoom(); return watchRoom(setSt); }, []);
@@ -306,9 +320,9 @@ function Rooms() {
   return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr" }}><section><Title m={44} x={110}>Rooms</Title>
     {st.room ? <><div className="lab acc" style={{ fontSize: "1.5rem", marginTop: 14 }}>Room: {st.room} <span className="small" style={{ textTransform: "none", letterSpacing: 0, fontFamily: "Source Sans 3,sans-serif", fontWeight: 400 }}>{st.connected ? "Connected." : "Reconnecting…"}</span></div>
       <ul className="rule" style={{ marginTop: 4, maxWidth: 620 }}>{st.members.map((m, i) => <li key={i} className="member"><span className="N">{m.name}{m.k === myKey() ? " (you)" : ""}</span><span className="N">{m.total ? `${m.done} of ${m.total}` : "Not in a session"}</span></li>)}</ul>
-      <p role="status" className="small" style={{ marginTop: 10, maxWidth: 560 }}>{st.members.length === 1 ? "Only you are here so far. Share the room name with a friend. " : ""}Members are listed alphabetically, never ranked. Only your count is shared, never your answers. Leave at any time.</p>
+      <p role="status" className="small" style={{ marginTop: 10, maxWidth: 560 }}>{st.members.length === 1 ? "Only you are here so far. Share the room name with a friend. " : ""}Members are listed alphabetically, never ranked. Your name, your count and anything you write here are shared, never your answers. Leave at any time.</p><RoomTalk st={st} />
       <div className="row" style={{ marginTop: 12 }}><a className="lk" href="#app/session">Start a session</a><button type="button" className="lk" onClick={copy}>{copied ? "Room name copied" : "Copy room name"}</button></div></>
-      : <p className="sub" style={{ marginTop: 16, maxWidth: 480 }}>Study alongside friends. Everyone in a room sees how many items the others have finished, and nothing else.</p>}</section>
+      : <p className="sub" style={{ marginTop: 16, maxWidth: 480 }}>Study alongside friends. Everyone in a room sees how many items the others have finished, a shared timer and short messages.</p>}</section>
     <section style={{ paddingTop: 34 }}>{Join}{st.room && <div style={{ marginTop: 18 }}><button type="button" className="lk" onClick={leaveRoom}>Leave room</button></div>}</section></div>);
 }
 
