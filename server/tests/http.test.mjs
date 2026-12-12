@@ -492,3 +492,14 @@ test("a confidence outside 0 to 3 is refused on a review and cleaned on a paper"
     assert.deepEqual(seen("Attempt.insertMany")[0].args[0].map(x => x.certainty), [0, 3, 0], "9 becomes not stated; 0 stays not stated");
   } finally { globalThis.fetch = real; } void u;
 });
+
+test("the server's own query operators survive the filter sanitising", async () => {
+  reset(); const { t } = sessionFor({ examDate: new Date(Date.now() + 30 * 864e5), exam: "GATE", timezone: "Asia/Kolkata" }); const deck = hex();
+  const filters = [], find = Attempt.find; Attempt.find = f => { filters.push([Attempt, f]); return q([]); };
+  await call("GET", "/api/confidence", { token: t });
+  await call("POST", "/api/test/submit", { token: t, json: { attempt: "cast-1", topics: [], answers: [{ topic: "T", deck, i: 0, chosen: 1, level: 2, kind: "mixed" }] } });
+  Attempt.find = find;
+  filters.push(...seen("Deck.find").map(c => [Deck, c.args[0]]).filter(([, f]) => f._id));
+  assert.equal(filters.filter(([m]) => m === Deck).length, 1); assert.ok(filters.some(([, f]) => f.at), "the confidence filter was recorded");
+  for (const [model, f] of filters) { const x = mongoose.Model.find.call(model, f); x._castConditions(); assert.ok(!x.error(), `${model.modelName} ${String(x.error()?.message)}`); }
+});
