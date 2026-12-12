@@ -10,16 +10,12 @@ Neither is trusted. This module has no model, network or framework code, so ever
   * Time zones, dates, certainty levels and task kinds are checked against what they may be.
 """
 import hmac, re, secrets, unicodedata
-from datetime import date
 
 LANGUAGES = ("English", "Hindi", "Telugu")
 EXAMS = ("University semester", "GATE", "JEE", "NEET", "Other")
-KINDS = ("cards", "test", "read")
-ERROR_TYPES = ("misconception", "slip", "guess", "missing-knowledge")
 MAX_MATERIAL = 1_000_000          # characters accepted in one request
 MODEL_WINDOW = 24_000             # characters actually sent to the model
 _CONTROL = re.compile(r"[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩﻿]")
-_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def language(v) -> str:
@@ -137,65 +133,42 @@ def clean_material(d) -> dict:
             "covered": count(d.get("covered"), 0, MAX_MATERIAL), "total": count(d.get("total"), 0, MAX_MATERIAL)}
 
 
-def valid_date(v) -> bool:
-    if not isinstance(v, str) or not _DATE.match(v):
-        return False
-    try:
-        date.fromisoformat(v)
-        return True
-    except ValueError:
-        return False
+NOTE_WORDS = 60
 
 
-def clean_plan(p) -> dict:
-    """A timetable rebuilt from known keys: real dates, known task kinds, bounded minutes and counts."""
-    p = p if isinstance(p, dict) else {}
-    days, seen = [], set()
-    for d in (p.get("days") if isinstance(p.get("days"), list) else [])[:400]:
-        if not isinstance(d, dict) or not valid_date(d.get("date")) or d["date"] in seen:
-            continue
-        tasks = []
-        for t in (d.get("tasks") if isinstance(d.get("tasks"), list) else [])[:12]:
-            if isinstance(t, dict) and t.get("kind") in KINDS and text(t.get("topic"), 120):
-                task = {"topic": text(t.get("topic"), 120), "kind": t["kind"], "minutes": count(t.get("minutes"), 0, 600)}
-                reason = text(t.get("reason"), 160)
-                if reason:
-                    task["reason"] = reason
-                tasks.append(task)
-        # A rest day has no tasks on purpose: the planner marks it, or gives it no minutes and an empty list. A day whose tasks were all unusable is dropped.
-        asked_rest = d.get("rest") is True or (isinstance(d.get("tasks"), list) and not d["tasks"] and count(d.get("minutes"), 0, 600) == 0)
-        if tasks:
-            seen.add(d["date"])
-            days.append({"date": d["date"], "minutes": count(d.get("minutes"), 0, 600), "tasks": tasks})
-        elif asked_rest:
-            seen.add(d["date"])
-            days.append({"date": d["date"], "minutes": 0, "rest": True, "tasks": []})
-    weak = []
-    for w in (p.get("weakTopics") if isinstance(p.get("weakTopics"), list) else [])[:40]:
-        if isinstance(w, dict) and text(w.get("topic"), 120):
-            weak.append({"topic": text(w.get("topic"), 120), "accuracy": ratio(w.get("accuracy"))})
-    if not days:
-        raise ValueError("The planner returned no usable days.")
-    return {"weakTopics": weak, "days": days}
-
-
-def safe_topics(topics) -> list[dict]:
-    """The scores sent to the Analyst, rebuilt from known keys. Free text in them (the topic name) is limited and cleaned."""
+def safe_figures(topics) -> list[dict]:
+    """The computed figures sent to be explained, rebuilt from known keys."""
     out = []
-    for t in (topics if isinstance(topics, list) else [])[:100]:
-        if not isinstance(t, dict) or not text(t.get("topic"), 120):
-            continue
-        total = count(t.get("total"), 0, 100000)
-        row = {"topic": text(t.get("topic"), 120), "correct": count(t.get("correct"), 0, total), "total": total, "confidentWrong": count(t.get("confidentWrong"), 0, total)}
-        by = t.get("byCertainty")
-        if isinstance(by, list):
-            row["byCertainty"] = [{"n": count(x.get("n"), 0, 100000), "right": count(x.get("right"), 0, 100000)} for x in by[:3] if isinstance(x, dict)]
-        et = t.get("errorTypes")
-        if isinstance(et, dict):
-            row["errorTypes"] = {k: count(v, 0, 100000) for k, v in et.items() if k in ERROR_TYPES}
-        out.append(row)
+    for t in (topics if isinstance(topics, list) else [])[:8]:
+        if isinstance(t, dict) and text(t.get("topic"), 120):
+            total = count(t.get("attempts"), 0, 100000)
+            out.append({"topic": text(t.get("topic"), 120), "attempts": total, "correct": count(t.get("correct"), 0, total),
+                        "accuracy": ratio(t.get("accuracy")), "confidentErrors": count(t.get("confidentErrors"), 0, total)})
     return out
 
 
-def safe_notes(notes) -> list[str]:
-    return [n for n in (text(x, 500) for x in (notes if isinstance(notes, list) else [])[:3]) if n]
+def short_note(v) -> str:
+    return " ".join(text(v, 600).split()[:NOTE_WORDS])
+
+
+UNMAPPED = "unmapped"
+
+
+def safe_units(topics) -> list[dict]:
+    """The syllabus units a card may be filed under."""
+    return [{"id": text(t.get("id"), 60), "title": text(t.get("title"), 160)} for t in (topics if isinstance(topics, list) else [])[:200]
+            if isinstance(t, dict) and text(t.get("id"), 60)]
+
+
+def safe_cards(cards) -> list[dict]:
+    return [{"card": i, "topic": text(c.get("topic"), 120), "q": text(c.get("q"), 300)} for i, c in enumerate((cards if isinstance(cards, list) else [])[:80]) if isinstance(c, dict)]
+
+
+def clean_tags(v, units, cards) -> list[dict]:
+    """Only a real card filed under a real unit is kept; everything else stays unmapped. The first answer for a card wins."""
+    ids, numbers, out, seen = {u["id"] for u in units}, {c["card"] for c in cards}, [], set()
+    for t in (v.get("tags") if isinstance(v, dict) and isinstance(v.get("tags"), list) else []):
+        if isinstance(t, dict) and type(t.get("card")) is int and t["card"] in numbers - seen and t.get("topicId") in ids:
+            seen.add(t["card"])
+            out.append({"card": t["card"], "topicId": t["topicId"]})
+    return out

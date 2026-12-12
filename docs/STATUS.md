@@ -74,6 +74,24 @@ The goals and their proof are in `GOALS.md` (`node scripts/goals.mjs`); the rout
 
 Not checked: the Planner's response schema and the new 30-day instruction against real Gemini and the feasibility checks in a real-model run.
 
+## Planner in the app, topic tags, Analyst and heatmap (12 December 2026)
+
+This supersedes what the section above says about the app not using the planner, and the earlier descriptions of an Analyst and Planner chat.
+
+- Settings chooses a syllabus, a deadline, the study hours and chapter ratings, and builds the plan. Today shows one session and states any shortfall; the Plan lists what was left out and why.
+- A mock test rebuilds the plan in code. The model may add one note of at most 60 words. The agent-to-agent chat and `/api/plan/initial` are removed.
+- New cards are filed under syllabus units in one call per upload; earlier cards stay unfiled. `server/analyst.js` works out accuracy (an answer counts half as much each fortnight) and confident errors.
+- The heatmap shows accuracy by chapter with a number in every cell and a table. It replaces the topic-by-week grid.
+
+| Check, 12 December 2026 | Result |
+|---|---|
+| Server, client and agents tests; server and client lint | Pass (139, 63 and 46 tests) |
+| `tests/browser/studyplan.py`, real database, no model, Chromium at 390 px, day and evening | Pass |
+| `scripts/e2e_live.mjs` with real Gemini, limit 3 completed calls | Pass (13 of 13). The note call was refused by the limit, and the plan was still saved |
+| One live tag call and one live note call | Pass: two computer science cards filed, a poetry card left unfiled; a Hindi note of 47 words |
+
+Not checked: the note inside the live end-to-end run; filing real cards from a PDF that matches the syllabus; Telugu notes; WebKit, Firefox, real devices or a screen reader for the new screens; Hindi and Telugu interface text for the new screens, which is in English only.
+
 ## Checks run on this release
 
 | Check | Result | Re-run with |

@@ -207,23 +207,41 @@ class BothFrameworks(unittest.TestCase):
         self.assertEqual([c["maxOutputTokens"] for c in configs], [CAPS["summariser"], CAPS["quiz"]])
         self.assertTrue(all(c["responseMimeType"] == "application/json" and c["responseSchema"] for c in configs))
 
-    def test_the_analyst_and_planner_take_one_turn_each(self):
+    def test_an_explanation_is_one_short_call_that_changes_nothing(self):
         import service
         from fastapi.testclient import TestClient
         from schemas import CAPS
-        FakeGemini.answers = ["Optics is weakest.", json.dumps({"weakTopics": [], "days": [{"date": "2026-12-13", "minutes": 30, "tasks": [{"topic": "Optics", "kind": "cards", "minutes": 30, "reason": "Weakest."}]}]})]
+        FakeGemini.answers = [json.dumps({"note": " ".join(["word"] * 90), "days": [1]})]
         with mock.patch.object(service, "TOKEN", lambda: ""):
-            r = TestClient(service.app).post("/plan", json={"examDate": "2027-01-20", "today": "2026-12-12", "topics": [{"topic": "Optics", "correct": 1, "total": 3}]})
-        self.assertEqual((r.status_code, len(FakeGemini.paths)), (200, 2))
-        configs = [b["generationConfig"] for b in FakeGemini.sent]
-        self.assertEqual([c["maxOutputTokens"] for c in configs], [CAPS["analyst"], CAPS["planner"]])
-        self.assertEqual(["responseSchema" in c for c in configs], [False, True])
+            r = TestClient(service.app).post("/explain", json={"language": "Hindi", "topics": [{"topic": "Optics", "attempts": 3, "correct": 0, "accuracy": 0, "confidentErrors": 2, "days": "move them"}]})
+        self.assertEqual((r.status_code, len(FakeGemini.paths), sorted(r.json()), len(r.json()["note"].split())), (200, 1, ["note"], 60))
+        config = FakeGemini.sent[0]["generationConfig"]
+        self.assertEqual((config["maxOutputTokens"], "responseSchema" in config), (CAPS["note"], True))
+        self.assertNotIn("move them", json.dumps(FakeGemini.sent[0]))
 
-    def test_the_live_call_limit_stops_the_next_call(self):
-        with mock.patch.object(retry, "_sent", 0), mock.patch.dict(os.environ, {"AGENTS_LIVE_CALL_LIMIT": "1"}):
-            self.crew(retry.Job())
+    def test_cards_are_tagged_in_one_call_with_known_units_only(self):
+        import service
+        from fastapi.testclient import TestClient
+        from schemas import CAPS
+        FakeGemini.answers = [json.dumps({"tags": [{"card": 0, "topicId": "u1"}, {"card": 1, "topicId": "invented"}, {"card": 9, "topicId": "u1"}, {"card": 0, "topicId": "u2"}]})]
+        with mock.patch.object(service, "TOKEN", lambda: ""):
+            r = TestClient(service.app).post("/tag", json={"topics": [{"id": "u1", "title": "Optics"}, {"id": "u2", "title": "Waves"}], "cards": [{"topic": "Lenses", "q": "?"}, {"topic": "Other", "q": "?"}]})
+        self.assertEqual((r.status_code, r.json(), len(FakeGemini.paths)), (200, {"tags": [{"card": 0, "topicId": "u1"}]}, 1))
+        config = FakeGemini.sent[0]["generationConfig"]
+        self.assertEqual((config["maxOutputTokens"], "responseSchema" in config), (CAPS["tagger"], True))
+
+    def test_only_completed_calls_use_up_the_live_limit(self):
+        with mock.patch.multiple(retry, _done=0, _tried=0, _flying=0), mock.patch.dict(os.environ, {"AGENTS_LIVE_CALL_LIMIT": "1"}):
+            FakeGemini.script = [503, 503]
+            self.crew(retry.Job())                                  # two refusals and one answer: one completed call
             self.assertRaises(Exception, self.autogen, retry.Job())
-        self.assertEqual(len(FakeGemini.paths), 1)
+        self.assertEqual(len(FakeGemini.paths), 3)
+
+    def test_attempts_have_their_own_cap(self):
+        with mock.patch.multiple(retry, _done=0, _tried=0, _flying=0), mock.patch.dict(os.environ, {"AGENTS_LIVE_CALL_LIMIT": "5", "AGENTS_LIVE_ATTEMPT_LIMIT": "2"}):
+            FakeGemini.script = [503, 503, 503]
+            self.assertRaises(Exception, self.crew, retry.Job())
+        self.assertEqual(len(FakeGemini.paths), 2)
 
 
 if __name__ == "__main__":

@@ -178,17 +178,6 @@ dialog.sheet .ops a[aria-current="page"]{background:linear-gradient(transparent 
 
 /* Progress */
 .hm{background:#FBFAF4;color:#7C1820;padding:20px 22px;--ink:#7C1820;--accent:#B21236}
-.hmt{width:100%;border-collapse:separate;border-spacing:4px;table-layout:fixed}
-.hmt th[scope="col"]{font-family:'Archivo Variable',sans-serif;font-stretch:125%;font-weight:800;font-size:.6875rem;letter-spacing:.04em;text-transform:uppercase;text-align:center;padding:0 0 4px}
-.hmt th[scope="row"]{text-align:left;font-size:1rem;font-weight:700;width:34%;overflow-wrap:break-word;hyphens:auto;padding-right:6px;line-height:1.2}
-.hmt td{padding:0}
-.sq{height:46px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-weight:800;line-height:1}
-.sq b{font-size:1.375rem}.sq small{font-size:.75rem;font-weight:700}
-.sq.s0{background:#EFEFE3;color:#7C1820}.sq.s1{background:#F6D470;color:#7C1820}.sq.s2{background:#FEB914;color:#7C1820}.sq.s3{background:#1D5F61;color:#FBFAF4}.sq.s4{background:#0F3A3C;color:#FBFAF4}.sq.sx{background:transparent;color:#7C1820;box-shadow:inset 0 0 0 2px #EFEFE3}
-.hm-key{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;font-size:.875rem}
-.hm-key span{display:inline-flex;align-items:center;gap:6px}
-.hm-key i{width:16px;height:16px;display:inline-block}
-.hm-key i.k0{background:#EFEFE3;box-shadow:inset 0 0 0 1px #7C1820}
 .cal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:6px;border-top:3px solid var(--line, var(--ink))}
 .cal>div{padding-top:8px}.cal>div+div{border-left:2px solid var(--line, var(--ink));padding-left:14px}
 .cal .N{font-size:clamp(36px,3.75vw,54px);line-height:1}
@@ -272,7 +261,6 @@ html[data-motion="reduce"] .tk[aria-busy="true"] .st svg{animation:none}
   li.op{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;padding-top:10px;padding-bottom:10px}
   li.op .l{grid-row:1}
   li.op .tg{grid-column:2;justify-self:start;margin:8px 0 0}
-  .hmt{min-width:0;border-spacing:3px}.hmt th[scope="row"]{width:35%;font-size:.75rem;overflow-wrap:normal;hyphens:none;padding-right:2px}
   .cmp .N.big{font-size:3rem}
   .cmp>div{padding-right:12px}.cmp>div+div{padding-left:12px}
   .eve-row .N.big{min-width:96px;font-size:2.5rem}
@@ -317,13 +305,10 @@ html[data-theme="evening"] .app .in{background:var(--surface);padding:0 10px}
 html[data-theme="evening"] .wk-day{background:var(--surface)}
 html[data-theme="evening"] .drop{background:var(--surface)}
 html[data-theme="evening"] .hm{background:var(--surface);color:var(--ink);--ink:inherit;--accent:inherit}
-html[data-theme="evening"] .sq.s0{background:var(--surface2);color:var(--ink)}
-html[data-theme="evening"] .sq.sx{color:var(--ink);box-shadow:inset 0 0 0 2px var(--surface2)}
 html[data-theme="evening"] dialog{background:var(--surface);color:var(--ink);border-color:var(--line);--ink:inherit;--accent:inherit;--hl:inherit;--on-hl:inherit;--action:inherit;--on-action:inherit}
 html[data-theme="evening"] dialog.sheet .ops a{border-bottom-color:var(--line)}
 html[data-theme="evening"] dialog.sheet .ops a:hover{text-decoration-color:var(--accent)}
 html[data-theme="evening"] dialog.sheet .ops a[aria-current="page"]{background:var(--hl);color:var(--on-hl)}
-html[data-theme="evening"] .hm-key i.k0{background:var(--surface2);box-shadow:inset 0 0 0 1px var(--line)}
 
 /* ---------- Motion tokens (mirrored in fx.js). One switch removes them: the system setting, or Settings, set the durations to nothing. ---------- */
 :root{--d-tap:120ms;--d-fast:180ms;--d-base:280ms;--d-slow:480ms;--d-max:700ms;--step:55ms;
@@ -421,7 +406,7 @@ html.fx .sec[data-open="true"] .kp li{animation:ff-rise var(--d-base) var(--e-ou
 /* ---------- (i) Heatmap: the squares appear in a ripple that starts at the weakest topic. Plan: the days slide in; a day that changed shows its earlier length. ---------- */
 @keyframes ff-cell{from{opacity:0;transform:scale(.55)}to{opacity:1;transform:none}}
 @keyframes ff-day{from{opacity:0;transform:translateX(-22px)}to{opacity:1;transform:none}}
-html.fx .sq{animation:ff-cell var(--d-base) var(--e-out) backwards;animation-delay:calc(min(var(--r,0),8) * var(--step) + 60ms)}
+html.fx .heat .cell{animation:ff-cell var(--d-base) var(--e-out) backwards;animation-delay:calc(min(var(--r,0),8) * var(--step) + 60ms)}
 html.fx .wk-day{animation:ff-day var(--d-slow) var(--e-out) backwards;animation-delay:calc(var(--k,0) * var(--step))}
 .wk-day:nth-child(2){--k:1}.wk-day:nth-child(3){--k:2}.wk-day:nth-child(4){--k:3}.wk-day:nth-child(5){--k:4}.wk-day:nth-child(6){--k:5}.wk-day:nth-child(7){--k:6}
 .rebuilt{margin-top:8px;max-width:560px}
@@ -544,3 +529,41 @@ html[data-nav=theme]::view-transition-old(root),html[data-nav=theme]::view-trans
 @keyframes ff-sky-star-in{from{opacity:0;transform:scale(.2) rotate(-45deg)}to{opacity:1;transform:scale(1) rotate(0)}}
 @keyframes ff-sky-star-out{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(.2) rotate(45deg)}}
 @keyframes ff-sky-border{0%{transform:translateY(100%)}15%,85%{transform:translateY(0)}100%{transform:translateY(100%)}}
+
+/* ---------- Study plan: feasibility, chapter ratings ---------- */
+.feas{display:grid;gap:10px}
+.feas-short{font-weight:700;border-left:6px solid var(--accent);padding-left:12px}
+.feas-figures{display:flex;flex-wrap:wrap;gap:8px 32px;margin:0}
+.feas-figures dd{margin:0;font-size:2rem;line-height:1.1}
+.feas-list{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:8px}
+.chapters{border-bottom:2px solid var(--line, var(--ink));padding:4px 0}
+.chapters summary,.feas summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+.chapter{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px 0}
+.chapter>span:first-child{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
+.rate{display:flex;gap:4px}
+.rate button{min-width:44px;min-height:44px;border:2px solid var(--line, var(--ink));background:transparent;color:var(--ink);font:inherit;cursor:pointer}
+.rate button[aria-pressed="true"]{background:var(--hl);color:var(--on-hl);font-weight:700}
+
+/* ---------- Heatmap: one hue, ordered by lightness, the number in every cell ---------- */
+.heat h3{margin:16px 0 8px}
+.heat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px;margin:0;padding:0;list-style:none}
+.heat .cell{display:flex;flex-direction:column;gap:4px;min-height:76px;min-width:0;padding:8px;font-size:.8125rem;line-height:1.25;overflow-wrap:anywhere;hyphens:auto}
+.heat .cell b{font-size:1.5rem;line-height:1}
+.heat .l0{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.heat .l1{background:#E3EFEC;color:#0F3A3C}
+.heat .l2{background:#A9CCC7;color:#0F3A3C}
+.heat .l3{background:#1D5F61;color:#FBFAF4}
+.heat .l4{background:#0F3A3C;color:#FBFAF4}
+html[data-theme="evening"] .heat .l1{background:#22393A;color:#F4FAF9}
+html[data-theme="evening"] .heat .l2{background:#35605F;color:#FFFFFF}
+html[data-theme="evening"] .heat .l3{background:#8FC2BD;color:#0B2223}
+html[data-theme="evening"] .heat .l4{background:#D6EEEA;color:#0B2223}
+.heat-key{display:flex;flex-wrap:wrap;gap:6px 16px;margin:14px 0 8px;padding:0;list-style:none;font-size:.875rem}
+.heat-key li{display:inline-flex;align-items:center;gap:6px}
+.heat-key i{width:16px;height:16px;display:inline-block}
+.heat summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+.heat-scroll{overflow-x:auto}
+.heat table{border-collapse:collapse;width:100%;font-size:.8125rem}
+.heat tbody th{overflow-wrap:anywhere}
+.heat th,.heat td{padding-right:4px!important}
+.heat th,.heat td{text-align:left;padding:6px 8px 6px 0;border-bottom:1px solid var(--ink);vertical-align:top}

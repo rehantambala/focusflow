@@ -1,4 +1,4 @@
-// One learner from sign-up to a rebuilt plan, against a running stack and the model it is configured with. This spends about four model calls.
+// One learner from sign-up to a rebuilt plan, against a running stack and the model it is configured with. This spends up to four model calls (summary, cards, topic tags, note).
 // Usage (from the project root, after node scripts/dev.mjs):  node scripts/e2e_live.mjs
 //   API_URL    default http://localhost:4000
 //   PDF        default server/tests/sample.pdf
@@ -44,15 +44,18 @@ async function main() {
 
   const res = await api("/test/submit", { method: "POST", json: { attempt: "qa-paper", topics: totals(paper), answers: paper, elapsed: 120 } });
   row("submit a mock test with one topic missed", res.s === 200 && res.d?.score?.rule === "GATE", res.s === 200 ? `${target}: 0 of ${missed}; marks ${res.d.score?.net} of ${res.d.score?.maxMarks}` : `${res.s} ${res.d?.error || ""}`);
-  if (res.s === 200) await agentPlan(res, target, before);
+  if (res.s === 200) await planAfterTest(res, before);
   await feasibility();
 }
-// What the Analyst and Planner returned. Skipped when they could not finish; the planner's checks below need no model and always run.
-async function agentPlan(res, target, before) {
-  const weak = res.d.weakTopics || [], hit = weak.find(w => w.topic === target);
-  row("weak topics returned with evidence numbers", !!hit && weak.every(w => Number.isFinite(w.accuracy) && w.accuracy >= 0 && w.accuracy <= 1) && hit.accuracy < 0.5, weak.map(w => `${w.topic} ${w.accuracy}`).join(", ") || "none");
-  const after = must(await api("/plan"), "plan");
-  row("the plan changed", after?.source === "agents" && after.days.length > 0 && JSON.stringify(after.days) !== JSON.stringify(before?.days), `${before?.source} to ${after?.source}, ${after?.days?.length} days`);
+// The weak topics and the days are worked out in code; only the note comes from the model, and the plan does not depend on it.
+async function planAfterTest(res, before) {
+  const weak = res.d.weakTopics || [];
+  row("weak topics returned with evidence numbers", weak.length > 0 && weak.every(w => w.attempts >= 3 && w.correct <= w.attempts && w.accuracy >= 0 && w.accuracy < 0.6), weak.map(w => `${w.topic} ${w.correct}/${w.attempts}`).join(", ") || "none");
+  const after = must(await api("/plan"), "plan"), words = String(after?.note || "").split(/\s+/).filter(Boolean).length;
+  row("the plan was rebuilt in code", after?.source === "planner" && after.days.length > 0 && JSON.stringify(after.days) !== JSON.stringify(before?.days), `${before?.source} to ${after?.source}, ${after?.days?.length} days`);
+  row("any note is at most 60 words", words <= 60, words ? `${words} words` : "no note was written");
+  const analysis = must(await api("/analysis"), "analysis"), seen = analysis.units.filter(u => u.attempts);
+  row("the analysis covers the syllabus", analysis.units.length === 14, `${seen.length} units with answers, ${analysis.other.length} topics under no unit`);
 }
 async function feasibility() {
   // The planner's report, worked out in code (no model call). The GATE syllabus has 14 units and the exam is 30 days away.
@@ -64,7 +67,8 @@ async function feasibility() {
   const shown = must(await api("/today"), "today");
   row("today shows the rebuilt session", shown.day?.tasks?.length > 0 && shown.day.minutes <= 360, `${shown.day?.minutes} min, ${shown.day?.tasks?.length || 0} tasks`);
   if (db) { const calls = await db.collection("agentcalls").find({ user: uid }).toArray();
-    row("model calls recorded", calls.length === 2 && calls.every(c => c.ok && c.calls > 0), calls.map(c => `${c.route} ${c.calls}${c.fallback ? " fallback" : ""}`).join(", ")); }
+    const done = route => calls.some(c => c.route === route && c.ok && c.calls > 0);
+    row("model calls recorded", done("/summarise") && done("/tag"), calls.map(c => `${c.route} ${c.calls}${c.ok ? "" : " failed"}${c.fallback ? " fallback" : ""}`).join(", ")); }
 }
 try {
   if (process.env.MONGO_URL) { const mongoose = createRequire(new URL("../server/package.json", import.meta.url))("mongoose"); db = (await mongoose.createConnection(process.env.MONGO_URL).asPromise()).db; }

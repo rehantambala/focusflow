@@ -86,7 +86,7 @@ export function plan(topics, mastery, now, deadline, settings = {}) {
       const kind = slot.phase === "light" || (slot.phase === "build" && !started.has(item.t.id)) ? "read" : "cards";
       const earlier = tasks.get(item.t.id);
       if (earlier) earlier.minutes += minutes;
-      else tasks.set(item.t.id, { topicId: item.t.id, topic: item.t.name, kind, minutes, reason: reasonFor(item.t.m, item.again) });
+      else tasks.set(item.t.id, { topicId: item.t.id, topic: item.t.title || item.t.name, kind, minutes, reason: reasonFor(item.t.m, item.again) });
       started.add(item.t.id); room -= minutes; item.left -= minutes;
       if (item.left > 0) held.push(item); // the rest of this topic waits, so that a day covers more than one
     }
@@ -100,7 +100,8 @@ export function plan(topics, mastery, now, deadline, settings = {}) {
   return { days, feasibility: {
     deadline: at.toISOString(), daysLeft: round1(daysLeft), phase: phaseOf(daysLeft), topics: all.length,
     hoursNeeded: round1(needed / 60), hoursAvailable: round1(available / 60), shortfallHours: short ? Math.max(0.1, round1(short / 60)) : 0, feasible: short === 0,
-    deferred: deferred.map(t => ({ id: t.id, topic: t.name, hours: round1(t.need / 60), mastery: round1(t.m) })),
+    deferred: deferred.map(t => ({ id: t.id, topic: t.title || t.name, hours: round1(t.need / 60), mastery: round1(t.m),
+      reason: t.m > 0 ? "There is not time for everything, and you know this one better than the topics kept." : "There is not time for everything, and this one comes later in the order." })),
     assumptions: { hoursPerDay: hourly ? null : s.hoursPerDay, hoursPerTopic: s.hoursPerTopic, note: "These are FocusFlow's default estimates, not measured figures." },
   } };
 }

@@ -59,7 +59,11 @@ def fixtures(route, req):
     if u.startswith("/decks/") and m == "DELETE": return route.fulfill(status=204)
     if u == "/session": return j(SESSION)
     if u == "/plan": return j(PLAN)
-    if u in ("/plan/initial", "/plan/day", "/test/submit"): return j(PLAN)
+    if u == "/today": return j({"day": PLAN["days"][0], "due": [], "source": "starter", "feasibility": None})
+    if u == "/plan/settings": return j({"syllabus": "none", "within": None, "at": None, "hoursPerDay": 3, "hoursPerTopic": 3, "defaults": {"hoursPerDay": 3, "hoursPerTopic": 3}, "ratings": {}, "syllabuses": [{"id": "gate_cs.2027", "label": "GATE CS 2027"}]})
+    if u == "/analysis": return j({"syllabus": "gate_cs.2027", "subjects": [{"id": "cs", "name": "Computer Science and Information Technology"}], "weak": [], "other": [],
+        "units": [{"id": f"u{i}", "subject": "cs", "title": t, "attempts": n, "correct": c, "confidentErrors": 1 if c < n else 0, "accuracy": c / n if n else None} for i, (t, n, c) in enumerate([("Operating System", 6, 1), ("Computer Networks", 4, 2), ("Databases", 6, 4), ("Theory of Computation", 5, 5), ("Compiler Design", 0, 0)])]})
+    if u in ("/plan/rebuild", "/plan/day", "/test/submit"): return j(PLAN)
     if u == "/progress": return j(PROGRESS)
     if u == "/calibration": return j(CAL)
     if u in ("/results", "/review", "/reflections"): return j({"ok": True})

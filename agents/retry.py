@@ -7,7 +7,8 @@ Settings (environment):
   FOCUSFLOW_FALLBACK_MODEL   default gemini-3.5-flash-lite
   FOCUSFLOW_MAX_ATTEMPTS     attempts on the main model, 1 to 8 (default 8)
   GEMINI_RETRY_BASE_MS       the first wait (default 1000); the tests make it small
-  AGENTS_LIVE_CALL_LIMIT     the most model calls this process will make, retries included (unset: no limit)
+  AGENTS_LIVE_CALL_LIMIT     the most completed model calls this process will make (unset: no limit)
+  AGENTS_LIVE_ATTEMPT_LIMIT  the most calls it will try, failures included (default 20 when the limit above is set)
 """
 import asyncio, os, random, sys, threading, time
 from email.utils import parsedate_to_datetime
@@ -31,17 +32,27 @@ def max_attempts() -> int:
     return min(ATTEMPT_LIMIT, max(1, _number("FOCUSFLOW_MAX_ATTEMPTS", ATTEMPT_LIMIT)))
 
 
-_sent, _lock = 0, threading.Lock()
+_done, _tried, _flying, _lock = 0, 0, 0, threading.Lock()
 
 
 def take_call():
-    """Counts one call against AGENTS_LIVE_CALL_LIMIT, and refuses it when the limit is spent."""
-    global _sent
+    """Makes room for one call. AGENTS_LIVE_CALL_LIMIT caps the calls that complete, so a refused or failed call (a 503) does not use it up;
+    AGENTS_LIVE_ATTEMPT_LIMIT caps the calls that are tried (20 when the first is set). Every call taken must be handed to settle()."""
+    global _tried, _flying
     limit = _number("AGENTS_LIVE_CALL_LIMIT", -1)
+    attempts = _number("AGENTS_LIVE_ATTEMPT_LIMIT", 20 if limit >= 0 else -1)
     with _lock:
-        if 0 <= limit <= _sent:
-            raise RuntimeError(f"AGENTS_LIVE_CALL_LIMIT of {limit} model calls is spent.")
-        _sent += 1
+        if 0 <= limit <= _done + _flying:
+            raise RuntimeError(f"AGENTS_LIVE_CALL_LIMIT of {limit} completed model calls is spent.")
+        if 0 <= attempts <= _tried:
+            raise RuntimeError(f"AGENTS_LIVE_ATTEMPT_LIMIT of {attempts} attempts is spent.")
+        _tried, _flying = _tried + 1, _flying + 1
+
+
+def settle(completed: bool):
+    global _done, _flying
+    with _lock:
+        _done, _flying = _done + bool(completed), _flying - 1
 
 
 class Job:
@@ -103,20 +114,27 @@ def run(send, model: str, job: Job | None = None):
     while True:
         n += 1
         job.begin(model)
+        ok = False
         try:
             out = send(model)
-            job.attempt = 0
+            ok, job.attempt = True, 0
             return out
         except errors.APIError as e:
             wait = _after_failure(e, n, model, job)
+        finally:
+            settle(ok)
         if wait is None:
             break
         time.sleep(wait)
     job.fallback = True
     job.begin(FALLBACK())
-    out = send(FALLBACK())
-    job.attempt = 0
-    return out
+    ok = False
+    try:
+        out = send(FALLBACK())
+        ok, job.attempt = True, 0
+        return out
+    finally:
+        settle(ok)
 
 
 async def arun(send, model: str, job: Job | None = None):
@@ -126,17 +144,24 @@ async def arun(send, model: str, job: Job | None = None):
     while True:
         n += 1
         job.begin(model)
+        ok = False
         try:
             out = await send(model)
-            job.attempt = 0
+            ok, job.attempt = True, 0
             return out
         except errors.APIError as e:
             wait = _after_failure(e, n, model, job)
+        finally:
+            settle(ok)
         if wait is None:
             break
         await asyncio.sleep(wait)
     job.fallback = True
     job.begin(FALLBACK())
-    out = await send(FALLBACK())
-    job.attempt = 0
-    return out
+    ok = False
+    try:
+        out = await send(FALLBACK())
+        ok, job.attempt = True, 0
+        return out
+    finally:
+        settle(ok)

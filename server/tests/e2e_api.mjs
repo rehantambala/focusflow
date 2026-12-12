@@ -15,7 +15,7 @@ r = await fetch(B + "/api/decks", { headers: { authorization: "xxxxxxx" + "Beare
 r = await J("/me", { method: "PATCH", json: { examDate: exam, exam: "GATE", language: "Hindi", timezone: "Asia/Kolkata" } }, tok); ok("1", "exam date, exam and language saved", r.s === 200 && r.d.user.language === "Hindi");
 r = await J("/me", { method: "PATCH", json: { language: "English" } }, tok);
 // before any material: no plan, clear message
-r = await J("/plan/initial", { method: "POST" }, tok); ok("7", "starter plan without material gives a clear message", r.s === 400 && /material/i.test(r.d.error));
+r = await J("/plan/rebuild", { method: "POST", json: { syllabus: "none", within: { days: 5 } } }, tok); ok("7", "starter plan without material gives a clear message", r.s === 400 && /material/i.test(r.d.error));
 // 2-3 upload with a socket listening
 const events = []; const sock = io(B, { auth: { token: tok } }); await new Promise(res => sock.on("connect", res)); sock.on("job", e => { events.push(e.stage); if (e.error) events.push("ERR:" + e.error); });
 const fd = new FormData(); fd.append("file", new Blob([fs.readFileSync(process.env.PDF || "./tests/sample.pdf")], { type: "application/pdf" }), "Physical Chemistry notes.pdf");
