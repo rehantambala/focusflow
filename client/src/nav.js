@@ -42,12 +42,14 @@ let cur = Number.isInteger(history.state?.ff) ? history.state.ff : 0; const seen
 export const stamp = () => { cur = Number.isInteger(history.state?.ff) ? history.state.ff : cur; history.replaceState({ ...(history.state || {}), ff: cur }, ""); };
 const setManual = on => { try { history.scrollRestoration = on ? "manual" : "auto"; } catch { /* not supported */ } };
 export const manualScroll = setManual;
+// The page scrolls smoothly for its own links (style.css), so a restored position has to ask for no animation.
+const jumpTo = y => scrollTo({ top: y, left: 0, behavior: "instant" });
 function scrollTo_(y) {
-  scrollTo(0, y); if (y <= 0) return;
+  jumpTo(y); if (y <= 0) return;
   // The page may still be loading its content: try again for a moment, unless the person starts scrolling.
   let n = 0, stop = false; const off = () => { stop = true; for (const e of ["wheel", "touchstart", "keydown"]) removeEventListener(e, off); };
   for (const e of ["wheel", "touchstart", "keydown"]) addEventListener(e, off, { passive: true });
-  const tick = () => { if (stop) return; if (document.documentElement.scrollHeight - innerHeight >= y - 1 || ++n > 40) { scrollTo(0, y); off(); } else requestAnimationFrame(tick); };
+  const tick = () => { if (stop) return; if (document.documentElement.scrollHeight - innerHeight >= y - 1 || ++n > 40) { jumpTo(y); off(); } else requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
 }
 
