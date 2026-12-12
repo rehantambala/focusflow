@@ -1,13 +1,13 @@
 // The planner's routes, with the database replaced by stand-ins.
 import test, { before, after } from "node:test"; import assert from "node:assert/strict";
 const UID = "a".repeat(24), DAY = 864e5;
-let base, server, me, User, Deck, Result, issue, token;
+let base, server, me, User, Deck, Attempt, issue, token;
 const q = v => ({ select() { return this; }, lean: () => Promise.resolve(v), then: (ok, no) => Promise.resolve(v).then(ok, no) });
 before(async () => {
   Object.assign(process.env, { FOCUSFLOW_TEST: "1", JWT_SECRET: "test-secret-".repeat(4) });
-  const app = await import("../index.js"); ({ server, User, Deck, Result, issue } = app);
+  const app = await import("../index.js"); ({ server, User, Deck, Attempt, issue } = app);
   const mongoose = (await import("mongoose")).default; Object.defineProperty(mongoose.connection, "readyState", { get: () => 1 });
-  User.findById = () => q(me); Deck.find = () => q([]); Result.find = () => q([]);
+  User.findById = () => q(me); Deck.find = () => q([]); Attempt.find = () => q([]);
   token = issue({ cookie() {} }, { id: UID, tokenVersion: 0 }).token;
   await new Promise(r => server.listen(0, "127.0.0.1", r)); base = `http://127.0.0.1:${server.address().port}/api`;
 });

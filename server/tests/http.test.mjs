@@ -470,8 +470,8 @@ test("a paper saved after a reload is submitted once; a second submit is refused
 });
 
 test("after a mock test the plan is made in code; the model adds at most 60 words and cannot change a day", async () => {
-  const real = globalThis.fetch, aggregate = Result.aggregate; let sent;
-  Result.aggregate = async () => [{ _id: "Kinetics", correct: 0, total: 3, confidentWrong: 2 }];
+  const real = globalThis.fetch, find = Attempt.find; let sent;
+  Attempt.find = () => q([3, 3, 1].map(certainty => ({ topic: "Kinetics", right: false, certainty, at: new Date() })));
   globalThis.fetch = async (url, opt) => { if (!String(url).includes("/explain")) return real(url, opt); sent = JSON.parse(opt.body);
     return new Response(JSON.stringify({ note: Array(90).fill("word").join(" "), days: [{ date: "2000-01-01", minutes: 999, tasks: [] }] }), { status: 200, headers: { "content-type": "application/json" } }); };
   try {
@@ -480,7 +480,7 @@ test("after a mock test the plan is made in code; the model adds at most 60 word
     assert.equal(r.status, 200); assert.equal(r.body.source, "planner"); assert.equal(r.body.note.split(" ").length, 60);
     assert.ok(r.body.days.length > 30 && r.body.days.every(d => d.date > "2000-01-01" && d.minutes <= 180), "the days are the planner's");
     assert.deepEqual(sent.topics[0], { topic: "Kinetics", attempts: 3, correct: 0, accuracy: 0, confidentErrors: 2 });
-  } finally { globalThis.fetch = real; Result.aggregate = aggregate; }
+  } finally { globalThis.fetch = real; Attempt.find = find; }
 });
 
 test("the confidence figures come from stored attempts, and an answer without a level is kept as not stated", async () => {
@@ -533,4 +533,16 @@ test("an upload files its cards under syllabus units in one call; unknown ids an
     answer = 500; const failed = await upload("JEE"); assert.equal(failed.status, "ready", "the upload does not depend on the tags"); assert.deepEqual(failed.cards.map(c => c.topicId), [undefined, undefined]);
     const other = await upload("Other"); assert.equal(other.status, "ready"); assert.equal(tagged, 2, "without a syllabus there is no call");
   } finally { globalThis.fetch = real; }
+});
+
+test("the analysis gives every unit of the syllabus, with figures only where something was answered", async () => {
+  const find = Attempt.find, deckFind = Deck.find;
+  Attempt.find = () => q([true, false, false].map(right => ({ topic: "Sets", right, certainty: 3, at: new Date() })).concat({ topic: "Poetry", right: true, certainty: 1, at: new Date() }));
+  Deck.find = () => q([{ cards: [{ topic: "Sets", topicId: "jee-math-01" }] }]);
+  try {
+    const { t } = sessionFor({ exam: "JEE" }), r = await call("GET", "/api/analysis", { token: t });
+    assert.equal(r.status, 200); assert.equal(r.body.units.length, 54); assert.equal(r.body.subjects.length, 3);
+    assert.deepEqual([r.body.units[0].attempts, r.body.units[0].correct, r.body.units[0].confidentErrors, r.body.units[0].accuracy], [3, 1, 2, 0.333]);
+    assert.equal(r.body.units[1].accuracy, null); assert.deepEqual(r.body.other.map(x => x.title), ["Poetry"]); assert.equal(r.body.weak[0].topic, "Sets, relations and functions");
+  } finally { Attempt.find = find; Deck.find = deckFind; }
 });

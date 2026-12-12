@@ -207,18 +207,6 @@ class BothFrameworks(unittest.TestCase):
         self.assertEqual([c["maxOutputTokens"] for c in configs], [CAPS["summariser"], CAPS["quiz"]])
         self.assertTrue(all(c["responseMimeType"] == "application/json" and c["responseSchema"] for c in configs))
 
-    def test_the_analyst_and_planner_take_one_turn_each(self):
-        import service
-        from fastapi.testclient import TestClient
-        from schemas import CAPS
-        FakeGemini.answers = ["Optics is weakest.", json.dumps({"weakTopics": [], "days": [{"date": "2026-12-13", "minutes": 30, "tasks": [{"topic": "Optics", "kind": "cards", "minutes": 30, "reason": "Weakest."}]}]})]
-        with mock.patch.object(service, "TOKEN", lambda: ""):
-            r = TestClient(service.app).post("/plan", json={"examDate": "2027-01-20", "today": "2026-12-12", "topics": [{"topic": "Optics", "correct": 1, "total": 3}]})
-        self.assertEqual((r.status_code, len(FakeGemini.paths)), (200, 2))
-        configs = [b["generationConfig"] for b in FakeGemini.sent]
-        self.assertEqual([c["maxOutputTokens"] for c in configs], [CAPS["analyst"], CAPS["planner"]])
-        self.assertEqual(["responseSchema" in c for c in configs], [False, True])
-
     def test_an_explanation_is_one_short_call_that_changes_nothing(self):
         import service
         from fastapi.testclient import TestClient
