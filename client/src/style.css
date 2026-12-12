@@ -572,3 +572,10 @@ html[data-theme="evening"] .heat .l4{background:#D6EEEA;color:#0B2223}
 .a p+p,.sub p+p{margin-top:.6em}
 /* Devanagari and Telugu sit higher and lower than Latin: give their lines room, also when zoomed. */
 .app[data-script="indic"] :is(h1,h2,h3,p,li,label,button,.qtext,.sub,.a,.small,.op .t,.answer .a){line-height:1.6}
+.tree,.tree ul{list-style:none;margin:0;padding:0}
+.tree ul{padding-left:18px;border-left:2px solid var(--line,var(--ink))}
+.tree summary,.tree .leaf{display:flex;align-items:center;gap:8px;min-height:44px}
+.tree summary{cursor:pointer;font-weight:700}
+.tree summary::after{content:"+";margin-left:auto}
+.tree details[open]>summary::after{content:"−"}
+.tree summary::-webkit-details-marker{display:none}

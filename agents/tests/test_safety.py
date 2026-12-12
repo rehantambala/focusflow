@@ -92,7 +92,7 @@ class Material(unittest.TestCase):
 
     def test_unknown_fields_are_dropped(self):
         out = S.clean_material({"cards": [{"topic": "T", "q": "Q", "a": "A", "due": "1999", "memory": {"x": 1}, "ease": 99}], "mcqs": [good_mcq(seenAt="now", _id="x")], "evil": "<script>"})
-        self.assertEqual(set(out), {"summary", "outline", "cards", "mcqs", "covered", "total"})
+        self.assertEqual(set(out), {"summary", "outline", "tree", "cards", "mcqs", "covered", "total"})
         self.assertEqual(set(out["cards"][0]), {"topic", "q", "a", "page", "quote"})
         self.assertEqual(set(out["mcqs"][0]), {"type", "topic", "q", "options", "answer", "explanation", "approaches", "page", "quote"})
 
@@ -179,6 +179,20 @@ class Kinds(unittest.TestCase):
         self.assertTrue(S.agrees({"type": "nat", "answer": {"min": 1, "max": 2}}, {"value": 1.5}))
         self.assertFalse(S.agrees({"type": "nat", "answer": {"min": 1, "max": 2}}, {"value": 3}))
         self.assertFalse(S.agrees({"type": "mcq", "answer": 0}, None))
+
+
+
+
+class MindMap(unittest.TestCase):
+    def test_at_most_three_levels_and_forty_titles(self):
+        deep = {"title": "a", "children": [{"title": "b", "children": [{"title": "c", "children": [{"title": "d"}]}]}]}
+        self.assertEqual(S.clean_tree([deep]), [{"title": "a", "children": [{"title": "b", "children": [{"title": "c", "children": []}]}]}])
+        wide = [{"title": f"t{i}", "children": [{"title": f"c{i}{j}"} for j in range(10)]} for i in range(10)]
+        out = S.clean_tree(wide)
+        self.assertEqual(len(out), 10)
+        self.assertEqual(sum(1 + len(n["children"]) for n in out), 40)
+        self.assertEqual(S.clean_tree("nonsense"), [])
+        self.assertEqual(S.clean_tree([None, {"title": ""}]), [])
 
 
 if __name__ == "__main__":

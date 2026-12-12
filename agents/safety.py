@@ -193,6 +193,26 @@ def spread_answers(mcqs: list[dict]) -> list[dict]:
     return out
 
 
+TREE_DEPTH, TREE_NODES = 3, 40
+
+
+def clean_tree(v) -> list[dict]:
+    """The mind map: at most three levels and forty topics, counted level by level so that no branch crowds out the others."""
+    out, used = [], 0
+    queue = [(out, v, 1)]
+    while queue:
+        into, nodes, depth = queue.pop(0)
+        for n in nodes if isinstance(nodes, list) else []:
+            title = text(n.get("title"), 120) if isinstance(n, dict) else ""
+            if not title or used >= TREE_NODES:
+                continue
+            node, used = {"title": title, "children": []}, used + 1
+            into.append(node)
+            if depth < TREE_DEPTH:
+                queue.append((node["children"], n.get("children"), depth + 1))
+    return out
+
+
 def clean_material(d, types=TYPES) -> dict:
     """Cards, questions, summary and outline rebuilt from known keys within limits. Fails if nothing usable remains."""
     d = d if isinstance(d, dict) else {}
@@ -230,7 +250,7 @@ def clean_material(d, types=TYPES) -> dict:
     if not cards and not mcqs:
         raise ValueError("The agents returned no usable cards or questions.")
     mcqs = spread_answers(mcqs)
-    return {"summary": text(d.get("summary"), 6000, multiline=True), "outline": outline, "cards": cards, "mcqs": mcqs,
+    return {"summary": text(d.get("summary"), 6000, multiline=True), "outline": outline, "tree": clean_tree(d.get("tree")), "cards": cards, "mcqs": mcqs,
             "covered": count(d.get("covered"), 0, MAX_MATERIAL), "total": count(d.get("total"), 0, MAX_MATERIAL)}
 
 
