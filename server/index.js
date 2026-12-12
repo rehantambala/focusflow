@@ -85,6 +85,8 @@ const Attempt = mongoose.model("Attempt", new mongoose.Schema({ user: mongoose.T
 // The marks of one paper under the learner's exam rule. One document per attempt; written with an upsert, so a repeat changes nothing.
 const Score = mongoose.model("Score", new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, rule: String, exam: String, marks: Number, penalty: Number, net: Number, maxMarks: Number,
   correct: Number, wrong: Number, unattempted: Number, seconds: Number, planned: { type: Boolean, default: false }, at: { type: Date, default: Date.now } }));
+// What each job sent to the agents cost: model calls, retries, and whether the fallback model was used.
+const AgentCall = mongoose.model("AgentCall", new mongoose.Schema({ user: mongoose.Types.ObjectId, job: String, route: String, ok: Boolean, calls: Number, retries: Number, fallback: Boolean, model: String, ms: Number, at: { type: Date, default: Date.now } }));
 const cleanAnswers = list => (Array.isArray(list) ? list : []).slice(0, 200).filter(a => a && typeof a === "object").map(a => ({ topic: plain(a.topic, 120), deck: str(a.deck, 40),
   qIndex: Number.isFinite(+a.i) ? Math.floor(+a.i) : -1, chosen: Number.isFinite(+a.chosen) ? Math.floor(+a.chosen) : -1, right: !!a.right,
   certainty: [1, 2, 3].includes(+a.level) ? +a.level : 0, errorType: ERROR_TYPES.includes(a.errorType) ? a.errorType : undefined, kind: a.kind === "recall" ? "recall" : "mixed" })).filter(a => a.topic); // certainty 0 is kept: the learner chose not to say how sure they were
@@ -136,8 +138,18 @@ const cleanTopics = list => (Array.isArray(list) ? list : []).slice(0, 50).filte
 // A message written for the learner. Any other error is logged and the learner sees a general one, so database or library text never reaches the screen.
 class UserError extends Error {}
 const shown = (e, fallback) => { if (e instanceof UserError) return e.message; console.error(fallback, e); return fallback; };
-const agents = async (path, body) => { let r; try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": "application/json", ...(AGENTS_TOKEN && { "x-agents-token": AGENTS_TOKEN }) }, body: JSON.stringify(body), signal: AbortSignal.timeout(180000) }); }
+// While a job runs, the agents are asked whether they are waiting to try the model again, so that the person can be told.
+const POLL_MS = +process.env.AGENTS_POLL_MS || 1000, agentHeaders = () => (AGENTS_TOKEN ? { "x-agents-token": AGENTS_TOKEN } : {});
+const watchJob = (job, retrying) => { let seen = 0, done = false;
+  const timer = setInterval(async () => { try { const s = await (await fetch(`${AGENTS_URL}/jobs/${job}`, { headers: agentHeaders(), signal: AbortSignal.timeout(2000) })).json();
+    if (!done && s.status === "retrying" && s.attempt !== seen) { seen = s.attempt; retrying({ attempt: s.attempt, of: s.of }); } } catch { /* the job's own answer reports failures */ } }, POLL_MS);
+  return () => { done = true; clearInterval(timer); }; };
+const agents = async (path, body, { uid, retrying } = {}) => { let r; const job = crypto.randomUUID(), began = Date.now(), stop = retrying && watchJob(job, retrying);
+  const record = () => { let cost = {}; try { cost = JSON.parse(r?.headers.get("x-agent-call") || "{}"); } catch { /* recorded without the figures */ }
+    AgentCall.create({ user: uid, job, route: path, ok: !!r?.ok, calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ms: Date.now() - began }).catch(e => console.error("agent call not recorded:", e.message)); };
+  try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": "application/json", "x-job-id": job, ...agentHeaders() }, body: JSON.stringify(body), signal: AbortSignal.timeout(180000) }); }
   catch (e) { throw new UserError(e.name === "TimeoutError" ? "The agents service took too long to answer. Try again." : "The agents service could not be reached. Start it, then check AGENTS_URL."); }
+  finally { stop?.(); record(); }
   if (r.status === 401) throw new UserError("The agents service refused the request. Check that AGENTS_TOKEN is the same in the API and the agents service.");
   if (!r.ok) { const d = (await r.json().catch(() => ({}))).detail; throw new UserError(typeof d === "string" ? d : `The agents service refused the request (${r.status}).`); } return r.json(); };
 
@@ -208,7 +220,7 @@ app.delete("/api/me", guard, deleteLimit, async (q, r) => {
   const decks = await Deck.find({ user: q.uid }).select("fileKey").lean();
   const gone = await Promise.allSettled(decks.filter(d => d.fileKey).map(d => removeFile(d.fileKey)));
   if (!s3) await fs.rm(path.join(UPLOAD_DIR, String(q.uid)), { recursive: true, force: true }).catch(e => console.error("upload folder:", e.message));
-  await Promise.all([Deck.deleteMany({ user: q.uid }), Result.deleteMany({ user: q.uid }), Attempt.deleteMany({ user: q.uid }), User.findByIdAndDelete(q.uid)]);
+  await Promise.all([Deck.deleteMany({ user: q.uid }), Result.deleteMany({ user: q.uid }), Attempt.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), User.findByIdAndDelete(q.uid)]);
   io.in(String(q.uid)).disconnectSockets(true); r.clearCookie(COOKIE, COOKIE_OPTIONS);
   const left = gone.filter(x => x.status === "rejected").length; if (left) console.error(`Account ${q.uid} deleted; ${left} stored file(s) could not be removed.`);
   r.json({ deleted: true, filesNotRemoved: left }); });
@@ -249,7 +261,8 @@ app.post("/api/upload", guard, uploadLimit, upload.single("file"), async (q, r) 
     text = text.replace(/\u0000/g, "").slice(0, 1_000_000);
     if (text.trim().length < MIN_TEXT) throw new UserError("There is too little text to study from. Try a longer file.");
     emit("summarising");
-    const out = await agents("/summarise", { text, language: me.language, exam: me.exam || "University semester" });
+    const out = await agents("/summarise", { text, language: me.language, exam: me.exam || "University semester" },
+      { uid: q.uid, retrying: n => io.to(String(q.uid)).emit("job", { id: deck.id, stage: "retrying", ...n }) });
     emit("cards");
     Object.assign(deck, { summary: out.summary, outline: out.outline, mcqs: out.mcqs, cards: out.cards, status: "ready", coverage: { covered: out.covered, total: out.total } });
     await deck.save(); await refreshStarter(q.uid).catch(e => console.error("starter plan:", e.message)); emit("ready");
@@ -349,7 +362,8 @@ app.post("/api/test/submit", guard, planLimit, async (q, r) => { const attempt =
     const read = await readAnswers(me._id);
     const all = await Result.aggregate([{ $match: { user: me._id } }, { $group: { _id: "$topic", correct: { $sum: "$correct" }, total: { $sum: "$total" }, confidentWrong: { $sum: "$confidentWrong" } } }]);
     me.plan = { source: "agents", ...await agents("/plan", { examDate: me.examDate.toISOString().slice(0, 10), today: localDate(me.timezone), language: me.language,
-      topics: all.map(a => ({ topic: a._id, correct: a.correct, total: a.total, confidentWrong: a.confidentWrong, ...(read.topics[a._id] || {}) })), notes: (me.reflections || []).slice(-3).map(x => x.text) }) };
+      topics: all.map(a => ({ topic: a._id, correct: a.correct, total: a.total, confidentWrong: a.confidentWrong, ...(read.topics[a._id] || {}) })), notes: (me.reflections || []).slice(-3).map(x => x.text) },
+      { uid: q.uid, retrying: n => io.to(String(q.uid)).emit("job", { kind: "plan", stage: "retrying", ...n }) }) };
     await me.save(); if (attempt) await Score.updateOne({ user: me._id, attempt }, { $set: { planned: true } });
     r.json({ ...me.plan, score: stored === "stored" ? { ...total, line: marked.rule.line } : null });
   } catch (e) { r.status(e instanceof UserError ? 502 : 500).json({ error: shown(e, "The test could not be saved or the plan could not be rebuilt. Try again.") }); }
@@ -398,7 +412,7 @@ async function housekeeping() {
   } catch (e) { console.warn("Upload clean-up skipped:", e.message); }
 }
 
-export { app, server, io, User, Deck, Result, Attempt, Score, who, issue, housekeeping };
+export { app, server, io, User, Deck, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping };
 if (!TEST) {
   server.listen(PORT, () => console.log("API on " + PORT));
   for (;;) {

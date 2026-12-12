@@ -67,3 +67,6 @@ export function confidenceLine(c) {
   if (c.sureMisses > c.certainMisses) parts.push(`Counting Fairly sure as well, ${c.sureMisses} were incorrect.`);
   return parts.join(" ");
 }
+
+// Shown while the agents wait to call the model again.
+export const retryLine = e => `The model is busy: retrying, attempt ${e.attempt} of ${e.of}.`;

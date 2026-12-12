@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 c = TestClient(service.app)
 def good_material(text, topics=None):
     return {"summary": "S", "outline": [], "cards": [{"topic": "T", "q": "Q", "a": "A", "extra": "x"}], "mcqs": [], "covered": 1, "total": 1}
-service.crew_run = lambda m: service.safety.clean_material(good_material(m.text))
+service.crew_run = lambda m, job=None: service.safety.clean_material(good_material(m.text))
 """
 PROD = {"NODE_ENV": "production", "AGENTS_TOKEN": "test-agents-token-12345"}
 H = {"x-agents-token": "test-agents-token-12345"}
@@ -89,7 +89,7 @@ print(json.dumps(c.post('/summarise', json={"text": "x" * 300}, headers={'x-agen
     def test_a_job_that_stalls_is_stopped_and_frees_its_place(self):
         r = run({**PROD, "AGENTS_JOB_TIMEOUT": "0.3"}, SETUP + """
 import time
-service.crew_run = lambda m: time.sleep(1.5)
+service.crew_run = lambda m, job=None: time.sleep(1.5)
 res = c.post('/summarise', json={"text": "x" * 300}, headers={'x-agents-token': 'test-agents-token-12345'})
 print(json.dumps({"status": res.status_code, "body": res.text, "free": not service.JOBS.locked() or service.JOBS._value}))""")
         self.assertEqual(r["status"], 504)

@@ -51,6 +51,7 @@ Names only. Values go in `.env` at the project root. Required: `GEMINI_API_KEY`,
 | Variable | Purpose |
 |---|---|
 | `GEMINI_API_KEY`, `FOCUSFLOW_MODEL`, `GEMINI_VERTEX_EXPRESS` | model access |
+| `FOCUSFLOW_FALLBACK_MODEL`, `FOCUSFLOW_MAX_ATTEMPTS` | retries on 429, 500, 503 and 504: at most eight attempts, then one on the fallback model |
 | `MONGO_URL`, `AGENTS_URL`, `PORT` | connections |
 | `AGENTS_TOKEN`, `JWT_SECRET` | shared secrets |
 | `NODE_ENV`, `CORS_ORIGIN`, `TRUST_PROXY`, `SERVE_CLIENT`, `RATE_LIMIT_STORE`, `PWNED_CHECK` | production |
