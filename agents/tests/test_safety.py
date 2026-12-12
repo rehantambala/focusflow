@@ -112,7 +112,7 @@ class Material(unittest.TestCase):
     def test_sizes_are_limited(self):
         big = "x" * 100000
         out = S.clean_material({"summary": big, "outline": [{"heading": big, "points": [big] * 500}] * 500, "cards": [{"topic": big, "q": big, "a": big}] * 1000,
-                                "mcqs": [good_mcq(q=big, explanation=big, options=[big] * 4)] * 1000, "covered": 10**12, "total": -5})
+                                "mcqs": [good_mcq(q=big, explanation=big, options=[f"{i}{big}" for i in range(4)])] * 1000, "covered": 10**12, "total": -5})
         self.assertLessEqual(len(out["summary"]), 6000)
         self.assertLessEqual(len(out["outline"]), 60)
         self.assertLessEqual(len(out["outline"][0]["heading"]), 200)

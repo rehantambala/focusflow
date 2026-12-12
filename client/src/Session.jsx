@@ -47,7 +47,7 @@ function Run({ init, resumed }) {
   async function recallLevel(l) { setLevel(l); setStep("check"); }
   async function answer(grade) {
     setBusy(true); setErr("");
-    try { await api("/review", { method: "POST", json: { deck: item.deck, card: item.id, grade, certainty: level } });
+    try { await api("/review", { method: "POST", json: { deck: item.deck, card: item.id, grade, certainty: level, id: `${attempt}:${n}` } });
       setLog([...log, { topic: item.topic, level, right: recalled(grade), kind: "recall", deck: item.deck }]);
       if (!isStill()) { setStamp(recalled(grade) ? GRADES[grade].label : "To revisit"); await new Promise(r => setTimeout(r, 260)); setStamp(""); } // the rating is stamped on the card before the next one arrives
       next(); }

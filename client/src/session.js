@@ -71,6 +71,9 @@ export function confidenceLine(c) {
 // Shown while the agents wait to call the model again.
 export const retryLine = e => `The model is busy: retrying, attempt ${e.attempt} of ${e.of}.`;
 
+// Seconds since a moment by the wall clock, so a paper left open while the computer sleeps has still used that time.
+export const elapsedSince = (began, now = Date.now()) => Math.max(0, (now - began) / 1000);
+
 /* ---------- Uploads ---------- */
 export const UPLOAD = { mb: 50, pages: 300, accept: ".pdf,.docx,.pptx,.txt,.md,.png,.jpg,.jpeg" };
 export const tooBig = file => (file && file.size > UPLOAD.mb * 1048576 ? `That file is larger than ${UPLOAD.mb} MB. Split it, or export it with smaller images, then choose it again.` : "");

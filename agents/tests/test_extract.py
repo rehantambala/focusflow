@@ -64,7 +64,7 @@ class Reading(unittest.TestCase):
 
     def test_a_false_extension_and_a_damaged_file_are_refused(self):
         self.refused("pdf", b"PK\x03\x04 not a pdf", "not really a .pdf file")
-        self.refused("pdf", b"%PDF-1.4 cut off", "damaged")
+        self.refused("pdf", b"%PDF-1.4 cut off", "could not be opened")
 
 
 class Routes(unittest.TestCase):

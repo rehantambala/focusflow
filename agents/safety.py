@@ -9,6 +9,7 @@ Neither is trusted. This module has no model, network or framework code, so ever
     Text is kept as written (no tag stripping, which would damage maths such as "x<5 and y>3"); the client shows it as text, never as HTML.
   * Time zones, dates, certainty levels and task kinds are checked against what they may be.
 """
+import json
 import hmac, re, secrets, unicodedata
 
 LANGUAGES = ("English", "Hindi", "Telugu")
@@ -92,9 +93,48 @@ def json_text(raw) -> str:
     return raw[a: b + 1]
 
 
+def repaired_json(raw) -> dict:
+    """A model reply as JSON. If it does not parse, one repair is tried: trailing commas are removed and a reply cut off part-way
+    is closed after its last complete item. A reply that still does not parse fails."""
+    raw = raw if isinstance(raw, str) else ""
+    try:
+        return json.loads(json_text(raw))
+    except ValueError:
+        pass
+    body = raw[raw.find("{"):] if "{" in raw else ""
+    stack, quoted, skip, ends = [], False, False, []
+    for i, c in enumerate(body):
+        if quoted:
+            skip, quoted = (c == "\\" and not skip), not (c == '"' and not skip)
+        elif c == '"':
+            quoted = True
+        elif c in "{[":
+            stack.append("}" if c == "{" else "]")
+        elif c in "}]" and stack:
+            stack.pop()
+            ends.append((i + 1, "".join(reversed(stack))))
+    for end, close in reversed(ends[-50:]):
+        try:
+            return json.loads(re.sub(r",\s*([}\]])", r"\1", body[:end] + close))
+        except ValueError:
+            continue
+    raise ValueError("The agent did not return JSON.")
+
+
 def pointer(item) -> dict:
     """Where the model says an item came from. The API checks the span against the page before trusting it."""
     return {"page": count(item.get("page"), 0, 100000), "quote": text(item.get("quote"), 200)}
+
+
+def spread_answers(mcqs: list[dict]) -> list[dict]:
+    """A paper whose answers all sit in one place teaches the place, not the subject: the options are turned, question by question."""
+    if len(mcqs) < 3 or len({q["answer"] for q in mcqs}) > 1:
+        return mcqs
+    out = []
+    for i, q in enumerate(mcqs):
+        turn = i % 4
+        out.append({**q, "options": [q["options"][(k - turn) % 4] for k in range(4)], "answer": (q["answer"] + turn) % 4})
+    return out
 
 
 def clean_material(d) -> dict:
@@ -109,6 +149,8 @@ def clean_material(d) -> dict:
     mcqs = []
     for m in (d.get("mcqs") if isinstance(d.get("mcqs"), list) else [])[:40]:
         if not isinstance(m, dict) or not isinstance(m.get("options"), list) or len(m["options"]) != 4:
+            continue
+        if len({str(o).strip().casefold() for o in m["options"]}) != 4:      # two options that say the same thing
             continue
         ans = m.get("answer")
         options = [text(o, 300) for o in m["options"]]
@@ -134,6 +176,7 @@ def clean_material(d) -> dict:
                 outline.append(h)
     if not cards and not mcqs:
         raise ValueError("The agents returned no usable cards or questions.")
+    mcqs = spread_answers(mcqs)
     return {"summary": text(d.get("summary"), 6000, multiline=True), "outline": outline, "cards": cards, "mcqs": mcqs,
             "covered": count(d.get("covered"), 0, MAX_MATERIAL), "total": count(d.get("total"), 0, MAX_MATERIAL)}
 
