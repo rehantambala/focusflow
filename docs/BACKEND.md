@@ -8,27 +8,29 @@ Generated from the code by `node scripts/routes.mjs`; do not edit the table by h
 | Service | Method | Path | Who | Limit | Source |
 |---|---|---|---|---|---|
 | API | GET | `/api/health` | public | none | server/index.js:56 |
-| API | POST | `/api/auth/register` | public | registerByIp | server/index.js:180 |
-| API | POST | `/api/auth/login` | public | signInByIp, signInByAccount | server/index.js:187 |
-| API | POST | `/api/auth/google` | public | signInByIp | server/index.js:193 |
-| API | POST | `/api/auth/logout` | signed in | none | server/index.js:202 |
-| API | PATCH | `/api/me` | signed in | perUser | server/index.js:204 |
-| API | DELETE | `/api/me` | signed in | deleteLimit | server/index.js:218 |
-| API | POST | `/api/upload` | signed in | uploadLimit | server/index.js:240 |
-| API | DELETE | `/api/decks/:id` | signed in | perUser | server/index.js:276 |
-| API | GET | `/api/decks` | signed in | perUser | server/index.js:280 |
-| API | GET | `/api/today` | signed in | perUser | server/index.js:283 |
-| API | POST | `/api/review` | signed in | perUser | server/index.js:286 |
-| API | GET | `/api/session` | signed in | perUser | server/index.js:305 |
-| API | POST | `/api/results` | signed in | perUser | server/index.js:326 |
-| API | POST | `/api/reflections` | signed in | perUser | server/index.js:331 |
-| API | GET | `/api/progress` | signed in | perUser | server/index.js:333 |
-| API | GET | `/api/confidence` | signed in | perUser | server/index.js:340 |
-| API | GET | `/api/calibration` | signed in | perUser | server/index.js:341 |
-| API | POST | `/api/plan/initial` | signed in | perUser | server/index.js:342 |
-| API | GET | `/api/plan` | signed in | perUser | server/index.js:346 |
-| API | PATCH | `/api/plan/day` | signed in | perUser | server/index.js:348 |
-| API | POST | `/api/test/submit` | signed in | planLimit | server/index.js:354 |
+| API | POST | `/api/auth/register` | public | registerByIp | server/index.js:207 |
+| API | POST | `/api/auth/login` | public | signInByIp, signInByAccount | server/index.js:214 |
+| API | POST | `/api/auth/google` | public | signInByIp | server/index.js:220 |
+| API | POST | `/api/auth/logout` | signed in | none | server/index.js:229 |
+| API | PATCH | `/api/me` | signed in | perUser | server/index.js:231 |
+| API | DELETE | `/api/me` | signed in | deleteLimit | server/index.js:245 |
+| API | POST | `/api/upload` | signed in | uploadLimit | server/index.js:267 |
+| API | DELETE | `/api/decks/:id` | signed in | perUser | server/index.js:303 |
+| API | GET | `/api/decks` | signed in | perUser | server/index.js:307 |
+| API | GET | `/api/today` | signed in | perUser | server/index.js:311 |
+| API | POST | `/api/review` | signed in | perUser | server/index.js:315 |
+| API | GET | `/api/session` | signed in | perUser | server/index.js:334 |
+| API | POST | `/api/results` | signed in | perUser | server/index.js:355 |
+| API | POST | `/api/reflections` | signed in | perUser | server/index.js:360 |
+| API | GET | `/api/progress` | signed in | perUser | server/index.js:362 |
+| API | GET | `/api/confidence` | signed in | perUser | server/index.js:369 |
+| API | GET | `/api/calibration` | signed in | perUser | server/index.js:370 |
+| API | POST | `/api/plan/initial` | signed in | perUser | server/index.js:371 |
+| API | GET | `/api/plan` | signed in | perUser | server/index.js:375 |
+| API | POST | `/api/plan/rebuild` | signed in | perUser | server/index.js:378 |
+| API | GET | `/api/plan/feasibility` | signed in | perUser | server/index.js:392 |
+| API | PATCH | `/api/plan/day` | signed in | perUser | server/index.js:395 |
+| API | POST | `/api/test/submit` | signed in | planLimit | server/index.js:401 |
 | Agents | POST | `/summarise` | agents token | one job slot per model call | agents/service.py:106 |
 | Agents | POST | `/plan` | agents token | one job slot per model call | agents/service.py:122 |
 | Agents | GET | `/jobs/{job_id}` | agents token | none | agents/service.py:156 |
