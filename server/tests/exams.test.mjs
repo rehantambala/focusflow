@@ -73,13 +73,23 @@ test("msq: an exact set match, in any order, ignoring repeats", () => {
   for (const bad of [[1], [1, 2, 3], [], "13", 1, null, undefined]) assert.equal(isCorrect("msq", [1, 3], bad), false, JSON.stringify(bad));
 });
 
-test("nat: within the tolerance given, and only for finite numbers", () => {
-  assert.equal(isCorrect("nat", 10, 10.005, 0.01), true); assert.equal(isCorrect("nat", 10, 10.02, 0.01), false);
-  assert.equal(isCorrect("nat", 10, "10", 0), true); assert.equal(isCorrect("nat", 10, " 10 ", 0), true);
-  for (const bad of ["abc", "", "   ", NaN, Infinity, null, undefined, [10], {}]) assert.equal(isCorrect("nat", 10, bad, 1), false, String(bad));
-  assert.equal(isCorrect("nat", 10, 10.4, 0.5), true);
-  assert.equal(scoreQuestion(RULES.JEE_MAIN, { type: "nat", answer: 10 }, 10.4, { tolerance: 0.5 }).outcome, "correct");
-  assert.equal(scoreQuestion(RULES.JEE_MAIN, { type: "nat", answer: 10 }, 10.4, { tolerance: 0.1 }).outcome, "wrong");
+test("nat: inside the key's range, both ends included", () => {
+  const key = { min: 9.5, max: 10.5 };
+  for (const good of [9.5, 10, 10.5, "10", " 10.25 "]) assert.equal(isCorrect("nat", key, good), true, String(good));
+  for (const bad of [9.49, 10.51, "abc", "", "   ", NaN, Infinity, null, undefined, [10], {}]) assert.equal(isCorrect("nat", key, bad), false, String(bad));
+  assert.equal(isCorrect("nat", { min: -2, max: -1 }, -1.5), true);
+  assert.equal(scoreQuestion(RULES.GATE, { type: "nat", answer: key, marks: 2 }, 10.4).outcome, "correct");
+});
+
+test("nat: a single value, or a range such as \"8 to 8\", accepts that value only", () => {
+  for (const key of [8, { min: 8, max: 8 }]) {
+    assert.equal(isCorrect("nat", key, 8), true); assert.equal(isCorrect("nat", key, "8.0"), true);
+    assert.equal(isCorrect("nat", key, 8.001), false); assert.equal(isCorrect("nat", key, 7.999), false);
+  }
+});
+
+test("nat: a key that is not a range marks nothing right", () => {
+  for (const key of [undefined, null, "8", {}, { min: 8 }, { max: 8 }, { min: 9, max: 8 }, { min: "8", max: "8" }, NaN]) assert.equal(isCorrect("nat", key, 8), false, JSON.stringify(key));
 });
 
 test("an unattempted question is never marked wrong", () => {
