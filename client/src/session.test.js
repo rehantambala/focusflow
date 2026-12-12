@@ -1,4 +1,4 @@
-import assert from "node:assert/strict"; import { fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, suggestError, verdictFlag, letter, ERROR_TYPES, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine, retryLine, tooBig, readingLine, coverageLine } from "./session.js";
+import assert from "node:assert/strict"; import { fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, suggestError, verdictFlag, letter, ERROR_TYPES, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine, retryLine, tooBig, readingLine, coverageLine, sourceLine } from "./session.js";
 assert.deepEqual([1, 2, 3].map(l => mark(l, true)), [1, 2, 3]); assert.deepEqual([1, 2, 3].map(l => mark(l, false)), [0, -2, -6]);
 assert.deepEqual(GRADES.map(g => g.grade), [0, 1, 2, 3]); assert.deepEqual(GRADES.map(g => g.label), ["Again", "Hard", "Good", "Easy"]); assert.deepEqual([0, 1, 2, 3].map(recalled), [false, true, true, true]);
 const log = [{ topic: "A", level: 3, right: true }, { topic: "A", level: 3, right: false }, { topic: "B", level: 1, right: false }, { topic: "B", level: 2, right: true }];
@@ -52,3 +52,4 @@ assert.equal(tooBig({ size: 50 * 1048576 }), ""); assert.match(tooBig({ size: 50
 assert.equal(readingLine({ page: 40, of: 180 }), "Reading page 40 of 180."); assert.equal(readingLine(null), "");
 assert.equal(coverageLine({ unit: "page", covered: 39, total: 200, routes: { failed: 1 } }), "Read 39 of 200 pages. 1 could not be read.");
 assert.equal(coverageLine({ unit: "slide", covered: 4, total: 4, routes: {} }), ""); assert.match(coverageLine({ covered: 1000, total: 2000 }), /first 1,000 of 2,000 characters/);
+assert.equal(sourceLine({ unit: "page", page: 12 }), "From page 12"); assert.equal(sourceLine({ unit: "slide", page: 3 }), "From slide 3"); assert.match(sourceLine({ status: "unverified" }), /not confirmed/); assert.equal(sourceLine(undefined), "");

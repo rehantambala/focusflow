@@ -85,3 +85,5 @@ export function coverageLine(c) {
   if (missed) parts.push(`${n(missed)} could not be read.`);
   return parts.join(" ");
 }
+
+export const sourceLine = src => (!src ? "" : src.page ? `From ${src.unit || "page"} ${src.page}` : "Source not confirmed in your notes.");

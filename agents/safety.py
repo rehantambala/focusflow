@@ -14,7 +14,7 @@ import hmac, re, secrets, unicodedata
 LANGUAGES = ("English", "Hindi", "Telugu")
 EXAMS = ("University semester", "GATE", "JEE", "NEET", "Other")
 MAX_MATERIAL = 1_000_000          # characters accepted in one request
-MODEL_WINDOW = 24_000             # characters actually sent to the model
+MODEL_WINDOW = 150_000            # characters sent to the model: more than the notes on the longest file the call limit allows
 _CONTROL = re.compile(r"[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩﻿]")
 
 
@@ -92,6 +92,11 @@ def json_text(raw) -> str:
     return raw[a: b + 1]
 
 
+def pointer(item) -> dict:
+    """Where the model says an item came from. The API checks the span against the page before trusting it."""
+    return {"page": count(item.get("page"), 0, 100000), "quote": text(item.get("quote"), 200)}
+
+
 def clean_material(d) -> dict:
     """Cards, questions, summary and outline rebuilt from known keys within limits. Fails if nothing usable remains."""
     d = d if isinstance(d, dict) else {}
@@ -100,7 +105,7 @@ def clean_material(d) -> dict:
         if isinstance(c, dict):
             card = {"topic": text(c.get("topic"), 120), "q": text(c.get("q"), 500, multiline=True), "a": text(c.get("a"), 1000, multiline=True)}
             if all(card.values()):
-                cards.append(card)
+                cards.append({**card, **pointer(c)})
     mcqs = []
     for m in (d.get("mcqs") if isinstance(d.get("mcqs"), list) else [])[:40]:
         if not isinstance(m, dict) or not isinstance(m.get("options"), list) or len(m["options"]) != 4:
@@ -119,7 +124,7 @@ def clean_material(d) -> dict:
                     ap.append(a)
         ap = ap[:3]
         q["approaches"] = ap if any(a["correct"] for a in ap) and any(not a["correct"] for a in ap) else []
-        mcqs.append(q)
+        mcqs.append({**q, **pointer(m)})
     outline = []
     for o in (d.get("outline") if isinstance(d.get("outline"), list) else [])[:60]:
         if isinstance(o, dict):

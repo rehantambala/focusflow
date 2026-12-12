@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.js"; import { t } from "./i18n.js"; import { share } from "./rooms.js"; import { useAsync, useGround, useStepFocus } from "./hooks.js";
 import { Certainty, Fail, Options, Strip } from "./parts.jsx"; import { Flag, Skeleton, Stamp, Ticket, sz, plural } from "./ui.jsx"; import { isStill } from "./nav.js";
 import { CERTAINTY, GRADES, byTopic, fmt, recalled, summarise } from "./session.js"; import Feedback from "./Feedback.jsx";
+import Md from "./Md.jsx"; import Source from "./Source.jsx";
 
 const KEY = "ff.session", labelOf = l => (CERTAINTY[l - 1] ? t(CERTAINTY[l - 1].label).toLowerCase() : t("no certainty stated"));
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
@@ -84,20 +85,20 @@ function Run({ init, resumed }) {
 
   if (item.kind === "recall") {
     if (step === "ask") return (<div key={n} className="cols q-in" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
-      <div className="qtopic">Card · {item.topic}</div><h1 ref={head} tabIndex={-1} className="qtext">{item.q}</h1>
+      <div className="qtopic">Card · {item.topic}</div><h1 ref={head} tabIndex={-1} className="qtext"><Md inline>{item.q}</Md></h1>
       <div className="field" style={{ marginTop: 24, maxWidth: 760 }}><label className="fd" htmlFor="mine">Write or say your answer first</label><textarea id="mine" className="in" value={mine} onChange={e => setMine(e.target.value)} /></div></section>
       <aside style={{ paddingTop: 88 }}><Certainty value={level} onChange={recallLevel} onSkip={() => recallLevel(0)} groupRef={certRef} hint="Write your answer first, then tap one. The answer appears when you choose. You may skip this." />{err && <Fail m={err} />}
         <div className="rule acc" style={{ marginTop: 36, paddingTop: 10 }}><strong>Why this card:</strong> it is due. How soon it returns depends on your answer and how sure you were.</div>{exit}</aside></div>);
     return (<div key={n} className="cols q-in" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
-      <div className="qtopic">Card · {item.topic}</div><p className="qtext sm">{item.q}</p>
-      <div className="answer" style={{ marginTop: 22 }}><div className="lab acc" style={{ fontSize: "1.125rem" }}>{t("Answer")}</div><p className="a">{item.a}</p>{stamp && <Stamp tone="acc" role="status">{stamp}</Stamp>}{mine && <p className="small" style={{ marginTop: 6 }}>Your answer: {mine}</p>}<p className="small">You were {labelOf(level)}.</p></div></section>
+      <div className="qtopic">Card · {item.topic}</div><p className="qtext sm"><Md inline>{item.q}</Md></p>
+      <div className="answer" style={{ marginTop: 22 }}><div className="lab acc" style={{ fontSize: "1.125rem" }}>{t("Answer")}</div><div className="a"><Md>{item.a}</Md></div><Source src={item.src} />{stamp && <Stamp tone="acc" role="status">{stamp}</Stamp>}{mine && <p className="small" style={{ marginTop: 6 }}>Your answer: {mine}</p>}<p className="small">You were {labelOf(level)}.</p></div></section>
       <aside style={{ paddingTop: 88 }}><h1 ref={head} tabIndex={-1} style={{ fontSize: "1.375rem" }}>How well did you recall it?</h1>
         <div className="rl grades" role="group" aria-label="Rate your recall">{GRADES.map(g => <button type="button" key={g.grade} disabled={busy} onClick={() => answer(g.grade)} title={g.hint}><span className="nm lb">{g.label}</span><span className="small">{g.hint}</span></button>)}</div>
         {err && <div style={{ marginTop: 14 }}><Fail m={err} /></div>}{exit}</aside></div>);
   }
 
   if (step === "ask") return (<div key={n} className="cols q-in" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
-    <div className="qtopic">{item.topic}</div><h1 ref={head} tabIndex={-1} className="qtext">{item.q}</h1>
+    <div className="qtopic">{item.topic}</div><h1 ref={head} tabIndex={-1} className="qtext"><Md inline>{item.q}</Md></h1>
     <div style={{ marginTop: 26, maxWidth: 760 }}><Options options={item.options} pick={pick} onPick={v => { setPick(v); setErr(""); }} /></div></section>
     <aside style={{ paddingTop: 88 }}>{pick === null ? <p className="sub" style={{ fontSize: "1.125rem" }}>Choose an answer. Then say how sure you are, and the explanation appears.</p>
       : <Certainty value={level} onChange={lock} onSkip={() => lock(0)} scored groupRef={certRef} hint="Tap one to lock in your answer. The explanation appears straight away. If you skip, the answer is not scored by certainty." />}{err && <Fail m={err} />}

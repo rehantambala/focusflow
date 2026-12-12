@@ -7,6 +7,7 @@ import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import
 import { GROUND_OF } from "./tokens.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
 import { LENGTHS, UPLOAD, confidenceLine, coverageLine, readingLine, tooBig, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst, retryLine } from "./session.js";
 import { verdict } from "./planform.js"; import Heatmap from "./Heatmap.jsx"; import { cleanPoints } from "./points.js";
+import Md from "./Md.jsx";
 
 const NAV = [["today", "Today"], ["plan", "Plan"], ["progress", "Progress"], ["materials", "Materials"]], DOCK = NAV.slice(0, 3);
 const MENU = [["learn", "Learn"], ["practice", "Practice"], ["materials", "Materials"], ["rooms", "Rooms"], ["settings", "Settings"], ["help", "Help"]];
@@ -143,7 +144,7 @@ function ExplainPlan() {
     {!state.turns && <button type="button" className="lk" disabled={state.busy} onClick={ask}>{state.busy ? "Writing the explanation…" : "Explain my plan"}</button>}
     {state.error && <Fail m={state.error} />}
     {state.turns && <section aria-label="Explanation of the plan"><span className="lab acc" style={{ display: "block" }}>Your plan, explained by the AI</span>
-      {state.turns.map(x => <p key={x.who} style={{ marginTop: 8 }}><strong>{x.who}.</strong> {x.text}</p>)}</section>}
+      {state.turns.map(x => <p key={x.who} style={{ marginTop: 8 }}><strong>{x.who}.</strong> <Md inline>{x.text}</Md></p>)}</section>}
   </div>;
 }
 
@@ -182,7 +183,7 @@ function Plan() {
       <p className="small" style={{ maxWidth: 520 }}>Actions apply to the selected day, {shortDay(chosen)}. The order comes from your topics and your recent answers. The app calculates the timetable.</p></div>
     <div role="status" className="small" style={{ marginTop: 10, minHeight: 24 }}>{msg}</div>{err && <Fail m={err} />}
     {more > 0 && <p className="small">{plural(more, "more day is", "more days are")} planned up to your exam date.</p>}
-    {p.note && <p style={{ marginTop: 22, maxWidth: 640 }}><span className="lab acc" style={{ display: "block" }}>A note from the AI</span>{p.note}</p>}
+    {p.note && <p style={{ marginTop: 22, maxWidth: 640 }}><span className="lab acc" style={{ display: "block" }}>A note from the AI</span><Md inline>{p.note}</Md></p>}
     {p.source === "planner" && <ExplainPlan key={keyNow} />}
     {p.feasibility && <div style={{ marginTop: 28, maxWidth: 640 }}><Feasibility report={p.feasibility} /></div>}
     {p.weakTopics?.length > 0 && <section style={{ marginTop: 28, maxWidth: 640 }}><h2 className="lab acc">Topics to work on first</h2><div className="stack" style={{ marginTop: 10, "--g": "14px" }}>{p.weakTopics.map(w => <div key={w.topic} className="stack" style={{ "--g": "6px" }}><span className="num">{w.topic}: accuracy {Math.round(w.accuracy * 100)}%</span><Bar v={w.accuracy * 100} label={`${w.topic} accuracy`} /></div>)}</div></section>}
@@ -257,10 +258,10 @@ function Learn() {
         <label htmlFor="p" className="fd">Before you read the summary: what do you expect this material to say about {d.title}?</label>
         <input id="p" className="in" value={mine} onChange={e => { setGuess({ ...guess, [d._id]: e.target.value }); try { localStorage.setItem("ff.guess." + d._id, e.target.value.slice(0, 300)); } catch { /* optional */ } }} placeholder="Your guess, in a few words" maxLength={300} />
         <div className="help" style={{ marginTop: 4 }}>Optional. The summary appears either way. Your guess stays on this device.</div></div>
-      {d.summary && <p className="sub" style={{ marginTop: 18, maxWidth: "none" }}>{d.summary}</p>}
+      {d.summary && <div className="sub" style={{ marginTop: 18, maxWidth: "none" }}><Md>{d.summary}</Md></div>}
       {(d.outline || []).length > 0 && <div style={{ marginTop: 14 }}>{d.outline.map((o, n) => { const id = secId(d, n), open = id in opened ? opened[id] : n === 0, pts = cleanPoints(o.points);
-        return (<section key={d._id + n} id={id} className="sec" data-open={open}><h3 className="sec-h"><button type="button" aria-expanded={open} aria-controls={id + "-b"} onClick={() => setOpened({ ...opened, [id]: !open })}>{o.heading}</button></h3>
-          <div className="sec-b" id={id + "-b"}><div className="sec-i">{pts.length > 0 && <ul className="kp">{pts.map((p, k) => <li key={k} style={{ "--i": Math.min(k, 7) }}>{p}</li>)}</ul>}</div></div></section>); })}</div>}
+        return (<section key={d._id + n} id={id} className="sec" data-open={open}><h3 className="sec-h"><button type="button" aria-expanded={open} aria-controls={id + "-b"} onClick={() => setOpened({ ...opened, [id]: !open })}><Md inline>{o.heading}</Md></button></h3>
+          <div className="sec-b" id={id + "-b"}><div className="sec-i">{pts.length > 0 && <ul className="kp">{pts.map((p, k) => <li key={k} style={{ "--i": Math.min(k, 7) }}><Md inline>{p}</Md></li>)}</ul>}</div></div></section>); })}</div>}
       <div className="tk-wrap" style={{ marginTop: 22 }}><Ticket href="#app/practice">Practise these topics</Ticket></div></section>
     <aside style={{ paddingTop: 34 }}><h2 className="lab acc" style={{ fontSize: "1.125rem" }}>Map of this material</h2>
       {(d.outline || []).length > 0 && <ul className="map" aria-label={`Sections of ${d.title}`}>{d.outline.map((o, n) => <li key={n}><a href="#app/learn" onClick={e => { e.preventDefault(); jump(secId(d, n)); }}>{o.heading}</a></li>)}</ul>}</aside></div>);

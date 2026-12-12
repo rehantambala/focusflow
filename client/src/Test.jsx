@@ -6,6 +6,7 @@ import { byTopic, fmt, retryLine, summarise } from "./session.js";
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
 import { answerPending, discardDraft, readDraft, resumeLine, writeDraft } from "./testdraft.js";
+import Md from "./Md.jsx";
 export const savedTest = () => readDraft(localStorage); export const clearSavedTest = () => discardDraft(localStorage);
 const toPractice = () => { location.hash = "#app/practice"; };
 
@@ -71,7 +72,7 @@ function Paper({ init, resumed }) {
   const strip = <Strip n={i} total={qs.length} label={`Question ${i + 1} of ${qs.length}`} />;
   if (step === "review") return (<><Feedback item={q} pick={pick} level={level} n={i} total={qs.length} last={i + 1 === qs.length} headRef={head} onType={chooseType} onContinue={cont} finishLabel="See my result" /><p className="help" role="status" style={{ marginTop: 14 }}>{status}</p></>);
   return (<div className="cols" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section>{head1}{strip}
-    <div className="qtopic">{q.topic}</div><h1 ref={head} tabIndex={-1} className="qtext">{q.q}</h1>
+    <div className="qtopic">{q.topic}</div><h1 ref={head} tabIndex={-1} className="qtext"><Md inline>{q.q}</Md></h1>
     <div style={{ marginTop: 26, maxWidth: 760 }}><Options options={q.options} pick={pick} onPick={v => { setPick(v); setErr(""); }} /></div>
     <div className="field" style={{ marginTop: 24, maxWidth: 760 }}><label className="fd" htmlFor="why">Say why in one line, aloud or typed</label><input id="why" className="in" value={why} onChange={e => setWhy(e.target.value)} /><span className="help">For you only. It is not stored.</span></div></section>
     <aside style={{ paddingTop: 88 }}>{pick === null ? <p className="sub" style={{ fontSize: "1.125rem" }}>Choose an answer. Then say how sure you are, and the explanation appears.</p>
