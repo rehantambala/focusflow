@@ -44,12 +44,17 @@ async function main() {
 
   const res = await api("/test/submit", { method: "POST", json: { attempt: "qa-paper", topics: totals(paper), answers: paper, elapsed: 120 } });
   row("submit a mock test with one topic missed", res.s === 200 && res.d?.score?.rule === "GATE", res.s === 200 ? `${target}: 0 of ${missed}; marks ${res.d.score?.net} of ${res.d.score?.maxMarks}` : `${res.s} ${res.d?.error || ""}`);
-  if (res.s !== 200) return;
-
+  if (res.s === 200) await agentPlan(res, target, before);
+  await feasibility();
+}
+// What the Analyst and Planner returned. Skipped when they could not finish; the planner's checks below need no model and always run.
+async function agentPlan(res, target, before) {
   const weak = res.d.weakTopics || [], hit = weak.find(w => w.topic === target);
   row("weak topics returned with evidence numbers", !!hit && weak.every(w => Number.isFinite(w.accuracy) && w.accuracy >= 0 && w.accuracy <= 1) && hit.accuracy < 0.5, weak.map(w => `${w.topic} ${w.accuracy}`).join(", ") || "none");
   const after = must(await api("/plan"), "plan");
   row("the plan changed", after?.source === "agents" && after.days.length > 0 && JSON.stringify(after.days) !== JSON.stringify(before?.days), `${before?.source} to ${after?.source}, ${after?.days?.length} days`);
+}
+async function feasibility() {
   // The planner's report, worked out in code (no model call). The GATE syllabus has 10 sections and the exam is 30 days away.
   const adds = f => Number.isFinite(f?.hoursNeeded) && Math.abs(f.shortfallHours - Math.max(0, f.hoursNeeded - f.hoursAvailable)) <= 0.15 && f.feasible === (f.shortfallHours === 0);
   const report = must(await api("/plan/feasibility"), "feasibility");

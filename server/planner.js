@@ -44,7 +44,7 @@ export function plan(topics, mastery, now, deadline, settings = {}) {
   // The days there are to study in. A goal in hours is one sitting.
   const slots = [];
   for (let i = 0, n = hourly ? Math.min(1, left) : Math.ceil(left / DAY_MS); i < n; i++) {
-    const open = hourly ? left : Math.min(DAY_MS, left - i * DAY_MS), capacity = Math.floor((hourly ? open : Math.min(s.hoursPerDay * HOUR_MS, open)) / 6e4);
+    const open = hourly ? left : Math.min(DAY_MS, left - i * DAY_MS), capacity = Math.round((hourly ? open : Math.min(s.hoursPerDay * HOUR_MS, open)) / 6e4); // rounded: a 6-hour goal read a moment after it was set is still 360 minutes
     const phase = phaseOf((left - i * DAY_MS) / DAY_MS), mock = phase === "revise" && i % s.mockEvery === s.mockEvery - 1 && capacity >= s.mockMinutes * 2 ? s.mockMinutes : 0;
     slots.push({ date: dateIn(+now + i * DAY_MS, s.timezone), phase, capacity, mock });
   }

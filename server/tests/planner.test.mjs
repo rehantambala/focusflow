@@ -21,6 +21,11 @@ test("a goal of 6 hours is one sitting, and what does not fit is listed", () => 
   assert.equal(f.hoursAvailable, 6); assert.equal(f.shortfallHours, 156); assert.equal(f.deferred.length, 52); assert.equal(days[0].tasks.length, 2);
 });
 
+test("a moment passing after a 6-hour goal is set does not cost a topic", () => {
+  const set = resolveDeadline({ within: { value: 6, unit: "hours" } }, NOW), out = plan(UNITS, {}, new Date(+NOW + 40), set);
+  assert.equal(out.days[0].minutes, 360); assert.equal(out.feasibility.deferred.length, 52);
+});
+
 test("a goal in days and an exam date both work", () => {
   assert.equal(plan(UNITS, {}, NOW, { within: { value: 3, unit: "days" } }).feasibility.hoursAvailable, 9);
   assert.equal(plan(UNITS, {}, NOW, "2026-12-15T03:30:00Z").feasibility.hoursAvailable, 9);
