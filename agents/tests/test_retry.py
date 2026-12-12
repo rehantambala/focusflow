@@ -219,11 +219,18 @@ class BothFrameworks(unittest.TestCase):
         self.assertEqual([c["maxOutputTokens"] for c in configs], [CAPS["analyst"], CAPS["planner"]])
         self.assertEqual(["responseSchema" in c for c in configs], [False, True])
 
-    def test_the_live_call_limit_stops_the_next_call(self):
-        with mock.patch.object(retry, "_sent", 0), mock.patch.dict(os.environ, {"AGENTS_LIVE_CALL_LIMIT": "1"}):
-            self.crew(retry.Job())
+    def test_only_completed_calls_use_up_the_live_limit(self):
+        with mock.patch.multiple(retry, _done=0, _tried=0, _flying=0), mock.patch.dict(os.environ, {"AGENTS_LIVE_CALL_LIMIT": "1"}):
+            FakeGemini.script = [503, 503]
+            self.crew(retry.Job())                                  # two refusals and one answer: one completed call
             self.assertRaises(Exception, self.autogen, retry.Job())
-        self.assertEqual(len(FakeGemini.paths), 1)
+        self.assertEqual(len(FakeGemini.paths), 3)
+
+    def test_attempts_have_their_own_cap(self):
+        with mock.patch.multiple(retry, _done=0, _tried=0, _flying=0), mock.patch.dict(os.environ, {"AGENTS_LIVE_CALL_LIMIT": "5", "AGENTS_LIVE_ATTEMPT_LIMIT": "2"}):
+            FakeGemini.script = [503, 503, 503]
+            self.assertRaises(Exception, self.crew, retry.Job())
+        self.assertEqual(len(FakeGemini.paths), 2)
 
 
 if __name__ == "__main__":

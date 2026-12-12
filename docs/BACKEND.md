@@ -65,7 +65,8 @@ The API also serves Socket.io study rooms (`room:join`, `room:leave`, `room:prog
 | Limit | Setting | Default |
 |---|---|---|
 | Model calls per account in 24 hours, retries included | `AGENTS_DAILY_CALLS` (API) | 60, our own choice |
-| Model calls by one agents process, for a measured run | `AGENTS_LIVE_CALL_LIMIT` (agents) | no limit |
+| Completed model calls by one agents process, for a measured run | `AGENTS_LIVE_CALL_LIMIT` (agents) | no limit |
+| Calls tried in that run, failures included | `AGENTS_LIVE_ATTEMPT_LIMIT` (agents) | 20 when the limit above is set |
 | Turns in the Analyst and Planner chat | fixed | 2 |
 | Output tokens (summariser, quiz, analyst, planner) | `agents/schemas.py` | 8192, 12288, 4096, 16384 |
 
