@@ -7,8 +7,9 @@ Settings (environment):
   FOCUSFLOW_FALLBACK_MODEL   default gemini-3.5-flash-lite
   FOCUSFLOW_MAX_ATTEMPTS     attempts on the main model, 1 to 8 (default 8)
   GEMINI_RETRY_BASE_MS       the first wait (default 1000); the tests make it small
+  AGENTS_LIVE_CALL_LIMIT     the most model calls this process will make, retries included (unset: no limit)
 """
-import asyncio, os, random, sys, time
+import asyncio, os, random, sys, threading, time
 from email.utils import parsedate_to_datetime
 from google.genai import errors
 
@@ -30,6 +31,19 @@ def max_attempts() -> int:
     return min(ATTEMPT_LIMIT, max(1, _number("FOCUSFLOW_MAX_ATTEMPTS", ATTEMPT_LIMIT)))
 
 
+_sent, _lock = 0, threading.Lock()
+
+
+def take_call():
+    """Counts one call against AGENTS_LIVE_CALL_LIMIT, and refuses it when the limit is spent."""
+    global _sent
+    limit = _number("AGENTS_LIVE_CALL_LIMIT", -1)
+    with _lock:
+        if 0 <= limit <= _sent:
+            raise RuntimeError(f"AGENTS_LIVE_CALL_LIMIT of {limit} model calls is spent.")
+        _sent += 1
+
+
 class Job:
     """What one request to this service has cost so far, and whether it is waiting to try again."""
 
@@ -41,6 +55,7 @@ class Job:
     def begin(self, model: str):
         if self.stopped or (self.deadline is not None and time.monotonic() >= self.deadline):
             raise TimeoutError("The job ran out of time.")   # a thread left behind by a timed-out job must not go on spending calls
+        take_call()
         self.calls, self.model = self.calls + 1, model
 
     def report(self) -> dict:

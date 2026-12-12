@@ -113,13 +113,14 @@ class Policy(unittest.TestCase):
 
 
 class FakeGemini(BaseHTTPRequestHandler):
-    script, paths = [], []
+    script, paths, sent, answers = [], [], [], []
 
     def do_POST(self):
-        self.rfile.read(int(self.headers.get("content-length", 0)))
+        FakeGemini.sent.append(json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}"))
         FakeGemini.paths.append(self.path)
         code = FakeGemini.script.pop(0) if FakeGemini.script else 200
-        body = ({"candidates": [{"content": {"role": "model", "parts": [{"text": "Thought: I now know the final answer\nFinal Answer: {}"}]}, "finishReason": "STOP"}]} if code == 200
+        text = FakeGemini.answers.pop(0) if FakeGemini.answers and code == 200 else "Thought: I now know the final answer\nFinal Answer: {}"
+        body = ({"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}, "finishReason": "STOP"}]} if code == 200
                 else {"error": {"code": code, "message": "stub", "status": "STUB"}})
         data = json.dumps(body).encode()
         self.send_response(code)
@@ -149,7 +150,7 @@ class BothFrameworks(unittest.TestCase):
         cls.server.server_close()
 
     def setUp(self):
-        FakeGemini.script, FakeGemini.paths = [], []
+        FakeGemini.script, FakeGemini.paths, FakeGemini.sent, FakeGemini.answers = [], [], [], []
 
     def crew(self, job):
         import gemini
@@ -192,6 +193,36 @@ class BothFrameworks(unittest.TestCase):
         import service
         FakeGemini.script = [403] * 6
         self.assertRaises(Exception, service.crew_run, service.Material(text="x" * 300), retry.Job())
+        self.assertEqual(len(FakeGemini.paths), 1)
+
+    def test_a_long_upload_is_one_capped_and_shaped_request_per_agent(self):
+        import service, safety
+        from schemas import CAPS
+        FakeGemini.answers = [json.dumps({"summary": "S", "outline": []}), json.dumps({"cards": [{"topic": "T", "q": "Q", "a": "A"}], "mcqs": []})]
+        job = retry.Job()
+        out = service.crew_run(service.Material(text="word " * 30_000), job)
+        self.assertEqual((out["summary"], out["cards"][0]["q"], job.calls), ("S", "Q", 2))     # plain JSON answers are accepted by CrewAI
+        self.assertEqual((out["covered"], out["total"]), (safety.MODEL_WINDOW, 150_000))
+        configs = [b["generationConfig"] for b in FakeGemini.sent]
+        self.assertEqual([c["maxOutputTokens"] for c in configs], [CAPS["summariser"], CAPS["quiz"]])
+        self.assertTrue(all(c["responseMimeType"] == "application/json" and c["responseSchema"] for c in configs))
+
+    def test_the_analyst_and_planner_take_one_turn_each(self):
+        import service
+        from fastapi.testclient import TestClient
+        from schemas import CAPS
+        FakeGemini.answers = ["Optics is weakest.", json.dumps({"weakTopics": [], "days": [{"date": "2026-12-13", "minutes": 30, "tasks": [{"topic": "Optics", "kind": "cards", "minutes": 30, "reason": "Weakest."}]}]})]
+        with mock.patch.object(service, "TOKEN", lambda: ""):
+            r = TestClient(service.app).post("/plan", json={"examDate": "2027-01-20", "today": "2026-12-12", "topics": [{"topic": "Optics", "correct": 1, "total": 3}]})
+        self.assertEqual((r.status_code, len(FakeGemini.paths)), (200, 2))
+        configs = [b["generationConfig"] for b in FakeGemini.sent]
+        self.assertEqual([c["maxOutputTokens"] for c in configs], [CAPS["analyst"], CAPS["planner"]])
+        self.assertEqual(["responseSchema" in c for c in configs], [False, True])
+
+    def test_the_live_call_limit_stops_the_next_call(self):
+        with mock.patch.object(retry, "_sent", 0), mock.patch.dict(os.environ, {"AGENTS_LIVE_CALL_LIMIT": "1"}):
+            self.crew(retry.Job())
+            self.assertRaises(Exception, self.autogen, retry.Job())
         self.assertEqual(len(FakeGemini.paths), 1)
 
 
