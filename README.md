@@ -2,19 +2,31 @@
 
 FocusFlow is a study planner for Indian exams (GATE, JEE, NEET and university semester exams). A student uploads notes or a YouTube link, and the system extracts key points, writes flashcards and practice questions, schedules reviews and builds a timetable back from the exam date. Explanations are available in English, Hindi and Telugu. It is a working prototype, and `docs/STATUS.md` states what has and has not been checked.
 
+## Screens
+
+Taken with a throwaway account and stand-in study content; no model was called for them. The evening colours appear because of the hour at which they were taken.
+
+| Landing | Today | Practice |
+|---|---|---|
+| ![Landing page](docs/screenshots/landing.jpg) | ![Today screen](docs/screenshots/today.jpg) | ![Practice screen](docs/screenshots/practice.jpg) |
+
 ## Features
 
-Built:
-- Sign-in by email and password, or Google (when configured), and an exam date.
-- Upload of PDF, text or Markdown files, or a YouTube link; extraction of key points; flashcards and multiple-choice questions.
-- Spaced review scheduled by FSRS, with a certainty level recorded for each answer.
-- A daily plan and a timetable to the exam date, rebuilt after a mock test.
-- Marking under the learner's exam rule (JEE Main, GATE; the sources of the amounts are cited in the code), mock tests saved as they are answered with a "Resume test" offer, an optional "How sure are you?" question, four recall ratings, and a retention target that rises towards the exam date.
-- Practice sessions, a mock test, and a progress view by topic and week.
-- Study rooms that show presence and progress counts only.
-- An evening colour scheme, reduced-motion support, and English, Hindi and Telugu text for part of the interface.
+Built and covered by automated tests with stand-in models:
+- Sign-in by email and password, or Google when configured; an exam and its date; data export and account deletion.
+- Upload of PDF, Word, PowerPoint, text, Markdown, PNG or JPEG files, or a YouTube link; summaries, a topic tree, flashcards, and single-answer, multiple-select and numerical questions.
+- Spaced review scheduled by FSRS, with a stated certainty for each answer; a daily plan and a timetable back from the exam date, rebuilt after a mock test.
+- Marking by exam rule (JEE Main, GATE, NEET; the NEET figures are UNVERIFIED for 2027), mock tests that can be resumed, mistake tags and reporting of faulty questions.
+- Progress by topic, including how well stated certainty matches results.
+- Study rooms with presence, progress counts, a shared timer and short messages that are not stored.
+- A quotation of the day, an evening colour scheme, reduced-motion support, and English, Hindi and Telugu for part of the interface.
 
-Planned (not built): a mobile application, and generation of multiple-select and numerical questions (the scorer for them exists).
+Unverified or not finished:
+- The live journey has passed once on 2026-12-13, through the fallback model after the main model refused requests with code 429.
+- The quality of generated questions and of Hindi and Telugu text has not been reviewed by a person.
+- Google sign-in, cloud file storage and hosting have not been checked against the live services in this work.
+- The privacy notice is a draft. There is no password reset.
+- No mobile application (deferred).
 
 ## Architecture
 
@@ -60,24 +72,28 @@ Names only. Values go in `.env` at the project root. Required: `GEMINI_API_KEY`,
 
 See `docs/CONNECTIONS.md` for how to set up each connection.
 
-## Tests
+## Scripts
 
 ```
-cd server && npm run lint && npm test
-cd client && npm run lint && npm test
-cd agents && .venv/bin/python -m unittest discover -s tests
+npm run verify                    # linters, all tests, stand-in journey, bundle budget, accessibility; writes docs/TEST_REPORT.md
+node scripts/e2e_live.mjs         # one learner journey against the running app and the real model
+node scripts/stub_e2e.mjs         # the same journey with a temporary database and a stand-in for the agents
+node scripts/agent_report.mjs     # model calls, cache hits, retries, failures and latency by agent
+node scripts/backup.mjs           # database backup; see docs/OPERATIONS.md
+node scripts/add_portrait.mjs     # add an author's portrait that you hold the right to use
+node scripts/reports.mjs          # questions that learners have reported
 ```
 
-Browser checks use Python Playwright and are described in `docs/OPERATIONS.md` and `tests/browser/`.
+Browser checks use Python Playwright: see `tests/browser/`. Deployment is described in `docs/DEPLOY.md`; nothing has been deployed by this work.
 
 ## Folder layout
 
 - `client/`: React interface (`src/Shell.jsx`, `Session.jsx`, `Test.jsx`, `Landing.jsx`, `style.css`).
 - `server/`: Express API, plan rules, security helpers, tests with stand-in models.
-- `agents/`: FastAPI service for the four agents, input checks, tests.
-- `scripts/`: `dev.mjs` (start everything), `check.mjs` (check connections).
-- `tests/browser/`: page-movement and screen checks.
-- `docs/`: `STATUS.md`, `CONNECTIONS.md`, `OPERATIONS.md`.
+- `agents/`: FastAPI service for the study agents, input checks, tests.
+- `scripts/`: start, check, verify, backup and report scripts.
+- `tests/browser/`: screen, motion and accessibility checks.
+- `docs/`: `STATUS.md`, `CONNECTIONS.md`, `OPERATIONS.md`, `DEPLOY.md`, `TEST_REPORT.md`.
 
 ## Known limits
 
