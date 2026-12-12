@@ -115,11 +115,15 @@ Where the "too large" messages came from: the API's upload handler (multer, 25 M
 
 How a file is read: `POST /extract` reads it in a child process with no model call (pypdfium2 for PDF pages, MarkItDown's converters for DOCX and PPTX). A PDF page with under 200 characters of text, or mostly unreadable or vowel-less letter runs (a sign of a legacy Hindi or Telugu font; a heuristic), is marked weak, as are pictures and, on request, every page of a PDF. Weak pages go to Gemini through the Files API (inline in Vertex express mode), and the uploaded copy is deleted after the call. The route each page took (`local`, `model`, `failed`) is stored in the `materials` collection.
 
-Model calls for a 100-page file with a text layer (about 2,500 characters a page, stand-in test): 5 for notes on 25 parts, 2 for summary and questions, 1 for syllabus tags: 8. A 100-page scan would need 7 more for reading, so the learner is asked to choose chapters first.
+Model calls for a 100-page file with a text layer (about 2,500 characters a page, stand-in test): 5 for notes on 25 parts, 3 for summary, questions and the second check, 1 for syllabus tags: 9. A 100-page scan would need 7 more for reading, so the learner is asked to choose chapters first.
 
 Docling could replace `agents/extract.py`: anything that returns `{"unit", "pages": [{"n", "text", "route"}]}` fits. It is not installed.
 
 ## Sources of cards and questions
 
 Each card and question carries `src`: the upload (`material`), the page, slide, section or part, and a quoted span of at most 200 characters. The API looks for the span in that page's own text after evening out spacing, curly quotes, dashes, dollar signs, words split at a line end and letter case. A span found on another page corrects the number. Items whose span is not found are dropped; if none can be confirmed, all are kept and marked unverified. `GET /api/decks/:id/pages/:n` returns the page.
+
+## Kinds of question
+
+GATE: single choice (mcq), multiple select (msq) and numerical (nat). JEE Main: mcq and nat. Every other exam: mcq. After generation one call answers all the new questions without their keys; a question it answers differently is dropped, and the deck records how many (`solver`). If that call fails the questions are kept and `checked` is 0. A second model agreeing is not proof that a key is right.
 

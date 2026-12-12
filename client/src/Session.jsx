@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.js"; import { t } from "./i18n.js"; import { share } from "./rooms.js"; import { useAsync, useGround, useStepFocus } from "./hooks.js";
-import { Certainty, Fail, Options, Strip } from "./parts.jsx"; import { Flag, Skeleton, Stamp, Ticket, sz, plural } from "./ui.jsx"; import { isStill } from "./nav.js";
-import { CERTAINTY, GRADES, byTopic, fmt, recalled, summarise } from "./session.js"; import Feedback from "./Feedback.jsx";
+import { Answer, Certainty, Fail, Strip } from "./parts.jsx"; import { Flag, Skeleton, Stamp, Ticket, sz, plural } from "./ui.jsx"; import { isStill } from "./nav.js";
+import { answered, judge, kindOf, CERTAINTY, GRADES, byTopic, fmt, recalled, summarise } from "./session.js"; import Feedback from "./Feedback.jsx";
 import Md from "./Md.jsx"; import Source from "./Source.jsx";
 
 const KEY = "ff.session", labelOf = l => (CERTAINTY[l - 1] ? t(CERTAINTY[l - 1].label).toLowerCase() : t("no certainty stated"));
@@ -42,7 +42,7 @@ function Run({ init, resumed }) {
     catch { setStatus("Could not save on this device."); }
   }, [n, log, finished]);
   useEffect(() => { if (finished && !sent.current) { sent.current = true; localStorage.setItem("ff.last", String(queue.length)); post(); } }, [finished]);
-  useEffect(() => { if (pick !== null && step === "ask") certRef.current?.focus({ preventScroll: false }); }, [pick === null]);
+  useEffect(() => { if (pick !== null && step === "ask" && kindOf(queue[n]) === "mcq") certRef.current?.focus({ preventScroll: false }); }, [pick === null]);
 
   async function recallLevel(l) { setLevel(l); setStep("check"); }
   async function answer(grade) {
@@ -55,8 +55,8 @@ function Run({ init, resumed }) {
   }
   // Tapping a level locks the answer in and shows the explanation straight away.
   function lock(l) {
-    if (pick === null) return; setLevel(l); setErr("");
-    const right = pick === item.answer; setLog([...log, { topic: item.topic, level: l, right, kind: "mixed", deck: item.deck, i: item.i, chosen: pick }]); setStep("review");
+    if (!answered(item, pick)) return; setLevel(l); setErr("");
+    const right = judge(item, pick); setLog([...log, { topic: item.topic, level: l, right, kind: "mixed", deck: item.deck, i: item.i, chosen: pick, type: kindOf(item) }]); setStep("review");
   }
   function chooseType(id) { setLog(l => l.map((x, k) => (k === l.length - 1 ? { ...x, errorType: id } : x))); }
   async function cont(why) {
@@ -99,8 +99,8 @@ function Run({ init, resumed }) {
 
   if (step === "ask") return (<div key={n} className="cols q-in" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
     <div className="qtopic">{item.topic}</div><h1 ref={head} tabIndex={-1} className="qtext"><Md inline>{item.q}</Md></h1>
-    <div style={{ marginTop: 26, maxWidth: 760 }}><Options options={item.options} pick={pick} onPick={v => { setPick(v); setErr(""); }} /></div></section>
-    <aside style={{ paddingTop: 88 }}>{pick === null ? <p className="sub" style={{ fontSize: "1.125rem" }}>Choose an answer. Then say how sure you are, and the explanation appears.</p>
+    <div style={{ marginTop: 26, maxWidth: 760 }}><Answer q={item} pick={pick} onPick={v => { setPick(v); setErr(""); }} /></div></section>
+    <aside style={{ paddingTop: 88 }}>{!answered(item, pick) ? <p className="sub" style={{ fontSize: "1.125rem" }}>Choose an answer. Then say how sure you are, and the explanation appears.</p>
       : <Certainty value={level} onChange={lock} onSkip={() => lock(0)} scored groupRef={certRef} hint="Tap one to lock in your answer. The explanation appears straight away. If you skip, the answer is not scored by certainty." />}{err && <Fail m={err} />}
       <div className="rule acc" style={{ marginTop: 36, paddingTop: 10 }}><strong>Why this question:</strong> the mixed set shuffles topics on purpose, so you choose the method yourself.</div>{exit}</aside></div>);
 

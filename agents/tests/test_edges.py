@@ -184,5 +184,24 @@ print(json.dumps(c.get("/health", headers={"x-agents-token": "test-agents-token-
         self.assertIn("Missing environment variable: GEMINI_API_KEY", p.stderr)
 
 
+class SecondCheck(unittest.TestCase):
+    def test_one_call_drops_the_questions_the_solver_disagrees_with_and_counts_them(self):
+        r = run(PROD, SETUP + """
+import gemini
+from autogen_core.models import CreateResult, RequestUsage
+asked = []
+q = lambda i: {"type": "mcq", "topic": "T", "q": "Q%d" % i, "options": ["a", "b", "c", "d"], "answer": i % 4, "explanation": "e", "approaches": []}
+service.crew_run = lambda m, job=None: {"summary": "s", "outline": [], "cards": [], "mcqs": [q(0), q(1), q(2)], "covered": 1, "total": 1}
+async def fake(self, messages, **kw):
+    asked.append(str(messages[-1].content))
+    return CreateResult(finish_reason="stop", content=json.dumps({"answers": [{"id": 0, "options": [0], "value": 0}, {"id": 1, "options": [3], "value": 0}, {"id": 2, "options": [2], "value": 0}]}), usage=RequestUsage(prompt_tokens=1, completion_tokens=1), cached=False)
+gemini.make_client = lambda *a, **k: None
+service.GeminiClient.create = fake
+out = c.post("/summarise", json={"text": "x" * 300}, headers={"x-agents-token": "test-agents-token-12345"}).json()
+print(json.dumps([[x["q"] for x in out["mcqs"]], out["solver"], len(asked), '"answer"' in asked[0] or "explanation" in asked[0]]))
+""")
+        self.assertEqual(r, [["Q0", "Q2"], {"checked": 3, "dropped": 1}, 1, False])
+
+
 if __name__ == "__main__":
     unittest.main()

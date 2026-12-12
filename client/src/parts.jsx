@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { t } from "./i18n.js"; import { CERTAINTY, letter, signed, mark } from "./session.js";
+import { t } from "./i18n.js"; import { kindOf, CERTAINTY, letter, signed, mark } from "./session.js";
 import Md from "./Md.jsx";
 export const Fail = ({ m, retry }) => (<div role="alert" className="note error"><strong>{t("Problem")}:</strong> {m}{retry && <> <button type="button" className="lk" onClick={retry}>{t("Try again")}</button></>}</div>);
 export const Bar = ({ v, label }) => (<div className="bar" role="progressbar" aria-label={label} aria-valuenow={Math.round(v)} aria-valuemin="0" aria-valuemax="100"><i style={{ width: `${v}%` }} /></div>);
@@ -20,8 +20,17 @@ export function Certainty({ value, onChange, onSkip, scored, groupRef, hint }) {
 export function Options({ options, answer, pick, reveal, onPick }) {
   if (!reveal) return (<div className="ops" role="group" aria-label="Options">{options.map((o, n) =>
     <button type="button" key={n} className="op" aria-pressed={pick === n} onClick={() => onPick(n)}><b className="l">{letter(n)}</b><span className="t"><Md inline>{o}</Md></span></button>)}</div>);
-  return (<ul className="ops">{options.map((o, n) => (<li key={n} className={"op" + (n === answer ? " right" : n === pick ? " wrong" : "")}>
-    <b className="l">{letter(n)}</b><span className="t"><Md inline>{o}</Md></span>{n === answer && <b className="tg"><svg className="tickdraw" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7.5 L5.5 11 L12 3" pathLength="1" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg> {t("Correct answer")}</b>}{n === pick && n !== answer && <b className="tg">{"✕"} {t("Your answer")}</b>}</li>))}</ul>);
+  return (<ul className="ops">{options.map((o, n) => (<li key={n} className={"op" + ([answer].flat().includes(n) ? " right" : [pick].flat().includes(n) ? " wrong" : "")}>
+    <b className="l">{letter(n)}</b><span className="t"><Md inline>{o}</Md></span>{[answer].flat().includes(n) && <b className="tg"><svg className="tickdraw" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7.5 L5.5 11 L12 3" pathLength="1" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg> {t("Correct answer")}</b>}{[pick].flat().includes(n) && ![answer].flat().includes(n) && <b className="tg">{"✕"} {t("Your answer")}</b>}</li>))}</ul>);
+}
+// The way to answer: buttons for one option, tick boxes for several, a box for a number.
+export function Answer({ q, pick, onPick }) {
+  if (kindOf(q) === "nat") return (<div className="field" style={{ maxWidth: 360 }}><label className="fd" htmlFor="nat">Your answer, as a number{q.unit ? ` in ${q.unit}` : ""}</label>
+    <input id="nat" className="in" inputMode="decimal" autoComplete="off" value={pick ?? ""} onChange={e => onPick(e.target.value.replace(/[^0-9.eE+-]/g, "").slice(0, 24))} /></div>);
+  if (kindOf(q) === "msq") { const chosen = Array.isArray(pick) ? pick : [];
+    return (<fieldset style={{ border: 0, padding: 0, margin: 0 }}><legend className="small">Choose every option that is right.</legend><div className="ops">{q.options.map((o, n) =>
+      <label key={n} className="op" style={{ cursor: "pointer" }} aria-checked={chosen.includes(n)}><input type="checkbox" checked={chosen.includes(n)} onChange={() => onPick(chosen.includes(n) ? chosen.filter(x => x !== n) : [...chosen, n].sort())} style={{ width: 22, height: 22, flex: "none" }} /><b className="l">{letter(n)}</b><span className="t"><Md inline>{o}</Md></span></label>)}</div></fieldset>); }
+  return <Options options={q.options} pick={pick} onPick={onPick} />;
 }
 export const Marks = ({ level, right }) => <span className="num">{signed(mark(level, right))} {t("marks")}</span>;
 export function Dialog({ open, title, children, confirm, cancel = "Cancel", danger, onConfirm, onCancel, busy }) {

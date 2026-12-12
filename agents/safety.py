@@ -126,18 +126,74 @@ def pointer(item) -> dict:
     return {"page": count(item.get("page"), 0, 100000), "quote": text(item.get("quote"), 200)}
 
 
+TYPES = ("mcq", "msq", "nat")
+_TYPES_OF_EXAM = {"GATE": ("mcq", "msq", "nat"), "JEE": ("mcq", "nat")}   # the kinds each paper sets; every other exam gets single choice
+
+
+def question_types(exam_name) -> tuple:
+    return _TYPES_OF_EXAM.get(str(exam_name), ("mcq",))
+
+
+def finite(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e15     # also refuses NaN and infinity
+
+
+def index(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 4
+
+
+def question_key(m, types) -> dict | None:
+    """The type, options and answer of one question, or None when they do not make a markable question."""
+    kind = m.get("type", "mcq") if isinstance(m, dict) else None
+    if kind not in types:
+        return None
+    if kind == "nat":                                  # a numerical answer is a range, both ends included
+        low, high = (m.get("min"), m.get("max"))
+        if not (finite(low) and finite(high) and low <= high):
+            return None
+        return {"type": "nat", "options": [], "answer": {"min": low, "max": high}, "unit": text(m.get("unit"), 20)}
+    raw = m.get("options")
+    if not isinstance(raw, list) or len(raw) != 4 or len({str(o).strip().casefold() for o in raw}) != 4:   # two options that say the same thing
+        return None
+    options = [text(o, 300) for o in raw]
+    if not all(options):
+        return None
+    if kind == "msq":
+        right = m.get("answers")
+        if not isinstance(right, list) or not right or not all(index(a) for a in right) or len(set(right)) != len(right):
+            return None
+        return {"type": "msq", "options": options, "answer": sorted(right)}
+    return {"type": "mcq", "options": options, "answer": m.get("answer")} if index(m.get("answer")) else None
+
+
+def agrees(q: dict, row) -> bool:
+    """Whether the solver, which did not see the key, reached it."""
+    if not isinstance(row, dict):
+        return False
+    if q["type"] == "nat":
+        return finite(row.get("value")) and q["answer"]["min"] <= row["value"] <= q["answer"]["max"]
+    picked = row.get("options")
+    if not isinstance(picked, list) or not all(index(a) for a in picked):
+        return False
+    return sorted(set(picked)) == (q["answer"] if q["type"] == "msq" else [q["answer"]])
+
+
 def spread_answers(mcqs: list[dict]) -> list[dict]:
     """A paper whose answers all sit in one place teaches the place, not the subject: the options are turned, question by question."""
-    if len(mcqs) < 3 or len({q["answer"] for q in mcqs}) > 1:
+    single = [q for q in mcqs if q.get("type", "mcq") == "mcq"]
+    if len(single) < 3 or len({q["answer"] for q in single}) > 1:
         return mcqs
-    out = []
-    for i, q in enumerate(mcqs):
-        turn = i % 4
+    out, i = [], 0
+    for q in mcqs:
+        if q.get("type", "mcq") != "mcq":
+            out.append(q)
+            continue
+        turn, i = i % 4, i + 1
         out.append({**q, "options": [q["options"][(k - turn) % 4] for k in range(4)], "answer": (q["answer"] + turn) % 4})
     return out
 
 
-def clean_material(d) -> dict:
+def clean_material(d, types=TYPES) -> dict:
     """Cards, questions, summary and outline rebuilt from known keys within limits. Fails if nothing usable remains."""
     d = d if isinstance(d, dict) else {}
     cards = []
@@ -148,15 +204,12 @@ def clean_material(d) -> dict:
                 cards.append({**card, **pointer(c)})
     mcqs = []
     for m in (d.get("mcqs") if isinstance(d.get("mcqs"), list) else [])[:40]:
-        if not isinstance(m, dict) or not isinstance(m.get("options"), list) or len(m["options"]) != 4:
+        key = question_key(m, types)
+        if not key:
             continue
-        if len({str(o).strip().casefold() for o in m["options"]}) != 4:      # two options that say the same thing
-            continue
-        ans = m.get("answer")
-        options = [text(o, 300) for o in m["options"]]
-        q = {"topic": text(m.get("topic"), 120), "q": text(m.get("q"), 600, multiline=True), "options": options, "answer": ans,
+        q = {"topic": text(m.get("topic"), 120), "q": text(m.get("q"), 600, multiline=True), **key,
              "explanation": text(m.get("explanation"), 1000, multiline=True)}
-        if isinstance(ans, bool) or not isinstance(ans, int) or not 0 <= ans < 4 or not q["q"] or not q["topic"] or not all(options):
+        if not q["q"] or not q["topic"]:
             continue
         ap = []
         for x in (m.get("approaches") if isinstance(m.get("approaches"), list) else [])[:6]:

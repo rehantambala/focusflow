@@ -74,11 +74,11 @@ test("very long plain text is held in parts, so there is something to choose fro
   assert.ok(estimateCalls(parts, { unit: "part" }).total > LIMITS.calls); assert.ok(chaptersOf(parts, "part").length > 1);
 });
 
-test("a 100-page file with a text layer takes eight model calls, and a second upload of it takes none for its parts", async () => {
-  assert.deepEqual(estimateCalls(textPages(100), { tagging: false }), { reading: 0, notes: 5, total: 7 });
+test("a 100-page file with a text layer takes nine model calls, and a second upload of it takes none for its parts", async () => {
+  assert.deepEqual(estimateCalls(textPages(100), { tagging: false }), { reading: 0, notes: 5, total: 8 });
   const deck = await run("hundred.pdf", textPages(100));
   assert.equal(deck.status, "ready"); assert.equal(of("/read-pages"), 0); assert.equal(of("/digest"), 5); assert.equal(of("/summarise"), 1);
-  assert.equal(5 * 1 + 2, 7, "five calls for notes, two inside /summarise; a syllabus adds one for tags");
+  assert.equal(5 * 1 + 3, 8, "five calls for notes, three inside /summarise (summary, questions, second check); a syllabus adds one for tags");
   assert.deepEqual(deck.coverage.routes, { local: 100, model: 0, failed: 0 });
   assert.equal(materials.at(-1).pages[0].route, "local");
   await run("hundred.pdf", textPages(100)); assert.equal(of("/digest"), 0, "the notes were kept");

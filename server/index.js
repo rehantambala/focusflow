@@ -71,7 +71,7 @@ const User = mongoose.model("User", new mongoose.Schema({ email: { type: String,
   emailVerified: { type: Boolean, default: false }, tokenVersion: { type: Number, default: 0 }, // emailVerified: set only when Google has confirmed the address
   name: String, examDate: Date, exam: String, selfRatings: Array, planSettings: Object, language: { type: String, default: "English" }, plan: Object, timezone: String, reflections: [{ text: String, at: { type: Date, default: Date.now } }] }));
 const Deck = mongoose.model("Deck", new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
-  outline: Array, mcqs: Array, status: String, fileKey: String, coverage: Object, ext: String, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean,
+  outline: Array, mcqs: Array, status: String, fileKey: String, coverage: Object, ext: String, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, solver: Object,
   cards: [{ topic: String, q: String, a: String, topicId: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
     due: { type: Date, default: Date.now }, recheck: Date, memory: Object, src: Object, lastReview: String }] }));
 // The text of one uploaded file, page by page, with the route each page took: "local" (read from the file), "model" or "failed".
@@ -90,7 +90,7 @@ const Result = mongoose.model("Result", resultSchema);
 // One row per answered question: what was chosen, how sure the student was, and the error type the student confirmed.
 const ERROR_TYPES = ["misconception", "slip", "guess", "missing-knowledge"];
 const Attempt = mongoose.model("Attempt", new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, topic: String, deck: String, qIndex: Number,
-  chosen: Number, right: Boolean, certainty: Number, errorType: String, kind: String, outcome: String, marks: Number, penalty: Number, at: { type: Date, default: Date.now } }));
+  chosen: mongoose.Schema.Types.Mixed, right: Boolean, certainty: Number, errorType: String, kind: String, outcome: String, marks: Number, penalty: Number, at: { type: Date, default: Date.now } }));
 // The marks of one paper under the learner's exam rule. One document per attempt; written with an upsert, so a repeat changes nothing.
 const Score = mongoose.model("Score", new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, rule: String, exam: String, marks: Number, penalty: Number, net: Number, maxMarks: Number,
   correct: Number, wrong: Number, unattempted: Number, seconds: Number, planned: { type: Boolean, default: false }, at: { type: Date, default: Date.now } }));
@@ -99,8 +99,14 @@ const agentCallSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, job
   hash: String, deck: String, cached: Boolean, output: Object, at: { type: Date, default: Date.now } });
 agentCallSchema.index({ at: 1 }, { expireAfterSeconds: 90 * 86400 }); // kept for 90 days
 const AgentCall = mongoose.model("AgentCall", agentCallSchema); // hash and output: the same material is not sent to the model twice; deck: what each upload cost
+// What was answered: an option for single choice, several for multiple select, a number for a numerical question; null or -1 if left.
+const cleanResponse = a => {
+  if (a.type === "msq") { const chosen = [...new Set((Array.isArray(a.chosen) ? a.chosen : []).filter(x => Number.isInteger(x) && x >= 0 && x < 10))].sort(); return { type: "msq", chosen: chosen.length ? chosen : null }; }
+  if (a.type === "nat") { const x = typeof a.chosen === "number" || (typeof a.chosen === "string" && a.chosen.trim()) ? Number(a.chosen) : NaN; return { type: "nat", chosen: Number.isFinite(x) ? x : null }; }
+  return { type: "mcq", chosen: Number.isFinite(+a.chosen) ? Math.floor(+a.chosen) : -1 };
+};
 const cleanAnswers = list => (Array.isArray(list) ? list : []).slice(0, 200).filter(a => a && typeof a === "object").map(a => ({ topic: plain(a.topic, 120), deck: str(a.deck, 40),
-  qIndex: Number.isFinite(+a.i) ? Math.floor(+a.i) : -1, chosen: Number.isFinite(+a.chosen) ? Math.floor(+a.chosen) : -1, right: !!a.right,
+  qIndex: Number.isFinite(+a.i) ? Math.floor(+a.i) : -1, ...cleanResponse(a), right: !!a.right,
   certainty: [1, 2, 3].includes(+a.level) ? +a.level : 0, errorType: ERROR_TYPES.includes(a.errorType) ? a.errorType : undefined, kind: a.kind === "recall" ? "recall" : "mixed" })).filter(a => a.topic); // certainty 0 is kept: the learner chose not to say how sure they were
 const saveAnswers = (uid, attempt, list, extra = []) => Attempt.insertMany(cleanAnswers(list).map((a, i) => ({ ...a, ...(extra[i] || {}), user: uid, attempt })));
 // Marks a paper under the learner's exam rule. The right answer is read from the learner's own decks, not from what the browser says it was.
@@ -108,11 +114,13 @@ async function scoreAnswers(me, answers) {
   const list = cleanAnswers(answers), ids = [...new Set(list.filter(a => a.kind === "mixed" && oid(a.deck)).map(a => a.deck))];
   const decks = ids.length ? await Deck.find({ user: me._id, _id: mongoose.trusted({ $in: ids }) }) : [], byId = new Map(decks.map(d => [String(d._id), d]));
   const mixed = list.map((a, i) => [a, i]).filter(([a]) => a.kind === "mixed"), rule = ruleFor(me.exam);
-  const items = mixed.map(([a]) => { const m = byId.get(a.deck)?.mcqs?.[a.qIndex], response = a.chosen >= 0 ? a.chosen : null;
+  const items = mixed.map(([a]) => { const m = byId.get(a.deck)?.mcqs?.[a.qIndex], type = m?.type || (m ? "mcq" : a.type);
+    const response = type === "mcq" ? (a.chosen >= 0 ? a.chosen : null) : a.chosen;
     // A question that can no longer be found (its material was deleted) is scored from the answer the browser recorded.
-    return { q: m ? { type: m.type || "mcq", answer: m.answer, marks: m.marks } : { type: "mcq", answer: a.right ? a.chosen : -1 }, response, certainty: a.certainty }; });
+    const key = m ? m.answer : !a.right ? (type === "mcq" ? -1 : type === "msq" ? [] : null) : type === "nat" ? a.chosen : response;
+    return { q: { type, answer: key, marks: m?.marks }, response, certainty: a.certainty }; });
   const score = scoreTest(rule, items), extra = list.map(() => ({}));
-  mixed.forEach(([, i], k) => { const x = score.questions[k]; extra[i] = { outcome: x.outcome, marks: x.net, penalty: x.penalty }; });
+  mixed.forEach(([, i], k) => { const x = score.questions[k]; extra[i] = { outcome: x.outcome, right: x.outcome === "correct", marks: x.net, penalty: x.penalty }; });
   return { list, score, extra, rule };
 }
 // Accuracy at each certainty level, and error types, from stored answers.
@@ -392,7 +400,7 @@ async function studyFile(me, deck, { unit, pages, total, buffer }, job) {
   const keep = () => Material.updateOne({ user: me._id, deck: deck.id }, { $set: { unit, pages } }, { upsert: true });
   if (need.total > LIMITS.calls) {
     await keep();
-    const chapters = chaptersOf(pages, unit).map(c => ({ ...c, calls: estimateCalls(pages.filter(p => p.n >= c.from && p.n <= c.to), { unit, tagging: false }).total - 2 }));
+    const chapters = chaptersOf(pages, unit).map(c => ({ ...c, calls: estimateCalls(pages.filter(p => p.n >= c.from && p.n <= c.to), { unit, tagging: false }).total - 3 }));
     Object.assign(deck, { status: "choose", chapters }); await deck.save(); return job.emit("choose");
   }
   await readWeakPages(me, deck, pages, buffer, job);
@@ -407,7 +415,7 @@ async function studyFile(me, deck, { unit, pages, total, buffer }, job) {
   const count = route => pages.filter(p => p.route === route).length;
   const coverage = { unit, covered: pages.filter(p => p.route !== "failed").length, total, routes: { local: count("local"), model: count("model"), failed: count("failed") } };
   const source = { material: deck.id, unit };
-  Object.assign(deck, { summary: out.summary, outline: out.outline, mcqs: withSources(out.mcqs, pages, source), cards: await tagCards(me, withSources(out.cards, pages, source), job.meta), status: "ready", coverage, chapters: [] });
+  Object.assign(deck, { solver: out.solver, summary: out.summary, outline: out.outline, mcqs: withSources(out.mcqs, pages, source), cards: await tagCards(me, withSources(out.cards, pages, source), job.meta), status: "ready", coverage, chapters: [] });
   await deck.save(); await refreshStarter(me.id || String(me._id)).catch(e => console.error("starter plan:", e.message)); job.emit("ready");
 }
 async function failDeck(deck, job, e) {

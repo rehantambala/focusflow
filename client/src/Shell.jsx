@@ -231,6 +231,7 @@ function Materials() {
           return (<div key={d._id} className="mrow"><div style={{ minWidth: 0 }}><div className="N">{d.title}</div>
             <div className="small">{ready ? `${plural(d.cards?.length || 0, "card", "cards")}, ${plural(d.mcqs?.length || 0, "question", "questions")}` : failed ? "This file could not be processed. Remove it and try a smaller or clearer file." : waiting ? "Waiting for your choice" : "Being prepared"}</div>
             {coverageLine(d.coverage) && <div className="small">{coverageLine(d.coverage)}</div>}
+            {d.solver?.dropped > 0 && <div className="small">{plural(d.solver.dropped, "question was", "questions were")} removed after a second check disagreed with the answer.</div>}
             {waiting && d.chapters?.length > 0 && <Chapters deck={d} onSent={() => { setErr(""); setStage(0); setTick(x => x + 1); }} onError={setErr} />}
             {failed && d.ext && <button type="button" className="lk" onClick={async () => { try { await api(`/decks/${d._id}/retry`, { method: "POST", json: {} }); setErr(""); setStage(0); setTick(x => x + 1); } catch (x) { setErr(x.message); } }}>Try again</button>}{" "}
             <button type="button" className="lk" onClick={() => setDel(d)}>Delete uploaded file</button></div>

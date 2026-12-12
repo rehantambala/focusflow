@@ -1,7 +1,7 @@
 """The shape each agent's answer must take, and the most it may write. Gemini enforces both.
 The output caps include the model's own thinking, so they are set well above the size of an answer."""
 
-CAPS = {"summariser": 8192, "quiz": 12288, "note": 2048, "tagger": 6144, "reading": 32768, "digest": 16384}
+CAPS = {"summariser": 8192, "quiz": 12288, "note": 2048, "tagger": 6144, "reading": 32768, "digest": 16384, "solver": 8192}
 TEXT, WHOLE, NUMBER, TRUTH = {"type": "STRING"}, {"type": "INTEGER"}, {"type": "NUMBER"}, {"type": "BOOLEAN"}
 
 
@@ -16,7 +16,9 @@ def _object(**fields):
 SUMMARY = _object(summary=TEXT, outline=_list(_object(heading=TEXT, points=_list(TEXT))))
 QUIZ = _object(
     cards=_list(_object(topic=TEXT, q=TEXT, a=TEXT, page=WHOLE, quote=TEXT)),
-    mcqs=_list(_object(topic=TEXT, q=TEXT, options=_list(TEXT), answer=WHOLE, explanation=TEXT, approaches=_list(_object(label=TEXT, summary=TEXT, correct=TRUTH)), page=WHOLE, quote=TEXT)))
+    mcqs=_list(_object(type={"type": "STRING", "enum": ["mcq", "msq", "nat"]}, topic=TEXT, q=TEXT, options=_list(TEXT), answer=WHOLE, answers=_list(WHOLE), min=NUMBER, max=NUMBER, unit=TEXT,
+                        explanation=TEXT, approaches=_list(_object(label=TEXT, summary=TEXT, correct=TRUTH)), page=WHOLE, quote=TEXT)))
+SOLVE = _object(answers=_list(_object(id=WHOLE, options=_list(WHOLE), value=NUMBER)))   # a second model call that answers the new questions without their keys
 NOTE = _object(note=TEXT)
 PAGES = _object(pages=_list(_object(page=WHOLE, text=TEXT)))        # pages transcribed by the model
 DIGEST = _object(chunks=_list(_object(id=WHOLE, notes=TEXT)))        # notes on each part of a long file

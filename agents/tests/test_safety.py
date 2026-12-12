@@ -94,7 +94,7 @@ class Material(unittest.TestCase):
         out = S.clean_material({"cards": [{"topic": "T", "q": "Q", "a": "A", "due": "1999", "memory": {"x": 1}, "ease": 99}], "mcqs": [good_mcq(seenAt="now", _id="x")], "evil": "<script>"})
         self.assertEqual(set(out), {"summary", "outline", "cards", "mcqs", "covered", "total"})
         self.assertEqual(set(out["cards"][0]), {"topic", "q", "a", "page", "quote"})
-        self.assertEqual(set(out["mcqs"][0]), {"topic", "q", "options", "answer", "explanation", "approaches", "page", "quote"})
+        self.assertEqual(set(out["mcqs"][0]), {"type", "topic", "q", "options", "answer", "explanation", "approaches", "page", "quote"})
 
     def test_malformed_items_are_dropped(self):
         cards = [None, "x", 5, {"topic": "T", "q": "", "a": "A"}, {"topic": "T", "q": "Q"}, {"topic": {"$ne": 1}, "q": "Q", "a": "A"}, {"topic": "T", "q": "Q", "a": "A"}]
@@ -145,6 +145,41 @@ class Sources(unittest.TestCase):
         self.assertEqual((out["cards"][0]["page"], len(out["cards"][0]["quote"])), (4, 200))
         self.assertIn("\\frac{a}{b}", out["cards"][0]["q"])
         self.assertEqual((out["mcqs"][0]["page"], out["mcqs"][0]["quote"]), (7, ""))
+
+
+
+class Kinds(unittest.TestCase):
+    def build(self, types, *qs):
+        return S.clean_material({"cards": [{"topic": "T", "q": "Q", "a": "A"}], "mcqs": list(qs)}, types)["mcqs"]
+
+    def test_each_exam_sets_its_own_kinds(self):
+        self.assertEqual(S.question_types("GATE"), ("mcq", "msq", "nat"))
+        self.assertEqual(S.question_types("JEE"), ("mcq", "nat"))
+        self.assertEqual(S.question_types("University semester"), ("mcq",))
+
+    def test_multiple_select_needs_at_least_one_distinct_right_option(self):
+        msq = lambda answers: good_mcq(type="msq", answers=answers)
+        self.assertEqual(self.build(S.TYPES, msq([2, 0]))[0]["answer"], [0, 2])
+        self.assertEqual(self.build(S.TYPES, msq([]), msq([1, 1]), msq([4]), msq([True]), msq(None)), [])
+
+    def test_a_numerical_answer_is_a_range_with_a_unit(self):
+        nat = lambda low, high: good_mcq(type="nat", options=[], min=low, max=high, unit="m/s^2")
+        q = self.build(S.TYPES, nat(9.7, 9.9))[0]
+        self.assertEqual((q["answer"], q["unit"], q["options"]), ({"min": 9.7, "max": 9.9}, "m/s^2", []))
+        self.assertEqual(self.build(S.TYPES, nat(2, 1), nat(float("nan"), 1), nat(None, 1), nat("1", 2)), [])
+
+    def test_a_kind_the_exam_does_not_set_is_dropped(self):
+        self.assertEqual(self.build(("mcq",), good_mcq(type="msq", answers=[0]), good_mcq(type="nat", min=1, max=1)), [])
+
+    def test_the_solver_must_reach_the_same_answer(self):
+        self.assertTrue(S.agrees({"type": "mcq", "answer": 2}, {"options": [2]}))
+        self.assertFalse(S.agrees({"type": "mcq", "answer": 2}, {"options": [2, 3]}))
+        self.assertTrue(S.agrees({"type": "msq", "answer": [0, 2]}, {"options": [2, 0]}))
+        self.assertFalse(S.agrees({"type": "msq", "answer": [0, 2]}, {"options": [0]}))
+        self.assertTrue(S.agrees({"type": "nat", "answer": {"min": 1, "max": 2}}, {"value": 1.5}))
+        self.assertFalse(S.agrees({"type": "nat", "answer": {"min": 1, "max": 2}}, {"value": 3}))
+        self.assertFalse(S.agrees({"type": "mcq", "answer": 0}, None))
+
 
 if __name__ == "__main__":
     unittest.main()
