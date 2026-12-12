@@ -57,7 +57,7 @@ a.lk{cursor:pointer}
 /* Underline inputs */
 .in{display:block;width:100%;height:48px;border:0;border-bottom:3px solid var(--line, var(--ink));border-radius:0;background:transparent;padding:0 2px;font-size:1.125rem;color:var(--ink);appearance:none}
 textarea.in{height:auto;min-height:104px;padding:8px 2px;resize:vertical;line-height:1.4}
-.in::placeholder{color:var(--ink);opacity:.75}
+.in::placeholder{color:var(--ink);opacity:1;font-style:italic}
 .in:focus-visible{outline:3px solid var(--ring, var(--ink));outline-offset:3px}
 input[type="date"].in{min-height:48px}
 label.fd{display:block;font-weight:700;font-size:1rem}
@@ -458,3 +458,25 @@ html.fx .page:not([data-route="session"]):not([data-route="test"]) ~ .scallop::b
 .grades{grid-template-columns:repeat(2,1fr);grid-auto-flow:row}
 .grades>*{min-height:72px;gap:4px}
 .grades .small{font-size:.8125rem;font-weight:400;text-transform:none;letter-spacing:0}
+
+/* ---------- The browser's own parts, coloured from the same tokens ----------
+   Page-level colours are --ui-*; inside a ground the ground's tokens (--ink, --hl, --accent and so on) are used. The landing page keeps its day colours. */
+:root,.land{--ui-bg:#FBFAF4;--ui-thumb:#7C1820}
+:root{color-scheme:light}
+html[data-theme="evening"]:not(:has(.land)){--ui-bg:#2A1A1D;--ui-thumb:#9C8478;color-scheme:dark}
+html{scrollbar-color:var(--ui-thumb) var(--ui-bg);scrollbar-width:thin}
+.app :is(textarea,.sheet,.hm,dialog),dialog{scrollbar-color:var(--line,var(--ink)) transparent;scrollbar-width:thin}
+@supports not (scrollbar-color:red blue){
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-track{background:var(--ui-bg)}
+  ::-webkit-scrollbar-thumb{background:var(--ui-thumb);border:2px solid var(--ui-bg)}
+}
+::selection{background:var(--hl,#FEB914);color:var(--on-hl,#7C1820)}
+input,textarea{caret-color:var(--accent,#B21236)}
+input[type="checkbox"],input[type="radio"],progress{accent-color:var(--action,#B21236)}
+::file-selector-button{font:inherit;font-weight:700;color:var(--ink);background:transparent;border:2px solid var(--line,var(--ink));border-radius:0;padding:8px 14px;margin-right:12px;cursor:pointer}
+::placeholder{color:var(--ink);opacity:1;font-style:italic}
+html[data-theme="evening"] dialog::backdrop{background:rgba(42,26,29,.82)}
+/* Filled-in values: the browser paints its own background, so the field is painted over with an inset shadow. Two rules, because an unknown selector drops the whole list. */
+input:-webkit-autofill{-webkit-text-fill-color:var(--ink);box-shadow:0 0 0 100px var(--surface,var(--ground,#FBFAF4)) inset;caret-color:var(--accent,#B21236)}
+input:autofill{color:var(--ink);box-shadow:0 0 0 100px var(--surface,var(--ground,#FBFAF4)) inset}

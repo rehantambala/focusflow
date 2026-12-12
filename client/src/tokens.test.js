@@ -54,3 +54,9 @@ assert.equal(mix("#000000", "#FFFFFF", .5), "#808080");
 assert.equal(isEvening("auto", 21), true); assert.equal(isEvening("auto", 20), false); assert.equal(isEvening("auto", 4), true); assert.equal(isEvening("auto", 5), false);
 assert.equal(isEvening("on", 12), true); assert.equal(isEvening("off", 23), false); assert.equal(isEvening(undefined, 22), true);
 console.log("token contrast tests passed");
+
+// The focus ring on every ground and raised evening surface, and placeholder text (full ink, in italics) on every field.
+for (const [name, g] of Object.entries(GROUNDS)) {
+  for (const under of [g.ground, g.surface, g.surface2].filter(Boolean)) need(g.ring || g.ink, under, 3, `${name}: focus ring`);
+  const field = g.surface || g.ground; need(g.ink, field, 4.5, `${name}: placeholder`);
+}
