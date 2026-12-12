@@ -1,0 +1,5 @@
+{
+  "name": "focusflow",
+  "private": true,
+  "scripts": { "verify": "node scripts/verify.mjs", "start": "node scripts/dev.mjs" }
+}

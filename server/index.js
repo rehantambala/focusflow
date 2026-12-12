@@ -103,7 +103,7 @@ const Attempt = mongoose.model("Attempt", new mongoose.Schema({ user: mongoose.T
 const Score = mongoose.model("Score", new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, rule: String, exam: String, marks: Number, penalty: Number, net: Number, maxMarks: Number,
   correct: Number, wrong: Number, unattempted: Number, seconds: Number, planned: { type: Boolean, default: false }, at: { type: Date, default: Date.now } }));
 // What each job sent to the agents cost: model calls, retries, and whether the fallback model was used.
-const agentCallSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, job: String, route: String, ok: Boolean, calls: Number, retries: Number, fallback: Boolean, model: String, ms: Number,
+const agentCallSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, job: String, route: String, ok: Boolean, calls: Number, retries: Number, fallback: Boolean, model: String, ms: Number, status: Number,
   hash: String, deck: String, cached: Boolean, output: Object, at: { type: Date, default: Date.now } });
 agentCallSchema.index({ at: 1 }, { expireAfterSeconds: 90 * 86400 }); // kept for 90 days
 const AgentCall = mongoose.model("AgentCall", agentCallSchema); // hash and output: the same material is not sent to the model twice; deck: what each upload cost
@@ -185,10 +185,11 @@ const agents = async (path, body, { uid, retrying, deck, progress, raw, free } =
   const hit = raw ? null : await AgentCall.findOne({ user: uid, hash, ok: true, cached: false }).sort({ at: -1 }).lean();
   if (hit?.output) { await AgentCall.create({ user: uid, job: crypto.randomUUID(), route: path, ok: true, calls: 0, retries: 0, fallback: false, model: hit.model, ms: 0, hash, deck, cached: true }); return structuredClone(hit.output); }
   const spent = (await AgentCall.find({ user: uid, at: mongoose.trusted({ $gt: new Date(Date.now() - 864e5) }) }).select("calls").lean()).reduce((n, x) => n + (x.calls || 0), 0);
+  if (!free && spent >= DAILY_CALLS) await AgentCall.create({ user: uid, route: path, ok: false, calls: 0, status: 429, deck }).catch(() => {});
   if (!free && spent >= DAILY_CALLS) throw new UserError("You have reached today's limit for work by the study agents. Try again tomorrow.");
   let r, output; const job = crypto.randomUUID(), began = Date.now(), stop = (retrying || progress) && watchJob(job, retrying, progress);
   const record = () => { if (free) return; let cost = {}; try { cost = JSON.parse(r?.headers.get("x-agent-call") || "{}"); } catch { /* recorded without the figures */ }
-    return AgentCall.create({ user: uid, job, route: path, ok: !!output, calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ms: Date.now() - began, hash, deck, cached: false, output: raw ? undefined : output }).catch(e => console.error("agent call not recorded:", e.message)); };
+    return AgentCall.create({ user: uid, job, route: path, ok: !!output, calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ms: Date.now() - began, hash, deck, cached: false, status: r?.status, output: raw ? undefined : output }).catch(e => console.error("agent call not recorded:", e.message)); };
   try {
     try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": raw ? "application/octet-stream" : "application/json", "x-job-id": job, ...agentHeaders() }, body: raw || JSON.stringify(body), signal: AbortSignal.timeout(180000) }); }
     catch (e) { throw new UserError(e.name === "TimeoutError" ? "The agents service took too long to answer. Try again." : "The agents service could not be reached. Start it, then check AGENTS_URL."); }
