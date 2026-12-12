@@ -8,6 +8,7 @@ import { GROUND_OF } from "./tokens.js"; import { dayName, daysLeft, examFlag, l
 import { LENGTHS, UPLOAD, confidenceLine, coverageLine, readingLine, tooBig, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst, retryLine } from "./session.js";
 import { verdict } from "./planform.js"; import Heatmap from "./Heatmap.jsx"; import { cleanPoints } from "./points.js";
 import Md from "./Md.jsx";
+import Tree from "./tree.js";
 
 const NAV = [["today", "Today"], ["plan", "Plan"], ["progress", "Progress"], ["materials", "Materials"]], DOCK = NAV.slice(0, 3);
 const MENU = [["learn", "Learn"], ["practice", "Practice"], ["materials", "Materials"], ["rooms", "Rooms"], ["settings", "Settings"], ["help", "Help"]];
@@ -266,7 +267,8 @@ function Learn() {
           <div className="sec-b" id={id + "-b"}><div className="sec-i">{pts.length > 0 && <ul className="kp">{pts.map((p, k) => <li key={k} style={{ "--i": Math.min(k, 7) }}><Md inline>{p}</Md></li>)}</ul>}</div></div></section>); })}</div>}
       <div className="tk-wrap" style={{ marginTop: 22 }}><Ticket href="#app/practice">Practise these topics</Ticket></div></section>
     <aside style={{ paddingTop: 34 }}><h2 className="lab acc" style={{ fontSize: "1.125rem" }}>Map of this material</h2>
-      {(d.outline || []).length > 0 && <ul className="map" aria-label={`Sections of ${d.title}`}>{d.outline.map((o, n) => <li key={n}><a href="#app/learn" onClick={e => { e.preventDefault(); jump(secId(d, n)); }}>{o.heading}</a></li>)}</ul>}</aside></div>);
+      {(d.outline || []).length > 0 && <ul className="map" aria-label={`Sections of ${d.title}`}>{d.outline.map((o, n) => <li key={n}><a href="#app/learn" onClick={e => { e.preventDefault(); jump(secId(d, n)); }}>{o.heading}</a></li>)}</ul>}
+      {d.tree?.length > 0 && <nav aria-label={`Mind map of ${d.title}`} style={{ marginTop: 18 }}><Tree nodes={d.tree} label={n => <Md inline>{n.title}</Md>} /></nav>}</aside></div>);
 }
 
 /* ---------- Progress ---------- */

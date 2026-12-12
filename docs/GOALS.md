@@ -18,7 +18,7 @@ A row with no proof is marked UNVERIFIED. Stand-in tests show that the code beha
 | S10 | Planner re-schedules | done | `server/tests/planner.test.mjs`, `server/tests/planroutes.test.mjs`, `scripts/e2e_live.mjs` (live, 12 December; the planner is code) | 2026-12-12 |
 | F1 | Google or email login | built but unconfirmed | `server/tests/google.test.mjs` (stand-in certificates; no real Google sign-in), `server/tests/http.test.mjs` | 2026-12-12 |
 | F2 | Upload PDFs, notes or a YouTube link | built but unconfirmed | `server/tests/http.test.mjs` (refusals); YouTube has no automated test | 2026-12-12 |
-| F3 | Instant summaries and mind-map outlines | built but unconfirmed | `agents/tests/test_safety.py` (outline data only); the drawn mind map is UNVERIFIED | 2026-12-12 |
+| F3 | Instant summaries and mind-map outlines | built but unconfirmed | `agents/tests/test_safety.py`, `client/src/tree.test.js` (tree of at most 3 levels and 40 topics, collapsible; not seen with the real model or in a browser) | 2026-12-12 |
 | F4 | Auto flashcards with spaced repetition | done | `server/tests/fsrs.test.mjs`, `scripts/e2e_live.mjs` | 2026-12-12 |
 | F5 | AI mock tests with explanations | done | `server/tests/exams.test.mjs`, `scripts/e2e_live.mjs` | 2026-12-12 |
 | F6 | Exam-date adaptive timetable | done | `server/tests/planner.test.mjs`, `server/tests/syllabus.test.mjs`, `tests/browser/studyplan.py`, `scripts/e2e_live.mjs` | 2026-12-12 |
