@@ -5,7 +5,8 @@ import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript }
 import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./fsrs.js"; import { ruleFor, scoreTest } from "./exams.js"; import { confidenceSummary, isLevel } from "./confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./security.js";
-import { MongoStore } from "./ratestore.js"; import { withSources } from "./evidence.js"; import { interleaveTopics } from "./order.js"; import { LIMITS, tooLarge, checkFile, chunkPages, chaptersOf, estimateCalls, groups, inChapters, partsOf, videoLink, transcriptProblem } from "./ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./syllabus.js"; import { analyse, unitsByName } from "./analyst.js";
+import { MongoStore } from "./ratestore.js"; import { withSources } from "./evidence.js"; import { interleaveTopics } from "./order.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
+const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, chaptersOf, estimateCalls, groups, inChapters, partsOf, videoLink, transcriptProblem } from "./ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./syllabus.js"; import { analyse, unitsByName } from "./analyst.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
 const prod = process.env.NODE_ENV === "production", TEST = process.env.FOCUSFLOW_TEST === "1"; // TEST: tests import the app without a port or a database
@@ -30,6 +31,9 @@ if (process.env.TRUST_PROXY) app.set("trust proxy", /^\d+$/.test(process.env.TRU
 app.use(helmet({ contentSecurityPolicy: { useDefaults: false, directives: contentSecurityPolicy({ google: !!GOOGLE_CLIENT_ID }) }, crossOriginEmbedderPolicy: false,
   // Google's sign-in pop-up cannot answer a page that is cut off from it, and Google recommends that the page's origin is sent to its script.
   ...(GOOGLE_CLIENT_ID && { crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" }, referrerPolicy: { policy: "strict-origin-when-cross-origin" } }) }));
+// Every request has an id, sent back and written beside any failure. The log line carries no address, name, body or query.
+app.use((q, r, n) => { q.id = randomUUID(); r.set("x-request-id", q.id);
+  r.on("finish", () => { if (r.statusCode >= 500) console.error(`request ${q.id}: ${q.method} ${q.route?.path || "unmatched"} ${r.statusCode}`); }); n(); });
 app.use(cors({ origin: ORIGIN, credentials: true, exposedHeaders: ["x-token"] }), express.json({ limit: "100kb" }));
 app.use("/api", (q, r, n) => { r.set("Cache-Control", "no-store"); n(); }); // nothing personal is kept by a browser cache or a shared one
 // In production this server also serves the built client, so the headers above (including the content security policy) apply to the pages too.
@@ -45,6 +49,9 @@ const signInByIp = limiter(15 * 60e3, 100, WAIT, byIp, { skipSuccessfulRequests:
 const signInByAccount = [limiter(15 * 60e3, 8, WAIT, q => byIp(q) + "|" + normEmail(q.body?.email), { skipSuccessfulRequests: true }),
   limiter(60 * 60e3, 150, WAIT, q => "e:" + normEmail(q.body?.email), { skipSuccessfulRequests: true })]; // 150 an hour: a guess rate that one machine cannot reach (it is held to 8 per 15 minutes above), so a stranger cannot lock someone out alone;
 const registerByIp = limiter(60 * 60e3, 20, "Many accounts were created from this connection in the last hour. Try again later.", byIp);
+// Uploads and the routes that call the model are counted per person and, more generously, per address.
+const WORK = "Many files or requests came from this connection in the last hour. Try again later.";
+const uploadByIp = limiter(60 * 60e3, 120, WORK, byIp), modelByIp = limiter(60 * 60e3, 120, WORK, byIp);
 const perUser = limiter(15 * 60e3, 900, "Too many requests. Wait a moment, then try again.", byUser);
 const uploadLimit = limiter(60 * 60e3, 15, "You have added many files in the last hour. Try again later.", byUser);
 const planLimit = limiter(60 * 60e3, 12, "The plan was rebuilt many times in the last hour. Try again later.", byUser); // each rebuild is a paid model call
@@ -59,7 +66,7 @@ app.get("/api/health", async (q, r) => {
   if (!privileged(q)) return r.status(database ? 200 : 503).json({ ok: database });
   // One call that shows every connection: this server, MongoDB, the agents service (and whether it holds a model key), and where files are kept.
   let agentsUp = false, model = null; try { const h = await (await fetch(AGENTS_URL + "/health", { headers: AGENTS_TOKEN ? { "x-agents-token": AGENTS_TOKEN } : {}, signal: AbortSignal.timeout(2000) })).json(); agentsUp = !!h.ok; model = h.key ? h.model : null; } catch {}
-  r.json({ ok: database, server: true, database, agents: agentsUp, model, storage: S3_BUCKET ? "s3" : "disk" });
+  r.json({ ok: database, server: true, database, agents: agentsUp, model, storage: S3_BUCKET ? "s3" : "disk", versions: { app: VERSION, node: process.versions.node, mongodb: mongoose.version } });
 });
 app.use("/api", (q, r, n) => mongoose.connection.readyState === 1 ? n()
   : r.status(503).json({ error: "The database is not connected. Check MONGO_URL in the server's .env file and that MongoDB is running." }));
@@ -311,6 +318,13 @@ app.patch("/api/me", guard, async (q, r) => { const { examDate, exam, language, 
   r.json({ ...issue(r, u, q.st), planReset }); }); // planReset: the exam date moved, so the timetable was rebuilt for the new date
 // Removes everything held for the account: decks, the uploaded files, results, every recorded answer, and the account. Open connections are closed.
 // A password account must give its password. An account without one (Google) must have signed in within the last ten minutes.
+// Everything kept about one person, as one file. Password hashes, file store keys and working notes are left out.
+const exportLimit = limiter(60 * 60e3, 10, "The data was downloaded many times in the last hour. Try again later.", byUser);
+app.get("/api/me/export", guard, exportLimit, async (q, r) => {
+  const own = M => M.find({ user: q.uid }).select("-__v -user -fileKey -fileHash").lean();
+  const [account, materials, texts, attempts, scores, results, reports] = await Promise.all([
+    User.findById(q.uid).select("-_id -hash -__v -tokenVersion -googleId").lean(), own(Deck), own(Material), own(Attempt), own(Score), own(Result), own(Report)]);
+  r.set("content-disposition", 'attachment; filename="focusflow-data.json"').json({ exportedAt: new Date().toISOString(), account, materials, extractedText: texts, attempts, scores, results, reports }); });
 app.delete("/api/me", guard, deleteLimit, async (q, r) => {
   const me = await User.findById(q.uid).select("hash").lean(); if (!me) return r.sendStatus(401);
   if (me.hash) { const pw = typeof q.body?.password === "string" ? q.body.password : ""; if (!pw || !(await bcrypt.compare(pw.length <= 200 ? pw : "", me.hash))) return r.status(403).json({ error: "That password is not correct.", code: "password" }); }
@@ -443,7 +457,7 @@ async function runJob(deck, job, release, work) {
   try { await work(); } catch (e) { await failDeck(deck, job, e); } finally { running.delete(deck.id); release(); }
 }
 
-app.post("/api/upload", guard, uploadLimit, upload.single("file"), async (q, r) => {
+app.post("/api/upload", uploadByIp, guard, uploadLimit, upload.single("file"), async (q, r) => {
   // Everything that can be refused is refused here, before a job exists.
   const file = q.file ? checkFile(q.file.originalname, q.file.buffer) : null;
   const link = q.file ? null : youtubeUrl(q.body.url), video = link ? videoLink(link) : null, url = video?.url, pasted = q.file ? "" : str(q.body.text, 100000);
@@ -476,7 +490,7 @@ app.post("/api/upload", guard, uploadLimit, upload.single("file"), async (q, r) 
   }); });
 
 // A file whose job failed is read again from the stored copy. What the model already did is not paid for twice.
-app.post("/api/decks/:id/retry", guard, uploadLimit, async (q, r) => {
+app.post("/api/decks/:id/retry", uploadByIp, guard, uploadLimit, async (q, r) => {
   if (!oid(q.params.id)) return r.sendStatus(404);
   const deck = await Deck.findOne({ _id: q.params.id, user: q.uid }); if (!deck) return r.sendStatus(404);
   if (deck.status !== "failed" || !deck.fileKey) return r.status(409).json({ error: "That upload cannot be tried again. Delete it and add it once more." });
@@ -489,7 +503,7 @@ app.post("/api/decks/:id/retry", guard, uploadLimit, async (q, r) => {
   await runJob(deck, job, release, async () => studyFile(await User.findById(q.uid), deck, await fileSource(deck, await readStored(deck.fileKey), job), job)); });
 
 // The learner's choice of chapters for a file too long to read in one go.
-app.post("/api/decks/:id/process", guard, uploadLimit, async (q, r) => {
+app.post("/api/decks/:id/process", uploadByIp, guard, uploadLimit, async (q, r) => {
   if (!oid(q.params.id)) return r.sendStatus(404);
   const deck = await Deck.findOne({ _id: q.params.id, user: q.uid }); if (!deck) return r.sendStatus(404);
   if (deck.status !== "choose") return r.status(409).json({ error: "That file is not waiting for a choice of chapters." });
@@ -647,7 +661,7 @@ app.get("/api/plan/feasibility", guard, async (q, r) => { const me = await User.
   const out = await draft(me, me.plan?.source === "planner" ? me.plan.input : {}); if (!out) return r.status(400).json(NO_DEADLINE); r.json(out.feasibility); });
 // Complete, defer, shorten or skip one day. The change is made by planday.js, in code, never by an agent.
 // A short exchange between two agents about the computed plan. It reads the plan and the figures and writes nothing back.
-app.post("/api/plan/explain", guard, explainLimit, async (q, r) => {
+app.post("/api/plan/explain", modelByIp, guard, explainLimit, async (q, r) => {
   const me = await User.findById(q.uid); await currentPlan(me);
   const today = localDate(me.timezone), days = me.plan?.source === "planner" ? me.plan.days.filter(d => d.date >= today).slice(0, 7) : [];
   if (!days.length) return r.status(400).json({ error: "Build your plan first, then ask for it to be explained." });
@@ -667,7 +681,7 @@ app.patch("/api/plan/day", guard, async (q, r) => { const me = await User.findBy
   me.markModified("plan"); await me.save(); r.json(me.plan); });
 
 // 9-10. The Analyst (analyst.js) finds weak topics; the planner (planner.js) reschedules. Both are code.
-app.post("/api/test/submit", guard, planLimit, async (q, r) => { const attempt = str(q.body.attempt, 60), release = claim("test", q.uid, attempt); // a repeated submit of the same paper is not counted twice
+app.post("/api/test/submit", modelByIp, guard, planLimit, async (q, r) => { const attempt = str(q.body.attempt, 60), release = claim("test", q.uid, attempt); // a repeated submit of the same paper is not counted twice
   if (!release) return r.status(409).json(BUSY_ATTEMPT);
   try {
     const me = await User.findById(q.uid); if (!me?.examDate) return r.status(400).json({ error: "Set your exam date first." });
