@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 
 BASE = os.getenv("BASE", "http://localhost:5180")
 STUB = """window.drawn = []; window.google = { accounts: { id: { initialize() {}, renderButton(el, o) {
-  window.drawn.push(o.width); const b = document.createElement('div'); b.id = 'gbtn'; b.style.cssText = `width:${o.width}px;height:44px`; el.appendChild(b); } } } };"""
+  window.drawn.push(o.width); const b = document.createElement('div'); b.id = 'gbtn'; b.style.cssText = `width:${o.width}px;height:${o.width > 350 ? 44 : 36}px`; el.appendChild(b); } } } };"""
 failed = []
 
 
@@ -22,6 +22,7 @@ with sync_playwright() as p:
     page = browser.new_page(viewport={"width": 1280, "height": 900})
     page.route("**/api/**", lambda r: r.fulfill(status=401, json={"error": "Sign in to continue."}))
     page.route("https://accounts.google.com/**", lambda r: r.fulfill(content_type="text/javascript", body=STUB))
+    page.add_init_script("window.notices = []; addEventListener('error', e => window.notices.push(String(e.message)));")
     page.goto(BASE)
     page.wait_for_selector("#gbtn")
     state = lambda: page.evaluate("""() => ({ drawn: window.drawn, box: document.querySelector('#gbtn').parentElement.clientWidth,
@@ -35,12 +36,14 @@ with sync_playwright() as p:
     check("narrower window: drawn again at the new width", narrow["drawn"][-1] == min(400, narrow["form"]) < wide["drawn"][-1], f"form {narrow['form']}, passed {narrow['drawn'][-1]}")
     check("one button, inside the form", narrow["buttons"] == 1 and narrow["fits"])
     before = len(narrow["drawn"])
-    page.evaluate("document.documentElement.dataset.theme = 'evening'")
+    page.evaluate("document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'evening' ? 'day' : 'evening'")
     page.wait_for_timeout(200)
     after = state()
     check("theme change: drawn again", len(after["drawn"]) == before + 1 and after["buttons"] == 1, after["drawn"])
     page.set_viewport_size({"width": 1280, "height": 900})
     page.wait_for_timeout(300)
     check("wide again: back to the desktop width", state()["drawn"][-1] == wide["drawn"][-1])
+    notices = [n for n in page.evaluate("window.notices") if "ResizeObserver" in n]
+    check("no ResizeObserver notice", not notices, notices[:1])
     browser.close()
 sys.exit(1 if failed else 0)
