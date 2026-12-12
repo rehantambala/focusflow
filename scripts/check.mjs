@@ -1,7 +1,11 @@
 // Prints the state of every connection, using the API's health endpoint. Run after starting everything: node scripts/check.mjs
 // The detail (database, agents, model) is shown only to a caller that holds AGENTS_TOKEN, which is read from the environment or from the .env file.
 import { readFileSync } from "node:fs"; import { fileURLToPath } from "node:url";
-const fromFile = (() => { try { return /^AGENTS_TOKEN=(.*)$/m.exec(readFileSync(fileURLToPath(new URL("../.env", import.meta.url)), "utf8"))?.[1]?.trim().replace(/^["']|["']$/g, ""); } catch { return ""; } })();
+const env = (() => { try { return readFileSync(fileURLToPath(new URL("../.env", import.meta.url)), "utf8"); } catch { return ""; } })();
+const fromEnvFile = name => new RegExp(`^${name}=(.*)$`, "m").exec(env)?.[1]?.trim().replace(/^["']|["']$/g, "") || "";
+const fromFile = fromEnvFile("AGENTS_TOKEN");
+// Google sign-in needs both. Only whether each is set is printed, never its value.
+console.log("Google sign-in variables: " + ["GOOGLE_CLIENT_ID", "VITE_GOOGLE_CLIENT_ID"].map(n => `${n} ${process.env[n] || fromEnvFile(n) ? "present" : "missing"}`).join(", "));
 const token = process.env.AGENTS_TOKEN || fromFile || "";
 const url = (process.env.API_URL || "http://localhost:4000") + "/api/health";
 try {

@@ -33,11 +33,13 @@ Both must hold the **same** client ID. The server checks every Google credential
 5. Leave the app in **Testing** while you try it, and add your own address under **Test users**. Only listed addresses can sign in while it is in Testing. Move to **In production** only when you are ready for anyone to sign in.
 6. Open **APIs & Services**, then **Credentials**, then **Create credentials**, then **OAuth client ID**.
 7. For **Application type** choose **Web application**. Name it, for example, "FocusFlow web".
-8. Under **Authorised JavaScript origins** add `http://localhost:5173` (the origin of the client during development).
+8. Under **Authorised JavaScript origins** add both `http://localhost` and `http://localhost:5173` (the client during development). Google's setup guide, read on 12 December 2026, asks for both.
 9. Leave **Authorised redirect URIs** empty. The button uses the Google Identity Services pop-up flow, which needs an origin and no redirect (confirmed in the code: the client loads Google's script and calls `renderButton`; no redirect route exists).
 10. Click **Create**. Copy the **Client ID** only. The client secret is not used by this app.
 11. In `.env` set `GOOGLE_CLIENT_ID=` and `VITE_GOOGLE_CLIENT_ID=` to that ID.
 12. Restart the services and open http://localhost:5173. The "Continue with Google" button should appear on the sign-in page.
+
+**Headers** (confirmed in the code): when `GOOGLE_CLIENT_ID` is set, the server sends `Cross-Origin-Opener-Policy: same-origin-allow-popups` and `Referrer-Policy: strict-origin-when-cross-origin`, which Google's pop-up needs or recommends.
 
 **For a public address:** add its exact origin (for example `https://study.example.org`, with no trailing slash) to **Authorised JavaScript origins** as well. Changes can take several minutes to apply (**UNVERIFIED**).
 
