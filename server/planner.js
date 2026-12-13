@@ -36,6 +36,8 @@ export function masteryFrom(topics, attempts = [], ratings = {}) {
 }
 
 const round1 = n => Math.round(n * 10) / 10;
+// startDate, when given, is the learner's study date: before their rollover hour that is still yesterday.
+const addDate = (iso, n) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10) + n)).toISOString().slice(0, 10);
 const dateIn = (ms, timezone) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date(ms));
 const reasonFor = (m, again) => (again ? "A further pass, to keep this fresh." : m >= 0.75 ? "Revision of a topic you know well." : m > 0 ? "One of the topics you know less well." : "No evidence yet that you know this, so it comes early.");
 
@@ -46,7 +48,7 @@ export function plan(topics, mastery, now, deadline, settings = {}) {
   for (let i = 0, n = hourly ? Math.min(1, left) : Math.ceil(left / DAY_MS); i < n; i++) {
     const open = hourly ? left : Math.min(DAY_MS, left - i * DAY_MS), capacity = Math.round((hourly ? open : Math.min(s.hoursPerDay * HOUR_MS, open)) / 6e4); // rounded: a 6-hour goal read a moment after it was set is still 360 minutes
     const phase = phaseOf((left - i * DAY_MS) / DAY_MS), mock = phase === "revise" && i % s.mockEvery === s.mockEvery - 1 && capacity >= s.mockMinutes * 2 ? s.mockMinutes : 0;
-    slots.push({ date: dateIn(+now + i * DAY_MS, s.timezone), phase, capacity, mock });
+    slots.push({ date: s.startDate ? addDate(s.startDate, i) : dateIn(+now + i * DAY_MS, s.timezone), phase, capacity, mock });
   }
   const available = slots.reduce((n, d) => n + d.capacity - d.mock, 0);
 

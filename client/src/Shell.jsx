@@ -4,7 +4,7 @@ import { api, session } from "./api.js"; import { t } from "./i18n.js"; import {
 import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as resumeRoom, myKey, subscribe as watchRoom, validRoom, say, setTimer } from "./rooms.js";
 import DatePicker from "./ui/DatePicker.jsx"; import PlanSetup, { Feasibility } from "./PlanSetup.jsx"; import Logo from "./Logo.jsx"; import { Ring, Count, Flag, Skeleton, Stamp, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
-import { GROUND_OF } from "./tokens.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
+import { GROUND_OF } from "./tokens.js"; import { nextChange, todayView } from "../../shared/studyday.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
 import { mistakeLine, LENGTHS, UPLOAD, confidenceLine, coverageLine, readingLine, tooBig, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst, retryLine } from "./session.js";
 import { verdict } from "./planform.js"; import Heatmap from "./Heatmap.jsx"; import { cleanPoints } from "./points.js";
 import Md from "./Md.jsx";
@@ -45,8 +45,21 @@ function Tabs({ items, route }) {
     {items.map(([k, l]) => <a key={k} href={`#app/${k}`} className="E" aria-current={route === k ? "page" : undefined}><span className="lb">{t(l)}</span></a>)}</nav>);
 }
 
+// The time now, refreshed each minute, at the next boundary (rollover, 18:00, the stop time, midnight) and when the tab is shown again.
+function useNow() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { let timer;
+    const tick = () => { const t0 = Date.now(), u = session.user() || {}; setNow(t0); clearTimeout(timer);
+      timer = setTimeout(tick, Math.min(60_000 - (t0 % 60_000), nextChange(t0, u.timezone, u.rolloverHour, u.stopHour))); };
+    const shown = () => { if (document.visibilityState === "visible") tick(); };
+    tick(); addEventListener("focus", shown); document.addEventListener("visibilitychange", shown);
+    return () => { clearTimeout(timer); removeEventListener("focus", shown); document.removeEventListener("visibilitychange", shown); }; }, []);
+  return now;
+}
+const viewNow = (u, now) => todayView({ examDate: u?.examDate, now, timezone: u?.timezone, rollover: u?.rolloverHour, stop: u?.stopHour });
+
 function Frame({ route, ground, onSignOut, children }) {
-  const u = session.user(), flag = examFlag(daysLeft(u?.examDate)), [open, setOpen] = useState(false);
+  const u = session.user(), flag = viewNow(u, useNow()).flag, [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [route]);
   return (<div className="app" data-ground={ground} data-script={["Hindi", "Telugu"].includes(session.user()?.language) ? "indic" : undefined}><a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById("main")?.focus(); }}>Skip to content</a>
     <header className="top"><a href="#app/today" className="brand" aria-label="FocusFlow, Today"><Logo size={40} /></a>
@@ -66,24 +79,27 @@ const Load = ({ children = "Loading…" }) => <Skeleton label={children} />;
 
 /* ---------- Today ---------- */
 function Today() {
-  const u = session.user(), days = daysLeft(u?.examDate), eve = days === 1, over = days != null && days < 0;
+  // What shows is a pure function of the exam date, the time now, the learner's time zone, rollover hour and stop time (shared/studyday.js).
+  const u = session.user(), v = viewNow(u, useNow()), days = v.daysToExam, eve = v.mode === "eve", over = v.mode === "passed", late = v.mode === "late";
   const [min] = useState(+localStorage.getItem("ff.minutes") || 25), mode = localStorage.getItem("ff.mode") === "recall" ? "recall" : "both", sv = savedSession(), when = localStorage.getItem("ff.when");
-  useGround(eve || days === 0 ? "teal" : null);
-  // /today comes first: it re-plans a plan made before today, so a missed day changes nothing the learner has to see.
-  const s = useAsync(async () => { const now = await api("/today"); return [...await Promise.all([api(`/session?minutes=${eve ? 25 : min}&mode=${eve ? "recall" : mode}${eve ? "&only=returning" : ""}`), api("/plan")]), now]; }, [eve, min, mode]);
-  if (s.loading) return <Load>Loading today’s session…</Load>; if (s.error) return <Failed title="Today" s={s} />;
-  const [{ recall, mixed, minutes, dueCount, returning }, plan, now] = s.data, today = todayStr(), total = recall.length + mixed.length;
+  useGround(eve || late || v.mode === "examday" ? "teal" : null);
+  // /today comes first: it re-plans a plan made before today, so a missed day changes nothing the learner has to see. Fetched again when the study day or the view changes.
+  const s = useAsync(async () => { if (late || over || v.mode === "examday") return null; const now = await api("/today"); return [...await Promise.all([api(`/session?minutes=${eve ? 25 : min}&mode=${eve ? "recall" : mode}${eve ? "&only=returning" : ""}`), api("/plan")]), now]; }, [eve, min, mode, v.mode, v.studyDate]);
+  if (late) return (<div className="stack" style={{ maxWidth: 620 }}>{v.flag && <Flag tone="amber">{v.flag}</Flag>}<Title m={44} x={96} style={{ marginTop: 14 }}>It is late. Stop and sleep.</Title>
+    <p className="sub" style={{ marginTop: 16 }}>No new tasks are shown between {v.stopAt} and {v.rolloverAt}. The next study day opens at {v.rolloverAt}.</p>
+    <p className="small" style={{ marginTop: 12 }}>The stop time and the start of the study day are set in Settings.</p><div className="row" style={{ marginTop: 8 }}><a className="lk" href="#app/settings">Open Settings</a></div></div>);
+  if (!over && v.mode !== "examday") { if (s.loading) return <Load>Loading today’s session…</Load>; if (s.error) return <Failed title="Today" s={s} />; }
+  const [{ recall, mixed, minutes, dueCount, returning }, plan, now] = s.data || [{ recall: [], mixed: [] }, null, {}], today = v.studyDate, total = recall.length + mixed.length;
   const dayPlan = now.day || plan?.days?.find(d => d.date === today), planned = now.source === "planner" && dayPlan?.tasks?.length ? dayPlan : null, next = plan?.days?.find(d => d.date > today && !d.rest && d.tasks?.length), week = weekOf(today);
   if (over) return (<div className="stack" style={{ maxWidth: 620 }}><Title m={44} x={96}>Exam date passed</Title><p className="sub">The exam date you set was {longDay(String(u.examDate).slice(0, 10))}. Set the next one in Settings and the plan will be worked backwards from it.</p><div className="tk-wrap"><Ticket href="#app/settings">Open Settings</Ticket></div></div>);
-  if (days === 0) return (<div className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }}><section><Flag tone="amber">Exam today</Flag><Title m={44} x={96} style={{ marginTop: 14 }}>Exam day</Title>
+  if (v.mode === "examday") return (<div className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }}><section><Flag tone="amber">Exam today</Flag><Title m={44} x={96} style={{ marginTop: 14 }}>Exam day</Title>
     <p className="sub" style={{ marginTop: 16 }}>No session is planned for today. Take what you need to the centre and arrive early.</p></section></div>);
   if (eve) { const m = Math.max(1, Math.round(recall.length * .8));
     return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr", "--gap": "80px" }}><section><Flag tone="amber">Exam tomorrow</Flag><Title m={40} x={76} style={{ marginTop: 14, lineHeight: .92 }}>Tonight is for calm</Title>
       <p className="sub" style={{ marginTop: 16, maxWidth: 440 }}>No new material tonight. The evening is for a light review and for rest.</p></section>
       <section style={{ paddingTop: 24 }}><div className="rule">
-        <div className="eve-row"><div className="N big">{recall.length ? `${m} min` : "None"}</div><div><div className="N t">Light review</div><div style={{ fontSize: "1rem" }}>{recall.length ? "Only the answers you were sure about and got wrong" : "No answer is waiting to be rechecked, so there is nothing to review"}</div></div></div>
-        <div className="eve-row"><div className="N big">5 min</div><div><div className="N t">Prepare</div><div style={{ fontSize: "1rem" }}>Admit card, pens, route to the centre</div></div></div>
-        <div className="eve-row"><div className="N big">9 pm</div><div><div className="N t">Stop</div><div style={{ fontSize: "1rem" }}>Sleep protects what you have learnt</div></div></div></div>
+        {v.timeline.map(x => { const [head, text] = { review: [`Light review, ${recall.length ? `${m} min` : "none"}`, recall.length ? "Only the answers you were sure about and got wrong" : "No answer is waiting to be rechecked, so there is nothing to review"], prepare: ["Prepare, 5 min", "Admit card, pens, route to the centre"], stop: ["Stop", "Put the books away for the night"] }[x.key];
+          return <div key={x.key} className="eve-row" data-state={x.state} aria-current={x.state === "now" ? "time" : undefined}><div className="N big">{x.at}</div><div><div className="N t">{head} <span className="E">{{ past: "Past", now: "Now", next: "Next" }[x.state]}</span></div><div style={{ fontSize: "1rem" }}>{text}</div></div></div>; })}</div>
         {recall.length > 0 && <div className="tk-wrap" style={{ marginTop: 24 }}><Ticket href="#app/session?mode=recall&minutes=25&only=returning">Begin light review</Ticket></div>}</section></div>); }
   const topics = [...new Set((planned ? planned.tasks : [...recall, ...mixed]).map(x => x.topic))].slice(0, 3), title = topics.length ? topics.length > 1 ? `${topics.slice(0, -1).join(", ")} and ${topics.at(-1)}` : topics[0] : "Today’s practice";
   const reason = whyToday({ returning, dueCount, mixed: mixed.length, mode }), planReason = dayPlan?.tasks?.[0]?.reason;
@@ -352,6 +368,10 @@ function Settings({ onGone }) {
       <div><h2 className="lab acc">Text size</h2>{group(text, [["", "Default"], ["large", "Large"]], v => pref("ff.text", v, setText), "Text size")}</div>
       <div><h2 className="lab acc">Motion</h2>{group(motion, [["", "System setting"], ["reduce", "Reduce motion"], ["on", "Motion on"]], v => pref("ff.motion", v, setMotion), "Motion")}</div>
       <div><h2 className="lab acc">Evening colours</h2>{group(evening, [["auto", "Automatic, after 9 pm"], ["on", "Always on"], ["off", "Off"]], (v, e) => pref("ff.evening", v, setEvening, e), "Evening colours")}</div>
+      <div><h2 className="lab acc">Study day</h2><p className="small" style={{ marginBottom: 10 }}>The study day starts at this hour. Before it, Today still shows the day before, and late at night it shows no new tasks.</p>
+        {group(u?.rolloverHour ?? 4, [0, 2, 4, 6].map(h => [h, `Starts ${String(h).padStart(2, "0")}:00`]), h => patch({ rolloverHour: h }, "Saved."), "Start of the study day")}
+        <p className="small" style={{ margin: "14px 0 10px" }}>After the stop time Today says to stop and sleep. On the evening before the exam, the calm review runs from 18:00 to this time.</p>
+        {group(u?.stopHour ?? 21, [20, 21, 22, 23].map(h => [h, `Stop ${h}:00`]), h => patch({ stopHour: h }, "Saved."), "Stop time")}</div>
       <div className="rule" style={{ paddingTop: 10, marginBottom: 18 }}><h2 className="lab acc">Your data</h2><p className="small" style={{ margin: "6px 0 12px" }}>Download what is kept about you, as a JSON file. <a className="lk" href="#privacy">Privacy notice (draft)</a></p>
         <a className="lk" href="/api/me/export" download="focusflow-data.json">Download my data</a></div>
       <div className="rule acc" style={{ paddingTop: 10 }}><h2 className="lab acc">Delete account</h2><p className="small" style={{ margin: "6px 0 12px" }}>This permanently deletes your account, uploaded materials, cards and results.</p><div className="tk-wrap"><Ticket className="danger" onClick={() => setAsk(true)}>Delete account</Ticket></div></div></section></div>
