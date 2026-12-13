@@ -78,7 +78,7 @@ const User = mongoose.model("User", new mongoose.Schema({ email: { type: String,
   emailVerified: { type: Boolean, default: false }, tokenVersion: { type: Number, default: 0 }, // emailVerified: set only when Google has confirmed the address
   name: String, examDate: Date, exam: String, selfRatings: Array, planSettings: Object, language: { type: String, default: "English" }, plan: Object, timezone: String, rolloverHour: Number, stopHour: Number, reflections: [{ text: String, at: { type: Date, default: Date.now } }] }));
 const Deck = mongoose.model("Deck", new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
-  outline: Array, mcqs: Array, status: String, pausedUntil: Date, pausedBy: String, fileKey: String, coverage: Object, ext: String, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, solver: Object, tree: Array, prequestions: Array,
+  outline: Array, mcqs: Array, status: String, pausedUntil: Date, pausedBy: String, fileKey: String, coverage: Object, ext: String, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, everyPage: Boolean, solver: Object, tree: Array, prequestions: Array,
   cards: [{ topic: String, q: String, a: String, topicId: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
     due: { type: Date, default: Date.now }, recheck: Date, memory: Object, src: Object, lastReview: String }] }));
 // The text of one uploaded file, page by page, with the route each page took: "local" (read from the file), "model" or "failed".
@@ -182,6 +182,8 @@ const watchJob = (job, retrying, progress) => { let seen = 0, at = 0, done = fal
 // Model calls one account may complete in its calendar day (an upload is three, a mock test one for its note). Only completed calls count;
 // a separate, larger cap on attempts (failures included) guards against abuse. Both reset at midnight in the learner's time zone. Jobs already running can pass them slightly.
 const DAILY_CALLS = whole(process.env.AGENTS_DAILY_CALLS, 1, 100000, 60), DAILY_ATTEMPTS = whole(process.env.AGENTS_DAILY_ATTEMPTS, 1, 1000000, DAILY_CALLS * 3);
+// A file is read page by page within the agents service's own limit (EXTRACT_SECONDS, 300 by default); the API waits a minute longer.
+const READ_MS = (whole(process.env.EXTRACT_SECONDS, 10, 3600, 300) + 60) * 1000;
 const GEMINI_ZONE = "America/Los_Angeles"; // Gemini's per-day quotas reset at midnight Pacific time
 async function allowance(uid, zone) {
   if (zone === undefined && oid(String(uid))) zone = (await User.findById(uid).select("timezone").lean())?.timezone;
@@ -203,7 +205,7 @@ const agents = async (path, body, { uid, retrying, deck, progress, raw, free } =
   const record = () => { if (free) return; let cost = {}; try { cost = JSON.parse(r?.headers.get("x-agent-call") || "{}"); } catch { /* recorded without the figures */ }
     return AgentCall.create({ user: uid, job, route: path, ok: !!output, calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ms: Date.now() - began, hash, deck, cached: false, status: r?.status, ...((r?.headers.get("x-agent-limit") || cost.limit) && { limit: r.headers.get("x-agent-limit") || cost.limit }), output: raw ? undefined : output }).catch(e => console.error("agent call not recorded:", e.message)); };
   try {
-    try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": raw ? "application/octet-stream" : "application/json", "x-job-id": job, ...agentHeaders() }, body: raw || JSON.stringify(body), signal: AbortSignal.timeout(180000) }); }
+    try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": raw ? "application/octet-stream" : "application/json", "x-job-id": job, ...agentHeaders() }, body: raw || JSON.stringify(body), signal: AbortSignal.timeout(path.startsWith("/extract") ? READ_MS : 180000) }); }
     catch (e) { throw new UserError(e.name === "TimeoutError" ? "The agents service took too long to answer. Try again." : "The agents service could not be reached. Start it, then check AGENTS_URL."); }
     finally { stop?.(); }
     if (r.status === 401) throw new UserError("The agents service refused the request. Check that AGENTS_TOKEN is the same in the API and the agents service.");
@@ -437,6 +439,7 @@ async function studyFile(me, deck, { unit, pages, total, buffer }, job) {
     const chapters = chaptersOf(pages, unit).map(c => ({ ...c, calls: estimateCalls(pages.filter(p => p.n >= c.from && p.n <= c.to), { unit, tagging: false }).total - 3 }));
     Object.assign(deck, { status: "choose", chapters }); await deck.save(); return job.emit("choose");
   }
+  await keep(); // per-page results are kept before any model call, so a pause or failure does not lose them
   await readWeakPages(me, deck, pages, buffer, job);
   await keep();
   const length = pages.reduce((n, p) => n + (p.text?.length || 0), 0);
@@ -447,9 +450,10 @@ async function studyFile(me, deck, { unit, pages, total, buffer }, job) {
   const out = await agents("/summarise", { text, language: me.language, exam: me.exam || "University semester" }, job.meta);
   job.emit("cards");
   const count = route => pages.filter(p => p.route === route).length;
-  const coverage = { unit, covered: pages.filter(p => p.route !== "failed").length, total, routes: { local: count("local"), model: count("model"), failed: count("failed") } };
+  const coverage = { unit, covered: pages.filter(p => p.route !== "failed").length, total, routes: { local: count("local"), layout: count("layout"), ocr: count("ocr"), model: count("model"), failed: count("failed") },
+    reasons: pages.filter(p => p.route === "failed" && p.why).slice(0, 20).map(p => ({ n: p.n, why: String(p.why).slice(0, 120) })) };
   const source = { material: deck.id, unit };
-  Object.assign(deck, { solver: out.solver, summary: out.summary, outline: out.outline, tree: out.tree, prequestions: out.prequestions, mcqs: withSources(out.mcqs, pages, source), cards: await tagCards(me, withSources(out.cards, pages, source), job.meta), status: "ready", coverage, chapters: [] });
+  Object.assign(deck, { solver: out.solver, summary: out.summary, outline: out.outline, tree: headingTree(pages) || out.tree, prequestions: out.prequestions, mcqs: withSources(out.mcqs, pages, source), cards: await tagCards(me, withSources(out.cards, pages, source), job.meta), status: "ready", coverage, chapters: [] });
   await deck.save(); await refreshStarter(me.id || String(me._id)).catch(e => console.error("starter plan:", e.message)); job.emit("ready");
 }
 // A limit is not a fault in the file: the file and its text are kept, and it is read again once the allowance resets.
@@ -461,9 +465,18 @@ async function pauseDeck(deck, job, e) {
 // Reads a paused or failed file again: from its kept text when there is one, otherwise from the stored file. What the model already did is not paid for twice.
 async function readAgain(me, deck, job) {
   const m = await Material.findOne({ user: me._id, deck: deck.id }).lean();
-  if (m?.pages?.length) return studyFile(me, deck, { unit: m.unit, pages: m.pages, total: m.pages.length, buffer: m.pages.some(p => p.route === "weak") && deck.fileKey ? await readStored(deck.fileKey) : undefined }, job);
+  if (m?.pages?.length) {
+    const buffer = deck.fileKey && m.pages.some(p => ["weak", "failed"].includes(p.route)) ? await readStored(deck.fileKey) : undefined;
+    let pages = m.pages;
+    const failed = pages.filter(p => p.route === "failed").map(p => p.n);
+    if (failed.length && buffer && deck.ext && !["txt", "md"].includes(deck.ext)) { // read again only the pages that failed; the rest are kept
+      const again = new Map((await fileSource(deck, buffer, job, me.language, failed)).pages.map(p => [p.n, p]));
+      pages = pages.map(p => again.get(p.n) || p);
+    }
+    return studyFile(me, deck, { unit: m.unit, pages, total: pages.length, buffer }, job);
+  }
   if (!deck.fileKey) throw new UserError("The text of that upload is no longer held. Delete it and add it again.");
-  return studyFile(me, deck, await fileSource(deck, await readStored(deck.fileKey), job), job);
+  return studyFile(me, deck, await fileSource(deck, await readStored(deck.fileKey), job, me.language), job);
 }
 // Paused files whose reset time has passed start again: from the five-minute sweep, and when the learner opens Materials.
 async function resumePaused(uid) {
@@ -483,12 +496,27 @@ async function failDeck(deck, job, e) {
 }
 
 // The pages of one stored or newly uploaded file. TXT and MD are read here; the rest by the agents service.
-async function fileSource(deck, buffer, job) {
+// The pages of a stored or new file, through the reading cascade in the agents service (text layer, layout engine, local OCR; "weak" pages
+// go to the model afterwards). only: page numbers to read again, when a retry redoes only the pages that failed.
+async function fileSource(deck, buffer, job, language = "English", only = null) {
   if (deck.ext === "txt" || deck.ext === "md") return textSource(buffer.toString("utf8"));
   job.emit("reading");
-  const out = await agents(`/extract?ext=${deck.ext}`, null, { ...job.meta, raw: buffer, free: true, progress: at => job.emit("reading", at) });
-  const every = deck.formulas && deck.ext === "pdf"; // "My notes contain many formulas or diagrams"
-  return { unit: out.unit, pages: out.pages.map(p => ({ ...p, route: every ? "weak" : p.route })), total: out.pages.length, buffer };
+  const every = (deck.everyPage || deck.formulas) && deck.ext === "pdf"; // "Read every page with the model (uses more of your allowance)"
+  const query = new URLSearchParams({ ext: deck.ext, lang: language, ...(every && { every: "true" }), ...(only?.length && { only: only.join(",") }) });
+  const out = await agents(`/extract?${query}`, null, { ...job.meta, raw: buffer, free: true, progress: at => job.emit("reading", at) });
+  console.log(`read ${deck.id}: ${Object.entries(out.routes || {}).map(([k, v]) => `${k} ${v}`).join(", ")}`); // pages per route, for every upload
+  return { unit: out.unit, pages: out.pages, total: out.pages.length, buffer };
+}
+// The outline of a file from its own headings, when the layout engine found enough of them: a heading of level n sits under the last one above it.
+function headingTree(pages) {
+  const heads = pages.flatMap(p => (p.headings || []).map(h => ({ ...h, title: String(h.title).replace(/[#*_`]/g, "").trim().slice(0, 120) }))).filter(h => h.title);
+  if (heads.length < 3) return null;
+  const root = { children: [] }, stack = [{ level: 0, node: root }];
+  for (const h of heads.slice(0, 200)) {
+    while (stack.length > 1 && stack.at(-1).level >= h.level) stack.pop();
+    const node = { title: h.title, children: [] }; stack.at(-1).node.children.push(node); stack.push({ level: h.level, node });
+  }
+  return root.children;
 }
 const textSource = text => { const pages = partsOf(text.replace(/\u0000/g, "").slice(0, LIMITS.chars)); return { unit: "part", pages, total: pages.length }; };
 // Runs one job to the end, whatever happens to the request that started it: closing the tab does not stop it.
@@ -517,11 +545,11 @@ app.post("/api/upload", uploadByIp, guard, uploadLimit, upload.single("file"), a
     const me = await User.findById(q.uid); let source;
     if (q.file) {
       const safe = q.file.originalname.replace(/[^\w.\- ]/g, "_").slice(0, 120); deck.fileKey = `${q.uid}/${deck.id}-${safe}`;
-      Object.assign(deck, { ext: file.ext, fileHash: sha(q.file.buffer), formulas: q.body.formulas === "1" });
+      Object.assign(deck, { ext: file.ext, fileHash: sha(q.file.buffer), everyPage: q.body.every === "1" || q.body.formulas === "1" });
       if (s3) await s3.send(new PutObjectCommand({ Bucket: S3_BUCKET, Key: deck.fileKey, Body: q.file.buffer }));
       else { const f = path.join(UPLOAD_DIR, deck.fileKey); await fs.mkdir(path.dirname(f), { recursive: true }); await fs.writeFile(f, q.file.buffer); }
       await deck.save();
-      source = await fileSource(deck, q.file.buffer, job);
+      source = await fileSource(deck, q.file.buffer, job, me.language);
     } else if (url) {
       const rows = await withTimeout(YoutubeTranscript.fetchTranscript(url), 60_000, "Reading that transcript took too long.").catch(e => { throw new UserError(e instanceof UserError ? e.message : transcriptProblem(e)); });
       source = textSource(rows.map(t => t.text).join(" "));
@@ -534,7 +562,8 @@ app.post("/api/decks/:id/retry", uploadByIp, guard, uploadLimit, async (q, r) =>
   if (!oid(q.params.id)) return r.sendStatus(404);
   const deck = await Deck.findOne({ _id: q.params.id, user: q.uid }); if (!deck) return r.sendStatus(404);
   if (deck.status === "paused" && deck.pausedUntil > new Date()) return r.status(409).json({ error: `That file is paused until today's allowance resets.` });
-  if (!["failed", "paused"].includes(deck.status) || (!deck.fileKey && deck.status === "failed")) return r.status(409).json({ error: "That upload cannot be tried again. Delete it and add it once more." });
+  const partly = deck.status === "ready" && deck.coverage?.routes?.failed > 0 && !!deck.fileKey; // a finished file with pages that could not be read
+  if (!(["failed", "paused"].includes(deck.status) || partly) || (!deck.fileKey && deck.status === "failed")) return r.status(409).json({ error: "That upload cannot be tried again. Delete it and add it once more." });
   if ((working.get(q.uid) || 0) >= MAX_BUSY) return r.status(429).json({ error: "Two files are still being read. Wait until one is ready, then try again." });
   if (running.size >= MAX_JOBS_ALL) return r.status(503).json(FULL);
   const release = holdSlot(q.uid);
@@ -802,7 +831,7 @@ async function housekeeping() {
   } catch (e) { console.warn("Upload clean-up skipped:", e.message); }
 }
 
-export { app, server, io, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, sweepStuck, allowance, resumePaused, LimitError, PAUSED };
+export { app, server, io, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED };
 if (!TEST) {
   server.listen(PORT, () => console.log("API on " + PORT));
   for (;;) {

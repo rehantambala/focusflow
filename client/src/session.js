@@ -95,8 +95,14 @@ export function coverageLine(c) {
   if (!c.unit) return c.covered < c.total ? `Made from the first ${n(c.covered)} of ${n(c.total)} characters, under an earlier limit. Add it again to read all of it.` : "";
   const missed = c.routes?.failed || 0, parts = [];
   if (c.covered < c.total) parts.push(`Read ${n(c.covered)} of ${n(c.total)} ${c.unit}s.`);
-  if (missed) parts.push(`${n(missed)} could not be read.`);
+  if (missed) parts.push(`${n(missed)} could not be read${c.reasons?.[0]?.why ? ` (${c.unit} ${c.reasons[0].n}: ${c.reasons[0].why}${missed > 1 ? ", and others" : ""})` : ""}. Try again reads only those.`);
   return parts.join(" ");
+}
+// How the pages of one upload were read: from the file's text, its layout, local OCR, or by the model.
+export function routesLine(c) {
+  const r = c?.routes; if (!r || !c.unit) return "";
+  const words = [["local", "from the text"], ["layout", "with their layout"], ["ocr", "by local text recognition"], ["model", "by the model"]].filter(([k]) => r[k] > 0);
+  return words.length > 1 || r.ocr || r.layout ? `${words.map(([k, w]) => `${Number(r[k]).toLocaleString("en-GB")} ${w}`).join(", ")}.` : "";
 }
 
 export const sourceLine = src => (!src ? "" : src.page ? `From ${src.unit || "page"} ${src.page}` : "Source not confirmed in your notes.");

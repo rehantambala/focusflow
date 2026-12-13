@@ -103,7 +103,7 @@ Where the "too large" messages came from: the API's upload handler (multer, 25 M
 | Pages or slides (sections in DOCX) | 300 | `MAX_PAGES` | agents (`extract.py`) |
 | Text kept from one file | 1,500,000 characters | `MAX_CHARS` | API |
 | Office file unzipped / entries | 200 MB / 2,000 | `MAX_UNZIPPED_MB`, `MAX_ZIP_ENTRIES` | agents |
-| Extraction time / memory | 60 s / 1,536 MB | `EXTRACT_SECONDS`, `EXTRACT_MEMORY_MB` | agents (child process) |
+| Reading time per page / per upload / memory | 30 s / 300 s / 1,536 MB | `PAGE_SECONDS`, `EXTRACT_SECONDS`, `EXTRACT_MEMORY_MB` | agents (child process); a page over its limit is failed with a reason, the rest are read |
 | Model calls for one upload | 12 (retries are not counted) | `MAX_UPLOAD_CALLS` | API; above it the learner chooses chapters |
 | Pages per reading call / parts per notes call | 15 (agents accept 20) / 5 | code (`ingest.js`) | API |
 | Size of one part | 12,000 characters (about 3,000 tokens, our default) | code (`ingest.js`) | API |
@@ -113,11 +113,11 @@ Where the "too large" messages came from: the API's upload handler (multer, 25 M
 | Files per account / being read at once | 40 / 2 | code | API |
 | Uploads per hour / completed model calls per day | 15 / 60 | code, `AGENTS_DAILY_CALLS` | API |
 
-How a file is read: `POST /extract` reads it in a child process with no model call (pypdfium2 for PDF pages, MarkItDown's converters for DOCX and PPTX). A PDF page with under 200 characters of text, or mostly unreadable or vowel-less letter runs (a sign of a legacy Hindi or Telugu font; a heuristic), is marked weak, as are pictures and, on request, every page of a PDF. Weak pages go to Gemini through the Files API (inline in Vertex express mode), and the uploaded copy is deleted after the call. The route each page took (`local`, `model`, `failed`) is stored in the `materials` collection.
+How a file is read: `POST /extract` reads it page by page in a child process, with no model call (`agents/cascade.py`, supervised by `read_file_pages` in `agents/service.py`). Each PDF page takes the first route that reads it with enough confidence: the text layer (pypdfium2, route `local`); the layout engine EdgeParse for pages with headings, tables, columns or formulas when `DOC_ENGINE=deep` (the default; `layout`); local OCR with RapidOCR for pages without a usable text layer (`ocr`); otherwise the page is marked `weak` and the model reads its picture (`model`). Confidence comes from the amount of text, the share of unreadable marks, how much of the page is pictures, the density of maths symbols and the OCR engine's own confidence. Devanagari is never read locally (local OCR measured a character error rate of 0.50 on our fixtures). "Read every page with the model (uses more of your allowance)" sends every PDF page to the model; it is off by default. A page that takes longer than `PAGE_SECONDS` (30) or ends the reader (a crash, or more than `EXTRACT_MEMORY_MB`) is recorded as `failed` with its reason, and reading carries on after it; `EXTRACT_SECONDS` (300) bounds one upload, and pages not reached are failed with that reason. Per-page results (route, confidence, reason, headings) are kept in `materials`; "Try again" reads only the failed pages again. Each upload logs and stores its pages per route (`coverage.routes`). PPTX: speaker notes and tables through MarkItDown (python-pptx); a slide of pictures only is read by local OCR. Headings from the layout engine split the parts for notes and, when there are three or more, become the outline (mind map). The engines were chosen by measurement on code-made fixtures only (`.claude/plan/BAKEOFF.md`); correct reading of every file is not guaranteed.
 
 Model calls for a 100-page file with a text layer (about 2,500 characters a page, stand-in test): 5 for notes on 25 parts, 3 for summary, questions and the second check, 1 for syllabus tags: 9. A 100-page scan would need 7 more for reading, so the learner is asked to choose chapters first.
 
-Docling could replace `agents/extract.py`: anything that returns `{"unit", "pages": [{"n", "text", "route"}]}` fits. It is not installed.
+Docling was measured and not chosen (see `.claude/plan/BAKEOFF.md`).
 
 ## Per-user and per-day limits
 

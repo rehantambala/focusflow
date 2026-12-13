@@ -1,4 +1,4 @@
-import assert from "node:assert/strict"; import { PAUSED_LINE, resetLine, allowanceLine, fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, verdictFlag, letter, ERROR_TYPES, mistakeLine, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine, retryLine, tooBig, readingLine, coverageLine, sourceLine, answered, judge, answerText } from "./session.js";
+import assert from "node:assert/strict"; import { routesLine, PAUSED_LINE, resetLine, allowanceLine, fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, verdictFlag, letter, ERROR_TYPES, mistakeLine, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine, retryLine, tooBig, readingLine, coverageLine, sourceLine, answered, judge, answerText } from "./session.js";
 assert.deepEqual([1, 2, 3].map(l => mark(l, true)), [1, 2, 3]); assert.deepEqual([1, 2, 3].map(l => mark(l, false)), [0, -2, -6]);
 assert.deepEqual(GRADES.map(g => g.grade), [0, 1, 2, 3]); assert.deepEqual(GRADES.map(g => g.label), ["Again", "Hard", "Good", "Easy"]); assert.deepEqual([0, 1, 2, 3].map(recalled), [false, true, true, true]);
 const log = [{ topic: "A", level: 3, right: true }, { topic: "A", level: 3, right: false }, { topic: "B", level: 1, right: false }, { topic: "B", level: 2, right: true }];
@@ -47,7 +47,9 @@ assert.equal(confidenceLine({ days: 7, answers: 3, stated: 3, certainMisses: 0, 
 assert.equal(retryLine({ attempt: 3, of: 8 }), "The model is busy: retrying, attempt 3 of 8.");
 assert.equal(tooBig({ size: 50 * 1048576 }), ""); assert.match(tooBig({ size: 50 * 1048576 + 1 }), /larger than 50 MB/);
 assert.equal(readingLine({ page: 40, of: 180 }), "Reading page 40 of 180."); assert.equal(readingLine(null), "");
-assert.equal(coverageLine({ unit: "page", covered: 39, total: 200, routes: { failed: 1 } }), "Read 39 of 200 pages. 1 could not be read.");
+assert.equal(coverageLine({ unit: "page", covered: 39, total: 200, routes: { failed: 1 } }), "Read 39 of 200 pages. 1 could not be read. Try again reads only those.");
+assert.equal(coverageLine({ unit: "page", covered: 4, total: 6, routes: { failed: 2 }, reasons: [{ n: 2, why: "took longer than 30 seconds" }] }), "Read 4 of 6 pages. 2 could not be read (page 2: took longer than 30 seconds, and others). Try again reads only those.");
+assert.equal(routesLine({ unit: "page", routes: { local: 3, layout: 2, ocr: 1, model: 0, failed: 0 } }), "3 from the text, 2 with their layout, 1 by local text recognition."); assert.equal(routesLine({ unit: "page", routes: { local: 9 } }), ""); assert.equal(routesLine({ covered: 1, total: 2 }), "");
 assert.equal(coverageLine({ unit: "slide", covered: 4, total: 4, routes: {} }), ""); assert.match(coverageLine({ covered: 1000, total: 2000 }), /first 1,000 of 2,000 characters, under an earlier limit/);
 // The reported 24,784-character upload: a record from the old 24,000-character window, not a cut made now.
 assert.doesNotMatch(coverageLine({ covered: 24000, total: 24784 }), /Split the file/); assert.equal(coverageLine({ unit: "part", covered: 9, total: 9, routes: {} }), "");
