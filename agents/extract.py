@@ -11,7 +11,8 @@ PDF pages go through the cascade in cascade.py (text layer, layout engine, local
 """
 import json, os, re, sys, threading, time, unicodedata, zipfile
 
-OFFICE = ("docx", "pptx")
+OFFICE = ("docx", "pptx", "xlsx")
+SHEETS, ROWS, COLUMNS = 20, 2000, 50   # the most of each read from one spreadsheet
 IMAGES = ("png", "jpg", "jpeg")
 WEAK_CHARS = 200            # a PDF page with less text than this is probably a picture of text
 SECTION_CHARS = 3000        # a DOCX has no pages: one section of about this size counts as one
@@ -37,6 +38,7 @@ class Refused(Exception):
 def check_magic(ext: str, head: bytes) -> None:
     ok = (b"%PDF-" in head[:1024] if ext == "pdf" else
           head.startswith(b"PK\x03\x04") if ext in OFFICE else
+          b"\x00" not in head if ext == "csv" else
           head.startswith(b"\x89PNG\r\n\x1a\n") if ext == "png" else
           head.startswith(b"\xff\xd8\xff") if ext in IMAGES else False)
     if not ok:
@@ -54,7 +56,9 @@ def check_office(path: str, ext: str, unzipped_mb: int | None = None, entries: i
         raise Refused(f"That file holds {len(items)} parts; the limit is {most}. Split the document and upload the parts.")
     if sum(i.file_size for i in items) > limit * 1024 * 1024:
         raise Refused(f"That file expands to more than {limit} MB, which is the limit. Save it with fewer or smaller pictures and upload it again.")
-    folder = "word/" if ext == "docx" else "ppt/"
+    folder = {"docx": "word/", "pptx": "ppt/", "xlsx": "xl/"}[ext]
+    if ext == "xlsx" and any(i.filename.lower().endswith("vbaproject.bin") for i in items):
+        raise Refused("That workbook holds macros, which are not read. Save it as a plain .xlsx workbook and upload it again.")
     if not any(i.filename.startswith(folder) for i in items):
         raise Refused(f"That file is not really a .{ext} file. Save it again in that format, or upload it under its true name.")
 
@@ -153,7 +157,70 @@ def sections(markdown: str) -> list[str]:
     return [p.strip() for p in [*parts, now] if p.strip()]
 
 
+def cell(v) -> str:
+    """One stored value as table text: no formula is worked out and no link is followed."""
+    if v is None:
+        return ""
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    return str(v).replace("|", "\\|").replace("\n", " ").strip()[:200]
+
+
+def table(rows: list[list]) -> str:
+    rows = [r for r in rows if any(c != "" for c in r)]
+    if not rows:
+        return ""
+    width = max(len(r) for r in rows)
+    rows = [r + [""] * (width - len(r)) for r in rows]
+    return "\n".join(["| " + " | ".join(rows[0]) + " |", "|" + " --- |" * width, *("| " + " | ".join(r) + " |" for r in rows[1:])])
+
+
+def read_sheets(path: str, ext: str, report) -> dict:
+    """One sheet per unit, as a Markdown table: at most 20 sheets, 2,000 rows and 50 columns each. Stored values only (formulas are
+    not worked out), and external links are never followed. CSV is one sheet."""
+    sheets, cut = [], False
+    if ext == "csv":
+        import csv
+        with open(path, newline="", encoding="utf-8-sig", errors="replace") as f:
+            rows = []
+            for i, r in enumerate(csv.reader(f)):
+                if i >= ROWS:
+                    cut = True
+                    break
+                cut = cut or len(r) > COLUMNS
+                rows.append([cell(c) for c in r[:COLUMNS]])
+        sheets.append(("Sheet", rows))
+    else:
+        check_office(path, ext)
+        from openpyxl import load_workbook
+        try:
+            book = load_workbook(path, read_only=True, data_only=True, keep_links=False, keep_vba=False)
+        except Exception:
+            raise Refused("That workbook could not be read. Open it, save it again as .xlsx and upload the new copy.")
+        try:
+            cut = len(book.worksheets) > SHEETS
+            for ws in book.worksheets[:SHEETS]:
+                rows = []
+                for i, r in enumerate(ws.iter_rows(values_only=True)):
+                    if i >= ROWS:
+                        cut = True
+                        break
+                    cut = cut or len(r) > COLUMNS
+                    rows.append([cell(c) for c in r[:COLUMNS]])
+                sheets.append((ws.title, rows))
+        finally:
+            book.close()
+    pages = [{"n": i + 1, "text": f"## {name}\n\n{table(rows)}".strip(), "route": "local", "headings": [{"level": 2, "title": name}]}
+             for i, (name, rows) in enumerate(sheets) if table(rows)]
+    if not pages:
+        raise Refused("That spreadsheet has no values to study from.")
+    report(len(pages), len(pages))
+    return {"unit": "sheet", "pages": pages, "of": len(pages), **({"cut": f"Only the first {SHEETS} sheets, {ROWS:,} rows and {COLUMNS} columns of each were read."} if cut else {})}
+
+
 def read_office(path: str, ext: str, report, language: str = "English") -> dict:
+    if ext == "xlsx":
+        return read_sheets(path, ext, report)
     check_office(path, ext)
     try:
         markdown = converted(path, ext)
@@ -234,6 +301,8 @@ def read(ext: str, path: str, report=lambda i, n: None, language: str = "English
         return read_pdf(path, report, language, every, start, only, emit)
     if ext in OFFICE:
         return read_office(path, ext, report, language)
+    if ext == "csv":
+        return read_sheets(path, ext, report)
     picture = open_picture(path)
     import cascade
     try:
