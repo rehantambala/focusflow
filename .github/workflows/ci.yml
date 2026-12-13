@@ -37,4 +37,6 @@ jobs:
         with: { python-version: "3.12", cache: pip, cache-dependency-path: "agents/requirements*.txt" }
       - run: pip install -r requirements-dev.txt
       - run: python -m unittest discover -s tests -v
+        env:
+          GEMINI_API_KEY: ci-placeholder-not-a-real-key
       - run: pip install pip-audit && pip-audit -r requirements.txt
