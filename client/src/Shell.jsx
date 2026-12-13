@@ -5,7 +5,7 @@ import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as re
 import DatePicker from "./ui/DatePicker.jsx"; import PlanSetup, { Feasibility } from "./PlanSetup.jsx"; import Logo from "./Logo.jsx"; import { Ring, Count, Flag, Skeleton, Stamp, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
 import { GROUND_OF } from "./tokens.js"; import { nextChange, todayView } from "../../shared/studyday.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
-import { mistakeLine, LENGTHS, UPLOAD, confidenceLine, coverageLine, readingLine, tooBig, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst, retryLine } from "./session.js";
+import { PAUSED_LINE, allowanceLine, resetLine, mistakeLine, LENGTHS, UPLOAD, confidenceLine, coverageLine, readingLine, tooBig, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst, retryLine } from "./session.js";
 import { verdict } from "./planform.js"; import Heatmap from "./Heatmap.jsx"; import { cleanPoints } from "./points.js";
 import Md from "./Md.jsx";
 import Tree from "./tree.js";
@@ -223,15 +223,16 @@ function Chapters({ deck, onSent, onError }) {
 }
 
 function Materials() {
-  const [tick, setTick] = useState(0), decks = useAsync(() => api("/decks"), [tick]), [file, setFile] = useState(null), [url, setUrl] = useState(""), [stage, setStage] = useState(-1), [err, setErr] = useState(""), [del, setDel] = useState(null), [busy, setBusy] = useState(false), [over, setOver] = useState(false), [formulas, setFormulas] = useState(false), [reading, setReading] = useState(null), [retry, setRetry] = useState(null);
+  const [tick, setTick] = useState(0), decks = useAsync(() => api("/decks"), [tick]), allow = useAsync(() => api("/allowance"), [tick]), zone = session.user()?.timezone, [file, setFile] = useState(null), [url, setUrl] = useState(""), [stage, setStage] = useState(-1), [err, setErr] = useState(""), [del, setDel] = useState(null), [busy, setBusy] = useState(false), [over, setOver] = useState(false), [formulas, setFormulas] = useState(false), [reading, setReading] = useState(null), [retry, setRetry] = useState(null);
   useEffect(() => { const s = io();
-    s.on("job", e => { if (e.kind === "plan") return; if (e.stage === "retrying") return setRetry(e); setRetry(null); setReading(e.stage === "reading" ? e : null); if (e.stage === "choose") { setStage(-1); setFile(null); setTick(x => x + 1); return; } if (e.stage === "failed") { setErr(`${e.error || "The upload failed."} Check the file or link, then try again.`); setStage(-1); setTick(x => x + 1); } else { setStage({ stored: 0, summarising: 1, cards: 2, ready: 3 }[e.stage] ?? 0); if (e.stage === "ready") { setTick(x => x + 1); setFile(null); setUrl(""); } } });
+    s.on("job", e => { if (e.kind === "plan") return; if (e.stage === "retrying") return setRetry(e); setRetry(null); setReading(e.stage === "reading" ? e : null); if (e.stage === "choose" || e.stage === "paused") { setStage(-1); setFile(null); setTick(x => x + 1); return; } if (e.stage === "failed") { setErr(`${e.error || "The upload failed."} Check the file or link, then try again.`); setStage(-1); setTick(x => x + 1); } else { setStage({ stored: 0, summarising: 1, cards: 2, ready: 3 }[e.stage] ?? 0); if (e.stage === "ready") { setTick(x => x + 1); setFile(null); setUrl(""); } } });
     return () => s.disconnect(); }, []);
   async function send(body) { setErr(""); setRetry(null); setStage(0); try { await api("/upload", { method: "POST", body }); } catch (x) { setErr(x.message); setStage(-1); } }
   const drop = e => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f) setFile(f); }, working = stage >= 0 && stage < 3;
   async function remove() { setBusy(true); try { await api(`/decks/${del._id}`, { method: "DELETE" }); setDel(null); setTick(x => x + 1); } catch (x) { setErr(x.message); setDel(null); } setBusy(false); }
   return (<><div className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "72px" }}><section><Title m={44} x={72}>Materials</Title>
     <p className="sub" style={{ marginTop: 12, maxWidth: 440, fontSize: "1.1875rem" }}>Cards and questions are written from your own files. Delete a file and what was made from it goes too.</p>
+    {allowanceLine(allow.data) && <p className="small" style={{ marginTop: 10 }}><strong>{allowanceLine(allow.data)}</strong>. {resetLine(allow.data.resetAt, zone)} Reviews, the plan and tests already made do not use it.</p>}
     <div className={"drop" + (over ? " over" : "")} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}><div className="N">Drop a file here</div><div className="small" style={{ marginTop: 4 }}>PDF, Word, PowerPoint, text, Markdown, PNG or JPEG, up to {UPLOAD.mb} MB and {UPLOAD.pages} pages.</div>
       <label className="lk pick" style={{ marginTop: 8 }}>Choose a file<input type="file" className="sr" accept={UPLOAD.accept} onChange={e => setFile(e.target.files[0] || null)} /></label>
       {file && <p className="num" style={{ marginTop: 6 }}>{file.name} · {(file.size / 1048576).toFixed(1)} MB</p>}
@@ -246,15 +247,15 @@ function Materials() {
       <p className="small" role="status" style={{ marginTop: 8, minHeight: 24 }}>{stage < 0 ? "Nothing is being processed." : stage === 3 ? "Ready to review." : `Now: ${STAGE[stage].toLowerCase()}.`}{working && reading?.page && ` ${readingLine(reading)}`}{working && retry && ` ${retryLine(retry)}`}{stage === 3 && <Stamp tone="acc" aria-hidden="true">Ready</Stamp>}</p>
       {err && <Fail m={err} />}
       <div style={{ marginTop: 10 }}>{decks.loading ? <Load>Loading…</Load> : decks.error ? <Fail m={decks.error} /> : !decks.data.length ? <p className="small">Nothing here yet. Add a file or a link on the left.</p> :
-        decks.data.map(d => { const ready = d.status === "ready", failed = d.status === "failed", waiting = d.status === "choose";
+        decks.data.map(d => { const ready = d.status === "ready", failed = d.status === "failed", waiting = d.status === "choose", paused = d.status === "paused", due = paused && (!d.pausedUntil || new Date(d.pausedUntil) <= new Date());
           return (<div key={d._id} className="mrow"><div style={{ minWidth: 0 }}><div className="N">{d.title}</div>
-            <div className="small">{ready ? `${plural(d.cards?.length || 0, "card", "cards")}, ${plural(d.mcqs?.length || 0, "question", "questions")}` : failed ? "This file could not be processed. Remove it and try a smaller or clearer file." : waiting ? "Waiting for your choice" : "Being prepared"}</div>
+            <div className="small">{ready ? `${plural(d.cards?.length || 0, "card", "cards")}, ${plural(d.mcqs?.length || 0, "question", "questions")}` : failed ? "This file could not be processed. Remove it and try a smaller or clearer file." : paused ? `${PAUSED_LINE} ${due ? "The reset has passed; it will start again shortly." : resetLine(d.pausedUntil, zone)}` : waiting ? "Waiting for your choice" : "Being prepared"}</div>
             {coverageLine(d.coverage) && <div className="small">{coverageLine(d.coverage)}</div>}
             {d.solver?.dropped > 0 && <div className="small">{plural(d.solver.dropped, "question was", "questions were")} removed after a second check disagreed with the answer.</div>}
             {waiting && d.chapters?.length > 0 && <Chapters deck={d} onSent={() => { setErr(""); setStage(0); setTick(x => x + 1); }} onError={setErr} />}
-            {failed && d.ext && <button type="button" className="lk" onClick={async () => { try { await api(`/decks/${d._id}/retry`, { method: "POST", json: {} }); setErr(""); setStage(0); setTick(x => x + 1); } catch (x) { setErr(x.message); } }}>Try again</button>}{" "}
+            {(failed && d.ext || due) && <button type="button" className="lk" onClick={async () => { try { await api(`/decks/${d._id}/retry`, { method: "POST", json: {} }); setErr(""); setStage(0); setTick(x => x + 1); } catch (x) { setErr(x.message); } }}>Try again</button>}{" "}
             <button type="button" className="lk" onClick={() => setDel(d)}>Delete uploaded file</button></div>
-            <Flag tone={ready ? "teal" : failed ? "err" : "amber"}>{ready ? "Ready" : failed ? "Needs attention" : waiting ? "Choose chapters" : "Processing"}</Flag></div>); })}</div></section></div>
+            <Flag tone={ready ? "teal" : failed ? "err" : "amber"}>{ready ? "Ready" : failed ? "Needs attention" : paused ? "Paused" : waiting ? "Choose chapters" : "Processing"}</Flag></div>); })}</div></section></div>
     <Dialog open={!!del} title="Delete this uploaded file?" confirm="Delete uploaded file" cancel="Keep file" danger busy={busy} onConfirm={remove} onCancel={() => setDel(null)}>
       <p>This removes {del?.title} and the {del?.cards?.length || 0} cards and {del?.mcqs?.length || 0} questions made from it. Your past results stay. This cannot be undone.</p></Dialog></>);
 }
