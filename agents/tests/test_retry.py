@@ -55,7 +55,7 @@ class Policy(unittest.TestCase):
         with mock.patch.dict(os.environ, {"FOCUSFLOW_MAX_ATTEMPTS": "50", "FOCUSFLOW_FALLBACK_MODEL": "spare"}):
             send, asked = stub(*[error(503)] * 9)
             self.assertRaises(errors.APIError, retry.run, send, "main", retry.Job())
-        self.assertEqual(asked, ["main"] * 8 + ["spare"])
+        self.assertEqual(asked, ["main"] * 4 + ["spare"])
 
     def test_each_retried_code(self):
         for code in (429, 500, 503, 504):
@@ -83,6 +83,30 @@ class Policy(unittest.TestCase):
         self.assertEqual(retry.run(send, "main", retry.Job(170)), "ok")
         self.assertEqual(asked, ["main", "gemini-3.5-flash-lite"])
 
+    def test_a_per_day_quota_stops_at_once_without_a_fallback(self):
+        daily = errors.APIError(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "Quota exceeded",
+                                                "details": [{"violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}, Reply({}))
+        send, asked = stub(daily, "ok"); job = retry.Job()
+        with self.assertRaises(errors.APIError):
+            retry.run(send, "main", job)
+        self.assertEqual(asked, ["main"]); self.assertEqual(job.report()["limit"], "gemini-day"); self.assertFalse(job.fallback)
+
+    def test_at_most_three_retries_and_one_fallback_and_the_limit_is_recorded(self):
+        send, asked = stub(*[error(429)] * 6)
+        job = retry.Job()
+        with self.assertRaises(errors.APIError):
+            retry.run(send, "main", job)
+        self.assertEqual(asked, ["main"] * 4 + ["gemini-3.5-flash-lite"]); self.assertEqual(job.retries, 4); self.assertEqual(job.report()["limit"], "gemini-rate")
+
+    def test_the_service_names_whose_limit_it_was(self):
+        import service
+        job = retry.Job(); job.limit = "gemini-day"
+        e = service.failed("Summary", error(429), job)
+        self.assertEqual((e.status_code, e.headers["x-agent-limit"]), (429, "gemini-day"))
+        e = service.failed("Summary", error(429), retry.Job())
+        self.assertEqual(e.headers["x-agent-limit"], "gemini-rate")
+        self.assertNotIn("x-agent-limit", service.failed("Summary", error(500), retry.Job()).headers)
+
     def test_the_backoff_grows_and_varies(self):
         with mock.patch.dict(os.environ, {"GEMINI_RETRY_BASE_MS": "1000"}):
             for n, top in ((1, 1), (2, 2), (3, 4), (8, retry.MAX_WAIT)):
@@ -94,7 +118,7 @@ class Policy(unittest.TestCase):
         with mock.patch.object(retry.time, "sleep", lambda _: seen.append(job.status())):
             send, _ = stub(error(503), error(503), "ok")
             retry.run(send, "main", job)
-        self.assertEqual(seen, [{"status": "retrying", "attempt": 2, "of": 8}, {"status": "retrying", "attempt": 3, "of": 8}])
+        self.assertEqual(seen, [{"status": "retrying", "attempt": 2, "of": 4}, {"status": "retrying", "attempt": 3, "of": 4}])
 
     def test_a_stopped_job_makes_no_call(self):
         job = retry.Job()

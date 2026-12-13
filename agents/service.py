@@ -83,9 +83,12 @@ def as_json(raw: str):
 def failed(what: str, e: Exception, job: retry.Job):
     """The reason goes to this service's log (with the key removed); the caller gets a message that names no internals."""
     print(f"{what} failed: {type(e).__name__}: {safety.scrub(e, KEY(), TOKEN())}", file=sys.stderr)
-    if getattr(e, "code", None) == 429 or "RESOURCE_EXHAUSTED" in str(e):   # the model's allowance, not a fault here
-        return HTTPException(429, "The model's daily allowance is used up, or it is refusing requests for now. Reviews, your plan and tests already made "
-                             "still work. Try new material again tomorrow.", headers=cost(job))
+    if retry.daily_quota(e) or job.limit == "gemini-day":   # Gemini's quota for the day: the API pauses the job until it resets
+        job.limit = "gemini-day"
+        return HTTPException(429, "Gemini's daily allowance is used up. Reviews, your plan and tests already made still work.", headers={**cost(job), "x-agent-limit": "gemini-day"})
+    if getattr(e, "code", None) == 429 or "RESOURCE_EXHAUSTED" in str(e):   # refused for now, after the retries and the fallback
+        job.limit = "gemini-rate"
+        return HTTPException(429, "The model is refusing requests for now. Try again in a few minutes.", headers={**cost(job), "x-agent-limit": "gemini-rate"})
     return HTTPException(502, f"{what} could not finish. The reason is in the agents service log.", headers=cost(job))
 
 def too_slow(what: str, job: retry.Job):
