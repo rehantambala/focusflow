@@ -111,13 +111,40 @@ Where the "too large" messages came from: the API's upload handler (multer, 25 M
 | Pasted text / JSON body | 100,000 characters / 100 kB | code | API |
 | Least text to study from | 200 characters | code | API |
 | Files per account / being read at once | 40 / 2 | code | API |
-| Uploads per hour / model calls per day | 15 / 60 | code, `AGENTS_DAILY_CALLS` | API |
+| Uploads per hour / completed model calls per day | 15 / 60 | code, `AGENTS_DAILY_CALLS` | API |
 
 How a file is read: `POST /extract` reads it in a child process with no model call (pypdfium2 for PDF pages, MarkItDown's converters for DOCX and PPTX). A PDF page with under 200 characters of text, or mostly unreadable or vowel-less letter runs (a sign of a legacy Hindi or Telugu font; a heuristic), is marked weak, as are pictures and, on request, every page of a PDF. Weak pages go to Gemini through the Files API (inline in Vertex express mode), and the uploaded copy is deleted after the call. The route each page took (`local`, `model`, `failed`) is stored in the `materials` collection.
 
 Model calls for a 100-page file with a text layer (about 2,500 characters a page, stand-in test): 5 for notes on 25 parts, 3 for summary, questions and the second check, 1 for syllabus tags: 9. A 100-page scan would need 7 more for reading, so the learner is asked to choose chapters first.
 
 Docling could replace `agents/extract.py`: anything that returns `{"unit", "pages": [{"n", "text", "route"}]}` fits. It is not installed.
+
+## Per-user and per-day limits
+
+Every limit that applies to one person, or to one day. "Rolling" windows count back from now; "calendar day" limits reset at midnight in the learner's saved time zone (India when none is saved).
+
+| Limit | Value | Resets | Where set | On reaching it |
+|---|---|---|---|---|
+| Completed model calls | 60 a day | 00:00, learner's zone | `AGENTS_DAILY_CALLS` (`server/index.js`) | Running uploads pause ("Paused: today's allowance …") and resume after the reset; other model actions are refused with the same reason |
+| Model call attempts, failures included | 180 a day (3 × the above) | 00:00, learner's zone | `AGENTS_DAILY_ATTEMPTS` | As above; guards against repeated failing requests |
+| Gemini's per-day quota | set by Google for the key | 00:00 Pacific time (13:30 IST) | Google AI Studio | Not retried; the upload pauses until then; recorded as `limit: "gemini-day"` |
+| Retries on 429, 500, 503, 504 | 3, then 1 fallback call | each call | `FOCUSFLOW_MAX_ATTEMPTS` (at most 4 attempts), `FOCUSFLOW_FALLBACK_MODEL` (`agents/retry.py`) | The job fails; a 429 is recorded as `limit: "gemini-rate"` |
+| Model calls for one upload | 12 | each upload | `MAX_UPLOAD_CALLS` (`server/ingest.js`) | The learner chooses chapters |
+| Uploads | 15 an hour | rolling hour | code (`uploadLimit`) | Refused with a message |
+| Files being read at once | 2 | when one finishes | code (`MAX_BUSY`) | Refused with a message |
+| Files kept | 40 | when one is deleted | code (`MAX_DECKS`) | Refused with a message |
+| Plan rebuilds / plan explanations | 12 / 10 an hour | rolling hour | code (`planLimit`, `explainLimit`) | Refused with a message |
+| Data downloads | 10 an hour | rolling hour | code (`exportLimit`) | Refused with a message |
+| Requests of any kind | 900 in 15 minutes | rolling 15 minutes | code (`perUser`) | Refused with a message |
+| Account deletion attempts | 8 an hour (failures only) | rolling hour | code (`deleteLimit`) | Refused with a message |
+| Sign-in failures | 8 in 15 minutes per address and connection; 150 an hour per address; 100 in 15 minutes per connection | rolling | code (`signInByAccount`, `signInByIp`) | Refused with a message |
+| Accounts created | 20 an hour per connection | rolling hour | code (`registerByIp`) | Refused with a message |
+| Uploads and model work per connection | 120 an hour each | rolling hour | code (`uploadByIp`, `modelByIp`) | Refused with a message |
+| Study rooms | 2 per person, 40 members each | when left | code (`MAX_ROOMS_EACH`, `MAX_MEMBERS`) | Refused with a message |
+
+How the allowance is counted: `AgentCall` records each job's calls, whether it completed, and which limit stopped it (`ours`, `gemini-day`, `gemini-rate`). Only calls in completed jobs count towards the 60; every call counts towards the attempts cap. Answers served from the stored result cost nothing. Materials shows "AI actions left today: n of N" from `GET /api/allowance`, the same count.
+
+How a paused upload resumes: its file and extracted text are kept. After the reset it is started again by the five-minute sweep in the API, or sooner when the learner opens Materials; "Try again" is hidden until the reset time has passed. Notes already written for its parts are reused, so finished work is not paid for twice.
 
 ## Sources of cards and questions
 

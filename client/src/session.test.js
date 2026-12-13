@@ -1,4 +1,4 @@
-import assert from "node:assert/strict"; import { fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, verdictFlag, letter, ERROR_TYPES, mistakeLine, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine, retryLine, tooBig, readingLine, coverageLine, sourceLine, answered, judge, answerText } from "./session.js";
+import assert from "node:assert/strict"; import { PAUSED_LINE, resetLine, allowanceLine, fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, verdictFlag, letter, ERROR_TYPES, mistakeLine, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine, retryLine, tooBig, readingLine, coverageLine, sourceLine, answered, judge, answerText } from "./session.js";
 assert.deepEqual([1, 2, 3].map(l => mark(l, true)), [1, 2, 3]); assert.deepEqual([1, 2, 3].map(l => mark(l, false)), [0, -2, -6]);
 assert.deepEqual(GRADES.map(g => g.grade), [0, 1, 2, 3]); assert.deepEqual(GRADES.map(g => g.label), ["Again", "Hard", "Good", "Easy"]); assert.deepEqual([0, 1, 2, 3].map(recalled), [false, true, true, true]);
 const log = [{ topic: "A", level: 3, right: true }, { topic: "A", level: 3, right: false }, { topic: "B", level: 1, right: false }, { topic: "B", level: 2, right: true }];
@@ -48,7 +48,9 @@ assert.equal(retryLine({ attempt: 3, of: 8 }), "The model is busy: retrying, att
 assert.equal(tooBig({ size: 50 * 1048576 }), ""); assert.match(tooBig({ size: 50 * 1048576 + 1 }), /larger than 50 MB/);
 assert.equal(readingLine({ page: 40, of: 180 }), "Reading page 40 of 180."); assert.equal(readingLine(null), "");
 assert.equal(coverageLine({ unit: "page", covered: 39, total: 200, routes: { failed: 1 } }), "Read 39 of 200 pages. 1 could not be read.");
-assert.equal(coverageLine({ unit: "slide", covered: 4, total: 4, routes: {} }), ""); assert.match(coverageLine({ covered: 1000, total: 2000 }), /first 1,000 of 2,000 characters/);
+assert.equal(coverageLine({ unit: "slide", covered: 4, total: 4, routes: {} }), ""); assert.match(coverageLine({ covered: 1000, total: 2000 }), /first 1,000 of 2,000 characters, under an earlier limit/);
+// The reported 24,784-character upload: a record from the old 24,000-character window, not a cut made now.
+assert.doesNotMatch(coverageLine({ covered: 24000, total: 24784 }), /Split the file/); assert.equal(coverageLine({ unit: "part", covered: 9, total: 9, routes: {} }), "");
 assert.equal(sourceLine({ unit: "page", page: 12 }), "From page 12"); assert.equal(sourceLine({ unit: "slide", page: 3 }), "From slide 3"); assert.match(sourceLine({ status: "unverified" }), /not confirmed/); assert.equal(sourceLine(undefined), "");
 const msq = { type: "msq", answer: [0, 2] }, nat = { type: "nat", answer: { min: 9.7, max: 9.9 }, unit: "m/s^2" }, mcq = { answer: 1 };
 assert.equal(judge(msq, [2, 0]), true); assert.equal(judge(msq, [0]), false); assert.equal(judge(msq, [0, 1, 2]), false); assert.equal(answered(msq, []), false);
@@ -57,3 +59,10 @@ assert.equal(judge(mcq, 1), true); assert.equal(judge(mcq, null), false);
 assert.equal(answerText(msq), "A and C"); assert.equal(answerText(nat), "9.7 to 9.9 m/s^2"); assert.equal(answerText(mcq), "B");
 assert.deepEqual(ERROR_TYPES.map(e => e.id), ["did-not-know", "misread", "slip", "guess"]);
 assert.equal(mistakeLine({ misread: 2, slip: 1, misconception: 1 }), "Misread the question: 2 · Careless slip: 1 · Other: 1");
+
+// The allowance and the pause.
+assert.equal(allowanceLine({ left: 12, total: 60 }), "AI actions left today: 12 of 60"); assert.equal(allowanceLine(null), "");
+assert.match(PAUSED_LINE, /^Paused: today's allowance for the study agents is used up\. This file will be retried after it resets\.$/);
+assert.equal(resetLine("2026-12-13T18:30:00Z", "Asia/Kolkata", Date.UTC(2026, 11, 13, 10)), "Resets at 00:00 on 14 December.");
+assert.equal(resetLine("2026-12-14T08:00:00Z", "Asia/Kolkata", Date.UTC(2026, 11, 14, 2)), "Resets at 13:30 today.");
+assert.equal(resetLine(null), "");

@@ -44,3 +44,9 @@ export function nextChange(now, timezone, rollover = DEFAULT_ROLLOVER, stop = DE
   const next = marks.filter(m => m > minutes).sort((a, b) => a - b)[0] ?? 24 * 60, sec = new Date(+now).getUTCSeconds() * 1000 + new Date(+now).getUTCMilliseconds();
   return Math.max(1000, (next - minutes) * 60_000 - sec);
 }
+
+// The learner's calendar day as two instants: its start, and the next midnight, when a daily allowance resets.
+export function dayBounds(now, zone) {
+  const n = +now, { minutes } = localClock(n, zone), start = n - minutes * 60_000 - (n % 60_000);
+  return { start, reset: start + 864e5 };
+}

@@ -25,6 +25,7 @@ before(async () => {
     const reply = (b, status = 200) => new Response(JSON.stringify(b), { status });
     if (mode === "down") throw new TypeError("connection refused");
     if (u.pathname.startsWith("/jobs")) return reply({ status: "running" });
+    if (mode === "daily" && u.pathname !== "/extract") return new Response(JSON.stringify({ detail: "Gemini's daily allowance is used up." }), { status: 429, headers: { "x-agent-limit": "gemini-day", "x-agent-call": JSON.stringify({ calls: 1, limit: "gemini-day" }) } });
     if (hold) await hold;
     if (u.pathname === "/summarise") return reply(summary(JSON.parse(o.body).text));
     if (u.pathname === "/digest") return reply({ chunks: JSON.parse(o.body).chunks.map(c => ({ id: c.id, notes: "n" + c.id })) });
@@ -271,4 +272,43 @@ test("the data export holds the person's own records and no secrets", { skip }, 
   assert.doesNotMatch(JSON.stringify(out.d), /not-a-real-hash|secret\/key|Theirs/);
   assert.equal((await real(base + "/me/export")).status, 401);
   assert.match((await real(base + "/health")).headers.get("x-request-id"), /^[0-9a-f-]{36}$/);
+});
+
+// ---------- the day's allowance ----------
+const spend = (u, calls, ok = true) => app.AgentCall.create({ user: u._id, route: "/summarise", ok, calls, cached: false });
+test("only completed calls use the allowance, and the count is shown", { skip }, async () => {
+  const p = await person(); await spend(p.u, 100, false); await spend(p.u, 7);
+  const a = (await call(p, "GET", "/allowance")).d; assert.equal(a.left, 53); assert.equal(a.total, 60);
+  assert.equal(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(a.resetAt)), "00:00");
+});
+test("a job stopped by our limit is paused, kept, and read again after the reset", { skip }, async () => {
+  const p = await person(); await spend(p.u, 60); calls = [];
+  const d = await upload(p, file("notes.txt"));
+  assert.equal(d.status, "paused"); assert.equal(d.pausedBy, "ours"); assert.ok(d.pausedUntil > new Date()); assert.ok(d.fileKey, "the file is kept");
+  assert.ok(!calls.includes("/summarise"), "no model call was made");
+  assert.equal((await call(p, "POST", `/decks/${d._id}/retry`, {})).s, 409, "Try again is refused until the reset");
+  assert.equal((await call(p, "GET", "/decks")).d[0].status, "paused", "a visit before the reset does not start it");
+  // The reset: the day's calls are yesterday's, and the pause has run out.
+  await app.AgentCall.updateMany({ user: p.u._id }, { $set: { at: new Date(Date.now() - 2 * DAY) } }); await app.Deck.updateOne({ _id: d._id }, { $set: { pausedUntil: new Date(Date.now() - 1000) } });
+  await call(p, "GET", "/decks"); const again = await done(d._id);
+  assert.equal(again.status, "ready"); assert.equal(again.pausedUntil, undefined); assert.ok(calls.includes("/summarise"));
+});
+test("the five-minute sweep also resumes a paused file once its time has passed", { skip }, async () => {
+  const p = await person(); await spend(p.u, 60); const d = await upload(p, file("sweep.txt"));
+  assert.equal(d.status, "paused");
+  await app.AgentCall.deleteMany({ user: p.u._id }); await app.Deck.updateOne({ _id: d._id }, { $set: { pausedUntil: new Date(Date.now() - 1000) } });
+  await app.resumePaused(); assert.equal((await done(d._id)).status, "ready");
+});
+test("Gemini's daily quota pauses the file until midnight Pacific time", { skip }, async () => {
+  const p = await person(); mode = "daily";
+  try { const d = await upload(p, file("gemini.txt")); assert.equal(d.status, "paused"); assert.equal(d.pausedBy, "gemini");
+    assert.equal(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Los_Angeles", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d.pausedUntil), "00:00");
+    const rec = await app.AgentCall.findOne({ user: p.u._id, limit: "gemini-day" }).lean(); assert.ok(rec, "recorded as Gemini's limit");
+  } finally { mode = "ok"; }
+});
+test("a 24,784-character text is read in full", { skip }, async () => {
+  const p = await person(), words = "Kirchhoff's current law states that the sum of currents into a node is zero. ", text = words.repeat(Math.ceil(24784 / words.length)).slice(0, 24784);
+  const d = await upload(p, file("long.txt", text));
+  assert.equal(d.status, "ready"); assert.equal(d.coverage.unit, "part"); assert.equal(d.coverage.covered, d.coverage.total);
+  const m = await app.Material.findOne({ deck: String(d._id) }).lean(); assert.equal(m.pages.reduce((n, x) => n + x.text.length, 0) >= 24700, true);
 });

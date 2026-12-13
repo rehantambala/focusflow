@@ -1,21 +1,23 @@
 """Retries for Gemini calls, shared by both agent frameworks.
 
-429, 500, 503 and 504 are retried with exponential backoff and jitter, at most eight attempts, waiting at least as long as Retry-After asks.
+429, 500, 503 and 504 are retried with exponential backoff and jitter, at most three retries (four attempts), waiting at least as long as Retry-After asks.
 When the attempts are spent, or the job has no time left to wait, one attempt is made on the fallback model. Every other error is raised at once.
+A 429 that names a per-day quota is not retried and gets no fallback: the day's allowance is gone, and asking again only spends attempts.
+Each job records which limit stopped it, if any: "gemini-day" (Gemini's daily quota) or "gemini-rate" (Gemini refused for now).
 
 Settings (environment):
   FOCUSFLOW_FALLBACK_MODEL   default gemini-3.5-flash-lite
-  FOCUSFLOW_MAX_ATTEMPTS     attempts on the main model, 1 to 8 (default 8)
+  FOCUSFLOW_MAX_ATTEMPTS     attempts on the main model, 1 to 4 (default 4)
   GEMINI_RETRY_BASE_MS       the first wait (default 1000); the tests make it small
   AGENTS_LIVE_CALL_LIMIT     the most completed model calls this process will make (unset: no limit)
   AGENTS_LIVE_ATTEMPT_LIMIT  the most calls it will try, failures included (default 20 when the limit above is set)
 """
-import asyncio, os, random, sys, threading, time
+import asyncio, os, random, re, sys, threading, time
 from email.utils import parsedate_to_datetime
 from google.genai import errors
 
 RETRY_CODES = frozenset({429, 500, 503, 504})
-ATTEMPT_LIMIT = 8
+ATTEMPT_LIMIT = 4    # the first attempt and three retries
 MAX_WAIT = 20.0      # the longest backoff between two attempts, in seconds (Retry-After may ask for longer)
 RESERVE = 20.0       # seconds of the job kept back for the fallback attempt
 FALLBACK = lambda: os.getenv("FOCUSFLOW_FALLBACK_MODEL") or "gemini-3.5-flash-lite"
@@ -63,6 +65,7 @@ class Job:
         self.calls, self.retries, self.fallback, self.model = 0, 0, False, None
         self.attempt, self.stopped = 0, False    # attempt: the number being waited for or made again, 0 on a first try
         self.page, self.of = 0, 0                # pages read so far, while a file is being read
+        self.limit = None                        # "gemini-day" or "gemini-rate" once a limit has stopped this job
 
     def begin(self, model: str):
         if self.stopped or (self.deadline is not None and time.monotonic() >= self.deadline):
@@ -71,7 +74,7 @@ class Job:
         self.calls, self.model = self.calls + 1, model
 
     def report(self) -> dict:
-        return {"calls": self.calls, "retries": self.retries, "fallback": self.fallback, "model": self.model}
+        return {"calls": self.calls, "retries": self.retries, "fallback": self.fallback, "model": self.model, **({"limit": self.limit} if self.limit else {})}
 
     def status(self) -> dict:
         if self.attempt:
@@ -98,10 +101,24 @@ def backoff(failed_attempts: int) -> float:
     return top / 2 + random.random() * top / 2
 
 
+DAILY = re.compile(r"per ?day|perday|daily", re.I)
+
+
+def daily_quota(e: Exception) -> bool:
+    """True for a 429 whose message or details name a per-day quota (for example quotaId GenerateRequestsPerDayPerProjectPerModel)."""
+    return getattr(e, "code", None) == 429 and bool(DAILY.search(f"{e} {getattr(e, 'details', '')}"))
+
+
 def _after_failure(e: errors.APIError, n: int, model: str, job: Job) -> float | None:
     """The wait before attempt n + 1 on the same model, or None when it is time for the fallback. Raises e if it must not be retried."""
+    if daily_quota(e):
+        job.limit = "gemini-day"
+        print(f"Gemini 429 on {model}: the per-day quota is used up; not retried", file=sys.stderr)
+        raise e
     if e.code not in RETRY_CODES:
         raise e
+    if e.code == 429:
+        job.limit = "gemini-rate"
     wait = max(backoff(n), retry_after(e))
     late = job.deadline is not None and time.monotonic() + wait + RESERVE > job.deadline
     last = n >= max_attempts() or late
@@ -120,7 +137,7 @@ def run(send, model: str, job: Job | None = None):
         ok = False
         try:
             out = send(model)
-            ok, job.attempt = True, 0
+            ok, job.attempt, job.limit = True, 0, None
             return out
         except errors.APIError as e:
             wait = _after_failure(e, n, model, job)
@@ -134,7 +151,7 @@ def run(send, model: str, job: Job | None = None):
     ok = False
     try:
         out = send(FALLBACK())
-        ok, job.attempt = True, 0
+        ok, job.attempt, job.limit = True, 0, None
         return out
     finally:
         settle(ok)
@@ -150,7 +167,7 @@ async def arun(send, model: str, job: Job | None = None):
         ok = False
         try:
             out = await send(model)
-            ok, job.attempt = True, 0
+            ok, job.attempt, job.limit = True, 0, None
             return out
         except errors.APIError as e:
             wait = _after_failure(e, n, model, job)
@@ -164,7 +181,7 @@ async def arun(send, model: str, job: Job | None = None):
     ok = False
     try:
         out = await send(FALLBACK())
-        ok, job.attempt = True, 0
+        ok, job.attempt, job.limit = True, 0, None
         return out
     finally:
         settle(ok)

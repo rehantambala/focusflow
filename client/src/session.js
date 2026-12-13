@@ -80,10 +80,19 @@ export const UPLOAD = { mb: 50, pages: 300, accept: ".pdf,.docx,.pptx,.txt,.md,.
 export const tooBig = file => (file && file.size > UPLOAD.mb * 1048576 ? `That file is larger than ${UPLOAD.mb} MB. Split it, or export it with smaller images, then choose it again.` : "");
 export const readingLine = e => (e?.page ? `Reading page ${e.page} of ${e.of}.` : "");
 // What was read of one upload. Older uploads recorded characters; files now record pages.
+// A paused upload: why, and when it will be read again, in the learner's own time zone.
+export const PAUSED_LINE = "Paused: today's allowance for the study agents is used up. This file will be retried after it resets.";
+export function resetLine(at, zone, now = Date.now()) {
+  if (!at) return ""; const z = zone || "Asia/Kolkata", day = o => new Intl.DateTimeFormat("en-GB", { timeZone: z, ...o }).format(new Date(at));
+  const sameDay = day({ year: "numeric", month: "2-digit", day: "2-digit" }) === new Intl.DateTimeFormat("en-GB", { timeZone: z, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now));
+  return `Resets at ${day({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}${sameDay ? " today" : ` on ${day({ day: "numeric", month: "long" })}`}.`;
+}
+export const allowanceLine = a => (a && Number.isFinite(a.left) ? `AI actions left today: ${a.left} of ${a.total}` : "");
 export function coverageLine(c) {
   if (!c) return "";
   const n = v => Number(v).toLocaleString("en-GB");
-  if (!c.unit) return c.covered < c.total ? `Read the first ${n(c.covered)} of ${n(c.total)} characters. Split the file to cover the rest.` : "";
+  // Older uploads were made when only the first 24,000 characters went to the model. That limit has been raised; a new upload is read in full.
+  if (!c.unit) return c.covered < c.total ? `Made from the first ${n(c.covered)} of ${n(c.total)} characters, under an earlier limit. Add it again to read all of it.` : "";
   const missed = c.routes?.failed || 0, parts = [];
   if (c.covered < c.total) parts.push(`Read ${n(c.covered)} of ${n(c.total)} ${c.unit}s.`);
   if (missed) parts.push(`${n(missed)} could not be read.`);
