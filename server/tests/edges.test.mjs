@@ -79,7 +79,7 @@ test("Unicode, very long and path-traversal file names are safe", { skip }, asyn
 });
 test("the same file twice reuses what was already worked out", { skip }, async () => {
   const who = await person(), text = "A long file about rates of reaction and their temperature dependence. ".repeat(400);
-  calls = []; await upload(who, file("same.txt", text)); assert.ok(calls.includes("/digest") && calls.includes("/summarise"));
+  calls = []; await upload(who, file("same.txt", text)); assert.ok(calls.includes("/summarise"));
   calls = []; const again = await upload(who, file("same.txt", text)); assert.equal(again.status, "ready"); assert.deepEqual(calls, []);
 });
 test("an upload cut off half-way leaves no job and no file", { skip }, async () => {

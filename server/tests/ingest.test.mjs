@@ -22,6 +22,7 @@ before(async () => {
   app.Material.findOne = f => q(materials.find(m => m.deck === f.deck) || null);
   app.ChunkNote.find = f => q(f.hash.$in.filter(h => notes.has(h)).map(h => ({ hash: h, notes: notes.get(h) })));
   app.ChunkNote.updateOne = async (f, u) => { notes.set(f.hash, u.$set.notes); };
+  app.ChunkNote.findOne = f => q(notes.has(f.hash) ? { hash: f.hash, notes: notes.get(f.hash) } : null);
   app.AgentCall.findOne = () => ({ sort: () => q(null) }); app.AgentCall.find = () => q([]); app.AgentCall.create = async () => ({});
   token = app.issue({ cookie() {} }, { id: UID, tokenVersion: 0 }).token;
   real = globalThis.fetch;
@@ -32,7 +33,9 @@ before(async () => {
     if (u.pathname === "/extract") return reply(u.searchParams.get("every") === "true" ? { ...extracted, pages: extracted.pages.map(p => ({ ...p, route: "weak" })) } : extracted); // the agents service marks every page for the model when asked
     if (u.pathname === "/read-pages") { const wanted = u.searchParams.get("pages").split(",").map(Number); return reply({ pages: wanted.filter(n => n !== 3).map(n => ({ n, text: pageText(n) })) }); }
     if (u.pathname === "/digest") return reply({ chunks: JSON.parse(o.body).chunks.map(c => ({ id: c.id, notes: "Notes on part " + c.id })) });
-    if (u.pathname === "/summarise") return reply({ summary: "s", outline: [], mcqs: [], cards: [{ topic: "Heat", q: "a?", a: "b" }], covered: 1, total: 1 });
+    if (u.pathname === "/summarise") { const b = JSON.parse(o.body); summarised.push(b); if (failGroup && summarised.length === failGroup) return reply({ detail: "The model failed." }, 502);
+      return reply({ summary: "s" + summarised.length, outline: [], mcqs: [{ type: "mcq", topic: "Heat", q: "m" + summarised.length, options: ["a", "b", "c", "d"], answer: 0 }], cards: [{ topic: "Heat", q: "a" + summarised.length + "?", a: "b" }], covered: 1, total: 1 }); }
+    if (u.pathname === "/check") return reply({ mcqs: JSON.parse(o.body).mcqs, solver: { checked: JSON.parse(o.body).mcqs.length, dropped: 0 } });
     return reply({ status: "running" });
   };
   await new Promise(r => server.listen(0, "127.0.0.1", r)); base = `http://127.0.0.1:${server.address().port}/api`;
@@ -44,10 +47,11 @@ const send = async (name, bytes, extra = {}) => { const fd = new FormData(); fd.
 const settle = async deck => { for (let i = 0; i < 100 && deck.status === "stored"; i++) await new Promise(r => setTimeout(r, 30)); return deck; };
 const run = async (name, pages, unit = "page", extra, bytes = `%PDF-1.7 ${name}`) => { extracted = { unit, pages }; calls = []; const r = await send(name, bytes, extra); assert.equal(r.s, 202, JSON.stringify(r.d)); return settle(decks.at(-1)); };
 const of = name => calls.filter(c => c.startsWith(name)).length;
+let summarised = [], failGroup = 0;
 
 test("the name and the first bytes must agree, and old Office formats are refused with advice", () => {
-  assert.equal(checkFile("a.doc", Buffer.from("x")).error, "Save the file as .docx or .pptx and upload it again.");
-  assert.equal(checkFile("a.PPT", Buffer.from("x")).error, "Save the file as .docx or .pptx and upload it again.");
+  assert.equal(checkFile("a.doc", Buffer.from("x")).error, "Save the file as .docx, .pptx or .xlsx and upload it again.");
+  assert.equal(checkFile("a.PPT", Buffer.from("x")).error, "Save the file as .docx, .pptx or .xlsx and upload it again.");
   assert.equal(checkFile("a.PDF", Buffer.from("%PDF-1.4")).ext, "pdf");
   assert.equal(checkFile("a.docx", Buffer.from([0x50, 0x4b, 3, 4])).ext, "docx");
   assert.equal(checkFile("a.jpg", Buffer.from([0xff, 0xd8, 0xff, 0xe0])).ext, "jpg");
@@ -70,18 +74,35 @@ test("chapters come from headings, or from blocks of pages where there are none"
 });
 
 test("very long plain text is held in parts, so there is something to choose from", () => {
-  const parts = partsOf("word ".repeat(200_000)); assert.equal(parts.length, 334); assert.ok(parts.every(p => p.text.length <= 3000));
+  const parts = partsOf("word ".repeat(280_000)); assert.equal(parts.length, 467); // 1.4 million characters: twelve groups, more than the call cap assert.ok(parts.every(p => p.text.length <= 3000));
   assert.ok(estimateCalls(parts, { unit: "part" }).total > LIMITS.calls); assert.ok(chaptersOf(parts, "part").length > 1);
 });
 
-test("a 100-page file with a text layer takes nine model calls, and a second upload of it takes none for its parts", async () => {
-  assert.deepEqual(estimateCalls(textPages(100), { tagging: false }), { reading: 0, notes: 5, total: 8 });
-  const deck = await run("hundred.pdf", textPages(100));
-  assert.equal(deck.status, "ready"); assert.equal(of("/read-pages"), 0); assert.equal(of("/digest"), 5); assert.equal(of("/summarise"), 1);
-  assert.equal(5 * 1 + 3, 8, "five calls for notes, three inside /summarise (summary, questions, second check); a syllabus adds one for tags");
+test("model calls with stand-in agents: 20 text pages take three, 100 take five, and summary and questions are one call per group", async () => {
+  // one call per group of up to 120,000 characters writes summary, cards and questions; one second check for every question; one call for tags
+  assert.deepEqual(estimateCalls(textPages(20)), { reading: 0, groups: 1, total: 3 });
+  assert.deepEqual(estimateCalls(textPages(100)), { reading: 0, groups: 3, total: 5 });
+  summarised = []; let deck = await run("twenty.pdf", textPages(20));
+  assert.equal(deck.status, "ready"); assert.equal(of("/summarise"), 1); assert.equal(of("/check"), 1); assert.equal(of("/digest"), 0);
+  assert.equal(summarised[0].check, false, "the check is shared, not made inside /summarise"); assert.equal(summarised[0].cards, 12);
+  summarised = []; deck = await run("hundred.pdf", textPages(100));
+  assert.equal(deck.status, "ready"); assert.equal(of("/read-pages"), 0); assert.equal(of("/summarise"), 3); assert.equal(of("/check"), 1); assert.equal(of("/digest"), 0);
+  assert.equal(calls.length - of("/jobs") - of("/extract"), 4, "three groups and one check; a syllabus adds one call for tags (five in all)");
+  assert.deepEqual(deck.cards.map(c => c.q), ["a1?", "a2?", "a3?"]); assert.equal(deck.mcqs.length, 3); assert.deepEqual(deck.progress, { done: 3, of: 3 });
   assert.deepEqual(deck.coverage.routes, { local: 100, layout: 0, ocr: 0, model: 0, failed: 0 });
   assert.equal(materials.at(-1).pages[0].route, "local");
-  await run("hundred.pdf", textPages(100)); assert.equal(of("/digest"), 0, "the notes were kept");
+});
+
+test("a group that fails leaves the finished groups shown, and trying again writes only the groups not done", async () => {
+  summarised = []; failGroup = 2;
+  const deck = await run("halfway.pdf", textPages(100).map(p => ({ ...p, text: p.text + " Halfway." })));
+  assert.equal(deck.status, "ready"); assert.deepEqual(deck.progress, { done: 1, of: 3, error: "Part of the file could not be turned into notes and questions." });
+  assert.deepEqual(deck.cards.map(c => c.q), ["a1?"]); assert.equal(of("/check"), 0);
+  failGroup = 0; calls = [];
+  const r = await real(`${base}/decks/${deck.id}/retry`, { method: "POST", headers: { authorization: "Bearer " + token } });
+  assert.equal(r.status, 202, await r.text());
+  for (let i = 0; i < 100 && deck.progress?.done !== 3; i++) await new Promise(res => setTimeout(res, 30));
+  assert.equal(of("/summarise"), 2, "the first group was kept"); assert.deepEqual(deck.progress, { done: 3, of: 3 }); assert.equal(deck.cards.length, 3);
 });
 
 test("only pages without usable text go to the model, and a page it misses is marked failed", async () => {

@@ -67,3 +67,9 @@ test("Gemini's per-day quota pauses with Gemini's reset time, and is recorded as
   const f = await agents("/summarise", { text: "eight" }, { uid: "u7" }).catch(x => x);
   assert.equal(f.by, undefined); assert.equal(rows.at(-1).limit, "gemini-rate");
 });
+
+test("a place in the agents' model queue is passed on, once for each change", async () => {
+  status = { status: "queued", ahead: 2 }; answer = { code: 200, cost: { calls: 1 } }; const told = [];
+  await agents("/summarise", { n: "queued" }, { uid: "uq", retrying: n => told.push(n) });
+  assert.deepEqual(told, [{ queued: 2 }]);
+});

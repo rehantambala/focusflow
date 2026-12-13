@@ -8,19 +8,21 @@ export const LIMITS = {
   readBatch: 15,        // pages the model reads in one call
   chunkChars: 12_000,   // about 3,000 tokens
   chunksPerCall: 5,
+  groupChars: 120_000, // text for one call that writes the summary and questions together (the agents service reads at most 150,000)
 };
 export const tooLarge = () => `That file is larger than ${LIMITS.uploadMb} MB. Split it, or export it with smaller images, then upload it again.`;
 
 const starts = (b, bytes) => b.length >= bytes.length && bytes.every((v, i) => b[i] === v);
 const zip = b => starts(b, [0x50, 0x4b, 0x03, 0x04]), jpeg = b => starts(b, [0xff, 0xd8, 0xff]), plainText = b => !b.subarray(0, 8192).includes(0);
-const TYPES = { pdf: b => b.subarray(0, 1024).includes("%PDF-"), docx: zip, pptx: zip, txt: plainText, md: plainText,
+const TYPES = { pdf: b => b.subarray(0, 1024).includes("%PDF-"), docx: zip, pptx: zip, xlsx: zip, csv: plainText, txt: plainText, md: plainText,
   png: b => starts(b, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), jpg: jpeg, jpeg };
 
 // The name says how a file is read, and its first bytes must agree. Returns { ext } or { error }.
 export function checkFile(name, buffer) {
   const ext = (/\.([a-z0-9]+)$/i.exec(name || "")?.[1] || "").toLowerCase();
-  if (ext === "doc" || ext === "ppt") return { error: "Save the file as .docx or .pptx and upload it again." };
-  if (!Object.hasOwn(TYPES, ext)) return { error: "Upload a PDF, Word (.docx), PowerPoint (.pptx), text, Markdown, PNG or JPEG file." };
+  if (ext === "doc" || ext === "ppt" || ext === "xls") return { error: "Save the file as .docx, .pptx or .xlsx and upload it again." };
+  if (ext === "xlsm") return { error: "Workbooks with macros are not read. Save it as a plain .xlsx workbook and upload it again." };
+  if (!Object.hasOwn(TYPES, ext)) return { error: "Upload a PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), CSV, text, Markdown, PNG or JPEG file." };
   if (!buffer?.length) return { error: "That file is empty. Choose another." };
   if (!TYPES[ext](buffer)) return { error: `That file is not really a .${ext} file. Save it again in that format, or upload it under its true name.` };
   return { ext };
@@ -102,12 +104,23 @@ export function partsOf(text, size = 3000) {
 export const groups = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
 const ASSUMED_PAGE_CHARS = 2500; // for a page the model has still to read
-// The model calls an upload will need: reading weak pages, notes on the parts of a long file, then summary, questions, their second check and (with a syllabus) tags.
+// Parts are put together, in order, into groups of at most groupChars: each group is one call that writes its summary, cards and questions.
+export function groupChunks(chunks, size = LIMITS.groupChars) {
+  const out = [];
+  for (const c of chunks) {
+    const last = out.at(-1);
+    if (last && last.text.length + 2 + c.text.length <= size) Object.assign(last, { text: `${last.text}\n\n${c.text}`, to: c.to });
+    else out.push({ ...c });
+  }
+  return out;
+}
+// The model calls an upload will need: reading weak pages, one call per group of parts (summary, cards and questions together),
+// one second check for the questions of every group, and (with a syllabus) one call that files the cards under topics.
 export function estimateCalls(pages, { unit = "page", tagging = true } = {}) {
   const weak = pages.filter(p => p.route === "weak").length, stand = "x ".repeat(ASSUMED_PAGE_CHARS / 2);
-  const chunks = chunkPages(pages.map(p => (p.route === "weak" && !p.text?.trim() ? { ...p, text: stand } : p)), unit).length;
-  const reading = Math.ceil(weak / LIMITS.readBatch), notes = chunks > 1 ? Math.ceil(chunks / LIMITS.chunksPerCall) : 0;
-  return { reading, notes, total: reading + notes + 3 + (tagging ? 1 : 0) }; // summary, questions, the second check, tags
+  const parts = groupChunks(chunkPages(pages.map(p => (p.route === "weak" && !p.text?.trim() ? { ...p, text: stand } : p)), unit)).length;
+  const reading = Math.ceil(weak / LIMITS.readBatch);
+  return { reading, groups: parts, total: reading + parts + 1 + (tagging ? 1 : 0) };
 }
 
 // What the learner can choose from when a file is too long: its headings, or blocks of pages where it has none.
