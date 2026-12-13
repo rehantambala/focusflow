@@ -1,7 +1,10 @@
 """The agents service's doors: who may call, what it accepts, and what it says about itself. The model is replaced by a stand-in, so no key or network is used.
 Each mode runs in its own process because the service reads its mode when it is first imported.
 Run from the agents folder:  python -m unittest discover -s tests -v"""
-import json, os, subprocess, sys, textwrap, unittest
+import asyncio, time, json, os, subprocess, sys, textwrap, unittest
+from unittest import mock
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import retry
 HERE = os.path.join(os.path.dirname(__file__), "..")
 
 def run(env: dict, body: str, expect_ok=True):
@@ -76,9 +79,8 @@ print(json.dumps(codes))""")
         for name, code in r.items():
             self.assertEqual(code, 422, name)
 
-    def test_a_busy_service_says_so(self):
-        r = run(PROD, SETUP + """
-service.JOBS = asyncio.Semaphore(0)
+    def test_a_full_queue_says_so(self):
+        r = run({**PROD, "AGENTS_MAX_WAITING": "0"}, SETUP + """
 print(json.dumps(c.post('/summarise', json={"text": "x" * 300}, headers={'x-agents-token': 'test-agents-token-12345'}).status_code))""")
         self.assertEqual(r, 429)
 
@@ -87,10 +89,34 @@ print(json.dumps(c.post('/summarise', json={"text": "x" * 300}, headers={'x-agen
 import time
 service.crew_run = lambda m, job=None: time.sleep(1.5)
 res = c.post('/summarise', json={"text": "x" * 300}, headers={'x-agents-token': 'test-agents-token-12345'})
-print(json.dumps({"status": res.status_code, "body": res.text, "free": not service.JOBS.locked() or service.JOBS._value}))""")
+print(json.dumps({"status": res.status_code, "body": res.text, "free": service.QUEUE.running == 0 and not service.QUEUE.waiting}))""")
         self.assertEqual(r["status"], 504)
         self.assertIn("took too long", r["body"])
         self.assertTrue(r["free"])
+
+    def test_the_queue_runs_two_at_once_in_order_and_says_how_many_are_ahead(self):
+        import service
+        async def go():
+            q, order, seen = service.ModelQueue(), [], []
+            async def one(k, hold):
+                async with q.slot(k):
+                    order.append(k); await asyncio.sleep(hold)
+            tasks = [asyncio.create_task(one(f"job-{i}", 0.2)) for i in range(4)]
+            await asyncio.sleep(0.08); seen = [q.ahead(f"job-{i}") for i in range(4)]; peak = q.running
+            await asyncio.gather(*tasks); return order, seen, peak
+        with mock.patch.dict(os.environ, {"AGENTS_CONCURRENCY": "2"}), mock.patch.object(retry, "_hold", 0.0):
+            order, seen, peak = asyncio.run(go())
+        self.assertEqual(order, ["job-0", "job-1", "job-2", "job-3"]); self.assertEqual(peak, 2)
+        self.assertEqual(seen, [None, None, 2, 3])     # running jobs are not queued; the third waits behind two
+
+    def test_retry_after_holds_the_whole_queue(self):
+        import service
+        async def go():
+            q = service.ModelQueue(); retry.hold(0.4); t = time.monotonic()
+            async with q.slot("x"):
+                return time.monotonic() - t
+        with mock.patch.object(retry, "_hold", 0.0):    # an earlier test's Retry-After must not carry over
+            self.assertGreaterEqual(asyncio.run(go()), 0.35)
 
     def test_every_call_to_the_model_has_a_time_limit(self):
         r = run({"GEMINI_TIMEOUT_MS": "7000"}, """

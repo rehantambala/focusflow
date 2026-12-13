@@ -219,17 +219,19 @@ class BothFrameworks(unittest.TestCase):
         self.assertRaises(Exception, service.crew_run, service.Material(text="x" * 300), retry.Job())
         self.assertEqual(len(FakeGemini.paths), 1)
 
-    def test_a_long_upload_is_one_capped_and_shaped_request_per_agent(self):
+    def test_a_long_upload_is_one_capped_and_shaped_request(self):
         import service, safety
-        from schemas import CAPS
-        FakeGemini.answers = [json.dumps({"summary": "S", "outline": []}), json.dumps({"cards": [{"topic": "T", "q": "Q", "a": "A"}], "mcqs": []})]
+        from schemas import CAPS, STUDY
+        FakeGemini.answers = [json.dumps({"summary": "S", "outline": [], "cards": [{"topic": "T", "q": "Q", "a": "A"}], "mcqs": []})]
         job = retry.Job()
-        out = service.crew_run(service.Material(text="word " * 30_000), job)
-        self.assertEqual((out["summary"], out["cards"][0]["q"], job.calls), ("S", "Q", 2))     # plain JSON answers are accepted by CrewAI
+        out = service.crew_run(service.Material(text="word " * 30_000, cards=8, mcqs=4), job)
+        self.assertEqual((out["summary"], out["cards"][0]["q"], job.calls), ("S", "Q", 1))     # summary and questions in one structured call
         self.assertEqual((out["covered"], out["total"]), (safety.MODEL_WINDOW, 150_000))
         configs = [b["generationConfig"] for b in FakeGemini.sent]
-        self.assertEqual([c["maxOutputTokens"] for c in configs], [CAPS["summariser"], CAPS["quiz"]])
+        self.assertEqual([c["maxOutputTokens"] for c in configs], [CAPS["study"]])
         self.assertTrue(all(c["responseMimeType"] == "application/json" and c["responseSchema"] for c in configs))
+        self.assertEqual(set(STUDY["properties"]), {"summary", "outline", "tree", "prequestions", "cards", "mcqs"})
+        self.assertIn("8 cards and 4 questions", json.dumps(FakeGemini.sent[0]))
 
     def test_an_explanation_is_one_short_call_that_changes_nothing(self):
         import service

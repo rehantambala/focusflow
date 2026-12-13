@@ -35,6 +35,16 @@ def max_attempts() -> int:
 
 
 _done, _tried, _flying, _lock = 0, 0, 0, threading.Lock()
+_hold = 0.0     # monotonic time before which the model queue in service.py starts nothing new
+
+
+def hold(seconds: float) -> None:
+    global _hold
+    _hold = max(_hold, time.monotonic() + min(seconds, 300.0))
+
+
+def held_until() -> float:
+    return _hold
 
 
 def take_call():
@@ -119,7 +129,10 @@ def _after_failure(e: errors.APIError, n: int, model: str, job: Job) -> float | 
         raise e
     if e.code == 429:
         job.limit = "gemini-rate"
-    wait = max(backoff(n), retry_after(e))
+    asked = retry_after(e)
+    if e.code == 429 and asked:
+        hold(asked)              # the whole queue waits, not only this request
+    wait = max(backoff(n), asked)
     late = job.deadline is not None and time.monotonic() + wait + RESERVE > job.deadline
     last = n >= max_attempts() or late
     job.retries, job.attempt = job.retries + 1, n + 1

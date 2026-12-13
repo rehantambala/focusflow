@@ -17,3 +17,4 @@ edgeparse==0.3.2          # layout engine: headings, tables, columns (Apache-2.0
 rapidocr==3.10.1          # local OCR; models about 57 MB, fetched once on first use (Apache-2.0, models Apache-2.0)
 onnxruntime==1.32.0       # runs the OCR models; already installed with the packages above it (MIT)
 python-pptx==1.0.2        # speaker notes, tables and pictures on slides; installed with markitdown[pptx] (MIT)
+openpyxl==3.1.5          # XLSX: stored values, read-only, links not followed; already installed for MarkItDown xlsx (MIT)

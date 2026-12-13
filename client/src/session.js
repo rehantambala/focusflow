@@ -70,13 +70,14 @@ export function confidenceLine(c) {
 }
 
 // Shown while the agents wait to call the model again.
-export const retryLine = e => `The model is busy: retrying, attempt ${e.attempt} of ${e.of}.`;
+export const retryLine = e => (e.queued != null ? (e.queued > 0 ? `Queued, ${e.queued} ahead.` : "Queued, next in line.")
+  : `The model is busy: retrying, attempt ${e.attempt} of ${e.of}.`);
 
 // Seconds since a moment by the wall clock, so a paper left open while the computer sleeps has still used that time.
 export const elapsedSince = (began, now = Date.now()) => Math.max(0, (now - began) / 1000);
 
 /* ---------- Uploads ---------- */
-export const UPLOAD = { mb: 50, pages: 300, accept: ".pdf,.docx,.pptx,.txt,.md,.png,.jpg,.jpeg" };
+export const UPLOAD = { mb: 50, pages: 300, accept: ".pdf,.docx,.pptx,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg" };
 export const tooBig = file => (file && file.size > UPLOAD.mb * 1048576 ? `That file is larger than ${UPLOAD.mb} MB. Split it, or export it with smaller images, then choose it again.` : "");
 export const readingLine = e => (e?.page ? `Reading page ${e.page} of ${e.of}.` : "");
 // What was read of one upload. Older uploads recorded characters; files now record pages.
@@ -95,9 +96,12 @@ export function coverageLine(c) {
   if (!c.unit) return c.covered < c.total ? `Made from the first ${n(c.covered)} of ${n(c.total)} characters, under an earlier limit. Add it again to read all of it.` : "";
   const missed = c.routes?.failed || 0, parts = [];
   if (c.covered < c.total) parts.push(`Read ${n(c.covered)} of ${n(c.total)} ${c.unit}s.`);
+  if (c.note) parts.push(c.note);
   if (missed) parts.push(`${n(missed)} could not be read${c.reasons?.[0]?.why ? ` (${c.unit} ${c.reasons[0].n}: ${c.reasons[0].why}${missed > 1 ? ", and others" : ""})` : ""}. Try again reads only those.`);
   return parts.join(" ");
 }
+// A long file is written in groups; while some are not yet written, say so and what to do.
+export const progressLine = p => (p && p.done < p.of ? `Notes and questions so far come from ${p.done} of ${p.of} parts of the file.${p.error ? ` ${p.error} Try again writes only the remaining parts.` : " The rest are being written."}` : "");
 // How the pages of one upload were read: from the file's text, its layout, local OCR, or by the model.
 export function routesLine(c) {
   const r = c?.routes; if (!r || !c.unit) return "";

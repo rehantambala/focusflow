@@ -81,6 +81,7 @@ Every installed package is on the accepted list.
 | rapidocr | 3.10.1 | Apache-2.0 | Local OCR for pages without text |
 | onnxruntime | 1.32.0 | MIT | Runs the local OCR models |
 | python-pptx | 1.0.2 | MIT | Speaker notes and tables in PPTX |
+| openpyxl | 3.1.5 | MIT | XLSX stored values |
 
 All 151 installed packages by licence: MIT 62, Apache-2.0 40, BSD-3-Clause 19, BSD 7, UNKNOWN 3, BSD-2-Clause 3, PSF-2.0 3, MIT OR Apache-2.0 2, ISC 1, BSD-3-Clause, Apache-2.0, dependency licenses 1, BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 1, Apache-2.0 OR BSD-3-Clause 1, Apache-2.0 OR BSD-2-Clause 1, MIT-CMU 1, MPL-2.0 AND MIT 1, Apache-2.0 AND CNRI-Python 1, MIT-0 1, MPL-2.0 1, OSI Approved OR MIT 1, Apache-2.0 AND MIT 1.
 
@@ -93,3 +94,4 @@ Not on the accepted list, to review: crewai-core 1.15.51 (UNKNOWN); certifi 2026
 - crewai, crewai-core, crewai-cli declare no licence in their metadata; the LICENSE file in github.com/crewAIInc/crewAI is MIT.
 - For the owner to decide, already present before this work: @img/sharp-libvips (LGPL-3.0-or-later, development only, through sharp for portraits), axe-core (MPL-2.0, development only), certifi (MPL-2.0, through the Python HTTP clients). None is GPL or AGPL; none was added here.
 - Measured, not added: Docling 2.158.0 (MIT; its table model is also tagged CDLA-Permissive-2.0, not on the accepted list), opendataloader-pdf 2.6.0 (Apache-2.0; needs Java), EasyOCR 1.7.2 (last release 2024-09-24). Never added: PyMuPDF, PyMuPDF4LLM, MinerU.
+- openpyxl 3.1.5 (MIT; LICENCE.rst read in the installed package): last release 2024-06-28, more than 12 months ago. Already installed. Compared with MarkItDown's xlsx extra (pandas and openpyxl): that loads each whole sheet through pandas with no row cap, while openpyxl's read-only mode with `data_only=True` and `keep_links=False` streams rows, so the 2,000-row and 50-column limits stop reading early and no formula or external link is evaluated. openpyxl directly was chosen; pandas is not used for this.

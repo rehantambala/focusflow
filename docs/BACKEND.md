@@ -71,11 +71,14 @@ The API also serves Socket.io study rooms (`room:join`, `room:leave`, `room:prog
 | Model calls per account in 24 hours, retries included | `AGENTS_DAILY_CALLS` (API) | 60, our own choice |
 | Completed model calls by one agents process, for a measured run | `AGENTS_LIVE_CALL_LIMIT` (agents) | no limit |
 | Calls tried in that run, failures included | `AGENTS_LIVE_ATTEMPT_LIMIT` (agents) | 20 when the limit above is set |
-| Output tokens (summariser, quiz, tagger, note) | `agents/schemas.py` | 8192, 12288, 6144, 2048 |
+| Output tokens (summary and questions together, tagger, note, second check) | `agents/schemas.py` | 20480, 6144, 2048, 8192 |
+| Model calls running at once, for every request together | `AGENTS_CONCURRENCY` (agents) | 2 |
+| Requests waiting for the model before new ones are refused | `AGENTS_MAX_WAITING` (agents) | 50 |
 
 - The same request from the same person is answered from the stored result without a call. Deleting an upload removes its stored result.
 - After the cards are written, one `POST /tag` call files them under units of the learner's syllabus. An id that is not in the syllabus file is ignored, and a card without one stays unmapped. Cards made before this are not sent.
-- One upload is one request per agent. The first 24,000 characters go together; the material is never sent a chunk at a time.
+- One global queue in the agents service (`ModelQueue` in `service.py`) runs every model request, first come, first served, `AGENTS_CONCURRENCY` at a time. A 429 with Retry-After holds the whole queue for that long (at most 300 s). A waiting upload shows "Queued, 2 ahead." (from `GET /jobs/{id}`).
+- One CrewAI agent writes the summary, mind map, cards and questions in one structured call per group of parts (up to 120,000 characters a group). The second check runs once for the questions of every group (`POST /check`), and syllabus tags once at the end. The first group is shown as soon as it is written; a group that fails is recorded on the deck (`progress`), and "Try again" writes only the groups not yet done. Each group's answer is kept by the hash of its text, so a retry or a second upload of the same file does not pay again. A limit reached after the first group does not pause the file: what was written stays, and "Try again" continues after the reset.
 - The summary, quiz, tag and note answers must match a response schema.
 
 ## What could fail
@@ -84,7 +87,7 @@ The API also serves Socket.io study rooms (`room:join`, `room:leave`, `room:prog
 2. In-flight attempts, busy uploads and study rooms are held in memory, so they are not shared between API processes.
 3. When all agent job slots are taken the agents answer 429, and that upload is marked failed rather than queued.
 4. Model output that is not valid JSON fails the whole job; nothing is repaired or partly kept.
-5. Only the first 24,000 characters of the material reach the model; `coverage` records how much was read.
+5. A group of parts that fails leaves the finished groups shown; `progress` records how many were written, and "Try again" writes the rest.
 6. YouTube transcripts depend on a third party and can be refused at any time.
 7. `POST /api/test/submit` holds the request open while the model answers, for up to three minutes.
 8. Rate limits are counted per process unless `RATE_LIMIT_STORE=mongo`.
@@ -93,7 +96,7 @@ The API also serves Socket.io study rooms (`room:join`, `room:leave`, `room:prog
 
 ## Uploads and limits
 
-Accepted: PDF, DOCX, PPTX, TXT, MD, PNG and JPEG. The name and the first bytes must agree. DOC and PPT are refused with advice to save as DOCX or PPTX.
+Accepted: PDF, DOCX, PPTX, XLSX, CSV, TXT, MD, PNG and JPEG. The name and the first bytes must agree. DOC, PPT and XLS are refused with advice to save as DOCX, PPTX or XLSX; XLSM (and an XLSX holding macros) is refused.
 
 Where the "too large" messages came from: the API's upload handler (multer, 25 MB: "That file is larger than 25 MB.", now 50 MB with advice) and its JSON body parser (100 kB: "That request is too large."). The client and the agents service had no such message.
 
@@ -105,7 +108,9 @@ Where the "too large" messages came from: the API's upload handler (multer, 25 M
 | Office file unzipped / entries | 200 MB / 2,000 | `MAX_UNZIPPED_MB`, `MAX_ZIP_ENTRIES` | agents |
 | Reading time per page / per upload / memory | 30 s / 300 s / 1,536 MB | `PAGE_SECONDS`, `EXTRACT_SECONDS`, `EXTRACT_MEMORY_MB` | agents (child process); a page over its limit is failed with a reason, the rest are read |
 | Model calls for one upload | 12 (retries are not counted) | `MAX_UPLOAD_CALLS` | API; above it the learner chooses chapters |
-| Pages per reading call / parts per notes call | 15 (agents accept 20) / 5 | code (`ingest.js`) | API |
+| Pages per reading call | 15 (agents accept 20) | code (`ingest.js`) | API |
+| Text per summary-and-questions call (one group) | 120,000 characters | code (`ingest.js`, `groupChars`) | API |
+| Spreadsheet sheets / rows / columns | 20 / 2,000 / 50 each; stored values only, external links never followed | code (`extract.py`) | agents |
 | Size of one part | 12,000 characters (about 3,000 tokens, our default) | code (`ingest.js`) | API |
 | Text sent to the summariser in one request | 1,000,000 characters | code (`safety.py`) | agents |
 | Pasted text / JSON body | 100,000 characters / 100 kB | code | API |
@@ -115,7 +120,21 @@ Where the "too large" messages came from: the API's upload handler (multer, 25 M
 
 How a file is read: `POST /extract` reads it page by page in a child process, with no model call (`agents/cascade.py`, supervised by `read_file_pages` in `agents/service.py`). Each PDF page takes the first route that reads it with enough confidence: the text layer (pypdfium2, route `local`); the layout engine EdgeParse for pages with headings, tables, columns or formulas when `DOC_ENGINE=deep` (the default; `layout`); local OCR with RapidOCR for pages without a usable text layer (`ocr`); otherwise the page is marked `weak` and the model reads its picture (`model`). Confidence comes from the amount of text, the share of unreadable marks, how much of the page is pictures, the density of maths symbols and the OCR engine's own confidence. Devanagari is never read locally (local OCR measured a character error rate of 0.50 on our fixtures). "Read every page with the model (uses more of your allowance)" sends every PDF page to the model; it is off by default. A page that takes longer than `PAGE_SECONDS` (30) or ends the reader (a crash, or more than `EXTRACT_MEMORY_MB`) is recorded as `failed` with its reason, and reading carries on after it; `EXTRACT_SECONDS` (300) bounds one upload, and pages not reached are failed with that reason. Per-page results (route, confidence, reason, headings) are kept in `materials`; "Try again" reads only the failed pages again. Each upload logs and stores its pages per route (`coverage.routes`). PPTX: speaker notes and tables through MarkItDown (python-pptx); a slide of pictures only is read by local OCR. Headings from the layout engine split the parts for notes and, when there are three or more, become the outline (mind map). The engines were chosen by measurement on code-made fixtures only (`.claude/plan/BAKEOFF.md`); correct reading of every file is not guaranteed.
 
-Model calls for a 100-page file with a text layer (about 2,500 characters a page, stand-in test): 5 for notes on 25 parts, 3 for summary, questions and the second check, 1 for syllabus tags: 9. A 100-page scan would need 7 more for reading, so the learner is asked to choose chapters first.
+Model calls per file type and size. Counted with stand-in agents (`server/tests/ingest.test.mjs`) for 20 and 100 text pages; the other rows are computed by `estimateCalls` in `ingest.js`, which decides the call cap, and were not counted on a run. A row with "reading" assumes every page needs the model; local OCR pages need none.
+
+| File | Size | Reading | Summary and questions | Second check | Tags (with a syllabus) | Total |
+|---|---|---|---|---|---|---|
+| PDF with a text layer | 20 pages | 0 | 1 | 1 | 1 | 3 (counted) |
+| PDF with a text layer | 100 pages | 0 | 3 | 1 | 1 | 5 (counted) |
+| PDF with a text layer | 300 pages | 0 | 7 | 1 | 1 | 9 |
+| Scanned PDF read by local OCR | 20 pages | 0 | 1 | 1 | 1 | 3 |
+| Scanned PDF the model must read | 20 pages | 2 | 1 | 1 | 1 | 5 |
+| Scanned PDF the model must read | 100 pages | 7 | 3 | 1 | 1 | 12 |
+| Word, PowerPoint, Excel or CSV, about 2,500 characters a unit | 20 units | 0 | 1 | 1 | 1 | 3 |
+| Plain text or Markdown | 50,000 characters | 0 | 1 | 1 | 1 | 3 |
+| Plain text or Markdown | 500,000 characters | 0 | 5 | 1 | 1 | 7 |
+
+Before this change a 100-page text PDF took 9 calls (5 for notes, 3 inside `/summarise`, 1 for tags) and 20 pages took 4.
 
 Docling was measured and not chosen (see `.claude/plan/BAKEOFF.md`).
 

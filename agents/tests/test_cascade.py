@@ -127,3 +127,56 @@ class Slides(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Spreadsheets(unittest.TestCase):
+    def book(self, folder, sheets=2, rows=3, cols=3, name="book.xlsx", macro=False):
+        from openpyxl import Workbook
+        wb = Workbook(); wb.remove(wb.active)
+        for s in range(sheets):
+            ws = wb.create_sheet(f"Unit {s + 1}")
+            ws.append([f"Head {c}" for c in range(cols)])
+            for r in range(rows - 1):
+                ws.append([r * c for c in range(cols)])
+        ws["A2"] = "=1+1"                           # a formula: only its stored value is read, and here none is stored
+        path = os.path.join(folder, name); wb.save(path)
+        if macro:
+            import zipfile
+            with zipfile.ZipFile(path, "a") as z:
+                z.writestr("xl/vbaProject.bin", b"macro")
+        return path
+
+    def test_one_sheet_per_unit_as_a_table(self):
+        with tempfile.TemporaryDirectory() as f:
+            r = read(self.book(f), ext="xlsx")
+        self.assertEqual((r["unit"], len(r["pages"])), ("sheet", 2))
+        self.assertTrue(r["pages"][0]["text"].startswith("## Unit 1\n\n| Head 0 | Head 1 | Head 2 |\n| --- | --- | --- |"))
+        self.assertNotIn("=1+1", r["pages"][1]["text"])
+
+    def test_limits_of_20_sheets_2000_rows_and_50_columns(self):
+        with tempfile.TemporaryDirectory() as f:
+            r = read(self.book(f, sheets=21, rows=2005, cols=55), ext="xlsx")
+        self.assertEqual(len(r["pages"]), 20)
+        body = r["pages"][0]["text"].splitlines()
+        self.assertEqual(len(body) - 2, 2001)                 # the heading line and its blank, then 2,000 rows and the rule under the first
+        self.assertEqual(body[2].count("|") - 1, 50)
+
+    def test_a_workbook_with_macros_is_refused(self):
+        with tempfile.TemporaryDirectory() as f:
+            with self.assertRaises(Exception) as e:
+                read(self.book(f, macro=True), ext="xlsx")
+        self.assertIn("macros", str(getattr(e.exception, "detail", e.exception)))
+
+    def test_a_zip_bomb_workbook_is_refused_like_other_office_files(self):
+        with tempfile.TemporaryDirectory() as f:
+            with self.assertRaises(Exception) as e:
+                read(self.book(f, sheets=3, rows=2000, cols=50), ext="xlsx", MAX_UNZIPPED_MB="1")
+        self.assertIn("expands to more than", str(getattr(e.exception, "detail", e.exception)))
+
+    def test_csv_is_one_sheet(self):
+        with tempfile.TemporaryDirectory() as f:
+            path = os.path.join(f, "marks.csv")
+            with open(path, "w", encoding="utf-8") as out:
+                out.write("Topic,Marks\nOptics,12\nWaves,8\n")
+            r = read(path, ext="csv")
+        self.assertEqual(r["unit"], "sheet"); self.assertIn("| Optics | 12 |", r["pages"][0]["text"])
