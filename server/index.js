@@ -5,7 +5,7 @@ import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript }
 import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./fsrs.js"; import { ruleFor, scoreTest } from "./exams.js"; import { confidenceSummary, isLevel } from "./confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./security.js";
-import { MongoStore } from "./ratestore.js"; import { withSources } from "./evidence.js"; import { interleaveTopics } from "./order.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
+import { MongoStore } from "./ratestore.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./evidence.js"; import { interleaveTopics } from "./order.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
 const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, chaptersOf, estimateCalls, groups, inChapters, partsOf, videoLink, transcriptProblem } from "./ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./syllabus.js"; import { analyse, unitsByName } from "./analyst.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
@@ -76,7 +76,7 @@ const s3 = S3_BUCKET ? new S3Client({ region: process.env.AWS_REGION || "ap-sout
 
 const User = mongoose.model("User", new mongoose.Schema({ email: { type: String, unique: true, required: true, lowercase: true, trim: true }, hash: String,
   emailVerified: { type: Boolean, default: false }, tokenVersion: { type: Number, default: 0 }, // emailVerified: set only when Google has confirmed the address
-  name: String, examDate: Date, exam: String, selfRatings: Array, planSettings: Object, language: { type: String, default: "English" }, plan: Object, timezone: String, reflections: [{ text: String, at: { type: Date, default: Date.now } }] }));
+  name: String, examDate: Date, exam: String, selfRatings: Array, planSettings: Object, language: { type: String, default: "English" }, plan: Object, timezone: String, rolloverHour: Number, stopHour: Number, reflections: [{ text: String, at: { type: Date, default: Date.now } }] }));
 const Deck = mongoose.model("Deck", new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
   outline: Array, mcqs: Array, status: String, fileKey: String, coverage: Object, ext: String, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, solver: Object, tree: Array, prequestions: Array,
   cards: [{ topic: String, q: String, a: String, topicId: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
@@ -146,7 +146,7 @@ const readAnswers = async uid => { const rows = await Attempt.find({ user: uid }
 const COOKIE = "ff_session", WEEK = 7 * 86400, now_s = () => Math.floor(Date.now() / 1000);
 const COOKIE_OPTIONS = { httpOnly: true, sameSite: "strict", secure: prod, path: "/" };
 const sign = (id, v, st) => jwt.sign({ uid: String(id), v: v || 0, st: st || now_s() }, SECRET, { algorithm: "HS256", expiresIn: WEEK });
-const profile = u => ({ email: u.email, name: u.name, examDate: u.examDate, exam: u.exam, language: u.language, timezone: u.timezone, hasPassword: !!u.hash, scoring: (({ id, label, line, provisional, note }) => ({ id, label, line, provisional, note }))(ruleFor(u.exam)) });
+const profile = u => ({ email: u.email, name: u.name, examDate: u.examDate, exam: u.exam, language: u.language, timezone: u.timezone, rolloverHour: u.rolloverHour ?? DEFAULT_ROLLOVER, stopHour: u.stopHour ?? DEFAULT_STOP, hasPassword: !!u.hash, scoring: (({ id, label, line, provisional, note }) => ({ id, label, line, provisional, note }))(ruleFor(u.exam)) });
 const issue = (res, u, st) => { const t = sign(u.id, u.tokenVersion, st); res.cookie(COOKIE, t, { ...COOKIE_OPTIONS, maxAge: WEEK * 1000 }); return { token: t, user: profile(u) }; };
 async function who(raw) { const p = jwt.verify(String(raw || ""), SECRET, { algorithms: ["HS256"] });
   const u = oid(p.uid) ? await User.findById(p.uid).select("tokenVersion").lean() : null;
@@ -163,7 +163,8 @@ const auth = async (req, res, next) => {
   } catch (e) { if (!["JsonWebTokenError", "TokenExpiredError", "NotBeforeError"].includes(e.name) && e.message !== "revoked") throw e; if (req.viaCookie) res.clearCookie(COOKIE, COOKIE_OPTIONS); return res.status(401).json({ error: "Sign in to continue." }); }
   next(); };
 const guard = [auth, perUser];
-const localDate = tz => { try { return new Intl.DateTimeFormat("en-CA", { timeZone: tz || "Asia/Kolkata" }).format(new Date()); } catch { return new Date().toISOString().slice(0, 10); } };
+// The study date: the learner's calendar date, except that the hours before their rollover hour still belong to the day before.
+const localDate = (me, now = Date.now()) => studyDate(now, me?.timezone, me?.rolloverHour);
 const cleanTopics = list => (Array.isArray(list) ? list : []).slice(0, 50).filter(t => t && typeof t === "object").map(t => { const total = Math.min(200, Math.max(1, Math.floor(+t.total || 0))), correct = Math.min(total, Math.max(0, Math.floor(+t.correct || 0))), cw = Math.min(total, Math.max(0, Math.floor(+t.confidentWrong || 0)));
   return { topic: plain(t.topic, 120), correct, total, confidentWrong: cw }; }).filter(t => t.topic);
 // A message written for the learner. Any other error is logged and the learner sees a general one, so database or library text never reaches the screen.
@@ -205,7 +206,7 @@ const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDa
 const starterPlan = (me, decks) => {
   const count = new Map(); decks.forEach(k => k.cards.forEach(c => count.set(c.topic, (count.get(c.topic) || 0) + 1)));
   const topics = [...count.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]); if (!topics.length || !me.examDate) return null;
-  const today = localDate(me.timezone), last = me.examDate.toISOString().slice(0, 10), days = []; let t = 0;
+  const today = localDate(me), last = me.examDate.toISOString().slice(0, 10), days = []; let t = 0;
   for (let i = 0; i < 60 && addDays(today, i) <= last; i++) { const date = addDays(today, i), left = Math.round((new Date(last) - new Date(date)) / 864e5);
     if (i % 7 === 6 && left > 2) { days.push({ date, minutes: 0, rest: true, tasks: [] }); continue; }
     const tasks = left <= 2 ? [{ topic: topics[0], kind: "read", minutes: 20, reason: "The last days are for reading, not new questions." }, { topic: topics[topics.length - 1], kind: "read", minutes: 20, reason: "A last read of your other main topic." }]
@@ -242,12 +243,12 @@ async function draft(me, input = {}) {
   const topics = syllabus === "material" || syllabus === "none" ? materialTopics(await Deck.find({ user: me._id, status: "ready" })) : loadSyllabus(syllabus).units;
   const deadline = input.deadline || me.examDate; if (!deadline) return null;
   const mastery = masteryFrom(topics, masteryRows((await analysisFor(me, syllabus)).topics), Object.fromEntries(me.selfRatings || []));
-  return buildPlan(topics, mastery, new Date(), deadline, { timezone, studied: Object.fromEntries(input.studied || []), ...(input.hoursPerDay && { hoursPerDay: input.hoursPerDay }), ...(input.hoursPerTopic && { hoursPerTopic: input.hoursPerTopic }) });
+  return buildPlan(topics, mastery, new Date(), deadline, { timezone, startDate: localDate(me), studied: Object.fromEntries(input.studied || []), ...(input.hoursPerDay && { hoursPerDay: input.hoursPerDay }), ...(input.hoursPerTopic && { hoursPerTopic: input.hoursPerTopic }) });
 }
 // A plan made again from what remains. Days marked complete count as studied; a change the learner made to today or a later day is kept;
 // an earlier day that was not completed is simply planned again, so nothing is ever shown as overdue.
 async function replan(me, input) {
-  const today = localDate(me.timezone), old = me.plan?.source === "planner" ? me.plan : null, studied = new Map(input.studied || []);
+  const today = localDate(me), old = me.plan?.source === "planner" ? me.plan : null, studied = new Map(input.studied || []);
   for (const d of old?.days || []) if (d.status === "done" && d.date < today) for (const t of d.tasks || []) if (t.topicId) studied.set(t.topicId, (studied.get(t.topicId) || 0) + t.minutes);
   const next = { ...input, studied: [...studied] }, out = await draft(me, next); if (!out) return null;
   const changed = new Map((old?.days || []).filter(d => d.status && d.date >= today).map(d => [d.date, d]));
@@ -266,7 +267,7 @@ async function studyNote(me, topics, retrying) {
   } catch (e) { console.warn("study note not written:", e.message); return undefined; }
 }
 async function currentPlan(me) {
-  if (me?.plan?.source !== "planner" || me.plan.builtOn >= localDate(me.timezone)) return;
+  if (me?.plan?.source !== "planner" || me.plan.builtOn >= localDate(me)) return;
   const next = await replan(me, me.plan.input || {}); if (!next) return;
   Object.assign(next, { note: me.plan.note, weakTopics: me.plan.weakTopics || [] }); // no deadline left to plan towards: the stored plan stays
   me.plan = next; await me.save();
@@ -280,7 +281,6 @@ const refreshStarter = async (uid, { force = false } = {}) => { const me = await
 // 1. Sign in and set exam date
 const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null, DUMMY = bcrypt.hashSync(crypto.randomBytes(12).toString("hex"), COST);
 const EXAMS = ["University semester", "GATE", "JEE", "NEET", "Other"], LANGS = ["English", "Hindi", "Telugu"];
-const validZone = z => { try { new Intl.DateTimeFormat("en", { timeZone: z }); return true; } catch { return false; } };
 app.post("/api/auth/register", registerByIp, async (q, r) => {
   const email = normEmail(q.body.email), password = q.body.password, name = plain(q.body.name, 80) || undefined;
   if (!validEmail(email)) return r.status(400).json({ error: "Enter a valid email address." });
@@ -305,15 +305,18 @@ app.post("/api/auth/google", signInByIp, async (q, r) => {
   r.json(issue(r, u)); });
 app.post("/api/auth/logout", auth, async (q, r) => { await User.findByIdAndUpdate(q.uid, { $inc: { tokenVersion: 1 } }); r.clearCookie(COOKIE, COOKIE_OPTIONS);
   io.in(q.uid).disconnectSockets(true); r.json({ ok: true }); }); // signs this account out on every device, and closes its open connections
-app.patch("/api/me", guard, async (q, r) => { const { examDate, exam, language, timezone } = q.body;
-  const today = new Date(); today.setUTCHours(0, 0, 0, 0); let d = null;
+app.patch("/api/me", guard, async (q, r) => { const { examDate, exam, language, timezone, rolloverHour, stopHour } = q.body;
+  // "Today" is the learner's calendar date, not the server's: at 01:45 in India the server's UTC date is still yesterday.
+  const zone = validZone(timezone) ? timezone : (await User.findById(q.uid).select("timezone").lean())?.timezone, today = new Date(calendarDate(Date.now(), zone) + "T00:00:00Z"); let d = null;
   if (examDate !== undefined && examDate !== "") { d = isoDate(examDate); if (!d) return r.status(400).json({ error: "Enter the exam date as a real day (year, month, day)." });
     if (d < today) return r.status(400).json({ error: "Choose an exam date that is today or later." }); if (d - today > 1830 * 864e5) return r.status(400).json({ error: "Choose an exam date within the next five years." }); }
   if (exam !== undefined && !EXAMS.includes(exam)) return r.status(400).json({ error: "Choose one of the listed exams." });
   if (language !== undefined && !LANGS.includes(language)) return r.status(400).json({ error: "Choose English, Hindi or Telugu." });
   if (timezone !== undefined && !(typeof timezone === "string" && timezone.length <= 60 && validZone(timezone))) return r.status(400).json({ error: "That time zone could not be read." });
+  if (rolloverHour !== undefined && !(Number.isInteger(rolloverHour) && rolloverHour >= 0 && rolloverHour <= 12)) return r.status(400).json({ error: "Choose a start of the study day between 00:00 and 12:00." });
+  if (stopHour !== undefined && !(Number.isInteger(stopHour) && stopHour >= 19 && stopHour <= 23)) return r.status(400).json({ error: "Choose a stop time between 19:00 and 23:00." });
   const before = d ? await User.findById(q.uid).select("examDate plan.source").lean() : null, changed = !!d && (!before?.examDate || +before.examDate !== +d);
-  const set = { ...(d && { examDate: d }), ...(exam && { exam }), ...(language && { language }), ...(timezone && { timezone }) };
+  const set = { ...(d && { examDate: d }), ...(exam && { exam }), ...(language && { language }), ...(timezone && { timezone }), ...(rolloverHour !== undefined && { rolloverHour }), ...(stopHour !== undefined && { stopHour }) };
   const u = await User.findByIdAndUpdate(q.uid, set, { returnDocument: "after" }); if (!u) return r.sendStatus(401);
   const planReset = changed && !!before?.examDate && before.plan?.source !== undefined && (await refreshStarter(q.uid, { force: true })); if (changed && !planReset) await refreshStarter(q.uid);
   r.json({ ...issue(r, u, q.st), planReset }); }); // planReset: the exam date moved, so the timetable was rebuilt for the new date
@@ -533,10 +536,12 @@ app.get("/api/decks", guard, async (q, r) => r.json(await Deck.find({ user: q.ui
 
 // 7. Daily plan; 8. review and mock test
 const DUE_SHOWN = 40; // one day's worth: a long absence must not turn into a pile
-app.get("/api/today", guard, async (q, r) => { const me = await User.findById(q.uid); await currentPlan(me); const d = localDate(me.timezone);
-  const due = (await Deck.find({ user: q.uid, status: "ready" })).flatMap(k => k.cards.filter(c => c.due <= new Date()).map(c => ({ deck: k.id, id: c.id, q: c.q, a: c.a, topic: c.topic, src: c.src, at: +c.due })))
+app.get("/api/today", guard, async (q, r) => { const me = await User.findById(q.uid); await currentPlan(me);
+  const view = todayView({ examDate: me.examDate, timezone: me.timezone, rollover: me.rolloverHour, stop: me.stopHour }), d = view.studyDate;
+  const due = !view.newTasks ? [] : (await Deck.find({ user: q.uid, status: "ready" })).flatMap(k => k.cards.filter(c => c.due <= new Date()).map(c => ({ deck: k.id, id: c.id, q: c.q, a: c.a, topic: c.topic, src: c.src, at: +c.due })))
     .sort((a, b) => a.at - b.at).slice(0, DUE_SHOWN).map(({ at, ...c }) => c);
-  r.json({ day: me.plan?.days?.find(x => x.date === d) || null, due, source: me.plan?.source || null, feasibility: me.plan?.feasibility || null }); });
+  // After the stop time no new tasks are offered: the plan day is withheld, and the screen says to stop.
+  r.json({ day: view.newTasks ? me.plan?.days?.find(x => x.date === d) || null : null, due, source: me.plan?.source || null, feasibility: me.plan?.feasibility || null, view }); });
 app.post("/api/review", guard, async (q, r) => { const { deck, card, grade, certainty = 0 } = q.body; // grade 0 again, 1 hard, 2 good, 3 easy
   if (!oid(deck) || !oid(card) || !validGrade(grade) || ![0, 1, 2, 3].includes(certainty)) return r.status(400).json({ error: "That review could not be read." });
   const id = str(q.body.id, 80), release = claim("review", q.uid, id && `${card}:${id}`); // a double click, or a queued repeat, is one review
@@ -664,7 +669,7 @@ app.get("/api/plan/feasibility", guard, async (q, r) => { const me = await User.
 // A short exchange between two agents about the computed plan. It reads the plan and the figures and writes nothing back.
 app.post("/api/plan/explain", modelByIp, guard, explainLimit, async (q, r) => {
   const me = await User.findById(q.uid); await currentPlan(me);
-  const today = localDate(me.timezone), days = me.plan?.source === "planner" ? me.plan.days.filter(d => d.date >= today).slice(0, 7) : [];
+  const today = localDate(me), days = me.plan?.source === "planner" ? me.plan.days.filter(d => d.date >= today).slice(0, 7) : [];
   if (!days.length) return r.status(400).json({ error: "Build your plan first, then ask for it to be explained." });
   try {
     const found = await analysisFor(me, syllabusOf(me));
@@ -677,7 +682,7 @@ app.post("/api/plan/explain", modelByIp, guard, explainLimit, async (q, r) => {
   } catch (e) { r.status(e instanceof UserError ? 502 : 500).json({ error: shown(e, "The plan could not be explained. Try again.") }); }
 });
 app.patch("/api/plan/day", guard, async (q, r) => { const me = await User.findById(q.uid);
-  try { me.plan = changeDay(me.plan, { date: str(q.body.date, 10), action: str(q.body.action, 12), today: localDate(me.timezone), examDate: me.examDate?.toISOString().slice(0, 10) }); }
+  try { me.plan = changeDay(me.plan, { date: str(q.body.date, 10), action: str(q.body.action, 12), today: localDate(me), examDate: me.examDate?.toISOString().slice(0, 10) }); }
   catch (e) { if (e instanceof PlanError) return r.status(400).json({ error: e.message }); throw e; }
   me.markModified("plan"); await me.save(); r.json(me.plan); });
 

@@ -32,7 +32,10 @@ export default function Landing({ onDone }) {
   useEffect(() => { document.title = "FocusFlow: a study coach for Indian exams"; }, []);
   async function finish(path, json) {
     setBusy(true); setErr("");
-    try { const d = await api(path, { method: "POST", json }); session.set(d.user); onDone(); }
+    try { const d = await api(path, { method: "POST", json }); session.set(d.user);
+      // The browser's time zone is saved at sign-in, so "today" is the learner's own day. A failure here leaves the saved zone, or India.
+      const zone = tz(); if (zone && zone !== d.user.timezone) api("/me", { method: "PATCH", json: { timezone: zone } }).then(x => session.set(x.user), () => {});
+      onDone(); }
     catch (e) { setErr(e.message); setBusy(false); }
   }
   useEffect(() => { if (!gid) return; let stop; const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true;
