@@ -23,7 +23,7 @@ def good_material(text, topics=None):
     return {"summary": "S", "outline": [], "cards": [{"topic": "T", "q": "Q", "a": "A", "extra": "x"}], "mcqs": [], "covered": 1, "total": 1}
 service.crew_run = lambda m, job=None: service.safety.clean_material(good_material(m.text))
 """
-PROD = {"NODE_ENV": "production", "AGENTS_TOKEN": "test-agents-token-12345"}
+PROD = {"NODE_ENV": "production", "AGENTS_TOKEN": "test-agents-token-12345", "GEMINI_API_KEY": "test-placeholder-key"}
 H = {"x-agents-token": "test-agents-token-12345"}
 
 
