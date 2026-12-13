@@ -4,7 +4,7 @@ const seen = []; let status = { status: "running" }, answer = { code: 200, cost:
 const fake = http.createServer((q, r) => { seen.push({ url: q.url, job: q.headers["x-job-id"], token: q.headers["x-agents-token"] });
   const send = (code, body, headers = {}) => { r.writeHead(code, { "content-type": "application/json", ...headers }); r.end(JSON.stringify(body)); };
   if (q.url.startsWith("/jobs/")) return send(200, status);
-  setTimeout(() => send(answer.code, answer.code === 200 ? { ok: 1 } : { detail: "It failed." }, { "x-agent-call": JSON.stringify(answer.cost) }), 120); });
+  setTimeout(() => send(answer.code, answer.code === 200 ? { ok: 1 } : { detail: "It failed." }, { "x-agent-call": JSON.stringify(answer.cost), ...(answer.limit && { "x-agent-limit": answer.limit }) }), 120); });
 let agents, AgentCall; const rows = [];
 before(async () => { await new Promise(r => fake.listen(0, "127.0.0.1", r));
   Object.assign(process.env, { FOCUSFLOW_TEST: "1", JWT_SECRET: "test-secret-".repeat(4), AGENTS_TOKEN: "test-agents-token-12345", AGENTS_URL: `http://127.0.0.1:${fake.address().port}`, AGENTS_POLL_MS: "20" });
@@ -41,11 +41,29 @@ test("the same request again is answered from the stored result, with no call an
   assert.equal(seen.filter(x => x.url === "/summarise").length, sent + 2);
 });
 
-test("a failed job is not kept, and the day's limit stops the next one", async () => {
+test("a failed job is not kept and does not use the allowance; completed calls do, and the attempts cap stops abuse", async () => {
   answer = { code: 502, cost: { calls: 60 } };
   await assert.rejects(agents("/summarise", { text: "three" }, { uid: "u5" }), /It failed/);
   assert.equal(rows.at(-1).output, undefined);
+  answer = { code: 200, cost: { calls: 1 } }; // the failure above does not count towards the 60 completed calls
+  assert.deepEqual(await agents("/summarise", { text: "four" }, { uid: "u5" }), { ok: 1 });
+  rows.push({ user: "u5", ok: true, calls: 59, cached: false }); // 60 completed today
   const sent = seen.filter(x => x.url === "/summarise").length;
-  await assert.rejects(agents("/summarise", { text: "three" }, { uid: "u5" }), /today's limit/);
+  const e = await agents("/summarise", { text: "five" }, { uid: "u5" }).catch(x => x);
+  assert.match(e.message, /Today's allowance for the study agents is used up/); assert.equal(e.by, "ours"); assert.ok(e.resetAt > new Date());
   assert.equal(seen.filter(x => x.url === "/summarise").length, sent);
+  assert.equal(rows.at(-1).limit, "ours");
+  rows.push(...Array.from({ length: 3 }, () => ({ user: "u6", ok: false, calls: 60, cached: false }))); // 180 failed attempts, none completed
+  await assert.rejects(agents("/summarise", { text: "six" }, { uid: "u6" }), /allowance/);
+});
+
+test("Gemini's per-day quota pauses with Gemini's reset time, and is recorded as Gemini's", async () => {
+  answer = { code: 429, cost: { calls: 1 }, limit: "gemini-day" };
+  const e = await agents("/summarise", { text: "seven" }, { uid: "u7" }).catch(x => x);
+  assert.equal(e.by, "gemini"); assert.match(e.message, /Gemini's daily allowance is used up/);
+  const pacific = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Los_Angeles", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(e.resetAt);
+  assert.equal(pacific, "00:00"); assert.equal(rows.at(-1).limit, "gemini-day");
+  answer = { code: 429, cost: { calls: 5 }, limit: "gemini-rate" }; // refused for now: an ordinary failure, with its cause recorded
+  const f = await agents("/summarise", { text: "eight" }, { uid: "u7" }).catch(x => x);
+  assert.equal(f.by, undefined); assert.equal(rows.at(-1).limit, "gemini-rate");
 });

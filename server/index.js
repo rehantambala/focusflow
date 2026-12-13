@@ -5,7 +5,7 @@ import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript }
 import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./fsrs.js"; import { ruleFor, scoreTest } from "./exams.js"; import { confidenceSummary, isLevel } from "./confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./security.js";
-import { MongoStore } from "./ratestore.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./evidence.js"; import { interleaveTopics } from "./order.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
+import { MongoStore } from "./ratestore.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./evidence.js"; import { interleaveTopics } from "./order.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
 const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, chaptersOf, estimateCalls, groups, inChapters, partsOf, videoLink, transcriptProblem } from "./ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./syllabus.js"; import { analyse, unitsByName } from "./analyst.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
@@ -78,7 +78,7 @@ const User = mongoose.model("User", new mongoose.Schema({ email: { type: String,
   emailVerified: { type: Boolean, default: false }, tokenVersion: { type: Number, default: 0 }, // emailVerified: set only when Google has confirmed the address
   name: String, examDate: Date, exam: String, selfRatings: Array, planSettings: Object, language: { type: String, default: "English" }, plan: Object, timezone: String, rolloverHour: Number, stopHour: Number, reflections: [{ text: String, at: { type: Date, default: Date.now } }] }));
 const Deck = mongoose.model("Deck", new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
-  outline: Array, mcqs: Array, status: String, fileKey: String, coverage: Object, ext: String, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, solver: Object, tree: Array, prequestions: Array,
+  outline: Array, mcqs: Array, status: String, pausedUntil: Date, pausedBy: String, fileKey: String, coverage: Object, ext: String, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, solver: Object, tree: Array, prequestions: Array,
   cards: [{ topic: String, q: String, a: String, topicId: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
     due: { type: Date, default: Date.now }, recheck: Date, memory: Object, src: Object, lastReview: String }] }));
 // The text of one uploaded file, page by page, with the route each page took: "local" (read from the file), "model" or "failed".
@@ -103,7 +103,7 @@ const Attempt = mongoose.model("Attempt", new mongoose.Schema({ user: mongoose.T
 const Score = mongoose.model("Score", new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, rule: String, exam: String, marks: Number, penalty: Number, net: Number, maxMarks: Number,
   correct: Number, wrong: Number, unattempted: Number, seconds: Number, planned: { type: Boolean, default: false }, at: { type: Date, default: Date.now } }));
 // What each job sent to the agents cost: model calls, retries, and whether the fallback model was used.
-const agentCallSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, job: String, route: String, ok: Boolean, calls: Number, retries: Number, fallback: Boolean, model: String, ms: Number, status: Number,
+const agentCallSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, job: String, route: String, ok: Boolean, calls: Number, retries: Number, fallback: Boolean, model: String, ms: Number, status: Number, limit: String,
   hash: String, deck: String, cached: Boolean, output: Object, at: { type: Date, default: Date.now } });
 agentCallSchema.index({ at: 1 }, { expireAfterSeconds: 90 * 86400 }); // kept for 90 days
 const AgentCall = mongoose.model("AgentCall", agentCallSchema); // hash and output: the same material is not sent to the model twice; deck: what each upload cost
@@ -169,6 +169,8 @@ const cleanTopics = list => (Array.isArray(list) ? list : []).slice(0, 50).filte
   return { topic: plain(t.topic, 120), correct, total, confidentWrong: cw }; }).filter(t => t.topic);
 // A message written for the learner. Any other error is logged and the learner sees a general one, so database or library text never reaches the screen.
 class UserError extends Error {}
+// A job stopped by a daily allowance: ours (AGENTS_DAILY_CALLS) or Gemini's. The file is kept and read again after resetAt.
+class LimitError extends UserError { constructor(message, by, resetAt) { super(message); this.by = by; this.resetAt = resetAt; } }
 const shown = (e, fallback) => { if (e instanceof UserError) return e.message; console.error(fallback, e); return fallback; };
 // While a job runs, the agents are asked whether they are waiting to try the model again, so that the person can be told.
 const POLL_MS = +process.env.AGENTS_POLL_MS || 1000, agentHeaders = () => (AGENTS_TOKEN ? { "x-agents-token": AGENTS_TOKEN } : {});
@@ -177,25 +179,35 @@ const watchJob = (job, retrying, progress) => { let seen = 0, at = 0, done = fal
     if (!done && s.status === "retrying" && s.attempt !== seen) { seen = s.attempt; retrying?.({ attempt: s.attempt, of: s.of }); }
     if (!done && s.page && s.page !== at) { at = s.page; progress?.({ page: s.page, of: s.pages }); } } catch { /* the job's own answer reports failures */ } }, POLL_MS);
   return () => { done = true; clearInterval(timer); }; };
-// Model calls one account may cause in 24 hours (an upload is three, a mock test one for its note; retries count). Jobs already running can pass it slightly.
-const DAILY_CALLS = whole(process.env.AGENTS_DAILY_CALLS, 1, 100000, 60);
+// Model calls one account may complete in its calendar day (an upload is three, a mock test one for its note). Only completed calls count;
+// a separate, larger cap on attempts (failures included) guards against abuse. Both reset at midnight in the learner's time zone. Jobs already running can pass them slightly.
+const DAILY_CALLS = whole(process.env.AGENTS_DAILY_CALLS, 1, 100000, 60), DAILY_ATTEMPTS = whole(process.env.AGENTS_DAILY_ATTEMPTS, 1, 1000000, DAILY_CALLS * 3);
+const GEMINI_ZONE = "America/Los_Angeles"; // Gemini's per-day quotas reset at midnight Pacific time
+async function allowance(uid, zone) {
+  if (zone === undefined && oid(String(uid))) zone = (await User.findById(uid).select("timezone").lean())?.timezone;
+  const { start, reset } = dayBounds(Date.now(), zone), rows = await AgentCall.find({ user: uid, cached: mongoose.trusted({ $ne: true }), at: mongoose.trusted({ $gte: new Date(start) }) }).select("calls ok").lean();
+  const used = rows.reduce((n, x) => n + (x.ok ? x.calls || 0 : 0), 0), tried = rows.reduce((n, x) => n + (x.calls || 0), 0);
+  return { used, total: DAILY_CALLS, left: Math.max(0, DAILY_CALLS - used), tried, attempts: DAILY_ATTEMPTS, resetAt: new Date(reset) };
+}
+const PAUSED = "Paused: today's allowance for the study agents is used up. This file will be retried after it resets.";
 // raw: the file itself is the body; such answers are large and are not kept. free: no model call, so no limit and no record.
 const agents = async (path, body, { uid, retrying, deck, progress, raw, free } = {}) => {
   // The same request from the same person is answered from the stored result: no call, and nothing counted against the day.
   const hash = crypto.createHash("sha256").update(path + "\n" + JSON.stringify(body)).digest("hex");
   const hit = raw ? null : await AgentCall.findOne({ user: uid, hash, ok: true, cached: false }).sort({ at: -1 }).lean();
   if (hit?.output) { await AgentCall.create({ user: uid, job: crypto.randomUUID(), route: path, ok: true, calls: 0, retries: 0, fallback: false, model: hit.model, ms: 0, hash, deck, cached: true }); return structuredClone(hit.output); }
-  const spent = (await AgentCall.find({ user: uid, at: mongoose.trusted({ $gt: new Date(Date.now() - 864e5) }) }).select("calls").lean()).reduce((n, x) => n + (x.calls || 0), 0);
-  if (!free && spent >= DAILY_CALLS) await AgentCall.create({ user: uid, route: path, ok: false, calls: 0, status: 429, deck }).catch(() => {});
-  if (!free && spent >= DAILY_CALLS) throw new UserError("You have reached today's limit for work by the study agents. Try again tomorrow.");
+  if (!free) { const a = await allowance(uid);
+    if (a.used >= a.total || a.tried >= a.attempts) { await AgentCall.create({ user: uid, route: path, ok: false, calls: 0, status: 429, limit: "ours", deck }).catch(() => {});
+      throw new LimitError("Today's allowance for the study agents is used up. Reviews, your plan and tests already made still work.", "ours", a.resetAt); } }
   let r, output; const job = crypto.randomUUID(), began = Date.now(), stop = (retrying || progress) && watchJob(job, retrying, progress);
   const record = () => { if (free) return; let cost = {}; try { cost = JSON.parse(r?.headers.get("x-agent-call") || "{}"); } catch { /* recorded without the figures */ }
-    return AgentCall.create({ user: uid, job, route: path, ok: !!output, calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ms: Date.now() - began, hash, deck, cached: false, status: r?.status, output: raw ? undefined : output }).catch(e => console.error("agent call not recorded:", e.message)); };
+    return AgentCall.create({ user: uid, job, route: path, ok: !!output, calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ms: Date.now() - began, hash, deck, cached: false, status: r?.status, ...((r?.headers.get("x-agent-limit") || cost.limit) && { limit: r.headers.get("x-agent-limit") || cost.limit }), output: raw ? undefined : output }).catch(e => console.error("agent call not recorded:", e.message)); };
   try {
     try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": raw ? "application/octet-stream" : "application/json", "x-job-id": job, ...agentHeaders() }, body: raw || JSON.stringify(body), signal: AbortSignal.timeout(180000) }); }
     catch (e) { throw new UserError(e.name === "TimeoutError" ? "The agents service took too long to answer. Try again." : "The agents service could not be reached. Start it, then check AGENTS_URL."); }
     finally { stop?.(); }
     if (r.status === 401) throw new UserError("The agents service refused the request. Check that AGENTS_TOKEN is the same in the API and the agents service.");
+    if (r.status === 429 && r.headers.get("x-agent-limit") === "gemini-day") throw new LimitError("Gemini's daily allowance is used up. Reviews, your plan and tests already made still work.", "gemini", new Date(dayBounds(Date.now(), GEMINI_ZONE).reset));
     if (!r.ok) { const d = (await r.json().catch(() => ({}))).detail; throw new UserError(typeof d === "string" ? d : `The agents service refused the request (${r.status}).`); }
     return (output = await r.json());
   } finally { record(); } };
@@ -409,7 +421,7 @@ async function notesFor(me, deck, chunks, job) {
         notes.set(keys[row.id], row.notes);
         await ChunkNote.updateOne({ user: me._id, hash: keys[row.id] }, { $set: { notes: row.notes, deck: deck.id } }, { upsert: true });
       }
-    } catch (e) { last = e; failures++; console.warn("notes not written:", e.message); }
+    } catch (e) { if (e instanceof LimitError) throw e; last = e; failures++; console.warn("notes not written:", e.message); }
   }
   const written = keys.map(k => notes.get(k)).filter(Boolean);
   if (!written.length) throw last || new UserError("No notes could be written from that file. Try again.");
@@ -440,6 +452,30 @@ async function studyFile(me, deck, { unit, pages, total, buffer }, job) {
   Object.assign(deck, { solver: out.solver, summary: out.summary, outline: out.outline, tree: out.tree, prequestions: out.prequestions, mcqs: withSources(out.mcqs, pages, source), cards: await tagCards(me, withSources(out.cards, pages, source), job.meta), status: "ready", coverage, chapters: [] });
   await deck.save(); await refreshStarter(me.id || String(me._id)).catch(e => console.error("starter plan:", e.message)); job.emit("ready");
 }
+// A limit is not a fault in the file: the file and its text are kept, and it is read again once the allowance resets.
+async function pauseDeck(deck, job, e) {
+  Object.assign(deck, { status: "paused", pausedUntil: e.resetAt, pausedBy: e.by });
+  await deck.save().catch(() => Deck.updateOne({ _id: deck._id }, { $set: { status: "paused", pausedUntil: e.resetAt, pausedBy: e.by } }).catch(() => {}));
+  job.emit("paused", { error: PAUSED, until: e.resetAt });
+}
+// Reads a paused or failed file again: from its kept text when there is one, otherwise from the stored file. What the model already did is not paid for twice.
+async function readAgain(me, deck, job) {
+  const m = await Material.findOne({ user: me._id, deck: deck.id }).lean();
+  if (m?.pages?.length) return studyFile(me, deck, { unit: m.unit, pages: m.pages, total: m.pages.length, buffer: m.pages.some(p => p.route === "weak") && deck.fileKey ? await readStored(deck.fileKey) : undefined }, job);
+  if (!deck.fileKey) throw new UserError("The text of that upload is no longer held. Delete it and add it again.");
+  return studyFile(me, deck, await fileSource(deck, await readStored(deck.fileKey), job), job);
+}
+// Paused files whose reset time has passed start again: from the five-minute sweep, and when the learner opens Materials.
+async function resumePaused(uid) {
+  const now = new Date(), due = await Deck.find({ ...(uid && { user: uid }), status: "paused", pausedUntil: mongoose.trusted({ $lte: now }) }).select("_id user").lean();
+  for (const { _id, user } of due) {
+    const id = String(user); if ((working.get(id) || 0) >= MAX_BUSY || running.size >= MAX_JOBS_ALL || running.has(String(_id))) continue;
+    const me = await User.findById(id); if (!me || (await allowance(id, me.timezone ?? null)).left < 1) continue;
+    const deck = await Deck.findOneAndUpdate({ _id, status: "paused" }, { $set: { status: "stored", startedAt: now }, $unset: { pausedUntil: 1, pausedBy: 1 } }, { returnDocument: "after" }); if (!deck) continue; // another sweep took it
+    const release = holdSlot(id), job = jobFor({ uid: id }, deck);
+    runJob(deck, job, release, () => readAgain(me, deck, job)).catch(e => console.error("resume:", e.message));
+  }
+}
 async function failDeck(deck, job, e) {
   const error = shown(e, "The file could not be processed. Try another file.");
   deck.status = "failed"; await deck.save().catch(() => Deck.updateOne({ _id: deck._id }, { $set: { status: "failed" } }).catch(() => {})); // if even this fails, housekeeping() marks it at the next start
@@ -458,7 +494,7 @@ const textSource = text => { const pages = partsOf(text.replace(/\u0000/g, "").s
 // Runs one job to the end, whatever happens to the request that started it: closing the tab does not stop it.
 async function runJob(deck, job, release, work) {
   running.add(deck.id);
-  try { await work(); } catch (e) { await failDeck(deck, job, e); } finally { running.delete(deck.id); release(); }
+  try { await work(); } catch (e) { await (e instanceof LimitError ? pauseDeck(deck, job, e) : failDeck(deck, job, e)); } finally { running.delete(deck.id); release(); }
 }
 
 app.post("/api/upload", uploadByIp, guard, uploadLimit, upload.single("file"), async (q, r) => {
@@ -497,14 +533,15 @@ app.post("/api/upload", uploadByIp, guard, uploadLimit, upload.single("file"), a
 app.post("/api/decks/:id/retry", uploadByIp, guard, uploadLimit, async (q, r) => {
   if (!oid(q.params.id)) return r.sendStatus(404);
   const deck = await Deck.findOne({ _id: q.params.id, user: q.uid }); if (!deck) return r.sendStatus(404);
-  if (deck.status !== "failed" || !deck.fileKey) return r.status(409).json({ error: "That upload cannot be tried again. Delete it and add it once more." });
+  if (deck.status === "paused" && deck.pausedUntil > new Date()) return r.status(409).json({ error: `That file is paused until today's allowance resets.` });
+  if (!["failed", "paused"].includes(deck.status) || (!deck.fileKey && deck.status === "failed")) return r.status(409).json({ error: "That upload cannot be tried again. Delete it and add it once more." });
   if ((working.get(q.uid) || 0) >= MAX_BUSY) return r.status(429).json({ error: "Two files are still being read. Wait until one is ready, then try again." });
   if (running.size >= MAX_JOBS_ALL) return r.status(503).json(FULL);
   const release = holdSlot(q.uid);
   Object.assign(deck, { status: "stored", startedAt: new Date() }); await deck.save().catch(e => { release(); throw e; });
   r.status(202).json({ id: deck.id });
   const job = jobFor(q, deck);
-  await runJob(deck, job, release, async () => studyFile(await User.findById(q.uid), deck, await fileSource(deck, await readStored(deck.fileKey), job), job)); });
+  await runJob(deck, job, release, async () => readAgain(await User.findById(q.uid), deck, job)); });
 
 // The learner's choice of chapters for a file too long to read in one go.
 app.post("/api/decks/:id/process", uploadByIp, guard, uploadLimit, async (q, r) => {
@@ -532,7 +569,10 @@ app.delete("/api/decks/:id", guard, async (q, r) => { if (!oid(q.params.id)) ret
   await Promise.all([Report.deleteMany({ user: q.uid, deck: String(d._id) }), Material.deleteMany({ user: q.uid, deck: String(d._id) }), ChunkNote.deleteMany({ user: q.uid, deck: String(d._id) })]).catch(e => console.error("file text not removed:", e.message));
   await AgentCall.updateMany({ user: q.uid, deck: String(d._id) }, { $unset: { output: 1 } }).catch(e => console.error("stored result not removed:", e.message));
   r.json({ deleted: true }); });
-app.get("/api/decks", guard, async (q, r) => r.json(await Deck.find({ user: q.uid }).select("-cards.a -fileKey -fileHash").sort("-_id")));
+app.get("/api/decks", guard, async (q, r) => { await resumePaused(q.uid).catch(e => console.error("resume:", e.message)); // a visit to Materials after the reset starts paused files again
+  r.json(await Deck.find({ user: q.uid }).select("-cards.a -fileKey -fileHash").sort("-_id")); });
+// What is left of today's allowance for the study agents, from the same count the limit uses.
+app.get("/api/allowance", guard, async (q, r) => { const a = await allowance(q.uid); r.json({ left: a.left, total: a.total, resetAt: a.resetAt }); });
 
 // 7. Daily plan; 8. review and mock test
 const DUE_SHOWN = 40; // one day's worth: a long absence must not turn into a pile
@@ -758,11 +798,11 @@ async function housekeeping() {
   try { await Result.createIndexes(); } catch (e) { console.warn(`The unique index on results could not be built, so a duplicate submission is only caught inside one process. Probably some attempts were stored twice before it existed. (${e.message})`); }
   try { // An upload that was running when the server stopped stays "stored" for ever. Mark those as failed so the person can retry.
     await sweepStuck();
-    setInterval(() => sweepStuck().catch(e => console.error("sweep:", e.message)), 5 * 60e3).unref();
+    setInterval(() => { sweepStuck().catch(e => console.error("sweep:", e.message)); resumePaused().catch(e => console.error("resume:", e.message)); }, 5 * 60e3).unref();
   } catch (e) { console.warn("Upload clean-up skipped:", e.message); }
 }
 
-export { app, server, io, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, sweepStuck };
+export { app, server, io, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, sweepStuck, allowance, resumePaused, LimitError, PAUSED };
 if (!TEST) {
   server.listen(PORT, () => console.log("API on " + PORT));
   for (;;) {
