@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 // Certainty-based marking (the University College London scheme): level 1, 2 or 3 earns 1, 2 or 3 marks when right and 0, -2 or -6 when wrong.
 export const CERTAINTY = [
   { level: 1, label: "Guessing", hint: "Below about two in three" },
@@ -17,7 +18,7 @@ export function summarise(log) {
   return { score: log.reduce((s, r) => s + mark(r.level, r.right), 0), right: log.filter(r => r.right).length, total: log.length, skipped: log.filter(r => !r.level).length,
     confidentWrong: log.filter(r => r.level >= 2 && !r.right).length, by };
 }
-export const calibrationLines = by => by.filter(b => b.n).map(b => `${b.label}: ${b.right} of ${b.n} right`);
+export const calibrationLines = by => by.filter(b => b.n).map(b => t("{label}: {right} of {n} right", { label: t(b.label), right: b.right, n: b.n }));
 export function byTopic(log) {
   const t = {};
   log.forEach(x => { const o = (t[x.topic] = t[x.topic] || { topic: x.topic, correct: 0, total: 0, confidentWrong: 0 });
@@ -40,12 +41,11 @@ export const sessionShape = (minutes, mode = "both") => { const [a, b] = SHARE[m
 export const LENGTHS = [10, 15, 25, 40];
 
 // One reason for today's session, from the learner's own data (technique T12). Plain code, not a model.
-const many = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 export function whyToday({ returning = 0, dueCount = 0, mixed = 0, mode = "both" }) {
-  if (returning > 0) return `${many(returning, "answer you were sure about was", "answers you were sure about were")} incorrect. ${returning === 1 ? "It returns" : "They return"} today.`;
-  if (dueCount > 0) return `${many(dueCount, "card is", "cards are")} due for review today.${mode !== "recall" && mixed ? " The questions mix topics so that you choose the method yourself." : ""}`;
-  if (mixed > 0) return "No cards are due. Today is mixed practice, which trains choosing the right method.";
-  return "Nothing is due today.";
+  if (returning > 0) return returning === 1 ? t("1 answer you were sure about was incorrect. It returns today.") : t("{n} answers you were sure about were incorrect. They return today.", { n: returning });
+  if (dueCount > 0) return `${dueCount === 1 ? t("1 card is due for review today.") : t("{n} cards are due for review today.", { n: dueCount })}${mode !== "recall" && mixed ? t(" The questions mix topics so that you choose the method yourself.") : ""}`;
+  if (mixed > 0) return t("No cards are due. Today is mixed practice, which trains choosing the right method.");
+  return t("Nothing is due today.");
 }
 
 // A suggested label for a wrong answer, from certainty alone. The learner can change it, and the choice is stored with the answer.
@@ -56,60 +56,61 @@ export const ERROR_TYPES = [
   { id: "slip", label: "Careless slip", note: "You knew this and made a small error, such as a sign or a unit." },
   { id: "guess", label: "Guessed", note: "You were guessing, so this says little about what you know." },
 ];
-export const mistakeLine = m => Object.entries(m).map(([id, n]) => `${ERROR_TYPES.find(e => e.id === id)?.label || "Other"}: ${n}`).join(" · ");
-export const verdictFlag = (level, right) => `${CERTAINTY[level - 1]?.label ?? "No certainty stated"}, and ${right ? "correct" : "incorrect"}`;
+export const mistakeLine = m => Object.entries(m).map(([id, n]) => `${t(ERROR_TYPES.find(e => e.id === id)?.label || "Other")}: ${n}`).join(" · ");
+export const verdictFlag = (level, right) => (right ? t("{certainty}, and correct", { certainty: CERTAINTY[level - 1] ? t(CERTAINTY[level - 1].label) : t("No certainty stated") }) : t("{certainty}, and incorrect", { certainty: CERTAINTY[level - 1] ? t(CERTAINTY[level - 1].label) : t("No certainty stated") }));
 export const letter = n => String.fromCharCode(65 + n);
 
 // One sentence from the server's confidence figures (answers of the last seven days). Nothing is estimated here.
 export function confidenceLine(c) {
   const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
-  const parts = [`In the last ${c.days} days you stated how sure you were on ${n(c.stated, "answer", "answers")} of ${c.answers}.`,
-    c.certainMisses ? `${n(c.certainMisses, "answer", "answers")} you marked Certain ${c.certainMisses === 1 ? "was" : "were"} incorrect.` : "None of the answers you marked Certain was incorrect."];
-  if (c.sureMisses > c.certainMisses) parts.push(`Counting Fairly sure as well, ${c.sureMisses} were incorrect.`);
+  const parts = [t("In the last {days} days you stated how sure you were on {v1} of {answers}.", { days: c.days, v1: n(c.stated, t("answer"), t("answers")), answers: c.answers }),
+    c.certainMisses ? (c.certainMisses === 1 ? t("1 answer you marked Certain was incorrect.") : t("{n} answers you marked Certain were incorrect.", { n: c.certainMisses })) : t("None of the answers you marked Certain was incorrect.")];
+  if (c.sureMisses > c.certainMisses) parts.push(t("Counting Fairly sure as well, {sureMisses} were incorrect.", { sureMisses: c.sureMisses }));
   return parts.join(" ");
 }
 
 // Shown while the agents wait to call the model again.
-export const retryLine = e => (e.queued != null ? (e.queued > 0 ? `Queued, ${e.queued} ahead.` : "Queued, next in line.")
-  : `The model is busy: retrying, attempt ${e.attempt} of ${e.of}.`);
+export const retryLine = e => (e.queued != null ? (e.queued > 0 ? t("Queued, {n} ahead.", { n: e.queued }) : t("Queued, next in line."))
+  : t("The model is busy: retrying, attempt {attempt} of {of}.", { attempt: e.attempt, of: e.of }));
 
 // Seconds since a moment by the wall clock, so a paper left open while the computer sleeps has still used that time.
 export const elapsedSince = (began, now = Date.now()) => Math.max(0, (now - began) / 1000);
 
 /* ---------- Uploads ---------- */
 export const UPLOAD = { mb: 50, pages: 300, accept: ".pdf,.docx,.pptx,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg" };
-export const tooBig = file => (file && file.size > UPLOAD.mb * 1048576 ? `That file is larger than ${UPLOAD.mb} MB. Split it, or export it with smaller images, then choose it again.` : "");
-export const readingLine = e => (e?.page ? `Reading page ${e.page} of ${e.of}.` : "");
+export const tooBig = file => (file && file.size > UPLOAD.mb * 1048576 ? t("That file is larger than {mb} MB. Split it, or export it with smaller images, then choose it again.", { mb: UPLOAD.mb }) : "");
+export const readingLine = e => (e?.page ? t("Reading page {page} of {of}.", { page: e.page, of: e.of }) : "");
 // What was read of one upload. Older uploads recorded characters; files now record pages.
 // A paused upload: why, and when it will be read again, in the learner's own time zone.
 export const PAUSED_LINE = "Paused: today's allowance for the study agents is used up. This file will be retried after it resets.";
 export function resetLine(at, zone, now = Date.now()) {
   if (!at) return ""; const z = zone || "Asia/Kolkata", day = o => new Intl.DateTimeFormat("en-GB", { timeZone: z, ...o }).format(new Date(at));
   const sameDay = day({ year: "numeric", month: "2-digit", day: "2-digit" }) === new Intl.DateTimeFormat("en-GB", { timeZone: z, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now));
-  return `Resets at ${day({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}${sameDay ? " today" : ` on ${day({ day: "numeric", month: "long" })}`}.`;
+  return t("Resets at {v1}{v2}.", { v1: day({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), v2: sameDay ? " today" : ` on ${day({ day: "numeric", month: "long" })}` });
 }
-export const allowanceLine = a => (a && Number.isFinite(a.left) ? `AI actions left today: ${a.left} of ${a.total}` : "");
+export const allowanceLine = a => (a && Number.isFinite(a.left) ? t("AI actions left today: {left} of {total}", { left: a.left, total: a.total }) : "");
 export function coverageLine(c) {
   if (!c) return "";
   const n = v => Number(v).toLocaleString("en-GB");
   // Older uploads were made when only the first 24,000 characters went to the model. That limit has been raised; a new upload is read in full.
-  if (!c.unit) return c.covered < c.total ? `Made from the first ${n(c.covered)} of ${n(c.total)} characters, under an earlier limit. Add it again to read all of it.` : "";
+  if (!c.unit) return c.covered < c.total ? t("Made from the first {v1} of {v2} characters, under an earlier limit. Add it again to read all of it.", { v1: n(c.covered), v2: n(c.total) }) : "";
   const missed = c.routes?.failed || 0, parts = [];
-  if (c.covered < c.total) parts.push(`Read ${n(c.covered)} of ${n(c.total)} ${c.unit}s.`);
+  if (c.covered < c.total) parts.push(t("Read {v1} of {v2} {unit}s.", { v1: n(c.covered), v2: n(c.total), unit: c.unit }));
   if (c.note) parts.push(c.note);
-  if (missed) parts.push(`${n(missed)} could not be read${c.reasons?.[0]?.why ? ` (${c.unit} ${c.reasons[0].n}: ${c.reasons[0].why}${missed > 1 ? ", and others" : ""})` : ""}. Try again reads only those.`);
+  if (missed) parts.push(c.reasons?.[0]?.why ? t(missed > 1 ? "{n} could not be read ({unit} {page}: {why}, and others). Try again reads only those." : "{n} could not be read ({unit} {page}: {why}). Try again reads only those.", { n: n(missed), unit: t(c.unit), page: c.reasons[0].n, why: c.reasons[0].why }) : t("{n} could not be read. Try again reads only those.", { n: n(missed) }));
   return parts.join(" ");
 }
 // A long file is written in groups; while some are not yet written, say so and what to do.
-export const progressLine = p => (p && p.done < p.of ? `Notes and questions so far come from ${p.done} of ${p.of} parts of the file.${p.error ? ` ${p.error} Try again writes only the remaining parts.` : " The rest are being written."}` : "");
+export const progressLine = p => (p && p.done < p.of ? (p.error ? t("Notes and questions so far come from {done} of {of} parts of the file. {error} Try again writes only the remaining parts.", { done: p.done, of: p.of, error: t(p.error) })
+    : t("Notes and questions so far come from {done} of {of} parts of the file. The rest are being written.", { done: p.done, of: p.of })) : "");
 // How the pages of one upload were read: from the file's text, its layout, local OCR, or by the model.
 export function routesLine(c) {
   const r = c?.routes; if (!r || !c.unit) return "";
-  const words = [["local", "from the text"], ["layout", "with their layout"], ["ocr", "by local text recognition"], ["model", "by the model"]].filter(([k]) => r[k] > 0);
+  const words = [["local", t("from the text")], ["layout", t("with their layout")], ["ocr", t("by local text recognition")], ["model", t("by the model")]].filter(([k]) => r[k] > 0);
   return words.length > 1 || r.ocr || r.layout ? `${words.map(([k, w]) => `${Number(r[k]).toLocaleString("en-GB")} ${w}`).join(", ")}.` : "";
 }
 
-export const sourceLine = src => (!src ? "" : src.page ? `From ${src.unit || "page"} ${src.page}` : "Source not confirmed in your notes.");
+export const sourceLine = src => (!src ? "" : src.page ? t("From {v1} {page}", { v1: src.unit || "page", page: src.page }) : t("Source not confirmed in your notes."));
 
 /* ---------- Kinds of question: one option (mcq), several (msq) or a number (nat) ---------- */
 export const kindOf = q => (q?.type === "msq" || q?.type === "nat" ? q.type : "mcq");
