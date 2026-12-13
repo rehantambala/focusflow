@@ -1,5 +1,5 @@
 """FocusFlow agents. CrewAI: Summariser -> Quiz agent. Topic tags and short notes are single calls. Model: Gemini."""
-import asyncio, json, os, re, sys, tempfile
+import asyncio, time, json, os, re, sys, tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from dotenv import load_dotenv
@@ -243,20 +243,95 @@ async def child(args: list[str], job: retry.Job | None = None) -> None:
         raise HTTPException(422, "That file needs too much memory to read, or could not be read. Split it, then upload the parts."
                             if p.returncode in (137, -9) else "That file could not be read. Save it again and upload it.")
 
+async def read_file_pages(ext: str, path: str, job: retry.Job, language: str = "English", every: bool = False, only: list[int] | None = None) -> dict:
+    """Reads a file page by page in a child process. A page that takes longer than PAGE_SECONDS, or ends the process (a crash, or too much
+    memory), is recorded as failed with its reason, and a new process carries on after it. EXTRACT_SECONDS bounds the whole upload."""
+    page_s, total_s = extract.number("PAGE_SECONDS", 30), extract.number("EXTRACT_SECONDS", 300)
+    end, results, failed, unit, of, start = time.monotonic() + total_s, {}, {}, "page", None, 1
+    left = sorted(set(only)) if only else None
+    while True:
+        args = ["pages", ext, path, "-", str(start), ",".join(map(str, left or [])), language, "1" if every else "0"]
+        p = await asyncio.create_subprocess_exec(sys.executable, str(Path(__file__).with_name("extract.py")), *args,
+                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, limit=1 << 24)
+        current, finished, out_of_time = None, False, False
+        try:
+            while True:
+                remaining = end - time.monotonic()
+                if remaining <= 0:
+                    out_of_time = True
+                    break
+                try:
+                    line = await asyncio.wait_for(p.stdout.readline(), min(page_s, remaining))
+                except asyncio.TimeoutError:
+                    if time.monotonic() >= end:
+                        if current is not None:
+                            failed[current] = f"stopped at the {total_s}-second limit for one upload"
+                        out_of_time = True
+                    elif current is not None:
+                        failed[current] = f"took longer than {page_s} seconds"
+                    else:
+                        failed[start] = f"took longer than {page_s} seconds"
+                        current = start
+                    break
+                if not line:
+                    await p.wait()
+                    if p.returncode and current is not None:
+                        failed[current] = "needed too much memory" if p.returncode in (137, -9) else f"stopped the reader (exit {p.returncode})"
+                    elif p.returncode:
+                        raise HTTPException(422, "That file could not be read. Save it again and upload it.")
+                    else:
+                        finished = True
+                    break
+                try:
+                    msg = json.loads(line)
+                except ValueError:
+                    continue               # a library printing to stdout is not a page
+                if "error" in msg:
+                    raise HTTPException(422, msg["error"])
+                if "start" in msg:
+                    current, of = int(msg["start"]), int(msg["of"])
+                    job.page, job.of = current, of
+                elif "result" in msg:
+                    results[int(msg["page"])] = msg["result"]; of = int(msg["of"]); current = None
+                elif msg.get("done"):
+                    unit, of, finished = msg["unit"], int(msg["of"]), True
+        finally:
+            if p.returncode is None:
+                p.kill()
+                await p.wait()
+        if finished or out_of_time or of is None:
+            break
+        # Carry on after the page that failed.
+        if left is not None:
+            left = [x for x in left if x not in results and x not in failed]
+            if not left:
+                break
+        else:
+            start = max([*results, *failed]) + 1
+            if start > of:
+                break
+    if of is None:
+        raise HTTPException(422, f"Reading that file took longer than {total_s} seconds. Split it, then upload the parts.")
+    wanted = sorted(set(only)) if only else range(1, of + 1)
+    pages = [results.get(n) or {"n": n, "text": "", "route": "failed", "why": failed.get(n, f"not reached within the {total_s}-second limit for one upload")} for n in wanted]
+    routes = {}
+    for pg in pages:
+        routes[pg["route"]] = routes.get(pg["route"], 0) + 1
+    print(f"read {len(pages)} {unit}s: " + ", ".join(f"{k} {v}" for k, v in sorted(routes.items())), file=sys.stderr)
+    return {"unit": unit, "pages": pages, "routes": routes, "failed": routes.get("failed", 0)}
+
 @app.post("/extract", dependencies=[Depends(allowed)])
-async def extract_file(request: Request, ext: str, x_job_id: str | None = Header(default=None)):
-    """Text and page markers. No model call. Pages that need the model come back marked "weak"."""
+async def extract_file(request: Request, ext: str, lang: str = "English", every: bool = False, only: str = "", x_job_id: str | None = Header(default=None)):
+    """Text and page markers. No model call. Pages that need the model come back marked "weak"; pages that could not be read, "failed", with why.
+    only: page numbers to read again (a retry redoes only the pages that failed)."""
+    if only and not re.fullmatch(r"\d{1,4}(,\d{1,4}){0,999}", only):
+        raise HTTPException(422, "Ask for page numbers separated by commas.")
     async with EXTRACTS:
         job = start(x_job_id)
         try:
             with tempfile.TemporaryDirectory() as folder:
-                path, out = await receive(request, folder, ext), os.path.join(folder, "out.json")
-                await child(["read", ext, path, out], job)
-                with open(out, encoding="utf-8") as f:
-                    result = json.load(f)
-            if "error" in result:
-                raise HTTPException(422, result["error"])
-            return result
+                path = await receive(request, folder, ext)
+                return await read_file_pages(ext, path, job, lang if lang in ("English", "Hindi", "Telugu") else "English", every, [int(x) for x in only.split(",")] if only else None)
         finally:
             RUNNING.pop(x_job_id, None)
 

@@ -3,8 +3,11 @@
 The service runs this in a child process, so that a file that hangs or swells cannot take the service with it:
     python extract.py read  <ext> <file> <out.json>            pages of text; progress lines on stdout
     python extract.py split <ext> <file> <out.pdf> <1,2,3>     a PDF holding only those pages
+    python extract.py pages <ext> <file> - <from> <only> <language> <every>
+                                                               one JSON line per page as it is read: {"start": n}, then {"page": n, "result": {...}};
+                                                               the supervisor in service.py skips a page that hangs or crashes and starts again after it
 
-Docling could replace this module: anything that returns {"unit": ..., "pages": [{"n", "text", "route"}]} fits the same place.
+PDF pages go through the cascade in cascade.py (text layer, layout engine, local OCR, then the model). Correct reading of every file is not guaranteed.
 """
 import json, os, re, sys, threading, time, unicodedata, zipfile
 
@@ -12,6 +15,7 @@ OFFICE = ("docx", "pptx")
 IMAGES = ("png", "jpg", "jpeg")
 WEAK_CHARS = 200            # a PDF page with less text than this is probably a picture of text
 SECTION_CHARS = 3000        # a DOCX has no pages: one section of about this size counts as one
+REOPEN_EVERY = 50          # pages read before the PDF is opened afresh
 MAX_PIXELS = 60_000_000     # a larger picture is refused before it is decoded
 
 
@@ -85,18 +89,42 @@ def open_pdf(path: str):
     return pdf, n
 
 
-def read_pdf(path: str, report) -> dict:
+def fault(n: int) -> None:
+    """Test hook only (FOCUSFLOW_TEST=1): EXTRACT_FAULT="hang:3,crash:5" makes page 3 hang and page 5 end the process."""
+    if os.getenv("FOCUSFLOW_TEST") != "1":
+        return
+    for item in os.getenv("EXTRACT_FAULT", "").split(","):
+        kind, _, page = item.partition(":")
+        if page.isdigit() and int(page) == n:
+            if kind == "hang":
+                time.sleep(3600)
+            if kind == "crash":
+                os._exit(139)
+
+
+def read_pdf(path: str, report, language: str = "English", every: bool = False, start: int = 1, only: list[int] | None = None, emit=None) -> dict:
+    """Pages through the cascade. With emit, each page is handed on as soon as it is read and not kept, so memory does not grow with pages."""
+    import cascade
     pdf, n = open_pdf(path)
     too_many(n, "page")
     pages = []
-    for i in range(n):
+    for k, p in enumerate(sorted(x for x in only if 1 <= x <= n) if only else range(max(1, start), n + 1)):
+        if k and k % REOPEN_EVERY == 0:      # PDFium keeps what it parsed for the whole document; reopening bounds memory on long files
+            pdf.close()
+            pdf, _ = open_pdf(path)
+        if emit:
+            emit({"start": p, "of": n})
+        fault(p)
         try:
-            text = pdf[i].get_textpage().get_text_bounded().replace("\r", "").strip()
-            pages.append({"n": i + 1, "text": text, "route": "weak" if len(text) < WEAK_CHARS or junk(text) else "local"})
-        except Exception:                      # one bad page does not lose the rest
-            pages.append({"n": i + 1, "text": "", "route": "weak"})
-        report(i + 1, n)
-    return {"unit": "page", "pages": pages}
+            page = cascade.read_page(pdf, path, p - 1, language, every)
+        except Exception as e:                 # one bad page does not lose the rest; the model may still read it
+            page = {"n": p, "text": "", "route": "weak", "why": f"not readable locally ({type(e).__name__})"}
+        if emit:
+            emit({"page": p, "of": n, "result": page})
+        else:
+            pages.append(page)
+        report(p, n)
+    return {"unit": "page", "pages": pages, "of": n}
 
 
 def converted(path: str, ext: str) -> str:
@@ -125,21 +153,52 @@ def sections(markdown: str) -> list[str]:
     return [p.strip() for p in [*parts, now] if p.strip()]
 
 
-def read_office(path: str, ext: str, report) -> dict:
+def read_office(path: str, ext: str, report, language: str = "English") -> dict:
     check_office(path, ext)
     try:
         markdown = converted(path, ext)
     except Exception:
         raise Refused(f"That .{ext} file could not be read. Open it, save it again and upload the new copy.")
     if ext == "pptx":
-        markdown = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", markdown)     # pictures on slides have no words to study
+        markdown = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", markdown)     # a picture's file name is not material; its words are read below
         texts = [t.strip() for t in re.split(r"<!--\s*Slide number:\s*\d+\s*-->", markdown)[1:]]
         unit = "slide"
+        too_many(len(texts), unit)
+        return {"unit": unit, "pages": picture_slides(path, texts, language), "of": len(texts)}
     else:
         texts, unit = sections(markdown), "section"
     too_many(len(texts), unit)
     report(len(texts), len(texts))
     return {"unit": unit, "pages": [{"n": i + 1, "text": t, "route": "local"} for i, t in enumerate(texts)]}
+
+
+def picture_slides(path: str, texts: list[str], language: str) -> list[dict]:
+    """Slides: speaker notes and tables come from MarkItDown. A slide whose only content is pictures is read by local OCR,
+    and sent to the model when that reading is not trusted."""
+    from pptx import Presentation
+    from PIL import Image
+    import io, cascade
+    pages = []
+    for i, (slide, text) in enumerate(zip(Presentation(path).slides, texts)):
+        own = re.sub(r"(?s)### Notes:.*", "", text)
+        words = re.sub(r"[#*|\-\s]", "", own)
+        page = {"n": i + 1, "text": text, "route": "local"}
+        if len(words) < 20:
+            pics = [s for s in slide.shapes if getattr(s, "shape_type", None) == 13]     # MSO_SHAPE_TYPE.PICTURE
+            if pics:
+                got = []
+                for pic in pics[:4]:
+                    try:
+                        image = Image.open(io.BytesIO(pic.image.blob))
+                        if image.size[0] * image.size[1] <= MAX_PIXELS:
+                            r = cascade.ocr_picture(image, language)
+                            if r:
+                                got.append(r["text"])
+                    except Exception:
+                        continue
+                page.update({"text": "\n\n".join([*got, text]).strip(), "route": "ocr"} if got else {"route": "weak", "why": "a slide of pictures that local OCR could not read"})
+        pages.append(page)
+    return pages
 
 
 def open_picture(path: str):
@@ -168,15 +227,21 @@ def upright(path: str, ext: str, out: str) -> None:
     image.save(out, "PNG" if ext == "png" else "JPEG", **({} if ext == "png" else {"quality": 90}))
 
 
-def read(ext: str, path: str, report=lambda i, n: None) -> dict:
+def read(ext: str, path: str, report=lambda i, n: None, language: str = "English", every: bool = False, start: int = 1, only=None, emit=None) -> dict:
     with open(path, "rb") as f:
         check_magic(ext, f.read(1024))
     if ext == "pdf":
-        return read_pdf(path, report)
+        return read_pdf(path, report, language, every, start, only, emit)
     if ext in OFFICE:
-        return read_office(path, ext, report)
-    open_picture(path)
-    return {"unit": "page", "pages": [{"n": 1, "text": "", "route": "weak"}]}   # a picture: only the model can read it
+        return read_office(path, ext, report, language)
+    picture = open_picture(path)
+    import cascade
+    try:
+        r = cascade.ocr_picture(picture, language)
+    except Exception:
+        r = None
+    page = {"n": 1, "text": r["text"], "route": "ocr", "confidence": r["confidence"]} if r else {"n": 1, "text": "", "route": "weak", "why": "a picture that local OCR could not read"}
+    return {"unit": "page", "pages": [page], "of": 1}
 
 
 def split(path: str, out: str, wanted: list[int]) -> None:
@@ -213,8 +278,20 @@ def main(argv: list[str]) -> int:
         if mode == "upright":
             upright(path, ext, out)
             return 0
+        if mode == "pages":
+            start, only, language, every = int(argv[4] or 1), [int(x) for x in argv[5].split(",") if x], argv[6], argv[7] == "1"
+            say = lambda m: print(json.dumps(m, ensure_ascii=False), flush=True)
+            result = read(ext, path, lambda i, n: None, language, every, start, only or None, say if ext == "pdf" else None)
+            if ext != "pdf":
+                for p in result["pages"]:
+                    say({"page": p["n"], "of": result["of"], "result": p})
+            say({"done": True, "unit": result["unit"], "of": result["of"]})
+            return 0
         result = read(ext, path, lambda i, n: print(json.dumps({"page": i, "of": n}), flush=True))
     except Refused as e:
+        if mode == "pages":
+            print(json.dumps({"error": str(e)}), flush=True)
+            return 0
         if mode != "read":
             print(str(e), file=sys.stderr)
             return 3

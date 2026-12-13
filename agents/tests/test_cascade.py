@@ -1,0 +1,129 @@
+"""The per-page reading cascade and its supervisor, on code-made fixtures (tests/fixtures/make_reading.py made the PDFs and picture).
+
+These prove routing, isolation of bad pages, limits and flat memory. They do not prove that every real file is read correctly:
+the fixtures are clean, printed pages, and no real scan, handwriting or poor photograph is among them.
+Local OCR needs its models (about 57 MB, fetched once on first use); the OCR tests are skipped when they cannot be loaded.
+"""
+import asyncio, json, os, subprocess, sys, tempfile, unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+import cascade, retry, service
+
+HERE = os.path.join(os.path.dirname(__file__), "fixtures")
+TEXT, SCAN, PICTURE = (os.path.join(HERE, f) for f in ("text.pdf", "scan2.pdf", "en.png"))
+
+
+def ocr_ready() -> bool:
+    try:
+        cascade.ocr_engine("latin"); return True
+    except Exception:
+        return False
+
+
+def read(path, ext="pdf", language="English", every=False, only=None, **env):
+    with mock.patch.dict(os.environ, {"FOCUSFLOW_TEST": "1", **env}):
+        return asyncio.run(service.read_file_pages(ext, path, retry.Job(), language, every, only))
+
+
+class Routes(unittest.TestCase):
+    def test_text_pages_with_headings_tables_columns_or_formulas_go_to_the_layout_engine(self):
+        r = read(TEXT)
+        self.assertEqual([p["route"] for p in r["pages"]], ["layout"] * 6)
+        self.assertEqual(r["routes"], {"layout": 6}); self.assertEqual(r["failed"], 0)
+        self.assertIn("Thermodynamics", r["pages"][0]["headings"][0]["title"]); self.assertEqual(r["pages"][0]["headings"][0]["level"], 1)
+        self.assertIn("| Isothermal | Q = W |", r["pages"][1]["text"])
+
+    def test_light_keeps_the_text_layer(self):
+        self.assertEqual(read(TEXT, DOC_ENGINE="light")["routes"], {"local": 6})
+
+    def test_every_page_to_the_model_when_asked(self):
+        r = read(TEXT, every=True)
+        self.assertEqual(r["routes"], {"weak": 6}); self.assertIn("as asked", r["pages"][0]["why"])
+
+    @unittest.skipUnless(ocr_ready(), "local OCR models could not be loaded")
+    def test_scanned_pages_go_to_local_ocr_and_unreadable_script_to_the_model(self):
+        r = read(SCAN, language="English")
+        self.assertEqual([p["route"] for p in r["pages"]], ["ocr", "weak"])  # an English page, then a Telugu one the Latin reader cannot trust
+        self.assertIn("Thermodynamics", r["pages"][0]["text"]); self.assertGreaterEqual(r["pages"][0]["confidence"], 0.8)
+        self.assertEqual([p["route"] for p in read(SCAN, language="Telugu")["pages"]], ["ocr", "ocr"])
+        self.assertEqual([p["route"] for p in read(SCAN, language="Hindi")["pages"]], ["ocr", "weak"])
+
+    @unittest.skipUnless(ocr_ready(), "local OCR models could not be loaded")
+    def test_a_picture_upload_is_read_locally(self):
+        r = read(PICTURE, ext="png")
+        self.assertEqual(r["pages"][0]["route"], "ocr"); self.assertIn("isolated system", r["pages"][0]["text"])
+
+    def test_confidence_falls_with_junk_pictures_and_maths(self):
+        clean = {"chars": 800, "junk": 0, "pictures": 0, "maths": 0}
+        self.assertEqual(cascade.text_confidence(clean), 1.0)
+        self.assertLess(cascade.text_confidence({**clean, "junk": 0.1}), 0.6)
+        self.assertLess(cascade.text_confidence({**clean, "chars": 60, "pictures": 0.9}), 0.35)
+        self.assertLess(cascade.text_confidence({**clean, "maths": 0.08}), 0.7)
+
+
+class Isolation(unittest.TestCase):
+    def test_a_hanging_page_and_a_crashing_page_are_skipped_with_reasons(self):
+        r = read(TEXT, DOC_ENGINE="light", EXTRACT_FAULT="hang:2,crash:4", PAGE_SECONDS="3")
+        self.assertEqual([p["route"] for p in r["pages"]], ["local", "failed", "local", "failed", "local", "local"])
+        self.assertIn("longer than 3 seconds", r["pages"][1]["why"]); self.assertIn("stopped the reader", r["pages"][3]["why"])
+        self.assertEqual(r["failed"], 2); self.assertEqual(r["routes"], {"local": 4, "failed": 2})
+
+    def test_the_upload_time_limit_marks_the_pages_not_reached(self):
+        r = read(TEXT, DOC_ENGINE="light", EXTRACT_FAULT="hang:3", PAGE_SECONDS="30", EXTRACT_SECONDS="3")
+        self.assertEqual([p["route"] for p in r["pages"]][:2], ["local", "local"])
+        self.assertTrue(all(p["route"] == "failed" and "3-second limit for one upload" in p["why"] for p in r["pages"][2:]), r["pages"][2:])
+
+    def test_a_retry_reads_only_the_pages_asked_for(self):
+        r = read(TEXT, DOC_ENGINE="light", only=[2, 4])
+        self.assertEqual([p["n"] for p in r["pages"]], [2, 4]); self.assertEqual(r["routes"], {"local": 2})
+
+
+class Memory(unittest.TestCase):
+    def peak(self, pages: int, folder: str) -> float:
+        """Peak memory, in MB, of the reading process for a generated PDF of this many pages."""
+        import pypdfium2 as pdfium
+        path = os.path.join(folder, f"{pages}.pdf")
+        doc, src = pdfium.PdfDocument.new(), pdfium.PdfDocument(TEXT)
+        for start in range(0, pages, 6):
+            doc.import_pages(src, list(range(min(6, pages - start))))
+        doc.save(path)
+        code = ("import asyncio, resource, sys, json, service, retry\n"
+                f"r = asyncio.run(service.read_file_pages('pdf', {path!r}, retry.Job()))\n"
+                "print(json.dumps({'n': len(r['pages']), 'failed': r['failed'], 'mb': resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / (1 << 20 if sys.platform == 'darwin' else 1 << 10)}))")
+        env = {**os.environ, "DOC_ENGINE": "light", "MAX_PAGES": "2000", "EXTRACT_SECONDS": "600"}
+        out = json.loads(subprocess.run([sys.executable, "-c", code], cwd=os.path.dirname(os.path.dirname(__file__)), env=env, capture_output=True, text=True, timeout=900).stdout.strip().splitlines()[-1])
+        self.assertEqual((out["n"], out["failed"]), (pages, 0))
+        return out["mb"]
+
+    def test_peak_memory_does_not_grow_with_pages(self):
+        with tempfile.TemporaryDirectory() as folder:
+            small, large = self.peak(100, folder), self.peak(1000, folder)
+        print(f"peak memory of the reader: 100 pages {small:.0f} MB, 1,000 pages {large:.0f} MB", file=sys.stderr)
+        self.assertLess(large, small * 1.25 + 10)
+
+
+class Slides(unittest.TestCase):
+    @unittest.skipUnless(ocr_ready(), "local OCR models could not be loaded")
+    def test_notes_tables_and_a_picture_only_slide(self):
+        from pptx import Presentation
+        from pptx.util import Inches
+        deck = Presentation()
+        s1 = deck.slides.add_slide(deck.slide_layouts[1]); s1.shapes.title.text = "Entropy"; s1.placeholders[1].text = "Entropy never decreases in an isolated system."
+        s1.notes_slide.notes_text_frame.text = "Mention the Clausius inequality here."
+        s2 = deck.slides.add_slide(deck.slide_layouts[5]); s2.shapes.title.text = "Processes"
+        t = s2.shapes.add_table(2, 2, Inches(1), Inches(2), Inches(6), Inches(1)).table
+        for (r, c), v in {(0, 0): "Process", (0, 1): "Work", (1, 0): "Isochoric", (1, 1): "0"}.items():
+            t.cell(r, c).text = v
+        s3 = deck.slides.add_slide(deck.slide_layouts[6]); s3.shapes.add_picture(PICTURE, Inches(0.2), Inches(2), width=Inches(9.5))
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "deck.pptx"); deck.save(path)
+            r = read(path, ext="pptx")
+        self.assertEqual(r["unit"], "slide"); pages = r["pages"]
+        self.assertIn("Clausius inequality", pages[0]["text"])
+        self.assertIn("Isochoric", pages[1]["text"]); self.assertIn("Process", pages[1]["text"])
+        self.assertEqual(pages[2]["route"], "ocr"); self.assertIn("isolated system", pages[2]["text"])
+
+
+if __name__ == "__main__":
+    unittest.main()
