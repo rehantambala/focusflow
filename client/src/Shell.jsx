@@ -5,7 +5,7 @@ import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as re
 import DatePicker from "./ui/DatePicker.jsx"; import PlanSetup, { Feasibility } from "./PlanSetup.jsx"; import Logo from "./Logo.jsx"; import { Ring, Count, Flag, Skeleton, Stamp, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
 import { GROUND_OF } from "./tokens.js"; import { nextChange, todayView } from "../../shared/studyday.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
-import { PAUSED_LINE, allowanceLine, resetLine, mistakeLine, LENGTHS, UPLOAD, confidenceLine, coverageLine, readingLine, tooBig, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst, retryLine } from "./session.js";
+import { PAUSED_LINE, routesLine, allowanceLine, resetLine, mistakeLine, LENGTHS, UPLOAD, confidenceLine, coverageLine, readingLine, tooBig, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst, retryLine } from "./session.js";
 import { verdict } from "./planform.js"; import Heatmap from "./Heatmap.jsx"; import { cleanPoints } from "./points.js";
 import Md from "./Md.jsx";
 import Tree from "./tree.js";
@@ -237,8 +237,8 @@ function Materials() {
       <label className="lk pick" style={{ marginTop: 8 }}>Choose a file<input type="file" className="sr" accept={UPLOAD.accept} onChange={e => setFile(e.target.files[0] || null)} /></label>
       {file && <p className="num" style={{ marginTop: 6 }}>{file.name} · {(file.size / 1048576).toFixed(1)} MB</p>}
       {tooBig(file) && <Fail m={tooBig(file)} />}
-      {/\.pdf$/i.test(file?.name || "") && <label className="small" style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 44 }}><input type="checkbox" checked={formulas} onChange={e => setFormulas(e.target.checked)} />My notes contain many formulas or diagrams</label>}
-      <div className="tk-wrap" style={{ marginTop: 14 }}><Ticket disabled={!file || working || !!tooBig(file)} onClick={() => { const fd = new FormData(); fd.append("file", file); if (formulas) fd.append("formulas", "1"); send(fd); }}>{file ? "Analyse 1 file" : "Choose a file first"}</Ticket></div>
+      {/\.pdf$/i.test(file?.name || "") && <label className="small" style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 44 }}><input type="checkbox" checked={formulas} onChange={e => setFormulas(e.target.checked)} />Read every page with the model (uses more of your allowance)</label>}
+      <div className="tk-wrap" style={{ marginTop: 14 }}><Ticket disabled={!file || working || !!tooBig(file)} onClick={() => { const fd = new FormData(); fd.append("file", file); if (formulas) fd.append("every", "1"); send(fd); }}>{file ? "Analyse 1 file" : "Choose a file first"}</Ticket></div>
       <label htmlFor="u" className="fd" style={{ marginTop: 18, fontSize: ".9375rem" }}>Or paste a YouTube link</label><input id="u" className="in" type="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://" />
       <button type="button" className="lk" disabled={!url || working} onClick={() => { const fd = new FormData(); fd.append("url", url); send(fd); }} style={{ opacity: !url || working ? .5 : 1 }}>Add video link</button></div></section>
     <section style={{ paddingTop: 12 }}><h2 className="lab acc">Progress of your uploads</h2>
@@ -250,10 +250,10 @@ function Materials() {
         decks.data.map(d => { const ready = d.status === "ready", failed = d.status === "failed", waiting = d.status === "choose", paused = d.status === "paused", due = paused && (!d.pausedUntil || new Date(d.pausedUntil) <= new Date());
           return (<div key={d._id} className="mrow"><div style={{ minWidth: 0 }}><div className="N">{d.title}</div>
             <div className="small">{ready ? `${plural(d.cards?.length || 0, "card", "cards")}, ${plural(d.mcqs?.length || 0, "question", "questions")}` : failed ? "This file could not be processed. Remove it and try a smaller or clearer file." : paused ? `${PAUSED_LINE} ${due ? "The reset has passed; it will start again shortly." : resetLine(d.pausedUntil, zone)}` : waiting ? "Waiting for your choice" : "Being prepared"}</div>
-            {coverageLine(d.coverage) && <div className="small">{coverageLine(d.coverage)}</div>}
+            {coverageLine(d.coverage) && <div className="small">{coverageLine(d.coverage)}</div>}{routesLine(d.coverage) && <div className="small">{routesLine(d.coverage)}</div>}
             {d.solver?.dropped > 0 && <div className="small">{plural(d.solver.dropped, "question was", "questions were")} removed after a second check disagreed with the answer.</div>}
             {waiting && d.chapters?.length > 0 && <Chapters deck={d} onSent={() => { setErr(""); setStage(0); setTick(x => x + 1); }} onError={setErr} />}
-            {(failed && d.ext || due) && <button type="button" className="lk" onClick={async () => { try { await api(`/decks/${d._id}/retry`, { method: "POST", json: {} }); setErr(""); setStage(0); setTick(x => x + 1); } catch (x) { setErr(x.message); } }}>Try again</button>}{" "}
+            {(failed && d.ext || due) && <button type="button" className="lk" onClick={async () => { try { await api(`/decks/${d._id}/retry`, { method: "POST", json: {} }); setErr(""); setStage(0); setTick(x => x + 1); } catch (x) { setErr(x.message); } }}>Try again</button>}{ready && d.coverage?.routes?.failed > 0 && <button type="button" className="lk" onClick={async () => { try { await api(`/decks/${d._id}/retry`, { method: "POST", json: {} }); setErr(""); setStage(0); setTick(x => x + 1); } catch (x) { setErr(x.message); } }}>Read the pages that failed again</button>}{" "}
             <button type="button" className="lk" onClick={() => setDel(d)}>Delete uploaded file</button></div>
             <Flag tone={ready ? "teal" : failed ? "err" : "amber"}>{ready ? "Ready" : failed ? "Needs attention" : paused ? "Paused" : waiting ? "Choose chapters" : "Processing"}</Flag></div>); })}</div></section></div>
     <Dialog open={!!del} title="Delete this uploaded file?" confirm="Delete uploaded file" cancel="Keep file" danger busy={busy} onConfirm={remove} onCancel={() => setDel(null)}>

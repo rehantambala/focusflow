@@ -6,7 +6,7 @@ import { plan, resolveDeadline } from "../planner.js"; import { loadSyllabus, SY
 
 const DAY = 864e5, HOUR = 36e5, MONGOD = spawnSync("mongod", ["--version"]).status === 0, PORT = 27300 + (process.pid % 500);
 const skip = MONGOD ? false : "mongod is not installed";
-let base, app, mongoose, mongod, dbDir, uploads, real, calls = [], mode = "ok", hold = null;
+let base, app, mongoose, mongod, dbDir, uploads, real, calls = [], extracts = [], mode = "ok", hold = null;
 
 const startMongo = () => { mongod = spawn("mongod", ["--dbpath", dbDir, "--port", String(PORT), "--bind_ip", "127.0.0.1", "--quiet"], { stdio: "ignore" }); };
 const stopMongo = () => new Promise(done => { mongod.once("exit", done); mongod.kill("SIGTERM"); });
@@ -25,6 +25,8 @@ before(async () => {
     const reply = (b, status = 200) => new Response(JSON.stringify(b), { status });
     if (mode === "down") throw new TypeError("connection refused");
     if (u.pathname.startsWith("/jobs")) return reply({ status: "running" });
+    if (u.pathname === "/extract") { extracts.push(u.searchParams.get("only") || "all"); const only = (u.searchParams.get("only") || "1,2,3").split(",").map(Number);
+      return reply({ unit: "page", pages: only.map(n => ({ n, text: `Page ${n}. ` + NOTES, route: "local" })), routes: { local: only.length }, failed: 0 }); }
     if (mode === "daily" && u.pathname !== "/extract") return new Response(JSON.stringify({ detail: "Gemini's daily allowance is used up." }), { status: 429, headers: { "x-agent-limit": "gemini-day", "x-agent-call": JSON.stringify({ calls: 1, limit: "gemini-day" }) } });
     if (hold) await hold;
     if (u.pathname === "/summarise") return reply(summary(JSON.parse(o.body).text));
@@ -311,4 +313,22 @@ test("a 24,784-character text is read in full", { skip }, async () => {
   const d = await upload(p, file("long.txt", text));
   assert.equal(d.status, "ready"); assert.equal(d.coverage.unit, "part"); assert.equal(d.coverage.covered, d.coverage.total);
   const m = await app.Material.findOne({ deck: String(d._id) }).lean(); assert.equal(m.pages.reduce((n, x) => n + x.text.length, 0) >= 24700, true);
+});
+
+// ---------- reading ----------
+test("a retry reads again only the pages that failed, and keeps the rest", { skip }, async () => {
+  const p = await person(), { writeFile, mkdir } = await import("node:fs/promises"), key = `${p.u._id}/retry.pdf`;
+  await mkdir(join(uploads, String(p.u._id)), { recursive: true }); await writeFile(join(uploads, key), "%PDF-1.7 stand-in");
+  const d = await app.Deck.create({ user: p.u._id, title: "retry.pdf", status: "failed", ext: "pdf", fileKey: key, fileHash: "h" });
+  await app.Material.create({ user: p.u._id, deck: String(d._id), unit: "page", pages: [1, 2, 3].map(n => n === 2 ? { n, text: "", route: "failed", why: "took longer than 30 seconds" } : { n, text: `Kept page ${n}. ` + NOTES, route: "local" }) });
+  extracts = [];
+  assert.equal((await call(p, "POST", `/decks/${d._id}/retry`, {})).s, 202);
+  const done2 = await done(d._id); assert.equal(done2.status, "ready", JSON.stringify(done2.coverage));
+  assert.deepEqual(extracts, ["2"]); assert.equal(done2.coverage.covered, 3); assert.equal(done2.coverage.routes.failed, 0);
+  const m = await app.Material.findOne({ deck: String(d._id) }).lean(); assert.match(m.pages[0].text, /^Kept page 1/); assert.match(m.pages[1].text, /^Page 2/);
+});
+test("headings from the layout engine become the outline", () => {
+  const pages = [{ headings: [{ level: 1, title: "Unit 3" }, { level: 2, title: "First law" }] }, { headings: [{ level: 2, title: "Second law" }, { level: 1, title: "Unit 4" }] }];
+  assert.deepEqual(app.headingTree(pages), [{ title: "Unit 3", children: [{ title: "First law", children: [] }, { title: "Second law", children: [] }] }, { title: "Unit 4", children: [] }]);
+  assert.equal(app.headingTree([{ headings: [{ level: 1, title: "Only" }] }]), null);
 });

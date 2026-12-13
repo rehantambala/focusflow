@@ -29,7 +29,7 @@ before(async () => {
     const u = new URL(url); if (u.port !== "8001") return real(url, o);
     calls.push(u.pathname + u.search);
     const reply = (b, status = 200) => new Response(JSON.stringify(b), { status });
-    if (u.pathname === "/extract") return reply(extracted);
+    if (u.pathname === "/extract") return reply(u.searchParams.get("every") === "true" ? { ...extracted, pages: extracted.pages.map(p => ({ ...p, route: "weak" })) } : extracted); // the agents service marks every page for the model when asked
     if (u.pathname === "/read-pages") { const wanted = u.searchParams.get("pages").split(",").map(Number); return reply({ pages: wanted.filter(n => n !== 3).map(n => ({ n, text: pageText(n) })) }); }
     if (u.pathname === "/digest") return reply({ chunks: JSON.parse(o.body).chunks.map(c => ({ id: c.id, notes: "Notes on part " + c.id })) });
     if (u.pathname === "/summarise") return reply({ summary: "s", outline: [], mcqs: [], cards: [{ topic: "Heat", q: "a?", a: "b" }], covered: 1, total: 1 });
@@ -79,7 +79,7 @@ test("a 100-page file with a text layer takes nine model calls, and a second upl
   const deck = await run("hundred.pdf", textPages(100));
   assert.equal(deck.status, "ready"); assert.equal(of("/read-pages"), 0); assert.equal(of("/digest"), 5); assert.equal(of("/summarise"), 1);
   assert.equal(5 * 1 + 3, 8, "five calls for notes, three inside /summarise (summary, questions, second check); a syllabus adds one for tags");
-  assert.deepEqual(deck.coverage.routes, { local: 100, model: 0, failed: 0 });
+  assert.deepEqual(deck.coverage.routes, { local: 100, layout: 0, ocr: 0, model: 0, failed: 0 });
   assert.equal(materials.at(-1).pages[0].route, "local");
   await run("hundred.pdf", textPages(100)); assert.equal(of("/digest"), 0, "the notes were kept");
 });
