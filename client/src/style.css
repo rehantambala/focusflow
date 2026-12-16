@@ -523,6 +523,11 @@ html[data-nav=theme]::view-transition-old(root),html[data-nav=theme]::view-trans
 .sky-star{position:absolute;display:block;color:#F0BC4E;opacity:0;animation:ff-sky-star-in 420ms ease-out both}
 .sky-star svg{display:block;width:100%;height:100%}
 .sky-dawn .sky-star{color:#B21236;animation-name:ff-sky-star-out}
+.sky-cloud{position:absolute;display:block;color:#EFEFE3;animation:ff-cloud-out var(--sky-ms) var(--e-inOut) both}
+.sky-dawn .sky-cloud{animation-name:ff-cloud-in}
+.sky-cloud svg{display:block;width:100%;height:auto}
+@keyframes ff-cloud-out{from{opacity:1;transform:none}55%,to{opacity:0;transform:translateX(var(--to))}}
+@keyframes ff-cloud-in{from,30%{opacity:0;transform:translateX(var(--to))}to{opacity:1;transform:none}}
 .sky-gentle .sky-star{animation-duration:900ms}
 .sky-border{position:absolute;left:0;right:0;bottom:0;height:72px;background:radial-gradient(circle at 22px 22px,#1D5F61 22px,transparent 23px) 0 0/44px 22px repeat-x,linear-gradient(transparent 22px,#1D5F61 22px);animation:ff-sky-border var(--sky-ms) ease both}
 @keyframes ff-sky-out{0%,85%{opacity:1}100%{opacity:0}}
