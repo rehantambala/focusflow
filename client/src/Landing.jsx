@@ -12,7 +12,7 @@ const STROKES = [
   ["M96 268 L152 250 L208 268", .9], ["M96 268 V280 L152 262 L208 280 V268 M152 250 V262", 1],
 ];
 function Sketch() {
-  return (<svg className="sketch" viewBox="0 0 360 300" role="img" aria-label="Drawn illustration of a student with round glasses reading an open book at a desk under a lamp" fill="none" stroke="#FBFAF4" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+  return (<svg className="sketch" viewBox="0 0 360 300" role="img" aria-label={t("Drawn illustration of a student with round glasses reading an open book at a desk under a lamp")} fill="none" stroke="#FBFAF4" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
     <path className="lamp-cone" d="M268 168 L236 268 H304 L294 158 Z" fill="#FEB914" fillOpacity=".45" stroke="none" />
     {STROKES.slice(0, 4).map(([d, s]) => <path key={d} className="draw" pathLength="1" d={d} style={{ animationDelay: s + "s" }} />)}
     <circle className="draw" pathLength="1" cx="150" cy="115" r="42" style={{ animationDelay: ".45s" }} />
@@ -29,7 +29,7 @@ export default function Landing({ onDone }) {
   const gid = import.meta.env.VITE_GOOGLE_CLIENT_ID, gref = useRef(), landRef = useRef();
   useEffect(() => parallax(landRef.current), []);
   useEffect(() => reveal(landRef.current, ".rules [data-rv]"), []);
-  useEffect(() => { document.title = "FocusFlow: a study coach for Indian exams"; }, []);
+  useEffect(() => { document.title = t("FocusFlow: a study coach for Indian exams"); }, []);
   async function finish(path, json) {
     setBusy(true); setErr("");
     try { const d = await api(path, { method: "POST", json }); session.set(d.user);
@@ -43,61 +43,61 @@ export default function Landing({ onDone }) {
       stop = keepButtonDrawn(gref.current, window.google.accounts.id); };
     document.head.appendChild(s); return () => { s.onload = null; stop?.(); s.remove(); }; }, []);
   const reg = mode === "register", set = k => e => setF({ ...f, [k]: e.target.value });
-  return (<div className="land" ref={landRef}><a className="skip" href="#signin" onClick={e => { e.preventDefault(); document.getElementById("em")?.focus(); }}>Skip to sign in</a>
-    <section className="land-q" aria-label="Quote of the day">
-      <div className="row" style={{ justifyContent: "space-between" }}><Logo size={44} /><div className="E qd" style={{ fontSize: ".75rem", letterSpacing: ".06em" }}>Quote of the day</div></div>
+  return (<div className="land" ref={landRef}><a className="skip" href="#signin" onClick={e => { e.preventDefault(); document.getElementById("em")?.focus(); }}>{t("Skip to sign in")}</a>
+    <section className="land-q" aria-label={t("Quote of the day")}>
+      <div className="row" style={{ justifyContent: "space-between" }}><Logo size={44} /><div className="E qd" style={{ fontSize: ".75rem", letterSpacing: ".06em" }}>{t("Quote of the day")}</div></div>
       <Quote drawing={<Sketch />} />
     </section>
     <main className="land-m" id="signin" data-ground="cream">
-      <div className="row" style={{ justifyContent: "space-between" }}><Flag>GATE, JEE, NEET and university exams</Flag>
+      <div className="row" style={{ justifyContent: "space-between" }}><Flag>{t("GATE, JEE, NEET and university exams")}</Flag>
         <div className="row" style={{ gap: 14 }}><ThemeToggle /><button type="button" className="lk" onClick={() => { setMode(reg ? "login" : "register"); setErr(""); }}>{reg ? t("Sign in") : t("Create account")}</button></div></div>
-      <div><div style={{ fontStyle: "italic", fontSize: "1.0625rem" }}>focusflow <span style={{ fontStyle: "normal" }}>(noun)</span></div>
-        <h1 className="H h1 kin" style={sz(30, 48)}><Words>A study coach for Indian exams</Words></h1>
-        <p className="sub" style={{ marginTop: 16, fontSize: "1.1875rem" }}>FocusFlow reads your own notes, plans each day around your exam date, and asks before it explains. Explanations come in the language you choose.</p></div>
-      <div><h2 className="lab">How we work</h2>
-        <ol className="rules"><Rule n="1" head="Answer first.">You choose an answer and say how sure you are before any explanation appears.</Rule>
-          <Rule n="2" head="One reason per task.">Every task in your plan states why it is there.</Rule>
-          <Rule n="3" head="No pile of overdue work.">You see today{"’"}s session, not a count of what you missed.</Rule></ol></div>
+      <div><div style={{ fontStyle: "italic", fontSize: "1.0625rem" }}>{"focusflow"} <span style={{ fontStyle: "normal" }}>{t("(noun)")}</span></div>
+        <h1 className="H h1 kin" style={sz(30, 48)}><Words>{t("A study coach for Indian exams")}</Words></h1>
+        <p className="sub" style={{ marginTop: 16, fontSize: "1.1875rem" }}>{t("FocusFlow reads your own notes, plans each day around your exam date, and asks before it explains. Explanations come in the language you choose.")}</p></div>
+      <div><h2 className="lab">{t("How we work")}</h2>
+        <ol className="rules"><Rule n="1" head={t("Answer first.")}>{t("You choose an answer and say how sure you are before any explanation appears.")}</Rule>
+          <Rule n="2" head={t("One reason per task.")}>{t("Every task in your plan states why it is there.")}</Rule>
+          <Rule n="3" head={t("No pile of overdue work.")}>{t("You see today’s session, not a count of what you missed.")}</Rule></ol></div>
       <form className="signin" onSubmit={e => { e.preventDefault(); finish("/auth/" + mode, { email: f.email.trim(), password: f.password }); }}>
         <h2 className="lab">{reg ? t("Create account") : t("Sign in")}</h2>
-        <label htmlFor="em" className="fd">Email address</label>
-        <input id="em" className="in" type="email" value={f.email} onChange={set("email")} placeholder="name@example.com" required autoComplete="email" />
-        <label htmlFor="pw" className="fd" style={{ marginTop: 6 }}>Password{reg ? " (at least eight characters)" : ""}</label>
-        <div className="pw"><input id="pw" className="in" type={show ? "text" : "password"} value={f.password} onChange={set("password")} placeholder="Your password" required minLength={reg ? 8 : undefined} maxLength={reg ? 72 : undefined} autoComplete={reg ? "new-password" : "current-password"} />
-          <button type="button" className="lk" aria-pressed={show} onClick={() => setShow(!show)}>{show ? "Hide password" : "Show password"}</button></div>
+        <label htmlFor="em" className="fd">{t("Email address")}</label>
+        <input id="em" className="in" type="email" value={f.email} onChange={set("email")} placeholder={t("name@example.com")} required autoComplete="email" />
+        <label htmlFor="pw" className="fd" style={{ marginTop: 6 }}>{t("Password")}{reg ? t(" (at least eight characters)") : ""}</label>
+        <div className="pw"><input id="pw" className="in" type={show ? "text" : "password"} value={f.password} onChange={set("password")} placeholder={t("Your password")} required minLength={reg ? 8 : undefined} maxLength={reg ? 72 : undefined} autoComplete={reg ? "new-password" : "current-password"} />
+          <button type="button" className="lk" aria-pressed={show} onClick={() => setShow(!show)}>{show ? t("Hide password") : t("Show password")}</button></div>
         {err && <Fail m={err} />}
-        <Ticket type="submit" busy={busy} style={{ marginTop: 14 }}>{busy ? (reg ? "Creating account…" : "Signing in…") : reg ? t("Create account") : t("Sign in")}</Ticket>
-        {gid && <><div className="small" style={{ margin: "8px 0" }}>or</div><div ref={gref} style={{ minWidth: 0, width: "100%" }} /></>}
+        <Ticket type="submit" busy={busy} style={{ marginTop: 14 }}>{busy ? (reg ? t("Creating account…") : t("Signing in…")) : reg ? t("Create account") : t("Sign in")}</Ticket>
+        {gid && <><div className="small" style={{ margin: "8px 0" }}>{t("or")}</div><div ref={gref} style={{ minWidth: 0, width: "100%" }} /></>}
       </form>
-      <p className="small" style={{ maxWidth: 520 }}>FocusFlow supports your study. It does not replace your teachers or your textbooks. <a className="lk" href="#privacy">Privacy notice (draft)</a></p>
+      <p className="small" style={{ maxWidth: 520 }}>{t("FocusFlow supports your study. It does not replace your teachers or your textbooks.")}{" "}<a className="lk" href="#privacy">{t("Privacy notice (draft)")}</a></p>
     </main>
     <div className="scallop" aria-hidden="true" /></div>);
 }
 
 // Step 2 of 2: the exam, its date and the language of explanations. The timetable is worked backwards from the date.
 export function Setup({ onDone }) {
-  const [f, setF] = useState({ exam: EXAMS[1], examDate: "", language: "English" }), [when, setWhen] = useState(localStorage.getItem("ff.when") || ""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
-  useEffect(() => { document.title = "Your exam · FocusFlow"; }, []);
+  const [f, setF] = useState({ exam: EXAMS[1], examDate: "", language: t("English") }), [when, setWhen] = useState(localStorage.getItem("ff.when") || ""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  useEffect(() => { document.title = t("Your exam · FocusFlow"); }, []);
   async function save(e) {
     e.preventDefault(); setErr("");
-    if (!f.examDate) return setErr("Choose your exam date.");
-    if (f.examDate < todayStr()) return setErr("The exam date is in the past. Choose a date from today onwards.");
+    if (!f.examDate) return setErr(t("Choose your exam date."));
+    if (f.examDate < todayStr()) return setErr(t("The exam date is in the past. Choose a date from today onwards."));
     setBusy(true);
     try { const d = await api("/me", { method: "PATCH", json: { ...f, timezone: tz() } }); session.set(d.user); try { localStorage.setItem("ff.when", when.trim().slice(0, 80)); } catch { /* optional */ } onDone(); }
     catch (x) { setErr(x.message); setBusy(false); }
   }
-  const pick = (k, list) => (<div className="ops">{list.map((o, i) => <button type="button" key={o} className="op" aria-pressed={f[k] === o} onClick={() => setF({ ...f, [k]: o })}><b className="l">{String.fromCharCode(65 + i)}</b><span className="t">{o}</span></button>)}</div>);
+  const pick = (k, list) => (<div className="ops">{list.map((o, i) => <button type="button" key={o} className="op" aria-pressed={f[k] === o} onClick={() => setF({ ...f, [k]: o })}><b className="l">{String.fromCharCode(65 + i)}</b><span className="t">{t(o)}</span></button>)}</div>);
   return (<div className="app" data-ground="cream"><header className="top"><Logo /><span style={{ marginLeft: "auto" }}><ThemeToggle /></span><button type="button" className="lk" onClick={() => { session.end(); onDone(); }}>{t("Sign out")}</button></header>
     <main className="page setup"><form className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }} onSubmit={save}>
-      <section><Flag>Step 2 of 2</Flag><h1 className="H h1" style={{ ...sz(52, 104), marginTop: 14 }}>Your exam</h1>
-        <p className="sub" style={{ marginTop: 18, maxWidth: 420 }}>The date sets how the plan is worked backwards. The language sets how explanations are written. You can change either later in Settings.</p>
-        <div className="field" style={{ marginTop: 26, maxWidth: 420 }}><label className="fd" htmlFor="when">When do you usually study? (optional)</label><input id="when" className="in" value={when} onChange={e => setWhen(e.target.value)} placeholder="For example, weekdays after dinner" maxLength={80} />
-          <span className="help">Kept on this device only. Today shows it back to you, because a planned time is easier to keep.</span></div></section>
+      <section><Flag>{t("Step 2 of 2")}</Flag><h1 className="H h1" style={{ ...sz(52, 104), marginTop: 14 }}>{t("Your exam")}</h1>
+        <p className="sub" style={{ marginTop: 18, maxWidth: 420 }}>{t("The date sets how the plan is worked backwards. The language sets how explanations are written. You can change either later in Settings.")}</p>
+        <div className="field" style={{ marginTop: 26, maxWidth: 420 }}><label className="fd" htmlFor="when">{t("When do you usually study? (optional)")}</label><input id="when" className="in" value={when} onChange={e => setWhen(e.target.value)} placeholder={t("For example, weekdays after dinner")} maxLength={80} />
+          <span className="help">{t("Kept on this device only. Today shows it back to you, because a planned time is easier to keep.")}</span></div></section>
       <section style={{ paddingTop: 8 }}>
-        <h2 className="lab acc">Your exam</h2>{pick("exam", EXAMS)}
-        <div className="field" style={{ marginTop: 26 }}><label className="fd" htmlFor="d">Exam date</label><DatePicker id="d" value={f.examDate} onChange={v => setF(x => ({ ...x, examDate: v }))} lang={f.language} required /></div>
-        <h2 className="lab acc" style={{ marginTop: 26 }}>Explanations in</h2>{pick("language", LANGS)}
+        <h2 className="lab acc">{t("Your exam")}</h2>{pick("exam", EXAMS)}
+        <div className="field" style={{ marginTop: 26 }}><label className="fd" htmlFor="d">{t("Exam date")}</label><DatePicker id="d" value={f.examDate} onChange={v => setF(x => ({ ...x, examDate: v }))} lang={f.language} required /></div>
+        <h2 className="lab acc" style={{ marginTop: 26 }}>{t("Explanations in")}</h2>{pick("language", LANGS)}
         {err && <div style={{ marginTop: 16 }}><Fail m={err} /></div>}
-        <div className="tk-wrap" style={{ marginTop: 26 }}><Ticket type="submit" busy={busy}>{busy ? "Saving…" : t("Save and continue")}</Ticket></div></section>
+        <div className="tk-wrap" style={{ marginTop: 26 }}><Ticket type="submit" busy={busy}>{busy ? t("Saving…") : t("Save and continue")}</Ticket></div></section>
     </form></main><div className="scallop" aria-hidden="true" /></div>);
 }

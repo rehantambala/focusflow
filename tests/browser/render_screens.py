@@ -27,7 +27,8 @@ def launch(pw):
 
 OUT = os.getenv("OUT", "tests/browser/shots")
 os.makedirs(OUT, exist_ok=True)
-T = dt.date.today()
+# The learner lives where it is now about noon, so that the late-evening screen never replaces the one being checked.
+NOW = dt.datetime.now(dt.timezone.utc); T = NOW.date(); NOON = f"Etc/GMT{NOW.hour - 12:+d}"
 iso = lambda d: d.isoformat()
 def days(n, start=0):
     out = []
@@ -50,7 +51,7 @@ SESSION = {"recall": [{"deck": "d1", "id": f"c{i}", "q": q, "a": a, "topic": t} 
 PROGRESS = [{"topic": t, "correct": c, "total": n, "confidentWrong": w, "last": iso(T), "weeks": [{"correct": c if k == 0 else (c // 2 if k < 4 else 0), "total": n if k == 0 else (n // 2 if k < 4 else 0)} for k in range(8)]} for t, c, n, w in [("Deadlocks", 4, 12, 3), ("Memory management", 7, 10, 1), ("Process scheduling", 9, 12, 0), ("Networking layers", 5, 6, 0)]]
 CAL = [{"level": 1, "n": 6, "right": 2}, {"level": 2, "n": 9, "right": 6}, {"level": 3, "n": 11, "right": 8}]
 
-def user(exam_in=40, lang="English"): return {"name": "Rehan", "email": "student@example.com", "exam": "GATE", "language": lang, "examDate": iso(T + dt.timedelta(days=exam_in))}
+def user(exam_in=40, lang="English"): return {"name": "Rehan", "email": "student@example.com", "exam": "GATE", "language": lang, "timezone": NOON, "examDate": iso(T + dt.timedelta(days=exam_in))}
 
 def fixtures(route, req):
     u = req.url.split("/api", 1)[1].split("?")[0]; m = req.method

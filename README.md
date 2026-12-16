@@ -19,7 +19,7 @@ Built and covered by automated tests with stand-in models:
 - Marking by exam rule (JEE Main, GATE, NEET; the NEET figures are UNVERIFIED for 2027), mock tests that can be resumed, mistake tags and reporting of faulty questions.
 - Progress by topic, including how well stated certainty matches results.
 - Study rooms with presence, progress counts, a shared timer and short messages that are not stored.
-- A quotation of the day, an evening colour scheme, reduced-motion support, and English, Hindi and Telugu for part of the interface.
+- A quotation of the day, an evening colour scheme, reduced-motion support, and an interface in English, Hindi and Telugu.
 
 Unverified or not finished:
 - The live journey has passed once on 2026-12-13, through the fallback model after the main model refused requests with code 429.
@@ -76,6 +76,7 @@ See `docs/CONNECTIONS.md` for how to set up each connection.
 
 ```
 npm run verify                    # linters, all tests, stand-in journey, bundle budget, accessibility; writes docs/TEST_REPORT.md
+node scripts/smoke_live.mjs       # one short text file through the real model, about three calls; see docs/SMOKE.md
 node scripts/e2e_live.mjs         # one learner journey against the running app and the real model
 node scripts/stub_e2e.mjs         # the same journey with a temporary database and a stand-in for the agents
 node scripts/agent_report.mjs     # model calls, cache hits, retries, failures and latency by agent
@@ -97,7 +98,12 @@ Browser checks use Python Playwright: see `tests/browser/`. Deployment is descri
 
 ## Known limits
 
-The free Gemini tier allows few requests a day, so uploads can fail with a quota error. Translation quality has not been reviewed. Several items are unverified; see `docs/STATUS.md`.
+- There is no password reset. A learner who forgets a password cannot recover the account; signing in with Google, where it is set up, is the only way round it.
+- Uploaded files are kept on the server's own disk (`UPLOAD_DIR`) until the R2 or S3 keys are set (`S3_BUCKET` and the rest). On a host that clears its disk at each restart or deployment those files are lost. Files already on disk are not moved to the bucket when the keys are added.
+- A YouTube link is studied from its captions, read with the `youtube-transcript` package. A video without captions cannot be used, and YouTube may refuse requests from a hosted server.
+- The free Gemini tier allows few requests a day, so an upload can be paused until the allowance resets.
+- The Hindi and Telugu wording has not been reviewed by a native speaker. Syllabus chapter names stay in English.
+- Several items are unverified; see `docs/STATUS.md`. For a short live check, see `docs/SMOKE.md`.
 
 ## Author
 

@@ -12,7 +12,8 @@ before(async () => {
   await new Promise(r => server.listen(0, "127.0.0.1", r)); base = `http://127.0.0.1:${server.address().port}/api`;
 });
 after(() => new Promise(r => server.close(r)));
-const fresh = more => (me = { _id: UID, tokenVersion: 0, exam: "JEE", timezone: "Asia/Kolkata", examDate: new Date(Date.now() + 40 * DAY), save: async () => {}, ...more });
+const ahead = new Date().getUTCHours() - 12, NOON = `Etc/GMT${ahead < 0 ? "" : "+"}${ahead}`; // a zone where it is about noon: after the stop time Today offers nothing
+const fresh = more => (me = { _id: UID, tokenVersion: 0, exam: "JEE", timezone: NOON, examDate: new Date(Date.now() + 40 * DAY), save: async () => {}, ...more });
 const call = async (method, path, body) => { const r = await fetch(base + path, { method, headers: { authorization: "Bearer " + token, ...(body && { "content-type": "application/json" }) }, body: body && JSON.stringify(body) }); return { s: r.status, d: await r.json() }; };
 
 test("rebuild from the exam date plans the syllabus and stores the plan", async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "./api.js"; import { sourceLine } from "./session.js"; import Md from "./Md.jsx";
+import { api } from "./api.js"; import { sourceLine } from "./session.js"; import { t } from "./i18n.js"; import Md from "./Md.jsx";
 
 // Where a card or question came from, with the page itself a tap away.
 export default function Source({ src }) {
@@ -12,7 +12,7 @@ export default function Source({ src }) {
   return (<><p style={{ marginTop: 8 }}><button type="button" className="lk" onClick={open}>{line}</button></p>
     {page && <dialog ref={ref} aria-label={line} onClose={() => setPage(null)} style={{ width: "min(680px,94vw)" }}>
       <h2 className="H">{line}</h2>
-      {page.error ? <p>{page.error}</p> : <><p className="small">The words quoted: “{src.quote}”</p>
+      {page.error ? <p>{page.error}</p> : <><p className="small">{t("The words quoted: “{quote}”", { quote: src.quote })}</p>
         <div style={{ maxHeight: "55vh", overflow: "auto", marginTop: 10, whiteSpace: "pre-wrap" }}><Md>{page.text}</Md></div></>}
-      <div className="row"><button type="button" className="lk" onClick={() => ref.current.close()}>Close</button></div></dialog>}</>);
+      <div className="row"><button type="button" className="lk" onClick={() => ref.current.close()}>{t("Close")}</button></div></dialog>}</>);
 }

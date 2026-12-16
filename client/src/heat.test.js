@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict"; import { readFileSync } from "node:fs";
-import { groups, level, percent } from "./heat.js"; import { contrast } from "./tokens.js";
+import { groups, hasAnswers, level, percent } from "./heat.js"; import { contrast } from "./tokens.js";
 
 test("five steps, and groups in the syllabus's order with unfiled topics last", () => {
   assert.deepEqual([null, 0, 0.39, 0.4, 0.6, 0.8, 1].map(level), [0, 1, 1, 2, 3, 4, 4]);
@@ -7,6 +7,11 @@ test("five steps, and groups in the syllabus's order with unfiled topics last", 
   const g = groups({ syllabus: "x", subjects: [{ id: "a", name: "A" }, { id: "b", name: "B" }, { id: "c", name: "C" }], units: [{ id: 1, subject: "b" }, { id: 2, subject: "a" }], other: [{ id: "Poetry" }] });
   assert.deepEqual(g.map(x => x.name), ["A", "B", "Topics not filed under a chapter"]);
   assert.equal(groups({ other: [{ id: "T" }] })[0].name, "Your topics"); assert.deepEqual(groups(), []);
+});
+
+test("the map has something to show only once a question has been answered", () => {
+  assert.equal(hasAnswers(), false); assert.equal(hasAnswers({ syllabus: "x", units: [{ attempts: 0 }, { attempts: 0 }], other: [] }), false);
+  assert.equal(hasAnswers({ units: [{ attempts: 0 }, { attempts: 1 }] }), true); assert.equal(hasAnswers({ units: [], other: [{ attempts: 2 }] }), true);
 });
 
 // In both themes each step keeps its number readable, and the steps differ in lightness, not only in hue.

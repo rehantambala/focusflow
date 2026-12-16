@@ -1,3 +1,4 @@
+import { loadLanguage } from "./i18n.js"; import { session } from "./api.js";
 import { createRoot } from "react-dom/client"; import App from "./App.jsx"; import { Boundary, Offline } from "./Guard.jsx"; import { applyTokens } from "./tokens.js"; import { syncFx } from "./fx.js";
 import "@fontsource-variable/archivo/wdth.css";
 import "@fontsource/barlow-condensed/600.css"; import "@fontsource/barlow-condensed/700.css"; import "@fontsource/barlow-condensed/800.css";
@@ -7,6 +8,8 @@ import "./style.css"; applyTokens();
 // html.fx is present only while motion is allowed; it follows Settings and the system setting.
 syncFx(); addEventListener("ff-prefs", syncFx); matchMedia("(prefers-reduced-motion: reduce)").addEventListener?.("change", syncFx);
  // The page is drawn once its main fonts are in, so that text does not jump as they arrive. It never waits more than 600 ms for them.
-const draw = () => createRoot(document.getElementById("root")).render(<Boundary><Offline /><App /></Boundary>);
+const draw0 = () => createRoot(document.getElementById("root")).render(<Boundary><Offline /><App /></Boundary>);
+// The learner's language file is loaded before the first paint; English needs none.
+const draw = () => loadLanguage(session.user()?.language).catch(() => {}).finally(draw0);
 const fonts = ['700 1em "Archivo Variable"', '400 1em "Source Sans 3"', '700 1em "Source Sans 3"', '700 1em "Barlow Condensed"'].map(f => document.fonts?.load(f));
 Promise.race([Promise.allSettled(fonts), new Promise(done => setTimeout(done, 600))]).then(draw);

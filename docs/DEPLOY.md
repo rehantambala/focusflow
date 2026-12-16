@@ -25,11 +25,33 @@ openssl rand -hex 32
 
 ## Steps for the owner
 
-1. File storage: create a private R2 bucket and a token restricted to it, following section 2a of `docs/CONNECTIONS.md`.
-2. Database: create a managed MongoDB with a user for this application only, and restrict network access to the API.
-3. API host: `cd client && npm ci && npm run build`, then `cd server && npm ci --omit=dev && node index.js`. With `NODE_ENV=production` the API also serves the built client. Serve it over HTTPS and set `TRUST_PROXY` behind a proxy.
-4. Agents host: Python 3.11 to 3.13, `pip install -r agents/requirements.txt`, then `uvicorn service:app --port 8001` from `agents/`. Keep it off the public internet.
-5. Google sign-in, if wanted: add the production address to the authorised origins of the OAuth client.
-6. Check `/api/health`, then run `API_URL=<address> node scripts/e2e_live.mjs` once (it spends model calls and removes its account).
-7. Backups: schedule `scripts/backup.mjs` and decide how long copies are kept.
-8. Before inviting anyone: review the privacy notice, and decide on password reset.
+No hosting service has been chosen, and none of these steps has been carried out: all are UNVERIFIED. `<...>` marks a value to fill in. Put secrets only in the host's secret store.
+
+1. **Check the code.** `npm run verify` on the machine that has the repository. Every row must read `pass`.
+2. **File storage (R2).** Follow steps 1 to 6 of section 2a in `docs/CONNECTIONS.md`: a private bucket and a token restricted to it. Keep the two keys for step 5. Without them, uploads stay on the API host's disk and may be lost at a restart.
+3. **Database.** Create a managed MongoDB, a database user for this application only, and allow network access only from the API host. Keep the connection string for step 5.
+4. **Secrets.** Run `openssl rand -hex 32` twice: once for `JWT_SECRET`, once for `AGENTS_TOKEN`. Do not reuse the development values.
+5. **Agents service.** On a host with Python 3.11 to 3.13, not reachable from the public internet:
+
+   ```
+   cd agents
+   python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
+   .venv/bin/uvicorn service:app --host <private address> --port 8001
+   ```
+
+   Set `GEMINI_API_KEY` and `AGENTS_TOKEN`. Allow at least 1 GB of memory (an estimate, UNVERIFIED). The text recogniser downloads about 57 MB of models on first use.
+   Check: `curl http://<private address>:8001/health` answers 200 from the API host and cannot be reached from elsewhere.
+6. **API and client.** On a host with Node 20.19 or later:
+
+   ```
+   cd client && npm ci && npm run build && cd ..
+   cd server && npm ci --omit=dev && node index.js
+   ```
+
+   Set `NODE_ENV=production`, `MONGO_URL`, `JWT_SECRET`, `AGENTS_TOKEN`, `AGENTS_URL=http://<private address>:8001`, `TRUST_PROXY=1` behind one proxy, and the storage values `S3_BUCKET`, `S3_ENDPOINT`, `AWS_REGION=auto`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`. The API serves the built client, so one public address is enough. For Google sign-in, set `VITE_GOOGLE_CLIENT_ID` before the build.
+7. **HTTPS.** Put the API behind the host's HTTPS address. Sign-in cookies are sent only over HTTPS in production.
+8. **Health.** `curl https://<address>/api/health` answers `{"ok":true}`. With the header `x-agents-token` it also reports the agents service and the file store, which must read `s3`.
+9. **Google sign-in, if wanted.** Add `https://<address>` to the authorised JavaScript origins of the OAuth client, and set `GOOGLE_CLIENT_ID`.
+10. **One live run.** `API_URL=https://<address> node scripts/smoke_live.mjs`. It spends about three model calls and deletes its own account. Then follow section 2 of `docs/SMOKE.md` on the public address.
+11. **Backups.** Schedule `scripts/backup.mjs` and decide how long copies are kept.
+12. **Before inviting anyone.** Review the privacy notice, and decide what to do about password reset: there is none.

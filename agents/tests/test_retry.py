@@ -137,14 +137,14 @@ class Policy(unittest.TestCase):
 
 
 class FakeGemini(BaseHTTPRequestHandler):
-    script, paths, sent, answers = [], [], [], []
+    script, paths, sent, answers, finish = [], [], [], [], "STOP"
 
     def do_POST(self):
         FakeGemini.sent.append(json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}"))
         FakeGemini.paths.append(self.path)
         code = FakeGemini.script.pop(0) if FakeGemini.script else 200
         text = FakeGemini.answers.pop(0) if FakeGemini.answers and code == 200 else "Thought: I now know the final answer\nFinal Answer: {}"
-        body = ({"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}, "finishReason": "STOP"}]} if code == 200
+        body = ({"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}, "finishReason": FakeGemini.finish}]} if code == 200
                 else {"error": {"code": code, "message": "stub", "status": "STUB"}})
         data = json.dumps(body).encode()
         self.send_response(code)
@@ -197,6 +197,16 @@ class BothFrameworks(unittest.TestCase):
             FakeGemini.script, FakeGemini.paths, job = [503, 503], [], retry.Job()
             self.assertIn("Final Answer", call(job), name)
             self.assertEqual((len(FakeGemini.paths), job.calls, job.fallback), (3, 3, False), name)
+
+    def test_an_answer_ended_at_the_output_limit_is_counted(self):
+        for name, call in (("crewai", self.crew), ("autogen", self.autogen)):
+            job = retry.Job()
+            with mock.patch.object(FakeGemini, "finish", "MAX_TOKENS"):
+                call(job)
+            self.assertEqual(job.report().get("cut"), 1, name)
+            job = retry.Job()
+            call(job)
+            self.assertNotIn("cut", job.report(), name)
 
     def test_the_fallback_model_is_the_one_asked(self):
         with mock.patch.dict(os.environ, {"FOCUSFLOW_MAX_ATTEMPTS": "4"}):

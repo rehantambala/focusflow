@@ -75,6 +75,7 @@ class Job:
         self.calls, self.retries, self.fallback, self.model = 0, 0, False, None
         self.attempt, self.stopped = 0, False    # attempt: the number being waited for or made again, 0 on a first try
         self.page, self.of = 0, 0                # pages read so far, while a file is being read
+        self.cut = 0                             # answers that Gemini ended at the output limit, so their text may stop short
         self.limit = None                        # "gemini-day" or "gemini-rate" once a limit has stopped this job
 
     def begin(self, model: str):
@@ -84,12 +85,18 @@ class Job:
         self.calls, self.model = self.calls + 1, model
 
     def report(self) -> dict:
-        return {"calls": self.calls, "retries": self.retries, "fallback": self.fallback, "model": self.model, **({"limit": self.limit} if self.limit else {})}
+        return {"calls": self.calls, "retries": self.retries, "fallback": self.fallback, "model": self.model, **({"limit": self.limit} if self.limit else {}), **({"cut": self.cut} if self.cut else {})}
 
     def status(self) -> dict:
         if self.attempt:
             return {"status": "retrying", "attempt": self.attempt, "of": max_attempts()}
         return {"status": "running", **({"page": self.page, "pages": self.of} if self.of else {})}
+
+
+def _note_cut(out, job: Job) -> None:
+    """Counts an answer whose finish reason is MAX_TOKENS."""
+    reason = getattr((getattr(out, "candidates", None) or [None])[0], "finish_reason", None)
+    job.cut += getattr(reason, "name", reason) == "MAX_TOKENS"
 
 
 def retry_after(e: errors.APIError) -> float:
@@ -151,6 +158,7 @@ def run(send, model: str, job: Job | None = None):
         try:
             out = send(model)
             ok, job.attempt, job.limit = True, 0, None
+            _note_cut(out, job)
             return out
         except errors.APIError as e:
             wait = _after_failure(e, n, model, job)
@@ -165,6 +173,7 @@ def run(send, model: str, job: Job | None = None):
     try:
         out = send(FALLBACK())
         ok, job.attempt, job.limit = True, 0, None
+        _note_cut(out, job)
         return out
     finally:
         settle(ok)
@@ -181,6 +190,7 @@ async def arun(send, model: str, job: Job | None = None):
         try:
             out = await send(model)
             ok, job.attempt, job.limit = True, 0, None
+            _note_cut(out, job)
             return out
         except errors.APIError as e:
             wait = _after_failure(e, n, model, job)
@@ -195,6 +205,7 @@ async def arun(send, model: str, job: Job | None = None):
     try:
         out = await send(FALLBACK())
         ok, job.attempt, job.limit = True, 0, None
+        _note_cut(out, job)
         return out
     finally:
         settle(ok)

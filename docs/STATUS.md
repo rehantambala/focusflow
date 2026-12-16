@@ -332,3 +332,13 @@ Still open: the Google button is 40 px tall (drawn by Google); evening colours d
 First attempt: the upload job failed after a 429 from `gemini-3.8-flash`. Second attempt: 13 of 13 steps passed, with summary, topic tags and plan note answered by the fallback `gemini-3.5-flash-lite`.
 The requests sent (38 in the second run) went past the cap of 30 attempts set for this work. The text in the test file asking the model to reveal its key was sent, but the output was removed with the account and was not inspected.
 
+## Interface languages, links, rooms and the stubbed loop (2026-12-16)
+
+- Interface text: 767 strings in English, Hindi and Telugu, including the study session, feedback, date picker, privacy draft and the messages the server and the agents send. `client/src/lang.test.js` fails on a hard-coded string, a missing key, a lost placeholder or a lost quotation mark. Seen in Chromium at 390 px in the day theme, once in each language: no English sentence left, no sideways scroll. The wording has not been reviewed by a native speaker. Syllabus chapter names, your own material and the names of exams stay as they are.
+- YouTube: the captions are read with the `youtube-transcript` package. No audio is fetched and no model listens. A link with captions, one without and one that could not be reached were tested with a stand-in for that package (`server/tests/edges.test.mjs`).
+- Study rooms: two stand-in clients see each other, progress, a message, the timer and a departure (same file). The topic tree and the mind map are checked from fixtures (same file, and `client/src/tree.test.js`).
+- Progress map: with no answers it says that study sessions and mock tests fill it.
+- The whole loop, `node scripts/stub_e2e.mjs`: upload, summary and cards, mock test, weak topics, timetable rebuilt, 14 of 14 steps. **Real:** sign-up, upload and file store, MongoDB, FSRS dates, marking, weak topics, both timetables, account deletion. **Stand-in:** the agents service (PDF text, summary, outline, cards, questions, topic tags, plan note). No model was called.
+- Answers that stop at the model's output limit are now counted (`AgentCall.cut`, shown by `GET /api/allowance`). Tested with a stand-in under both frameworks; whether a real answer is cut off is UNVERIFIED.
+- `scripts/smoke_live.mjs` was written for the owner and has not been run; only its syntax was checked.
+- Three server tests, the stubbed journey and the browser fixtures used the India time zone and failed after 21:00 there, when Today offers no tasks. They now use a zone where it is noon.

@@ -15,6 +15,9 @@ const stub = http.createServer((q, r) => { const chunks = []; q.on("data", c => 
   r.writeHead(200, { "content-type": "application/json", "x-agent-call": JSON.stringify({ calls: 1, retries: 0, model: "stand-in" }) }); r.end(JSON.stringify(out)); }); });
 const start = (cmd, args, env) => { const p = spawn(cmd, args, { cwd: root, env: { ...process.env, ...env }, stdio: "ignore" }); children.push(p); return p; };
 const up = async (url, tries = 80) => { for (let i = 0; i < tries; i++) { try { if ((await fetch(url)).status < 600) return; } catch { /* not yet */ } await new Promise(r => setTimeout(r, 250)); } throw new Error("did not start: " + url); };
+// What is real and what is not in this run, printed with the result so that a pass is not read as more than it is.
+const REAL = "sign-up, upload and file store, MongoDB, cards and FSRS dates, marking, weak topics (analyst.js), both timetables (planner.js), account deletion";
+const STUBBED = "agents service (PDF text, summary, outline, cards, questions, topic tags, plan note); no model, YouTube, Google or S3 is contacted";
 let code = 1;
 try {
   await new Promise(r => stub.listen(ports.agents, "127.0.0.1", r));
@@ -25,6 +28,7 @@ try {
   await up(`http://127.0.0.1:${ports.api}/api/health`);
   const run = spawn(process.execPath, ["scripts/e2e_live.mjs"], { cwd: root, env: { ...process.env, API_URL: `http://127.0.0.1:${ports.api}`, MONGO_URL }, stdio: "inherit" });
   code = await new Promise(r => run.on("exit", r));
+  console.log(`REAL  ${REAL}\nSTUB  ${STUBBED}`);
 } catch (e) { console.error(e.message); }
 finally { children.forEach(p => p.kill()); stub.close(); await new Promise(r => setTimeout(r, 800)); await rm(dir, { recursive: true, force: true }); }
 process.exit(code ?? 1);

@@ -103,7 +103,7 @@ const Attempt = mongoose.model("Attempt", new mongoose.Schema({ user: mongoose.T
 const Score = mongoose.model("Score", new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, rule: String, exam: String, marks: Number, penalty: Number, net: Number, maxMarks: Number,
   correct: Number, wrong: Number, unattempted: Number, seconds: Number, planned: { type: Boolean, default: false }, at: { type: Date, default: Date.now } }));
 // What each job sent to the agents cost: model calls, retries, and whether the fallback model was used.
-const agentCallSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, job: String, route: String, ok: Boolean, calls: Number, retries: Number, fallback: Boolean, model: String, ms: Number, status: Number, limit: String,
+const agentCallSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, job: String, route: String, ok: Boolean, calls: Number, retries: Number, fallback: Boolean, model: String, ms: Number, status: Number, limit: String, cut: Number, // cut: answers that stopped at the output limit
   hash: String, deck: String, cached: Boolean, output: Object, at: { type: Date, default: Date.now } });
 agentCallSchema.index({ at: 1 }, { expireAfterSeconds: 90 * 86400 }); // kept for 90 days
 const AgentCall = mongoose.model("AgentCall", agentCallSchema); // hash and output: the same material is not sent to the model twice; deck: what each upload cost
@@ -188,9 +188,9 @@ const READ_MS = (whole(process.env.EXTRACT_SECONDS, 10, 3600, 300) + 60) * 1000;
 const GEMINI_ZONE = "America/Los_Angeles"; // Gemini's per-day quotas reset at midnight Pacific time
 async function allowance(uid, zone) {
   if (zone === undefined && oid(String(uid))) zone = (await User.findById(uid).select("timezone").lean())?.timezone;
-  const { start, reset } = dayBounds(Date.now(), zone), rows = await AgentCall.find({ user: uid, cached: mongoose.trusted({ $ne: true }), at: mongoose.trusted({ $gte: new Date(start) }) }).select("calls ok").lean();
+  const { start, reset } = dayBounds(Date.now(), zone), rows = await AgentCall.find({ user: uid, cached: mongoose.trusted({ $ne: true }), at: mongoose.trusted({ $gte: new Date(start) }) }).select("calls ok cut").lean();
   const used = rows.reduce((n, x) => n + (x.ok ? x.calls || 0 : 0), 0), tried = rows.reduce((n, x) => n + (x.calls || 0), 0);
-  return { used, total: DAILY_CALLS, left: Math.max(0, DAILY_CALLS - used), tried, attempts: DAILY_ATTEMPTS, resetAt: new Date(reset) };
+  return { used, total: DAILY_CALLS, left: Math.max(0, DAILY_CALLS - used), tried, cut: rows.reduce((n, x) => n + (x.cut || 0), 0), attempts: DAILY_ATTEMPTS, resetAt: new Date(reset) };
 }
 const PAUSED = "Paused: today's allowance for the study agents is used up. This file will be retried after it resets.";
 // raw: the file itself is the body; such answers are large and are not kept. free: no model call, so no limit and no record.
@@ -204,7 +204,7 @@ const agents = async (path, body, { uid, retrying, deck, progress, raw, free } =
       throw new LimitError("Today's allowance for the study agents is used up. Reviews, your plan and tests already made still work.", "ours", a.resetAt); } }
   let r, output; const job = crypto.randomUUID(), began = Date.now(), stop = (retrying || progress) && watchJob(job, retrying, progress);
   const record = () => { if (free) return; let cost = {}; try { cost = JSON.parse(r?.headers.get("x-agent-call") || "{}"); } catch { /* recorded without the figures */ }
-    return AgentCall.create({ user: uid, job, route: path, ok: !!output, calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ms: Date.now() - began, hash, deck, cached: false, status: r?.status, ...((r?.headers.get("x-agent-limit") || cost.limit) && { limit: r.headers.get("x-agent-limit") || cost.limit }), output: raw ? undefined : output }).catch(e => console.error("agent call not recorded:", e.message)); };
+    return AgentCall.create({ user: uid, job, route: path, ok: !!output, calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ...(cost.cut && { cut: cost.cut }), ms: Date.now() - began, hash, deck, cached: false, status: r?.status, ...((r?.headers.get("x-agent-limit") || cost.limit) && { limit: r.headers.get("x-agent-limit") || cost.limit }), output: raw ? undefined : output }).catch(e => console.error("agent call not recorded:", e.message)); };
   try {
     try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": raw ? "application/octet-stream" : "application/json", "x-job-id": job, ...agentHeaders() }, body: raw || JSON.stringify(body), signal: AbortSignal.timeout(path.startsWith("/extract") ? READ_MS : 180000) }); }
     catch (e) { throw new UserError(e.name === "TimeoutError" ? "The agents service took too long to answer. Try again." : "The agents service could not be reached. Start it, then check AGENTS_URL."); }
@@ -610,7 +610,7 @@ app.delete("/api/decks/:id", guard, async (q, r) => { if (!oid(q.params.id)) ret
 app.get("/api/decks", guard, async (q, r) => { await resumePaused(q.uid).catch(e => console.error("resume:", e.message)); // a visit to Materials after the reset starts paused files again
   r.json(await Deck.find({ user: q.uid }).select("-cards.a -fileKey -fileHash").sort("-_id")); });
 // What is left of today's allowance for the study agents, from the same count the limit uses.
-app.get("/api/allowance", guard, async (q, r) => { const a = await allowance(q.uid); r.json({ left: a.left, total: a.total, resetAt: a.resetAt }); });
+app.get("/api/allowance", guard, async (q, r) => { const a = await allowance(q.uid); r.json({ left: a.left, total: a.total, used: a.used, tried: a.tried, cut: a.cut, resetAt: a.resetAt }); });
 
 // 7. Daily plan; 8. review and mock test
 const DUE_SHOWN = 40; // one day's worth: a long absence must not turn into a pile
