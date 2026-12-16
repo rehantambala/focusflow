@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, session } from "./api.js"; import { t } from "./i18n.js"; import Quote from "./Quote.jsx"; import { todayStr } from "./dates.js";
-import DatePicker from "./ui/DatePicker.jsx"; import ThemeToggle from "./ui/ThemeToggle.jsx"; import { keepButtonDrawn } from "./gsi.js"; import Logo from "./Logo.jsx"; import { Count, MotionToggle, Ticket, Flag, sz, useTier } from "./ui.jsx"; import { landing, reveal, parallax } from "./fx.js"; import { Fail } from "./parts.jsx";
+import DatePicker from "./ui/DatePicker.jsx"; import ThemeToggle from "./ui/ThemeToggle.jsx"; import { keepButtonDrawn } from "./gsi.js"; import Logo from "./Logo.jsx"; import { Count, MotionToggle, Ticket, Flag, sz, useTier } from "./ui.jsx"; import { landing, reveal, parallax } from "./fx.js"; import Story from "./Story.jsx"; import { Fail } from "./parts.jsx";
 
 export const EXAMS = ["University semester", "GATE", "JEE", "NEET", "Other"], LANGS = ["English", "Hindi", "Telugu"];
 export const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
@@ -28,9 +28,11 @@ export default function Landing({ onDone }) {
   const [mode, setMode] = useState("login"), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [show, setShow] = useState(false), [f, setF] = useState({ email: "", password: "" });
   const gid = import.meta.env.VITE_GOOGLE_CLIENT_ID, gref = useRef(), landRef = useRef(), tier = useTier();
   useEffect(() => parallax(landRef.current), [tier]);
-  // The headline moves only when the motion code was there before the first paint, so that text already on the screen never disappears. It is
-  // taken down when the page is left.
+  // The headline moves only when the motion code was there before the first paint, so that text already on the screen never disappears. Both scenes are
+  // taken down when the page is left or motion is reduced.
   useLayoutEffect(() => { if (tier !== "reduced" && landing.now) return landing.now.hero(landRef.current); }, []);
+  useLayoutEffect(() => { let stop, left = false; if (tier === "reduced") return; const go = m => { if (m && !left) stop = m.story(landRef.current); };
+    if (landing.now) go(landing.now); else landing.load().then(go); return () => { left = true; stop?.(); }; }, [tier === "reduced"]);
   useEffect(() => reveal(landRef.current, ".rules [data-rv]"), []);
   useEffect(() => { document.title = t("FocusFlow: a study coach for Indian exams"); }, []);
   async function finish(path, json) {
@@ -56,7 +58,8 @@ export default function Landing({ onDone }) {
         <div className="row" style={{ gap: 14 }}><ThemeToggle /><button type="button" className="lk" onClick={() => { setMode(reg ? "login" : "register"); setErr(""); }}>{reg ? t("Sign in") : t("Create account")}</button></div></div>
       <div><div style={{ fontStyle: "italic", fontSize: "1.0625rem" }}>{"focusflow"} <span style={{ fontStyle: "normal" }}>{t("(noun)")}</span></div>
         <h1 className="H h1" style={sz(30, 48)}>{t("A study coach for Indian exams")}</h1>
-        <p className="sub" style={{ marginTop: 16, fontSize: "1.1875rem" }}>{t("FocusFlow reads your own notes, plans each day around your exam date, and asks before it explains. Explanations come in the language you choose.")}</p></div>
+        <p className="sub" style={{ marginTop: 16, fontSize: "1.1875rem" }}>{t("FocusFlow reads your own notes, plans each day around your exam date, and asks before it explains. Explanations come in the language you choose.")}</p>
+        <p style={{ marginTop: 10 }}><a className="lk" href="#ten-steps">{t("See the ten steps")}</a></p></div>
       <div><h2 className="lab">{t("How we work")}</h2>
         <ol className="rules"><Rule n="1" head={t("Answer first.")}>{t("You choose an answer and say how sure you are before any explanation appears.")}</Rule>
           <Rule n="2" head={t("One reason per task.")}>{t("Every task in your plan states why it is there.")}</Rule>
@@ -75,6 +78,7 @@ export default function Landing({ onDone }) {
       <p className="small" style={{ maxWidth: 520 }}>{t("FocusFlow supports your study. It does not replace your teachers or your textbooks.")}{" "}<a className="lk" href="#privacy">{t("Privacy notice (draft)")}</a></p>
     </main>
     <div className="scallop" aria-hidden="true" /></div>
+    <Story />
     <footer className="foot"><a className="lk" href="#signin" onClick={e => { e.preventDefault(); document.getElementById("em")?.focus(); }}>{t("Return to sign in")}</a><a className="lk" href="#privacy">{t("Privacy notice (draft)")}</a><MotionToggle /></footer></div>);
 }
 

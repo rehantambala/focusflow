@@ -1,3 +1,5 @@
-import react from "@vitejs/plugin-react"; import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react"; import { defineConfig } from "vite"; import { STEPS } from "./src/story.js";
+// What the landing page says, for a browser that runs no scripts. The ten steps come from the same list the page uses.
+const noscript = { name: "noscript", transformIndexHtml: html => html.replace('<div id="root"></div>', `<div id="root"></div><noscript><main><h1>A study coach for Indian exams</h1><p>FocusFlow reads your own notes, plans each day around your exam date, and asks before it explains. Signing in needs JavaScript, which is switched off in this browser.</p><h2>From a lecture page to a daily plan</h2><ol>${STEPS.map(([a, b]) => `<li><h3>${a}</h3><p>${b}</p></li>`).join("")}</ol></main></noscript>`) };
 const api = `http://localhost:${process.env.API_PORT || 4000}`;
-export default defineConfig({ plugins: [react()], envDir: "..", server: { fs: { allow: [".."] }, /* shared/ holds the study-day rules the server uses too */ headers: { "Referrer-Policy": "no-referrer-when-downgrade" }, /* Google asks for this on http://localhost */ proxy: { "/api": api, "/socket.io": { target: api, ws: true } } } });
+export default defineConfig({ plugins: [react(), noscript], envDir: "..", server: { fs: { allow: [".."] }, /* shared/ holds the study-day rules the server uses too */ headers: { "Referrer-Policy": "no-referrer-when-downgrade" }, /* Google asks for this on http://localhost */ proxy: { "/api": api, "/socket.io": { target: api, ws: true } } } });
