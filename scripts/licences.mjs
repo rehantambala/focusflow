@@ -7,7 +7,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const USE = {
   "@fontsource-variable/archivo": "Display type", "@fontsource/barlow-condensed": "Condensed labels", "@fontsource/noto-sans-devanagari": "Hindi text", "@fontsource/noto-sans-telugu": "Telugu text",
   "@fontsource/source-sans-3": "Body text", katex: "Formulas", react: "Interface", "react-dom": "Interface", "react-markdown": "Summaries and notes", "rehype-katex": "Formulas in Markdown",
-  "rehype-sanitize": "Removes unsafe HTML from model text", "remark-math": "Formulas in Markdown", "socket.io-client": "Study rooms, upload progress", gsap: "Landing and celebration motion",
+  "rehype-sanitize": "Removes unsafe HTML from model text", "remark-math": "Formulas in Markdown", "socket.io-client": "Study rooms, upload progress", gsap: "Landing page motion: ScrollTrigger and SplitText",
   lenis: "Smooth scroll on the landing page only", "@eslint/js": "Lint (development)", "@vitejs/plugin-react": "Build (development)", "axe-core": "Accessibility checks (development)", eslint: "Lint (development)",
   "eslint-plugin-react": "Lint (development)", "eslint-plugin-react-hooks": "Lint (development)", globals: "Lint (development)", sharp: "Portrait processing (development)", vite: "Build (development)",
   "@aws-sdk/client-s3": "File storage on S3", bcryptjs: "Password hashes", cors: "Cross-origin rules", dotenv: "Settings from .env", express: "HTTP API", "express-async-errors": "Errors in async routes",
@@ -15,7 +15,7 @@ const USE = {
   "ts-fsrs": "Review scheduling", "youtube-transcript": "YouTube captions",
   crewai: "Summariser and quiz agents", "google-genai": "Gemini client", "autogen-agentchat": "Plan explanation", "autogen-ext": "Plan explanation", fastapi: "Agents HTTP service", pydantic: "Request schemas",
   uvicorn: "Agents HTTP server", tiktoken: "Token counts", "python-dotenv": "Settings from .env", markitdown: "DOCX, PPTX and spreadsheet text", pypdfium2: "PDF text layer and page pictures",
-  edgeparse: "Layout engine: headings, tables, columns", openpyxl: "Reads XLSX sheets (stored values only)", rapidocr: "Local OCR for pages without text", onnxruntime: "Runs the local OCR models", "python-pptx": "Speaker notes and tables in PPTX", openpyxl: "XLSX stored values",
+  edgeparse: "Layout engine: headings, tables, columns", rapidocr: "Local OCR for pages without text", onnxruntime: "Runs the local OCR models", "python-pptx": "Speaker notes and tables in PPTX", openpyxl: "XLSX stored values",
 };
 const OK = /^(MIT|ISC|0BSD|BSD(-[23]-Clause)?|Apache-2\.0|Python-2\.0|PSF-2\.0|Unlicense|CC0-1\.0|BlueOak-1\.0\.0|MIT-0|Zlib|CC-BY-4\.0|OFL-1\.1)$/;
 const norm = l => String(l || "UNKNOWN").replace(/^\((.*)\)$/, "$1").replace(/Apache License,? Version 2\.0|Apache Software License|Apache 2\.0|Apache License 2\.0/i, "Apache-2.0").replace(/^BSD License$/i, "BSD").replace(/MIT License/gi, "MIT").replace(/^ISC License \(ISCL\)$/, "ISC").replace(/^3-Clause BSD License$/, "BSD-3-Clause")

@@ -1,6 +1,6 @@
 # Third-party software
 
-Written by `node scripts/licences.mjs` from the packages installed on 2026-12-13. Licences are as each package declares them; where a licence was read from the LICENSE file itself before adding a package, the note says so.
+Written by `node scripts/licences.mjs` from the packages installed on 2026-12-16. Licences are as each package declares them; where a licence was read from the LICENSE file itself before adding a package, the note says so.
 Accepted: MIT, Apache-2.0, BSD, ISC (and public-domain equivalents). GPL and AGPL are refused. Never added: PyMuPDF, PyMuPDF4LLM, MinerU.
 
 ## Client (`client/`)
@@ -12,6 +12,7 @@ Accepted: MIT, Apache-2.0, BSD, ISC (and public-domain equivalents). GPL and AGP
 | @fontsource/noto-sans-devanagari | 5.3.2 | OFL-1.1 | Hindi text |
 | @fontsource/noto-sans-telugu | 5.3.1 | OFL-1.1 | Telugu text |
 | @fontsource/source-sans-3 | 5.3.2 | OFL-1.1 | Body text |
+| gsap | 3.15.1 | Standard 'no charge' license: https://gsap.com/standard-license. | Landing page motion: ScrollTrigger and SplitText |
 | katex | 0.19.1 | MIT | Formulas |
 | react | 18.3.1 | MIT | Interface |
 | react-dom | 18.3.1 | MIT | Interface |
@@ -30,9 +31,9 @@ Accepted: MIT, Apache-2.0, BSD, ISC (and public-domain equivalents). GPL and AGP
 | sharp (dev) | 0.35.6 | Apache-2.0 | Portrait processing (development) |
 | vite (dev) | 6.4.6 | MIT | Build (development) |
 
-All 392 installed packages by licence: MIT 343, Apache-2.0 17, ISC 13, BSD-2-Clause 7, OFL-1.1 5, BSD-3-Clause 2, LGPL-3.0-or-later 1, Apache-2.0 AND LGPL-3.0-or-later AND MIT 1, Python-2.0 1, MPL-2.0 1, CC-BY-4.0 1.
+All 393 installed packages by licence: MIT 343, Apache-2.0 17, ISC 13, BSD-2-Clause 7, OFL-1.1 5, BSD-3-Clause 2, LGPL-3.0-or-later 1, Apache-2.0 AND LGPL-3.0-or-later AND MIT 1, Python-2.0 1, MPL-2.0 1, CC-BY-4.0 1, Standard 'no charge' license: https://gsap.com/standard-license. 1.
 
-Not on the accepted list, to review: @img/sharp-libvips-darwin-arm64 1.3.5 (LGPL-3.0-or-later); axe-core 4.14.1 (MPL-2.0).
+Not on the accepted list, to review: @img/sharp-libvips-darwin-arm64 1.3.5 (LGPL-3.0-or-later); axe-core 4.14.1 (MPL-2.0); gsap 3.15.1 (Standard 'no charge' license: https://gsap.com/standard-license.).
 
 ## API (`server/`)
 
@@ -88,6 +89,8 @@ All 151 installed packages by licence: MIT 62, Apache-2.0 40, BSD-3-Clause 19, B
 Not on the accepted list, to review: crewai-core 1.15.51 (UNKNOWN); certifi 2026.11.20 (MPL-2.0); crewai 1.15.51 (UNKNOWN); crewai-cli 1.15.51 (UNKNOWN).
 
 ## Notes on licences
+
+- **gsap 3.15.1** (client, landing page only). Exact name: **Standard "No Charge" GSAP License**, https://gsap.com/standard-license, copyright Webflow, effective 30 April 2025, last modified 30 May 2025; read on 2026-12-16. It is not an open-source licence, so it is outside the accepted list and was added on the owner's instruction. The package holds no LICENSE file and points to that page. It permits use "on any website, web application, or digital interface", free of charge and commercially. It forbids use in tools that let people build animations visually without code in competition with Webflow, and removing the copyright notices; FocusFlow does neither, and the build keeps the notices. Webflow may amend it for later versions and may end it on a breach. The page source still holds an older summary, commented out and not shown, that barred products whose users pay; the terms now in force have no such limit. Read the page again before charging users or upgrading.
 
 - Read from the LICENSE file itself before adding (2026-12-13): EdgeParse 0.3.2 (Apache-2.0, github.com/raphaelmansuy/edgeparse), RapidOCR 3.10.1 (Apache-2.0; its MODEL_LICENSES.md states every bundled or registered model is Apache-2.0, weights from PaddleOCR). opencv-python-headless, shapely, pyclipper, omegaconf and colorlog came with RapidOCR and declare Apache-2.0, BSD or MIT.
 - python-pptx 1.0.2 (MIT): last release 2024-08-07, more than 12 months ago. Kept because it was already installed (MarkItDown's PPTX reader uses it) and it beat Docling's PPTX reader on our test deck (it keeps speaker notes; Docling did not).

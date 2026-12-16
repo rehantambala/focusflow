@@ -37,9 +37,9 @@ with sync_playwright() as pw:
             c, p, errors = page(width, place)
             check(p.locator(".sky").count() == 0 and said(p) == "", f"{tag}: something ran on first load")
             toggle = p.locator(".theme-toggle"); before = p.evaluate(BOXES)
-            for key, kind, name, words, icon, lamp in (("Enter", "sky-dusk", "evening", "Evening theme on", "moon", "1"), (" ", "sky-dawn", "day", "Daytime theme on", "sun", "0")):
+            for key, kind, name, words, icon, lamp in (("Enter", "sky-dusk", "evening", "Evening theme on", "moon", "1"), (" ", "sky-dawn", "day", "Daytime theme on", "sun", "1")):
                 toggle.focus(); p.keyboard.press(key); p.locator(f".sky.{kind}").wait_for(state="attached", timeout=2000)
-                check(p.locator(".sky-star").count() == 40 and p.locator(".sky").get_attribute("aria-hidden") == "true", f"{tag} {name}: stars or aria-hidden")
+                check(p.locator(".sky-star").count() == 40 and p.locator(".sky-cloud").count() == 3 and p.locator(".sky").get_attribute("aria-hidden") == "true", f"{tag} {name}: stars or aria-hidden")
                 anims = p.evaluate(ANIMS)
                 check(anims and all(a["end"] <= 1800 and a["times"] == 1 for a in anims), f"{tag} {name}: an animation runs long or repeats")
                 extra = {x for a in anims for x in a["props"]} - {"transform", "opacity", "clipPath"}

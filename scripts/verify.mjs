@@ -18,7 +18,7 @@ step("journey (stand-in agents)", () => { const r = run(process.execPath, ["scri
 const built = step("client build", () => ({ ok: run("npm", ["run", "build"], "client").ok, note: "vite" }));
 // Budgets are gzipped sizes, set a little above today's, so that growth is noticed.
 step("bundle budget", () => { const dir = join(root, "client/dist/assets"), size = re => readdirSync(dir).filter(f => re.test(f)).reduce((n, f) => n + gzipSync(readFileSync(join(dir, f))).length, 0) / 1024;
-  const parts = [["first script", size(/^index-.*\.js$/), 125], ["style sheet", size(/^index-.*\.css$/), 17], ["formatted text", size(/^rich-view-.*\.js$/), 140]];
+  const parts = [["first script", size(/^index-.*\.js$/), 125], ["style sheet", size(/^index-.*\.css$/), 17], ["formatted text", size(/^rich-view-.*\.js$/), 140], ["landing motion", size(/^landing-motion-.*\.js$/), 100]];
   return { ok: built && parts.every(([, now, max]) => now > 0 && now <= max), note: parts.map(([n, now, max]) => `${n} ${now.toFixed(0)}/${max} kB`).join(", ") }; });
 const python = "tests/browser/.venv/bin/python";
 if (!existsSync(join(root, python))) rows.push({ name: "accessibility", ok: false, note: "not run: tests/browser/.venv is missing" });

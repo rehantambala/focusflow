@@ -342,3 +342,7 @@ The requests sent (38 in the second run) went past the cap of 30 attempts set fo
 - Answers that stop at the model's output limit are now counted (`AgentCall.cut`, shown by `GET /api/allowance`). Tested with a stand-in under both frameworks; whether a real answer is cut off is UNVERIFIED.
 - `scripts/smoke_live.mjs` was written for the owner and has not been run; only its syntax was checked.
 - Three server tests, the stubbed journey and the browser fixtures used the India time zone and failed after 21:00 there, when Today offers no tasks. They now use a zone where it is noon.
+
+## Motion, five moments (2026-12-16)
+
+Hero, ten-step story, day and evening, flashcards and the closing stamp are built and measured; none was switched off. Values, tiers, the table and what was not tried are in `docs/MOTION.md`. The look is unjudged. GSAP 3.15.1 was added under its own licence, which is not open source: see `docs/THIRD_PARTY.md`.

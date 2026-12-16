@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.js"; import { t, tn } from "./i18n.js"; import { share } from "./rooms.js"; import { useAsync, useGround, useStepFocus } from "./hooks.js";
-import { Answer, Certainty, Fail, Strip } from "./parts.jsx"; import { Flag, Skeleton, Stamp, Ticket, sz } from "./ui.jsx"; import { isStill } from "./nav.js";
+import { Answer, Certainty, Fail, Flashcard, Strip, edgeOn } from "./parts.jsx"; import { InkStamp, Skeleton, Stamp, Ticket, sz } from "./ui.jsx"; import { isStill } from "./nav.js";
 import { answered, judge, kindOf, GRADES, byTopic, fmt, recalled, summarise } from "./session.js"; import Feedback from "./Feedback.jsx";
 import Md from "./Md.jsx"; import Source from "./Source.jsx";
 
@@ -32,7 +32,7 @@ function Run({ init, resumed }) {
   const [n, setN] = useState(init.n), [log, setLog] = useState(init.log), [step, setStep] = useState("ask"), [mine, setMine] = useState(""), [typeFirst, setTypeFirst] = useState(() => recallFirst()), [level, setLevel] = useState(0);
   const [pick, setPick] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [note, setNote] = useState("");
   const [stamp, setStamp] = useState(""), [saved, setSaved] = useState(false), [stored, setStored] = useState("pending"), [status, setStatus] = useState(resumed ? t("Resumed where you stopped.") : "");
-  const certRef = useRef(), sent = useRef(false), item = queue[n], finished = n >= queue.length;
+  const certRef = useRef(), turning = useRef(false), sent = useRef(false), item = queue[n], finished = n >= queue.length;
   useGround(finished ? "crimson" : null);
   const head = useStepFocus(`${n}-${step}-${finished}`);
   const left = Math.max(1, Math.round(queue.slice(n).reduce((s, x) => s + (x.kind === "recall" ? .8 : 2), 0)));
@@ -44,14 +44,15 @@ function Run({ init, resumed }) {
     catch { setStatus(t("Could not save on this device.")); }
   }, [n, log, finished]);
   useEffect(() => { if (finished && !sent.current) { sent.current = true; localStorage.setItem("ff.last", String(queue.length)); post(); } }, [finished]);
+  useLayoutEffect(() => { if (finished) scrollTo({ top: 0, behavior: "instant" }); }, [finished]); // the result begins at the top of the page, with the stamp in view
   useEffect(() => { if (pick !== null && step === "ask" && kindOf(queue[n]) === "mcq") certRef.current?.focus({ preventScroll: false }); }, [pick === null]);
 
-  async function recallLevel(l) { setLevel(l); setStep("check"); }
-  async function answer(grade) {
+  async function recallLevel(l) { if (turning.current) return; turning.current = true; setLevel(l); await edgeOn(); turning.current = false; setStep("check"); } // the card turns over
+  async function answer(grade, swiped) {
     setBusy(true); setErr("");
     try { await api("/review", { method: "POST", json: { deck: item.deck, card: item.id, grade, certainty: level, id: `${attempt}:${n}` } });
       setLog([...log, { topic: item.topic, level, right: recalled(grade), kind: "recall", deck: item.deck }]);
-      if (!isStill()) { setStamp(t(recalled(grade) ? GRADES[grade].label : "To revisit")); await new Promise(r => setTimeout(r, 260)); setStamp(""); } // the rating is stamped on the card before the next one arrives
+      if (!swiped && !isStill()) { setStamp(t(recalled(grade) ? GRADES[grade].label : "To revisit")); await new Promise(r => setTimeout(r, 260)); setStamp(""); } // the rating is stamped on the card before the next one arrives
       next(); }
     catch (e) { setErr(e.message); } setBusy(false);
   }
@@ -72,7 +73,7 @@ function Run({ init, resumed }) {
   if (finished) {
     const recallLog = log.filter(x => x.kind === "recall"), mixedLog = log.filter(x => x.kind === "mixed"), sm = summarise(mixedLog);
     const confidentCards = recallLog.filter(x => !x.right && x.level >= 2).length, last = localStorage.getItem("ff.note"), rr = recallLog.filter(x => x.right).length;
-    return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr", "--gap": "72px" }}><section><Flag tone="amber">{t("Session complete")}</Flag>
+    return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr", "--gap": "72px" }}><section><InkStamp>{t("Session complete")}</InkStamp>
       <h1 ref={head} tabIndex={-1} className="H h1" style={{ ...sz(40, 96), marginTop: 14 }}>{mixedLog.length ? t("{right} of {total} right", { right: sm.right, total: sm.total }) : t("{right} of {total} remembered", { right: rr, total: recallLog.length })}</h1>
       <div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}>{mixedLog.length ? `${fmt(sm.score)} ${t("marks")}` : t("Recall only")}</div>
       {mixedLog.length > 0 && recallLog.length > 0 && <p className="sub" style={{ marginTop: 8 }}>{t("Recall: {right} of {total} remembered.", { right: rr, total: recallLog.length })}</p>}
@@ -88,14 +89,14 @@ function Run({ init, resumed }) {
 
   if (item.kind === "recall") {
     if (step === "ask") return (<div key={n} className="cols q-in" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
-      <div className="qtopic">{t("Card · {topic}", { topic: item.topic })}</div><h1 ref={head} tabIndex={-1} className="qtext"><Md inline>{item.q}</Md></h1>
+      <Flashcard side="front"><div className="qtopic">{t("Card · {topic}", { topic: item.topic })}</div><h1 ref={head} tabIndex={-1} className="qtext"><Md inline>{item.q}</Md></h1></Flashcard>
       <label className="row" style={{ marginTop: 20, gap: 10, minHeight: 44 }}><input type="checkbox" style={{ width: 24, height: 24 }} checked={typeFirst} onChange={e => { setTypeFirst(e.target.checked); recallFirst(e.target.checked); setErr(""); }} />{t("Type your answer first")}</label>
       {typeFirst && <div className="field" style={{ marginTop: 8, maxWidth: 760 }}><label className="fd" htmlFor="mine">{t("Your answer")}</label><textarea id="mine" className="in" value={mine} onChange={e => { setMine(e.target.value); setErr(""); }} /></div>}</section>
       <aside style={{ paddingTop: 88 }}><Certainty value={level} onChange={reveal} onSkip={() => reveal(0)} groupRef={certRef} hint={typeFirst ? t("Type your answer, then tap one. The card's answer appears when you choose.") : t("Say the answer to yourself, then tap one. The card's answer appears when you choose.")} />{err && <Fail m={err} />}
         <div className="rule acc" style={{ marginTop: 36, paddingTop: 10 }}><strong>{t("Why this card:")}</strong> {t("it is due. How soon it returns depends on your answer and how sure you were.")}</div>{exit}</aside></div>);
     return (<div key={n} className="cols q-in" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section><Count n={n} total={queue.length} left={left} />
-      <div className="qtopic">{t("Card · {topic}", { topic: item.topic })}</div><p className="qtext sm"><Md inline>{item.q}</Md></p>
-      <div className="answer" style={{ marginTop: 22 }}><div className="lab acc" style={{ fontSize: "1.125rem" }}>{t("Answer")}</div><div className="a"><Md>{item.a}</Md></div><Source src={item.src} />{stamp && <Stamp tone="acc" role="status">{stamp}</Stamp>}{mine && <p className="small" style={{ marginTop: 6 }}>{t("Your answer")}: {mine}</p>}<p className="small">{t(HOW_SURE[level] || HOW_SURE[0])}</p></div></section>
+      <Flashcard side="back" onSwipe={busy ? undefined : way => answer(way > 0 ? 2 : 0, true)} right={t("Good")} left={t("Again")}><div className="qtopic">{t("Card · {topic}", { topic: item.topic })}</div><p className="qtext sm"><Md inline>{item.q}</Md></p>
+      <div className="answer" style={{ marginTop: 22 }}><div className="lab acc" style={{ fontSize: "1.125rem" }}>{t("Answer")}</div><div className="a"><Md>{item.a}</Md></div><Source src={item.src} />{stamp && <Stamp tone="acc" role="status">{stamp}</Stamp>}{mine && <p className="small" style={{ marginTop: 6 }}>{t("Your answer")}: {mine}</p>}<p className="small">{t(HOW_SURE[level] || HOW_SURE[0])}</p></div></Flashcard><p className="small touch-only">{t("Swipe right for Good or left for Again, or use the buttons.")}</p></section>
       <aside style={{ paddingTop: 88 }}><h1 ref={head} tabIndex={-1} style={{ fontSize: "1.375rem" }}>{t("How well did you recall it?")}</h1>
         <div className="rl grades" role="group" aria-label={t("Rate your recall")}>{GRADES.map(g => <button type="button" key={g.grade} disabled={busy} onClick={() => answer(g.grade)} title={t(g.hint)}><span className="nm lb">{t(g.label)}</span><span className="small">{t(g.hint)}</span></button>)}</div>
         {err && <div style={{ marginTop: 14 }}><Fail m={err} /></div>}{exit}</aside></div>);

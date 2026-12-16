@@ -3,16 +3,16 @@
 // it is shown, and anything left hard-coded. Used by lang.test.js and by `node src/lang/scan.mjs` to list keys for translators.
 // Not part of the app bundle.
 import { readFileSync, readdirSync } from "node:fs";
-import { createRequire } from "node:module";
+import { createRequire } from "node:module"; import { STEPS } from "../story.js";
 const require = createRequire(import.meta.url), espree = require("espree"), estraverse = require("estraverse");
-export const SCREENS = ["Landing.jsx", "Shell.jsx", "Test.jsx", "Heatmap.jsx", "PlanSetup.jsx", "parts.jsx", "session.js", "Session.jsx", "Feedback.jsx", "Source.jsx",
+export const SCREENS = ["Landing.jsx", "Story.jsx", "Shell.jsx", "Test.jsx", "Heatmap.jsx", "PlanSetup.jsx", "parts.jsx", "session.js", "Session.jsx", "Feedback.jsx", "Source.jsx",
   "Quote.jsx", "Guard.jsx", "Privacy.jsx", "App.jsx", "ui.jsx", "ui/DatePicker.jsx", "ui/ThemeToggle.jsx", "planform.js", "heat.js", "testdraft.js", "dates.js", "api.js", "i18n.js"];
 const ATTRS = new Set(["aria-label", "placeholder", "title", "alt", "label", "aria-description", "aria-roledescription"]);
 const SKIP_CALLS = new Set(["t", "require", "api", "fetch", "matchMedia", "querySelector", "querySelectorAll", "getElementById", "emit", "on", "off",
   "setItem", "getItem", "setAttribute", "getAttribute", "toLocaleString", "toLocaleDateString", "toLocaleTimeString", "startsWith", "endsWith", "includes",
   "split", "replace", "test", "match", "append", "set", "get", "has"]);
 const TECHNICAL = new Set(["className", "style", "key", "type", "href", "id", "role", "name", "src", "rel", "target", "method", "autoComplete", "inputMode", "pattern",
-  "accept", "htmlFor", "lang", "dir", "tone", "kind", "variant", "size", "align", "as", "to", "route", "value", "defaultValue"]);
+  "accept", "d", "viewBox", "htmlFor", "lang", "dir", "tone", "kind", "variant", "size", "align", "as", "to", "route", "value", "defaultValue"]);
 const PLURALS = new Set(["plural", "n", "count", "many"]);   // helpers that join a number to a word: the words must come through t()
 const SKIP_OBJECTS = new Set(["console", "localStorage", "sessionStorage", "document", "socket"]);
 export const visible = s => /[A-Za-z]{2,}/.test(s) && /[a-z]/.test(s) && !/^[a-z0-9_.\-/#:?=&%]+$/.test(s) && !/^(https?:|\/|\.|#|var\(|--)/.test(s.trim())
@@ -79,7 +79,7 @@ export function scan(file) {
   return { keys: [...keys], top: [...top], hard };
 }
 // Words the screens look up by a value that is not written out where it is used.
-const BY_VALUE = ["Analyst", "Planner", "All topics", "Pasted text", "hours", "days", "page", "pages", "slide", "slides", "sheet", "sheets", "part", "parts", "section", "sections", "picture", "pictures"];
+const BY_VALUE = ["Analyst", "Planner", "All topics", "Pasted text", "hours", "days", "page", "pages", "slide", "slides", "sheet", "sheets", "part", "parts", "section", "sections", "picture", "pictures", ...STEPS.flat()];
 const NOT_SHOWN = /agents token|No such job|^Ask for|log\.$|^\{s1\} took/;   // between the server and the agents, never to a learner
 // Sentences the server and the agents send to the screen. Values become {s1}, {s2}..., which is how said() in i18n.js finds them.
 export function serverText() {

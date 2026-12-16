@@ -1,10 +1,37 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react"; import { DUR, EASE } from "./fx.js"; import { held, swiped } from "./motion.js"; import { isStill } from "./nav.js";
 import { t } from "./i18n.js"; import { kindOf, CERTAINTY, letter, signed, mark } from "./session.js";
 import Md from "./Md.jsx";
 export const Fail = ({ m, retry }) => (<div role="alert" className="note error"><strong>{t("Problem")}:</strong> {m}{retry && <> <button type="button" className="lk" onClick={retry}>{t("Try again")}</button></>}</div>);
 export const Bar = ({ v, label }) => (<div className="bar" role="progressbar" aria-label={label} aria-valuenow={Math.round(v)} aria-valuemin="0" aria-valuemax="100"><i style={{ width: `${v}%` }} /></div>);
 // One block per question, so progress can be counted at a glance: done, current, to come.
 export const Strip = ({ n, total, label }) => (<div className="strip" role="img" aria-label={label}>{Array.from({ length: total }, (_, i) => <i key={i} className={i < n ? "d" : i === n ? "n" : ""} />)}</div>);
+// The flashcard. A change of `side` turns it over; a light follows the pointer; with `onSwipe`, a finger or a pen can take it to the right (1) or the
+// left (-1). A mouse is left alone, so that text can still be selected, and the rating buttons do the same work for everyone. With motion reduced the
+// card still follows the finger, and nothing else moves.
+export function Flashcard({ side, onSwipe, right, left, children }) {
+  const ref = useRef(), drag = useRef(null), shown = useRef(side), P = "perspective(1000px) ";
+  useLayoutEffect(() => { if (shown.current === side) return; shown.current = side; ref.current.getAnimations?.().forEach(a => a.cancel()); if (side === "back" && !isStill()) ref.current.animate?.([{ transform: P + "rotateY(88deg)" }, { transform: P + "rotateY(0deg)" }], { duration: DUR.fast, easing: EASE.spring }); }, [side]);
+  const set = (x, w = 1) => { const s = ref.current.style; s.transform = x ? `translateX(${x.toFixed(1)}px) rotate(${(x / w * 7).toFixed(2)}deg)` : ""; s.setProperty("--right", Math.max(0, Math.min(1, x / w * 3)).toFixed(2)); s.setProperty("--left", Math.max(0, Math.min(1, -x / w * 3)).toFixed(2)); };
+  const move = e => { const r = e.currentTarget.getBoundingClientRect(), d = drag.current;
+    if (!d || !d.on) { e.currentTarget.style.setProperty("--sx", `${Math.round(e.clientX - r.left)}px`); e.currentTarget.style.setProperty("--sy", `${Math.round(e.clientY - r.top)}px`); }
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.on) { if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.3) return; d.on = true; e.currentTarget.setPointerCapture(e.pointerId); }
+    d.seen.push([e.timeStamp, e.clientX]); while (d.seen.length > 2 && e.timeStamp - d.seen[0][0] > 90) d.seen.shift();
+    d.at = held(dx, d.w * .45, 70); set(d.at, d.w); };
+  const down = e => { if (!onSwipe || !e.isPrimary || e.pointerType === "mouse") return; drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, w: e.currentTarget.offsetWidth, at: 0, on: false, seen: [[e.timeStamp, e.clientX]] }; };
+  const back = from => { const el = ref.current; if (!el) return; set(0); if (!isStill()) el.animate?.([{ transform: from }, { transform: "none" }], { duration: DUR.base, easing: EASE.spring }); };
+  const up = async (e, cancelled) => { const d = drag.current; drag.current = null; if (!d?.on) return;
+    const el = ref.current, from = el.style.transform, [t0, x0] = d.seen[0], [t1, x1] = d.seen.at(-1), v = t1 > t0 && e.timeStamp - t1 < 90 ? (x1 - x0) / (t1 - t0) : 0, way = cancelled ? 0 : swiped(d.at, v, d.w);
+    if (!way) return back(from);
+    if (!isStill() && el.animate) { const out = `translateX(${way * innerWidth}px) rotate(${way * 14}deg)`; await el.animate([{ transform: from }, { transform: out }], { duration: DUR.fast, easing: EASE.out, fill: "forwards" }).finished.catch(() => {}); }
+    await onSwipe(way); el.getAnimations?.().forEach(a => a.cancel()); if (ref.current === el) set(0); }; // when the rating was not saved, the same card is back in its place
+  return (<div className="clip-x"><div className="fc" ref={ref} data-side={side} data-swipe={onSwipe ? "1" : undefined} onPointerDown={down} onPointerMove={move} onPointerUp={e => up(e)} onPointerCancel={e => up(e, true)}>
+    {children}<i className="sheen" aria-hidden="true" />{onSwipe && <><span className="fc-tag r" aria-hidden="true">{right}</span><span className="fc-tag l" aria-hidden="true">{left}</span></>}</div></div>);
+}
+// Takes the card to its edge, ready for the other side. It resolves at once when motion is reduced.
+export const edgeOn = async () => { const el = document.querySelector(".fc"); if (!el?.animate || isStill()) return; await el.animate([{ transform: "perspective(1000px) rotateY(0deg)" }, { transform: "perspective(1000px) rotateY(-88deg)" }], { duration: DUR.base - DUR.fast, easing: "linear", fill: "forwards" }).finished.catch(() => {}); };
+
 // Three levels of certainty, drawn as a ruler. A tap locks the answer in. Keys 1, 2 and 3 also choose.
 export function Certainty({ value, onChange, onSkip, scored, groupRef, hint }) {
   const fn = useRef(onChange); fn.current = onChange;
