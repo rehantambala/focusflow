@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.js"; import { t, tn } from "./i18n.js"; import { share } from "./rooms.js"; import { useAsync, useGround, useStepFocus } from "./hooks.js";
-import { Answer, Certainty, Fail, Flashcard, Strip, edgeOn } from "./parts.jsx"; import { Flag, Skeleton, Stamp, Ticket, sz } from "./ui.jsx"; import { isStill } from "./nav.js";
+import { Answer, Certainty, Fail, Flashcard, Strip, edgeOn } from "./parts.jsx"; import { InkStamp, Skeleton, Stamp, Ticket, sz } from "./ui.jsx"; import { isStill } from "./nav.js";
 import { answered, judge, kindOf, GRADES, byTopic, fmt, recalled, summarise } from "./session.js"; import Feedback from "./Feedback.jsx";
 import Md from "./Md.jsx"; import Source from "./Source.jsx";
 
@@ -44,6 +44,7 @@ function Run({ init, resumed }) {
     catch { setStatus(t("Could not save on this device.")); }
   }, [n, log, finished]);
   useEffect(() => { if (finished && !sent.current) { sent.current = true; localStorage.setItem("ff.last", String(queue.length)); post(); } }, [finished]);
+  useLayoutEffect(() => { if (finished) scrollTo({ top: 0, behavior: "instant" }); }, [finished]); // the result begins at the top of the page, with the stamp in view
   useEffect(() => { if (pick !== null && step === "ask" && kindOf(queue[n]) === "mcq") certRef.current?.focus({ preventScroll: false }); }, [pick === null]);
 
   async function recallLevel(l) { if (turning.current) return; turning.current = true; setLevel(l); await edgeOn(); turning.current = false; setStep("check"); } // the card turns over
@@ -72,7 +73,7 @@ function Run({ init, resumed }) {
   if (finished) {
     const recallLog = log.filter(x => x.kind === "recall"), mixedLog = log.filter(x => x.kind === "mixed"), sm = summarise(mixedLog);
     const confidentCards = recallLog.filter(x => !x.right && x.level >= 2).length, last = localStorage.getItem("ff.note"), rr = recallLog.filter(x => x.right).length;
-    return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr", "--gap": "72px" }}><section><Flag tone="amber">{t("Session complete")}</Flag>
+    return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr", "--gap": "72px" }}><section><InkStamp>{t("Session complete")}</InkStamp>
       <h1 ref={head} tabIndex={-1} className="H h1" style={{ ...sz(40, 96), marginTop: 14 }}>{mixedLog.length ? t("{right} of {total} right", { right: sm.right, total: sm.total }) : t("{right} of {total} remembered", { right: rr, total: recallLog.length })}</h1>
       <div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}>{mixedLog.length ? `${fmt(sm.score)} ${t("marks")}` : t("Recall only")}</div>
       {mixedLog.length > 0 && recallLog.length > 0 && <p className="sub" style={{ marginTop: 8 }}>{t("Recall: {right} of {total} remembered.", { right: rr, total: recallLog.length })}</p>}

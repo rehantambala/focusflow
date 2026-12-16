@@ -16,6 +16,8 @@ export const sz = (m, x) => ({ "--m": m, "--x": x }); // page-title size: the sm
 export const Rich = ({ text, parts }) => text.split(/\{(\w+)\}/).map((x, i) => <Fragment key={i}>{i % 2 ? parts[x] : x}</Fragment>);
 // A short label stamped onto the page: it lands with a small overshoot. Used for a confirmed rating and for a finished upload.
 export const Stamp = ({ tone = "", children, ...p }) => <span className={`stamp ${tone}`.trim()} {...p}>{children}</span>;
+// The stamp at the end of a review: it comes down, presses two pixels into the page and settles.
+export const InkStamp = ({ children }) => <div className="ink"><span>{children}</span></div>;
 // A number that counts up when it appears. It fills the span before the first paint, so there is no flash; with reduced motion it shows the final value at once.
 export function Count({ n, format }) {
   const ref = useRef();
