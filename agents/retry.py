@@ -13,6 +13,7 @@ Settings (environment):
   AGENTS_LIVE_ATTEMPT_LIMIT  the most calls it will try, failures included (default 20 when the limit above is set)
 """
 import asyncio, os, random, re, sys, threading, time
+import httpx
 from email.utils import parsedate_to_datetime
 from google.genai import errors
 
@@ -67,6 +68,17 @@ def settle(completed: bool):
         _done, _flying = _done + bool(completed), _flying - 1
 
 
+def outcome_of(e: BaseException | None) -> str:
+    """How one attempt ended: an HTTP status, "timeout", "no connection" or "error"."""
+    if e is None:
+        return "200"
+    if isinstance(e, (TimeoutError, asyncio.TimeoutError, asyncio.CancelledError, httpx.TimeoutException)):
+        return "timeout"     # a job stopped at its time limit cancels the call it is waiting for
+    if isinstance(e, errors.APIError):
+        return str(e.code)
+    return "no connection" if isinstance(e, (httpx.TransportError, OSError)) else "error"
+
+
 class Job:
     """What one request to this service has cost so far, and whether it is waiting to try again."""
 
@@ -76,6 +88,7 @@ class Job:
         self.attempt, self.stopped = 0, False    # attempt: the number being waited for or made again, 0 on a first try
         self.page, self.of = 0, 0                # pages read so far, while a file is being read
         self.cut = 0                             # answers that Gemini ended at the output limit, so their text may stop short
+        self.attempts, self._open = [], None     # each finished attempt, and the (start, model) of the one being waited for
         self.limit = None                        # "gemini-day" or "gemini-rate" once a limit has stopped this job
 
     def begin(self, model: str):
@@ -83,6 +96,17 @@ class Job:
             raise TimeoutError("The job ran out of time.")   # a thread left behind by a timed-out job must not go on spending calls
         take_call()
         self.calls, self.model = self.calls + 1, model
+        self._open = (time.monotonic(), model)
+
+    def end(self, e: BaseException | None = None):
+        """Records how the attempt being waited for ended. An attempt is recorded once, so a thread left behind by a stopped job adds nothing."""
+        started, self._open = self._open, None
+        if started:
+            self.attempts.append({"seconds": round(time.monotonic() - started[0], 1), "outcome": outcome_of(e), "model": started[1]})
+
+    def stop(self):
+        self.stopped = True
+        self.end(TimeoutError())
 
     def report(self) -> dict:
         return {"calls": self.calls, "retries": self.retries, "fallback": self.fallback, "model": self.model, **({"limit": self.limit} if self.limit else {}), **({"cut": self.cut} if self.cut else {})}
@@ -157,11 +181,16 @@ def run(send, model: str, job: Job | None = None):
         ok = False
         try:
             out = send(model)
+            job.end()
             ok, job.attempt, job.limit = True, 0, None
             _note_cut(out, job)
             return out
         except errors.APIError as e:
+            job.end(e)
             wait = _after_failure(e, n, model, job)
+        except BaseException as e:
+            job.end(e)
+            raise
         finally:
             settle(ok)
         if wait is None:
@@ -172,9 +201,13 @@ def run(send, model: str, job: Job | None = None):
     ok = False
     try:
         out = send(FALLBACK())
+        job.end()
         ok, job.attempt, job.limit = True, 0, None
         _note_cut(out, job)
         return out
+    except BaseException as e:
+        job.end(e)
+        raise
     finally:
         settle(ok)
 
@@ -189,11 +222,16 @@ async def arun(send, model: str, job: Job | None = None):
         ok = False
         try:
             out = await send(model)
+            job.end()
             ok, job.attempt, job.limit = True, 0, None
             _note_cut(out, job)
             return out
         except errors.APIError as e:
+            job.end(e)
             wait = _after_failure(e, n, model, job)
+        except BaseException as e:
+            job.end(e)
+            raise
         finally:
             settle(ok)
         if wait is None:
@@ -204,8 +242,12 @@ async def arun(send, model: str, job: Job | None = None):
     ok = False
     try:
         out = await send(FALLBACK())
+        job.end()
         ok, job.attempt, job.limit = True, 0, None
         _note_cut(out, job)
         return out
+    except BaseException as e:
+        job.end(e)
+        raise
     finally:
         settle(ok)

@@ -28,6 +28,8 @@ before(async () => {
     if (u.pathname === "/extract") { extracts.push(u.searchParams.get("only") || "all"); const only = (u.searchParams.get("only") || "1,2,3").split(",").map(Number);
       return reply({ unit: "page", pages: only.map(n => ({ n, text: `Page ${n}. ` + NOTES, route: "local" })), routes: { local: only.length }, failed: 0 }); }
     if (mode === "daily" && u.pathname !== "/extract") return new Response(JSON.stringify({ detail: "Gemini's daily allowance is used up." }), { status: 429, headers: { "x-agent-limit": "gemini-day", "x-agent-call": JSON.stringify({ calls: 1, limit: "gemini-day" }) } });
+    if (mode === "timeout") throw Object.assign(new Error("slow"), { name: "TimeoutError" });
+    if (/^\d+$/.test(mode)) return new Response(JSON.stringify({ detail: "It could not finish." }), { status: +mode, headers: { "x-agent-call": JSON.stringify({ calls: 1, attempts: [{ seconds: 12.3, outcome: mode, model: "main" }] }) } });
     if (hold) await hold;
     if (u.pathname === "/summarise") return reply(summary(JSON.parse(o.body).text));
     if (u.pathname === "/digest") return reply({ chunks: JSON.parse(o.body).chunks.map(c => ({ id: c.id, notes: "n" + c.id })) });
@@ -95,6 +97,21 @@ test("a job stuck in processing times out and can be tried again", { skip }, asy
   await app.sweepStuck(); assert.equal((await app.Deck.findById(d._id).lean()).status, "failed");
   assert.equal((await call(who, "POST", `/decks/${d._id}/retry`, {})).s, 202); d = await done(d._id); assert.equal(d.status, "ready");
   assert.equal((await call(who, "POST", `/decks/${d._id}/retry`, {})).s, 409);
+});
+test("a service failure does not blame the file, keeps it, and can be tried again", { skip }, async () => {
+  const NO_ANSWER = "The study agents did not answer in time. Your file is kept. Try again in a few minutes.", who = await person(); let d;
+  try {
+    for (const [m, outcome] of [["429", "429"], ["502", "502"], ["503", "503"], ["504", "504"], ["timeout", "timeout"], ["down", "no connection"]]) {
+      mode = m; d = await upload(who, file(`service-${m}.txt`, NOTES + "service " + m));
+      assert.equal(d.status, "failed"); assert.equal(d.failure.cause, "service", m); assert.equal(d.failure.error, NO_ANSWER); assert.equal(d.failure.last.outcome, outcome); assert.ok(d.fileKey);
+    }
+    const shown = (await call(who, "GET", "/decks")).d.find(x => x.title === "service-503.txt"); assert.deepEqual(shown.failure.last, { seconds: 12.3, outcome: "503", model: "main" });
+    const row = await app.AgentCall.findOne({ deck: shown._id }).lean(); assert.deepEqual(row.attempts, [{ seconds: 12.3, outcome: "503", model: "main" }]);
+    mode = "503"; const fd = new FormData(); fd.append("text", NOTES + "pasted"); const pasted = await upload(who, fd); // pasted text has no stored file, but its text is kept
+    mode = "ok";
+    for (const x of [d, pasted]) { assert.equal((await call(who, "POST", `/decks/${x._id}/retry`, {})).s, 202); const again = await done(x._id); assert.equal(again.status, "ready"); assert.equal(again.failure, undefined); }
+  } finally { mode = "ok"; }
+  assert.equal((await upload(who, file("empty.txt", "Too short."))).failure.cause, "file");
 });
 test("at most two jobs a person, and a limit for everyone together", { skip }, async () => {
   const a = await person(), b = await person(), c = await person(); let free; hold = new Promise(r => (free = r));

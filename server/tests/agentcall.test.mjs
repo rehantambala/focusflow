@@ -73,3 +73,23 @@ test("a place in the agents' model queue is passed on, once for each change", as
   await agents("/summarise", { n: "queued" }, { uid: "uq", retrying: n => told.push(n) });
   assert.deepEqual(told, [{ queued: 2 }]);
 });
+
+test("each attempt is recorded with its seconds, outcome and model, and the last one goes with the failure", async () => {
+  status = { status: "running" }; const attempts = [{ seconds: 1.2, outcome: "503", model: "main" }, { seconds: 90, outcome: "timeout", model: "spare" }];
+  answer = { code: 504, cost: { calls: 2, attempts } };
+  const e = await agents("/summarise", { n: "attempts" }, { uid: "ua" }).catch(x => x);
+  assert.equal(e.constructor.name, "ServiceError"); assert.deepEqual(e.last, attempts[1]); assert.deepEqual(rows.at(-1).attempts, attempts);
+  answer = { code: 429, cost: {} }; // refused before any call to the model: the request to the service is the attempt
+  const f = await agents("/summarise", { n: "full" }, { uid: "ua" }).catch(x => x);
+  assert.equal(f.constructor.name, "ServiceError"); assert.equal(f.last.outcome, "429"); assert.equal(f.last.model, undefined); assert.deepEqual(rows.at(-1).attempts, [f.last]);
+  const real = globalThis.fetch;
+  try {
+    for (const [name, outcome] of [["TimeoutError", "timeout"], ["TypeError", "no connection"]]) {
+      globalThis.fetch = async () => { throw Object.assign(new Error("x"), { name }); };
+      const g = await agents("/summarise", { n: name }, { uid: "ua" }).catch(x => x); assert.equal(g.last.outcome, outcome); assert.equal(rows.at(-1).attempts[0].outcome, outcome);
+    }
+  } finally { globalThis.fetch = real; }
+  answer = { code: 422, cost: {} }; // only a refusal from the reader is about the file
+  assert.equal((await agents("/extract?ext=pdf", null, { uid: "ua", raw: Buffer.from("x"), free: true }).catch(x => x)).constructor.name, "FileError");
+  assert.equal((await agents("/summarise", { n: "bad" }, { uid: "ua" }).catch(x => x)).constructor.name, "UserError");
+});

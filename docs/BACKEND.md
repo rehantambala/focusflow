@@ -161,7 +161,7 @@ Every limit that applies to one person, or to one day. "Rolling" windows count b
 | Uploads and model work per connection | 120 an hour each | rolling hour | code (`uploadByIp`, `modelByIp`) | Refused with a message |
 | Study rooms | 2 per person, 40 members each | when left | code (`MAX_ROOMS_EACH`, `MAX_MEMBERS`) | Refused with a message |
 
-How the allowance is counted: `AgentCall` records each job's calls, whether it completed, and which limit stopped it (`ours`, `gemini-day`, `gemini-rate`). Only calls in completed jobs count towards the 60; every call counts towards the attempts cap. Answers served from the stored result cost nothing. Materials shows "AI actions left today: n of N" from `GET /api/allowance`, the same count.
+How the allowance is counted: `AgentCall` records each job's calls, whether it completed, and which limit stopped it (`ours`, `gemini-day`, `gemini-rate`). Only calls in completed jobs count towards the 60; every call counts towards the attempts cap. Answers served from the stored result cost nothing. Materials shows "AI actions left today: n of N" from `GET /api/allowance`, the same count. `AgentCall.attempts` holds one row for each attempt: seconds waited, outcome and model.
 
 How a paused upload resumes: its file and extracted text are kept. After the reset it is started again by the five-minute sweep in the API, or sooner when the learner opens Materials; "Try again" is hidden until the reset time has passed. Notes already written for its parts are reused, so finished work is not paid for twice.
 

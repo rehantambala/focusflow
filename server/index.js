@@ -78,7 +78,7 @@ const User = mongoose.model("User", new mongoose.Schema({ email: { type: String,
   emailVerified: { type: Boolean, default: false }, tokenVersion: { type: Number, default: 0 }, // emailVerified: set only when Google has confirmed the address
   name: String, examDate: Date, exam: String, selfRatings: Array, planSettings: Object, language: { type: String, default: "English" }, plan: Object, timezone: String, rolloverHour: Number, stopHour: Number, reflections: [{ text: String, at: { type: Date, default: Date.now } }] }));
 const Deck = mongoose.model("Deck", new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
-  outline: Array, mcqs: Array, status: String, pausedUntil: Date, pausedBy: String, fileKey: String, coverage: Object, progress: Object, ext: String, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, everyPage: Boolean, solver: Object, tree: Array, prequestions: Array,
+  outline: Array, mcqs: Array, status: String, pausedUntil: Date, pausedBy: String, fileKey: String, coverage: Object, progress: Object, failure: Object, ext: String, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, everyPage: Boolean, solver: Object, tree: Array, prequestions: Array,
   cards: [{ topic: String, q: String, a: String, topicId: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
     due: { type: Date, default: Date.now }, recheck: Date, memory: Object, src: Object, lastReview: String }] }));
 // The text of one uploaded file, page by page, with the route each page took: "local" (read from the file), "model" or "failed".
@@ -104,6 +104,7 @@ const Score = mongoose.model("Score", new mongoose.Schema({ user: mongoose.Types
   correct: Number, wrong: Number, unattempted: Number, seconds: Number, planned: { type: Boolean, default: false }, at: { type: Date, default: Date.now } }));
 // What each job sent to the agents cost: model calls, retries, and whether the fallback model was used.
 const agentCallSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, job: String, route: String, ok: Boolean, calls: Number, retries: Number, fallback: Boolean, model: String, ms: Number, status: Number, limit: String, cut: Number, // cut: answers that stopped at the output limit
+  attempts: { type: [{ _id: false, seconds: Number, outcome: String, model: String }], default: undefined }, // one for each attempt: how long it waited, its HTTP status or "timeout", and the model asked
   hash: String, deck: String, cached: Boolean, output: Object, at: { type: Date, default: Date.now } });
 agentCallSchema.index({ at: 1 }, { expireAfterSeconds: 90 * 86400 }); // kept for 90 days
 const AgentCall = mongoose.model("AgentCall", agentCallSchema); // hash and output: the same material is not sent to the model twice; deck: what each upload cost
@@ -169,6 +170,10 @@ const cleanTopics = list => (Array.isArray(list) ? list : []).slice(0, 50).filte
   return { topic: plain(t.topic, 120), correct, total, confidentWrong: cw }; }).filter(t => t.topic);
 // A message written for the learner. Any other error is logged and the learner sees a general one, so database or library text never reaches the screen.
 class UserError extends Error {}
+// The file itself cannot be read, or holds nothing to study. Only this blames the file on screen.
+class FileError extends UserError {}
+// The agents service or the model did not answer (a timeout, 429 or 5xx). last: how the last attempt ended.
+class ServiceError extends UserError { last = null; }
 // A job stopped by a daily allowance: ours (AGENTS_DAILY_CALLS) or Gemini's. The file is kept and read again after resetAt.
 class LimitError extends UserError { constructor(message, by, resetAt) { super(message); this.by = by; this.resetAt = resetAt; } }
 const shown = (e, fallback) => { if (e instanceof UserError) return e.message; console.error(fallback, e); return fallback; };
@@ -202,18 +207,25 @@ const agents = async (path, body, { uid, retrying, deck, progress, raw, free } =
   if (!free) { const a = await allowance(uid);
     if (a.used >= a.total || a.tried >= a.attempts) { await AgentCall.create({ user: uid, route: path, ok: false, calls: 0, status: 429, limit: "ours", deck }).catch(() => {});
       throw new LimitError("Today's allowance for the study agents is used up. Reviews, your plan and tests already made still work.", "ours", a.resetAt); } }
-  let r, output; const job = crypto.randomUUID(), began = Date.now(), stop = (retrying || progress) && watchJob(job, retrying, progress);
-  const record = () => { if (free) return; let cost = {}; try { cost = JSON.parse(r?.headers.get("x-agent-call") || "{}"); } catch { /* recorded without the figures */ }
-    return AgentCall.create({ user: uid, job, route: path, ok: !!output, calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ...(cost.cut && { cut: cost.cut }), ms: Date.now() - began, hash, deck, cached: false, status: r?.status, ...((r?.headers.get("x-agent-limit") || cost.limit) && { limit: r.headers.get("x-agent-limit") || cost.limit }), output: raw ? undefined : output }).catch(e => console.error("agent call not recorded:", e.message)); };
+  let r, output, lost; const job = crypto.randomUUID(), began = Date.now(), stop = (retrying || progress) && watchJob(job, retrying, progress);
+  const costOf = () => { try { return JSON.parse(r?.headers.get("x-agent-call") || "{}"); } catch { return {}; } }; // without the figures, if they cannot be read
+  // The agents report each attempt on the model. When a failure comes with no report, the request to the agents service is the one attempt.
+  const attemptsOf = cost => (cost.attempts?.length ? cost.attempts : output ? undefined : [{ seconds: Math.round((Date.now() - began) / 100) / 10, outcome: lost || String(r.status) }]);
+  const lose = e => { lost = e.name === "TimeoutError" ? "timeout" : "no connection"; return new ServiceError(lost === "timeout" ? "The agents service took too long to answer. Try again." : "The agents service could not be reached. Start it, then check AGENTS_URL."); };
+  const record = () => { if (free) return; const cost = costOf(), attempts = attemptsOf(cost);
+    return AgentCall.create({ user: uid, job, route: path, ok: !!output, calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ...(cost.cut && { cut: cost.cut }), ...(attempts && { attempts }), ms: Date.now() - began, hash, deck, cached: false, status: r?.status, ...((r?.headers.get("x-agent-limit") || cost.limit) && { limit: r.headers.get("x-agent-limit") || cost.limit }), output: raw ? undefined : output }).catch(e => console.error("agent call not recorded:", e.message)); };
   try {
     try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": raw ? "application/octet-stream" : "application/json", "x-job-id": job, ...agentHeaders() }, body: raw || JSON.stringify(body), signal: AbortSignal.timeout(path.startsWith("/extract") ? READ_MS : 180000) }); }
-    catch (e) { throw new UserError(e.name === "TimeoutError" ? "The agents service took too long to answer. Try again." : "The agents service could not be reached. Start it, then check AGENTS_URL."); }
+    catch (e) { throw lose(e); }
     finally { stop?.(); }
     if (r.status === 401) throw new UserError("The agents service refused the request. Check that AGENTS_TOKEN is the same in the API and the agents service.");
     if (r.status === 429 && r.headers.get("x-agent-limit") === "gemini-day") throw new LimitError("Gemini's daily allowance is used up. Reviews, your plan and tests already made still work.", "gemini", new Date(dayBounds(Date.now(), GEMINI_ZONE).reset));
-    if (!r.ok) { const d = (await r.json().catch(() => ({}))).detail; throw new UserError(typeof d === "string" ? d : `The agents service refused the request (${r.status}).`); }
-    return (output = await r.json());
-  } finally { record(); } };
+    if (!r.ok) { const d = (await r.json().catch(() => ({}))).detail; 
+      const Kind = r.status === 429 || r.status >= 500 ? ServiceError : typeof d === "string" && /^\/(extract|read-pages)/.test(path) ? FileError : UserError;
+      throw new Kind(typeof d === "string" ? d : `The agents service refused the request (${r.status}).`); }
+    try { return (output = await r.json()); } catch (e) { throw lose(e); }
+  } catch (e) { if (e instanceof ServiceError) e.last = attemptsOf(costOf()).at(-1); throw e; }
+  finally { record(); } };
 
 // The starter timetable is built without a model, so a plan exists as soon as material and an exam date do.
 // The Planner agent replaces it after the first mock test, when there are scores to plan from.
@@ -381,6 +393,7 @@ const holdSlot = uid => { // one of the two files a person may have in progress;
   return () => { const n = (working.get(uid) || 1) - 1; if (n > 0) working.set(uid, n); else working.delete(uid); };
 };
 
+const textLength = pages => pages.reduce((n, p) => n + (p.text || "").trim().length, 0);
 // Pages with no usable text are read by the model, a few at a time. What was read is kept, a failed batch loses only its own pages,
 // and two failures in a row stop the reading.
 async function readWeakPages(me, deck, pages, buffer, job) {
@@ -405,7 +418,7 @@ async function readWeakPages(me, deck, pages, buffer, job) {
     }
     done += batch.length;
   }
-  if (last && pages.every(p => !p.text?.trim())) throw last;
+  if (last && textLength(pages) < MIN_TEXT) throw last; // too little was read because the model did not answer, not because of the file
 }
 
 
@@ -423,7 +436,7 @@ async function studyFile(me, deck, { unit, pages, total, buffer, cut }, job) {
   await keep();
   const length = pages.reduce((n, p) => n + (p.text?.length || 0), 0);
   if (length > LIMITS.chars) throw new UserError(`That file holds ${length.toLocaleString("en-GB")} characters of text. The limit is ${LIMITS.chars.toLocaleString("en-GB")}. Split it, then add the parts.`);
-  if (pages.reduce((n, p) => n + (p.text || "").trim().length, 0) < MIN_TEXT) throw new UserError("There is too little text to study from. Try a longer file or a clearer picture.");
+  if (textLength(pages) < MIN_TEXT) throw new FileError("There is too little text to study from. Try a longer file or a clearer picture.");
   job.emit("summarising");
   const parts = groupChunks(chunkPages(pages, unit)), language = me.language || "English", exam = me.exam || "University semester";
   const many = parts.length > 1, ask = { language, exam, cards: many ? 8 : 12, mcqs: many ? 4 : 6, check: false };
@@ -498,10 +511,14 @@ async function resumePaused(uid) {
     runJob(deck, job, release, () => readAgain(me, deck, job)).catch(e => console.error("resume:", e.message));
   }
 }
+const NO_ANSWER = "The study agents did not answer in time. Your file is kept. Try again in a few minutes.";
+// Why a file failed is kept with it (failure): "service", "file", "other" (a message of its own) or "fault" (unexpected).
 async function failDeck(deck, job, e) {
-  const error = shown(e, "The file could not be processed. Try another file.");
-  deck.status = "failed"; await deck.save().catch(() => Deck.updateOne({ _id: deck._id }, { $set: { status: "failed" } }).catch(() => {})); // if even this fails, housekeeping() marks it at the next start
-  job.emit("failed", { error });
+  const cause = e instanceof ServiceError ? "service" : e instanceof FileError ? "file" : e instanceof UserError ? "other" : "fault";
+  const error = cause === "service" ? NO_ANSWER : shown(e, "This upload did not finish. Try again in a few minutes."), failure = { cause, error, ...(e.last && { last: e.last }) };
+  if (cause === "service") console.warn(`upload ${deck.id} not finished:`, e.message, JSON.stringify(e.last));
+  Object.assign(deck, { status: "failed", failure }); await deck.save().catch(() => Deck.updateOne({ _id: deck._id }, { $set: { status: "failed", failure } }).catch(() => {})); // if even this fails, housekeeping() marks it at the next start
+  job.emit("failed", { error, cause });
 }
 
 // The pages of one stored or newly uploaded file. TXT and MD are read here; the rest by the agents service.
@@ -572,11 +589,11 @@ app.post("/api/decks/:id/retry", uploadByIp, guard, uploadLimit, async (q, r) =>
   const deck = await Deck.findOne({ _id: q.params.id, user: q.uid }); if (!deck) return r.sendStatus(404);
   if (deck.status === "paused" && deck.pausedUntil > new Date()) return r.status(409).json({ error: `That file is paused until today's allowance resets.` });
   const partly = deck.status === "ready" && ((deck.coverage?.routes?.failed > 0 && !!deck.fileKey) || deck.progress?.done < deck.progress?.of); // a finished file with pages that could not be read
-  if (!(["failed", "paused"].includes(deck.status) || partly) || (!deck.fileKey && deck.status === "failed")) return r.status(409).json({ error: "That upload cannot be tried again. Delete it and add it once more." });
+  if (!(["failed", "paused"].includes(deck.status) || partly) || (!deck.fileKey && deck.status === "failed" && !(await Material.exists({ user: q.uid, deck: deck.id })))) return r.status(409).json({ error: "That upload cannot be tried again. Delete it and add it once more." });
   if ((working.get(q.uid) || 0) >= MAX_BUSY) return r.status(429).json({ error: "Two files are still being read. Wait until one is ready, then try again." });
   if (running.size >= MAX_JOBS_ALL) return r.status(503).json(FULL);
   const release = holdSlot(q.uid);
-  Object.assign(deck, { status: "stored", startedAt: new Date() }); await deck.save().catch(e => { release(); throw e; });
+  Object.assign(deck, { status: "stored", startedAt: new Date(), failure: undefined }); await deck.save().catch(e => { release(); throw e; });
   r.status(202).json({ id: deck.id });
   const job = jobFor(q, deck);
   await runJob(deck, job, release, async () => readAgain(await User.findById(q.uid), deck, job)); });
@@ -594,7 +611,7 @@ app.post("/api/decks/:id/process", uploadByIp, guard, uploadLimit, async (q, r) 
   if ((working.get(q.uid) || 0) >= MAX_BUSY) return r.status(429).json({ error: "Two files are still being read. Wait until one is ready, then add the next." });
   if (running.size >= MAX_JOBS_ALL) return r.status(503).json(FULL);
   const release = holdSlot(q.uid);
-  Object.assign(deck, { status: "stored", startedAt: new Date() }); await deck.save().catch(e => { release(); throw e; });
+  Object.assign(deck, { status: "stored", startedAt: new Date(), failure: undefined }); await deck.save().catch(e => { release(); throw e; });
   r.status(202).json({ id: deck.id });
   const job = jobFor(q, deck);
   await runJob(deck, job, release, async () => {

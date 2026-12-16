@@ -24,6 +24,10 @@ The process with the highest priority runs first. Low priority processes may sta
 Context switching
 When the processor changes from one process to another, the kernel saves the registers and program counter of the first in its process control block and loads those of the second. This time is overhead, because no user process makes progress during it.
 `;
+// How the last attempt ended, from the record kept with the failed file.
+const reason = f => { if (!f) return "no outcome was recorded: restart the API and the agents service, which may be running older code";
+  const a = f.last, how = a && (/^\d+$/.test(a.outcome) ? `HTTP ${a.outcome}` : a.outcome === "timeout" ? "timed out" : a.outcome);
+  return f.error + (a ? ` Last attempt: ${how} after ${a.seconds} s (${a.model || "agents service"}).` : ""); };
 let token = "", failed = 0;
 const password = randomBytes(12).toString("base64url"), email = `qa-smoke-${Date.now()}@example.com`;
 const say = (ok, step, note = "") => { if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"}  ${step}${note ? `  (${note})` : ""}`); };
@@ -42,7 +46,7 @@ async function main() {
   const began = Date.now(), seconds = () => ((Date.now() - began) / 1000).toFixed(1), { id } = await api("/upload", { method: "POST", form });
   say(true, "file uploaded", `${TEXT.length} characters`);
   let deck; do { await new Promise(r => setTimeout(r, 1000)); deck = (await api("/decks")).find(d => d._id === id); } while (deck?.status === "stored" && (Date.now() - began) / 1000 < WAIT_S);
-  const took = seconds(), why = { failed: "the job failed; the reason is in the API and agents terminals", paused: `today's allowance is used up until ${deck?.pausedUntil}`, stored: `not finished after ${WAIT_S} seconds` }[deck?.status] || "";
+  const took = seconds(), why = { failed: reason(deck?.failure), paused: `today's allowance is used up until ${deck?.pausedUntil}`, stored: `not finished after ${WAIT_S} seconds` }[deck?.status] || "";
   say(deck?.status === "ready", "ready", deck?.status === "ready" ? `${took} s` : `status ${deck?.status}: ${why}`);
   if (deck?.status === "ready") {
     say(!!deck.summary?.trim(), "summary present", `${deck.summary?.trim().length || 0} characters, ${deck.outline?.length || 0} sections`);
@@ -54,6 +58,7 @@ async function main() {
   await new Promise(r => setTimeout(r, 1500)); // the last call is recorded just after its answer is used
   const a = await api("/allowance");
   if (a.cut === undefined) say(false, "no answer cut off at the output limit", "not reported: restart the API and the agents service, which are running older code");
+  else if (!a.used && !a.cut) console.log("SKIP  no answer cut off at the output limit  (not measured: no model call completed)");
   else say(a.cut === 0, "no answer cut off at the output limit", `${a.cut} cut off`);
   console.log(`\nModel calls used: ${a.used ?? "not reported"} completed, ${a.tried ?? "not reported"} tried.\nSeconds from upload to the end of the job: ${took}.`);
 }

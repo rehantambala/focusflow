@@ -340,9 +340,15 @@ The requests sent (38 in the second run) went past the cap of 30 attempts set fo
 - Progress map: with no answers it says that study sessions and mock tests fill it.
 - The whole loop, `node scripts/stub_e2e.mjs`: upload, summary and cards, mock test, weak topics, timetable rebuilt, 14 of 14 steps. **Real:** sign-up, upload and file store, MongoDB, FSRS dates, marking, weak topics, both timetables, account deletion. **Stand-in:** the agents service (PDF text, summary, outline, cards, questions, topic tags, plan note). No model was called.
 - Answers that stop at the model's output limit are now counted (`AgentCall.cut`, shown by `GET /api/allowance`). Tested with a stand-in under both frameworks; whether a real answer is cut off is UNVERIFIED.
-- `scripts/smoke_live.mjs` was written for the owner and has not been run; only its syntax was checked.
+- `scripts/smoke_live.mjs` was written for the owner. The automated checks run it only against a stand-in API (`server/tests/smoke.test.mjs`).
 - Three server tests, the stubbed journey and the browser fixtures used the India time zone and failed after 21:00 there, when Today offers no tasks. They now use a zone where it is noon.
 
 ## Motion, five moments (2026-12-16)
 
 Hero, ten-step story, day and evening, flashcards and the closing stamp are built and measured; none was switched off. Values, tiers, the table and what was not tried are in `docs/MOTION.md`. The look is unjudged. GSAP 3.15.1 was added under its own licence, which is not open source: see `docs/THIRD_PARTY.md`.
+
+## When the agents do not answer (2026-12-16)
+
+- A timeout, a 429 (other than Gemini's daily quota, which pauses the file), a 5xx or no connection now says that the agents did not answer and that the file is kept. "Try again" stays available, also for pasted text and links. Only a file that cannot be read, or holds too little text, is blamed.
+- Each attempt is kept in `AgentCall.attempts`: seconds waited, outcome (HTTP status, "timeout", "no connection" or "error") and model. The last one is kept with the failed file (`Deck.failure.last`) and shown under it.
+- Tested with stand-ins (`agents/tests/test_retry.py`, `server/tests/agentcall.test.mjs`, `server/tests/edges.test.mjs`, `server/tests/smoke.test.mjs`, `client/src/session.test.js`). No live failure was produced. The new Hindi and Telugu wording has not been reviewed by a native speaker.

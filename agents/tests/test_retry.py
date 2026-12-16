@@ -1,10 +1,11 @@
 """Retries and the fallback model, with stand-ins: first a stub in place of the call, then a local server in place of Gemini for both frameworks.
 No key or network is used. Run from the agents folder:  python -m unittest discover -s tests -v"""
-import asyncio, json, os, sys, threading, unittest
+import asyncio, json, os, sys, threading, time, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import httpx
 from google.genai import errors
 import retry
 
@@ -106,6 +107,44 @@ class Policy(unittest.TestCase):
         e = service.failed("Summary", error(429), retry.Job())
         self.assertEqual(e.headers["x-agent-limit"], "gemini-rate")
         self.assertNotIn("x-agent-limit", service.failed("Summary", error(500), retry.Job()).headers)
+
+    def test_each_attempt_is_recorded_with_its_outcome_and_model(self):
+        with mock.patch.dict(os.environ, {"FOCUSFLOW_MAX_ATTEMPTS": "2"}):
+            send, _ = stub(error(503), error(429), httpx.ReadTimeout("slow"))
+            job = retry.Job()
+            self.assertRaises(httpx.ReadTimeout, retry.run, send, "main", job)
+        self.assertEqual([(a["outcome"], a["model"]) for a in job.attempts], [("503", "main"), ("429", "main"), ("timeout", "gemini-3.5-flash-lite")])
+        self.assertTrue(all(a["seconds"] >= 0 for a in job.attempts))
+        send, _ = stub(httpx.ConnectError("refused"))
+        job = retry.Job()
+        self.assertRaises(httpx.ConnectError, retry.run, send, "main", job)
+        self.assertEqual(job.attempts[-1]["outcome"], "no connection")
+
+    def test_a_job_stopped_while_waiting_records_one_timeout(self):
+        import service
+        job, go = retry.Job(), threading.Event()
+        worker = threading.Thread(target=retry.run, args=(lambda m: go.wait(5), "main", job))
+        worker.start()
+        while job._open is None:
+            time.sleep(0.005)
+        time.sleep(0.15)
+        sent = json.loads(service.too_slow("Summary", job).headers["x-agent-call"])
+        go.set()
+        worker.join()                                               # the call left behind ends later and adds nothing
+        self.assertEqual([(a["outcome"], a["model"]) for a in sent["attempts"]], [("timeout", "main")])
+        self.assertGreaterEqual(sent["attempts"][0]["seconds"], 0.1)
+        self.assertEqual(len(job.attempts), 1)
+
+    def test_a_cancelled_call_is_recorded_as_a_timeout(self):
+        job = retry.Job()
+
+        async def slow(model):
+            await asyncio.sleep(5)
+
+        async def go():
+            await asyncio.wait_for(retry.arun(slow, "main", job), 0.05)
+        self.assertRaises(asyncio.TimeoutError, asyncio.run, go())
+        self.assertEqual([a["outcome"] for a in job.attempts], ["timeout"])
 
     def test_the_backoff_grows_and_varies(self):
         with mock.patch.dict(os.environ, {"GEMINI_RETRY_BASE_MS": "1000"}):

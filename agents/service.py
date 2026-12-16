@@ -111,7 +111,7 @@ def start(job_id: str | None) -> retry.Job:
 
 def cost(job: retry.Job) -> dict:
     """Sent with every answer, so that the API can record what the job took."""
-    return {"x-agent-call": json.dumps(job.report())}
+    return {"x-agent-call": json.dumps({**job.report(), **({"attempts": job.attempts[-20:]} if job.attempts else {})})}
 
 def as_json(raw: str):
     return safety.repaired_json(raw)
@@ -128,7 +128,7 @@ def failed(what: str, e: Exception, job: retry.Job):
     return HTTPException(502, f"{what} could not finish. The reason is in the agents service log.", headers=cost(job))
 
 def too_slow(what: str, job: retry.Job):
-    job.stopped = True
+    job.stop()
     print(f"{what} took longer than {JOB_SECONDS:g} seconds and were stopped", file=sys.stderr)
     return HTTPException(504, f"{what} took too long. Try again in a minute.", headers=cost(job))
 

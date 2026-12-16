@@ -72,6 +72,17 @@ export function confidenceLine(c) {
 export const retryLine = e => (e.queued != null ? (e.queued > 0 ? t("Queued, {n} ahead.", { n: e.queued }) : t("Queued, next in line."))
   : t("The model is busy: retrying, attempt {attempt} of {of}.", { attempt: e.attempt, of: e.of }));
 
+// Why an upload failed. Only a file that cannot be read, or is empty, is blamed; uploads from before the cause was recorded say only that they did not finish.
+export function failureLine(f) {
+  if (f?.cause === "service") return t("The study agents did not answer in time. Your file is kept. Try again in a few minutes.");
+  if (f?.cause === "file") return t("This file could not be processed. Remove it and try a smaller or clearer file.");
+  return f?.error ? said(f.error) : t("This upload did not finish.");
+}
+export function attemptLine(a) {
+  if (!a?.outcome) return ""; const v = { n: Math.round(a.seconds || 0), model: a.model || t("agents service"), status: a.outcome };
+  return /^\d+$/.test(a.outcome) ? t("Last attempt: HTTP {status} after {n} s ({model}).", v) : a.outcome === "timeout" ? t("Last attempt: timed out after {n} s ({model}).", v) : t("Last attempt: no answer after {n} s ({model}).", v);
+}
+
 // Seconds since a moment by the wall clock, so a paper left open while the computer sleeps has still used that time.
 export const elapsedSince = (began, now = Date.now()) => Math.max(0, (now - began) / 1000);
 
