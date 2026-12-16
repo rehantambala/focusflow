@@ -367,11 +367,18 @@ html.fx .land-q blockquote{transform:perspective(1100px) rotateX(calc(var(--py,0
 /* ---------- (d) Counters ---------- */
 .cnt{font-variant-numeric:tabular-nums}
 
-/* ---------- (e) Flashcards: the answer flips in, the rating is stamped, the next card slides in. Calm: one movement each, transform and opacity only. ---------- */
-@keyframes ff-flip{from{opacity:0;transform:perspective(900px) rotateX(-78deg)}60%{opacity:1}to{opacity:1;transform:perspective(900px) rotateX(0)}}
+/* ---------- (e) Flashcards: the card turns over (parts.jsx), the rating is stamped, the next card slides in. Calm: one movement each, transform and opacity only. ---------- */
 @keyframes ff-slide{from{opacity:0;transform:translateX(36px)}to{opacity:1;transform:none}}
-html.fx .answer{transform-origin:50% 0;animation:ff-flip var(--d-slow) var(--e-spring) backwards}
 html.fx .q-in{animation:ff-slide var(--d-base) var(--e-out) backwards}
+.fc{position:relative;isolation:isolate;overflow:hidden;max-width:760px;margin-top:22px;padding:18px 22px 22px;background:var(--surface,var(--light));border:2px solid var(--line,var(--ink));border-top-width:10px}
+.fc .qtopic{margin-top:0}
+.fc[data-swipe]{touch-action:pan-y}
+.sheen{position:absolute;z-index:-1;left:-220px;top:-220px;width:440px;height:440px;background:radial-gradient(closest-side,color-mix(in srgb,var(--amber) 34%,transparent),transparent);opacity:0;pointer-events:none;transform:translate3d(var(--sx,0),var(--sy,0),0);transition:opacity var(--d-fast) linear}
+html.fx .fc:is(:hover,:active) .sheen{opacity:1}
+.fc-tag{position:absolute;top:10px;background:var(--action);color:var(--on-action);padding:4px 12px;font-weight:700;opacity:0;pointer-events:none}
+.fc-tag.r{left:14px;opacity:var(--right,0)}.fc-tag.l{right:14px;opacity:var(--left,0)}
+.clip-x{overflow-x:clip;margin-inline:-20px;padding-inline:20px}
+.touch-only{display:none}@media (pointer:coarse){.touch-only{display:block;margin-top:10px}}
 .answer .stamp{margin-top:10px;color:var(--accent)}
 
 /* ---------- (f) Quiz options: the highlight sweeps across the whole option, the tick draws itself, a wrong answer shakes once ---------- */

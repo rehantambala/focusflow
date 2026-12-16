@@ -38,3 +38,9 @@ export function springFor(response, zeta = 0.85, v0 = 0) {
   const k = (2 * Math.PI / response) ** 2, b = 2 * zeta * Math.sqrt(k);
   return { mass: 1, stiffness: k, damping: b, duration: springDuration(1, k, b, v0) };
 }
+
+// Where a card held by a finger is drawn: it follows the finger up to `limit`, then gives way less and less and never passes limit + slack.
+export const held = (dx, limit, slack) => (Math.abs(dx) <= limit ? dx : Math.sign(dx) * (limit + rubberBand(Math.abs(dx) - limit, slack)));
+// What letting go means: 1 (right), -1 (left) or 0 (back to its place). A card is let go past a third of its width, or with a flick of at least
+// half a pixel a millisecond in the same direction after 48 px, so a small slip rates nothing.
+export const swiped = (dx, velocity, width) => (Math.abs(dx) > width / 3 && velocity * dx >= 0 || (Math.abs(dx) > 48 && Math.abs(velocity) >= .5 && velocity * dx > 0) ? Math.sign(dx) : 0);

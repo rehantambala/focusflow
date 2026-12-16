@@ -1,4 +1,4 @@
-import assert from "node:assert/strict"; import { rubberBand, springDuration, springFor, RUBBER } from "./motion.js";
+import assert from "node:assert/strict"; import { held, rubberBand, springDuration, springFor, swiped, RUBBER } from "./motion.js";
 const near = (a, b, e) => assert.ok(Math.abs(a - b) <= e, `${a} is not within ${e} of ${b}`);
 // Figures quoted in the report (c = 0.55, d = 844 pt)
 near(rubberBand(819, 844, 0.55), 293.7, 0.05); near(rubberBand(16880, 844, 0.55), 773.7, 0.05);
@@ -22,3 +22,7 @@ for (const deg of [0, 20, 55, 82]) for (let row = 0; row < 3; row++) { const a =
 for (let i = 0; i < N; i++) { assert.ok(same(pose(i, 0), fold(i, 0, 0))); assert.ok(same(pose(i, 5), fan(i))); assert.ok(same(pose(i, 10), planned(dayOf(i)))); for (let p = 0; p < 10; p += .01) assert.ok(same(pose(i, p), pose(i, p + .01), 14), `piece ${i} jumps at ${p.toFixed(2)}`); }
 assert.deepEqual([...Array(N).keys()].map(dayOf).sort(), [...Array(N).keys()]); assert.deepEqual(EXAMPLE.map((c, i) => [c[2], dayOf(i)]).filter(x => x[0] === 0).map(x => x[1]).sort(), [0, 1, 2]); // the weakest topic has the first days
 assert.deepEqual([cardsAt(0), cardsAt(4), daysAt(9), daysAt(10)], [0, 8, 0, 7]); assert.equal(marks(0, 10).plan, 1); assert.equal(marks(0, 0).plan, 0);
+
+// The flashcard under a finger: it follows, then resists, and only a clear swipe rates it.
+assert.equal(held(80, 100, 60), 80); assert.ok(held(200, 100, 60) > 100 && held(9999, 100, 60) < 160); assert.equal(held(-200, 100, 60), -held(200, 100, 60));
+assert.deepEqual([[150, 0, 360], [-150, 0, 360], [60, .8, 360], [-60, -.8, 360], [60, .2, 360], [30, 2, 360], [60, -.8, 360], [150, -.6, 360]].map(a => swiped(...a)), [1, -1, 1, -1, 0, 0, 0, 0]);
