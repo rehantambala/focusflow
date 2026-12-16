@@ -25,7 +25,7 @@ export function Options({ options, answer, pick, reveal, onPick }) {
 }
 // The way to answer: buttons for one option, tick boxes for several, a box for a number.
 export function Answer({ q, pick, onPick }) {
-  if (kindOf(q) === "nat") return (<div className="field" style={{ maxWidth: 360 }}><label className="fd" htmlFor="nat">{t("Your answer, as a number")}{q.unit ? ` in ${q.unit}` : ""}</label>
+  if (kindOf(q) === "nat") return (<div className="field" style={{ maxWidth: 360 }}><label className="fd" htmlFor="nat">{q.unit ? t("Your answer, as a number in {unit}", { unit: q.unit }) : t("Your answer, as a number")}</label>
     <input id="nat" className="in" inputMode="decimal" autoComplete="off" value={pick ?? ""} onChange={e => onPick(e.target.value.replace(/[^0-9.eE+-]/g, "").slice(0, 24))} /></div>);
   if (kindOf(q) === "msq") { const chosen = Array.isArray(pick) ? pick : [];
     return (<fieldset style={{ border: 0, padding: 0, margin: 0 }}><legend className="small">{t("Choose every option that is right.")}</legend><div className="ops">{q.options.map((o, n) =>

@@ -1,6 +1,7 @@
 // Calendar helpers. Dates are plain "YYYY-MM-DD" strings in the learner's own calendar, so a day never shifts with the time zone.
 // "Today" comes from the learner's saved time zone (India when none is saved), never from the device's own date, so the browser and the server agree.
-import { calendarDate, examFlag as flagOf, studyDate } from "../../shared/studyday.js";
+import { calendarDate, studyDate } from "../../shared/studyday.js";
+import { locale, t } from "./i18n.js";
 export const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const learner = () => { try { return JSON.parse(localStorage.getItem("ff.user")) || {}; } catch { return {}; } };
 // The study date: before the learner's rollover hour (04:00 unless changed) the night still belongs to the day before. It decides which plan day shows.
@@ -13,9 +14,9 @@ export const addDays = (s, n) => new Date(utc(s) + n * 864e5).toISOString().slic
 export const daysLeft = (examDate, from = calendarToday()) => (examDate ? Math.round((utc(String(examDate).slice(0, 10)) - utc(from)) / 864e5) : null);
 // Monday to Sunday around a date.
 export const weekOf = s => { const dow = (new Date(utc(s)).getUTCDay() + 6) % 7, start = addDays(s, -dow); return Array.from({ length: 7 }, (_, i) => addDays(start, i)); };
-const DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
-export const dayName = s => DAYS[(new Date(utc(s)).getUTCDay() + 6) % 7];
-export const longDay = s => new Date(utc(s)).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
-export const weekdayWord = s => new Date(utc(s)).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
-export const shortDay = s => new Date(utc(s)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-export const examFlag = flagOf;
+const shown = (s, o) => new Date(utc(s)).toLocaleDateString(locale(), { ...o, timeZone: "UTC" });
+export const dayName = s => shown(s, { weekday: "short" }).toUpperCase();
+export const longDay = s => shown(s, { weekday: "long", day: "numeric", month: "long" });
+export const weekdayWord = s => shown(s, { weekday: "long" });
+export const shortDay = s => shown(s, { weekday: "short", day: "numeric", month: "short" });
+export const examFlag = n => (n == null || n < 0 ? null : n === 0 ? t("Exam today") : n === 1 ? t("Exam tomorrow") : t("Exam in {n} days", { n }));

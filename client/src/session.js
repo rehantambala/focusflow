@@ -1,4 +1,4 @@
-import { t } from "./i18n.js";
+import { list, locale, said, t, tn } from "./i18n.js";
 // Certainty-based marking (the University College London scheme): level 1, 2 or 3 earns 1, 2 or 3 marks when right and 0, -2 or -6 when wrong.
 export const CERTAINTY = [
   { level: 1, label: "Guessing", hint: "Below about two in three" },
@@ -42,8 +42,8 @@ export const LENGTHS = [10, 15, 25, 40];
 
 // One reason for today's session, from the learner's own data (technique T12). Plain code, not a model.
 export function whyToday({ returning = 0, dueCount = 0, mixed = 0, mode = "both" }) {
-  if (returning > 0) return returning === 1 ? t("1 answer you were sure about was incorrect. It returns today.") : t("{n} answers you were sure about were incorrect. They return today.", { n: returning });
-  if (dueCount > 0) return `${dueCount === 1 ? t("1 card is due for review today.") : t("{n} cards are due for review today.", { n: dueCount })}${mode !== "recall" && mixed ? t(" The questions mix topics so that you choose the method yourself.") : ""}`;
+  if (returning > 0) return tn(returning, "{n} answer you were sure about was incorrect. It returns today.", "{n} answers you were sure about were incorrect. They return today.");
+  if (dueCount > 0) return `${tn(dueCount, "{n} card is due for review today.", "{n} cards are due for review today.")}${mode !== "recall" && mixed ? t(" The questions mix topics so that you choose the method yourself.") : ""}`;
   if (mixed > 0) return t("No cards are due. Today is mixed practice, which trains choosing the right method.");
   return t("Nothing is due today.");
 }
@@ -62,10 +62,9 @@ export const letter = n => String.fromCharCode(65 + n);
 
 // One sentence from the server's confidence figures (answers of the last seven days). Nothing is estimated here.
 export function confidenceLine(c) {
-  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
-  const parts = [t("In the last {days} days you stated how sure you were on {v1} of {answers}.", { days: c.days, v1: n(c.stated, t("answer"), t("answers")), answers: c.answers }),
-    c.certainMisses ? (c.certainMisses === 1 ? t("1 answer you marked Certain was incorrect.") : t("{n} answers you marked Certain were incorrect.", { n: c.certainMisses })) : t("None of the answers you marked Certain was incorrect.")];
-  if (c.sureMisses > c.certainMisses) parts.push(t("Counting Fairly sure as well, {sureMisses} were incorrect.", { sureMisses: c.sureMisses }));
+  const parts = [t("In the last {days} days you stated how sure you were on {v1} of {answers}.", { days: c.days, v1: tn(c.stated, "{n} answer", "{n} answers"), answers: c.answers }),
+    c.certainMisses ? tn(c.certainMisses, "{n} answer you marked “Certain” was incorrect.", "{n} answers you marked “Certain” were incorrect.") : t("None of the answers you marked “Certain” was incorrect.")];
+  if (c.sureMisses > c.certainMisses) parts.push(t("Counting “Fairly sure” as well, {sureMisses} were incorrect.", { sureMisses: c.sureMisses }));
   return parts.join(" ");
 }
 
@@ -84,9 +83,9 @@ export const readingLine = e => (e?.page ? t("Reading page {page} of {of}.", { p
 // A paused upload: why, and when it will be read again, in the learner's own time zone.
 export const PAUSED_LINE = "Paused: today's allowance for the study agents is used up. This file will be retried after it resets.";
 export function resetLine(at, zone, now = Date.now()) {
-  if (!at) return ""; const z = zone || "Asia/Kolkata", day = o => new Intl.DateTimeFormat("en-GB", { timeZone: z, ...o }).format(new Date(at));
+  if (!at) return ""; const z = zone || "Asia/Kolkata", day = o => new Intl.DateTimeFormat(o.month === "long" ? locale() : "en-GB", { timeZone: z, ...o }).format(new Date(at));
   const sameDay = day({ year: "numeric", month: "2-digit", day: "2-digit" }) === new Intl.DateTimeFormat("en-GB", { timeZone: z, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now));
-  return t("Resets at {v1}{v2}.", { v1: day({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), v2: sameDay ? " today" : ` on ${day({ day: "numeric", month: "long" })}` });
+  return t(sameDay ? "Resets at {time} today." : "Resets at {time} on {date}.", { time: day({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), date: day({ day: "numeric", month: "long" }) });
 }
 export const allowanceLine = a => (a && Number.isFinite(a.left) ? t("AI actions left today: {left} of {total}", { left: a.left, total: a.total }) : "");
 export function coverageLine(c) {
@@ -95,13 +94,13 @@ export function coverageLine(c) {
   // Older uploads were made when only the first 24,000 characters went to the model. That limit has been raised; a new upload is read in full.
   if (!c.unit) return c.covered < c.total ? t("Made from the first {v1} of {v2} characters, under an earlier limit. Add it again to read all of it.", { v1: n(c.covered), v2: n(c.total) }) : "";
   const missed = c.routes?.failed || 0, parts = [];
-  if (c.covered < c.total) parts.push(t("Read {v1} of {v2} {unit}s.", { v1: n(c.covered), v2: n(c.total), unit: c.unit }));
-  if (c.note) parts.push(c.note);
-  if (missed) parts.push(c.reasons?.[0]?.why ? t(missed > 1 ? "{n} could not be read ({unit} {page}: {why}, and others). Try again reads only those." : "{n} could not be read ({unit} {page}: {why}). Try again reads only those.", { n: n(missed), unit: t(c.unit), page: c.reasons[0].n, why: c.reasons[0].why }) : t("{n} could not be read. Try again reads only those.", { n: n(missed) }));
+  if (c.covered < c.total) parts.push(t("Read {v1} of {v2} {units}.", { v1: n(c.covered), v2: n(c.total), units: t(c.unit + "s") }));
+  if (c.note) parts.push(said(c.note));
+  if (missed) parts.push(c.reasons?.[0]?.why ? t(missed > 1 ? "{n} could not be read ({unit} {page}: {why}, and others). Try again reads only those." : "{n} could not be read ({unit} {page}: {why}). Try again reads only those.", { n: n(missed), unit: t(c.unit), page: c.reasons[0].n, why: said(c.reasons[0].why) }) : t("{n} could not be read. Try again reads only those.", { n: n(missed) }));
   return parts.join(" ");
 }
 // A long file is written in groups; while some are not yet written, say so and what to do.
-export const progressLine = p => (p && p.done < p.of ? (p.error ? t("Notes and questions so far come from {done} of {of} parts of the file. {error} Try again writes only the remaining parts.", { done: p.done, of: p.of, error: t(p.error) })
+export const progressLine = p => (p && p.done < p.of ? (p.error ? t("Notes and questions so far come from {done} of {of} parts of the file. {error} Try again writes only the remaining parts.", { done: p.done, of: p.of, error: said(p.error) })
     : t("Notes and questions so far come from {done} of {of} parts of the file. The rest are being written.", { done: p.done, of: p.of })) : "");
 // How the pages of one upload were read: from the file's text, its layout, local OCR, or by the model.
 export function routesLine(c) {
@@ -110,7 +109,7 @@ export function routesLine(c) {
   return words.length > 1 || r.ocr || r.layout ? `${words.map(([k, w]) => `${Number(r[k]).toLocaleString("en-GB")} ${w}`).join(", ")}.` : "";
 }
 
-export const sourceLine = src => (!src ? "" : src.page ? t("From {v1} {page}", { v1: src.unit || "page", page: src.page }) : t("Source not confirmed in your notes."));
+export const sourceLine = src => (!src ? "" : src.page ? t("From {v1} {page}", { v1: t(src.unit || "page"), page: src.page }) : t("Source not confirmed in your notes."));
 
 /* ---------- Kinds of question: one option (mcq), several (msq) or a number (nat) ---------- */
 export const kindOf = q => (q?.type === "msq" || q?.type === "nat" ? q.type : "mcq");
@@ -129,7 +128,7 @@ export function judge(q, pick) {
 }
 // An answer in words: "B", "A and C", or "9.7 to 9.9 m/s^2".
 export function answerText(q, value = q.answer) {
-  if (kindOf(q) === "msq") { const l = [...value].sort().map(letter); return l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0] || ""; }
-  if (kindOf(q) === "nat") return `${typeof value === "object" ? (value.min === value.max ? value.min : `${value.min} to ${value.max}`) : value}${q.unit ? " " + q.unit : ""}`;
+  if (kindOf(q) === "msq") { return list([...value].sort().map(letter)); }
+  if (kindOf(q) === "nat") return `${typeof value === "object" ? (value.min === value.max ? value.min : t("{from} to {to}", { from: value.min, to: value.max })) : value}${q.unit ? " " + q.unit : ""}`;
   return letter(value);
 }

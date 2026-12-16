@@ -572,6 +572,10 @@ html[data-theme="evening"] .heat .l4{background:#D6EEEA;color:#0B2223}
 .a p+p,.sub p+p{margin-top:.6em}
 /* Devanagari and Telugu sit higher and lower than Latin: give their lines room, also when zoomed. */
 .app[data-script="indic"] :is(h1,h2,h3,p,li,label,button,.qtext,.sub,.a,.small,.op .t,.answer .a){line-height:1.6}
+/* Signs above and below the letters need more room than capitals do, and weekday names are longer than three letters. */
+.app[data-script="indic"] :is(.sess-main,.next) .big{line-height:1.3}
+.app[data-script="indic"] .week>*{min-width:0;padding-inline:0}
+@media (max-width:420px){.app[data-script="indic"] .week .lb{font-size:.875rem;letter-spacing:0;padding:0}.app[data-script="indic"] .week .nm{font-size:.75rem}.app[data-script="indic"] .week .hl{padding:0 2px}}
 .tree,.tree ul{list-style:none;margin:0;padding:0}
 .tree ul{padding-left:18px;border-left:2px solid var(--line,var(--ink))}
 .tree summary,.tree .leaf{display:flex;align-items:center;gap:8px;min-height:44px}

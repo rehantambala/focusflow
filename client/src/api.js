@@ -1,5 +1,6 @@
 // The sign-in itself is an HttpOnly cookie set by the server, so no script on the page can read it. Only the signed-in profile
 // (name, exam, language) is kept here, to draw the screens; it holds nothing that can be used to sign in.
+import { said, t } from "./i18n.js";
 const USER = "ff.user", LEGACY = ["ff.token"];
 try { LEGACY.forEach(k => localStorage.removeItem(k)); } catch { /* storage is unavailable */ }
 export const session = {
@@ -24,9 +25,9 @@ export async function api(path, opts = {}) {
     if ((r && ![502, 503, 504].includes(r.status)) || i >= again.length) break;
     await new Promise(done => setTimeout(done, again[i]));
   }
-  if (!r) throw new Error("The server could not be reached. Check that it is running, then try again.");
+  if (!r) throw new Error(t("The server could not be reached. Check that it is running, then try again."));
   const d = await r.json().catch(() => null);
-  if (r.status === 401 && before && !OWN_SIGN_IN.test(path) && session.user()) { session.clear(); location.hash = ""; location.reload(); throw new Error("Your sign-in has ended. Sign in again to continue."); }
-  if (!r.ok) throw Object.assign(new Error(d?.error || `The server returned status ${r.status}.`), { status: r.status, code: d?.code });
+  if (r.status === 401 && before && !OWN_SIGN_IN.test(path) && session.user()) { session.clear(); location.hash = ""; location.reload(); throw new Error(t("Your sign-in has ended. Sign in again to continue.")); }
+  if (!r.ok) throw Object.assign(new Error(said(d?.error) || t("The server returned status {status}.", { status: r.status })), { status: r.status, code: d?.code });
   return d;
 }

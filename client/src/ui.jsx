@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react"; import { countUp } from "./fx.js";
+import { Fragment, useLayoutEffect, useRef } from "react"; import { countUp } from "./fx.js"; import { t } from "./i18n.js";
 // Shared building blocks: the ticket button, the flag, the arrow.
 export const Arrow = () => (<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9 H14 M10 4 L15 9 L10 14" fill="none" stroke="#FBFAF4" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>);
 // A ticket button is a <button> by default, or a link when `href` is given.
@@ -12,7 +12,8 @@ export const Flag = ({ tone = "", className = "", children, ...p }) => <span cla
 export const Cross = () => (<svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3 L11 11 M11 3 L3 11" fill="none" stroke="#FBFAF4" strokeWidth="2.4" strokeLinecap="round" /></svg>);
 export const Tick = () => (<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7.5 L5.5 11 L12 3" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>);
 export const sz = (m, x) => ({ "--m": m, "--x": x }); // page-title size: the smallest (phone) and the largest (laptop), in pixels
-export const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+// A sentence with formatted parts in it: the sentence is translated whole, then each {name} is replaced by its element.
+export const Rich = ({ text, parts }) => text.split(/\{(\w+)\}/).map((x, i) => <Fragment key={i}>{i % 2 ? parts[x] : x}</Fragment>);
 // A short label stamped onto the page: it lands with a small overshoot. Used for a confirmed rating and for a finished upload.
 export const Stamp = ({ tone = "", children, ...p }) => <span className={`stamp ${tone}`.trim()} {...p}>{children}</span>;
 // A heading whose words rise in turn (the landing page). The words stay ordinary text for screen readers.
@@ -24,7 +25,7 @@ export function Count({ n, format }) {
   return <span ref={ref} className="cnt" />;
 }
 // Loading: grey bars with a light band passing over them, in place of a line of text. The words stay for screen readers.
-export const Skeleton = ({ label = "Loading…" }) => <div role="status" aria-busy="true" className="skel"><span className="sr">{label}</span><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" /></div>;
+export const Skeleton = ({ label = t("Loading…") }) => <div role="status" aria-busy="true" className="skel"><span className="sr">{label}</span><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" /></div>;
 
 // A ring filled to a percentage. It is drawn once and swept into view with a clip, so nothing is laid out again while it moves.
 export const Ring = ({ pct, children }) => (<div className="ring"><span className="ring-arc" aria-hidden="true" style={{ "--p": Math.max(0, Math.min(100, pct)) }} /><span className="ring-in">{children}</span></div>);

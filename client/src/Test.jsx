@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
-import { api, session } from "./api.js"; import { t } from "./i18n.js"; import { useAsync, useGround, useStepFocus } from "./hooks.js";
-import { Answer, Certainty, Fail, Strip } from "./parts.jsx"; import { Count, Flag, Ticket, sz, plural } from "./ui.jsx"; import Feedback from "./Feedback.jsx";
+import { api, session } from "./api.js"; import { said, t, tn } from "./i18n.js"; import { useAsync, useGround, useStepFocus } from "./hooks.js";
+import { Answer, Certainty, Fail, Strip } from "./parts.jsx"; import { Count, Flag, Ticket, sz } from "./ui.jsx"; import Feedback from "./Feedback.jsx";
 import { answered, judge, kindOf, byTopic, elapsedSince, fmt, retryLine, summarise } from "./session.js";
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
@@ -56,9 +56,9 @@ function Paper({ init, resumed }) {
     return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr", "--gap": "72px" }}><section><Flag tone="amber">{t("Paper complete")}</Flag>
       <h1 ref={head} tabIndex={-1} className="H h1" style={{ ...sz(40, 96), marginTop: 14 }}>{t("{right} of {total} right", { right: sm.right, total: sm.total })}</h1>
       {!rule || rule.id === "generic" ? <div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}><Count n={sm.score} format={v => fmt(Math.round(v))} /> {t("marks")}</div>
-        : score ? <><div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}><Count n={score.net} format={v => fmt(Math.round(v * 100) / 100)} /> {t("of {max} marks", { max: fmt(score.maxMarks) })}</div><p className="small" style={{ marginTop: 6 }}>{t("{v1} earned, {v2} deducted, {v3} not attempted.", { v1: fmt(score.marks), v2: fmt(score.penalty), v3: plural(score.unattempted, t("question"), t("questions")) })}</p></>
+        : score ? <><div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}><Count n={score.net} format={v => fmt(Math.round(v * 100) / 100)} /> {t("of {max} marks", { max: fmt(score.maxMarks) })}</div><p className="small" style={{ marginTop: 6 }}>{t("{v1} earned, {v2} deducted, {v3} not attempted.", { v1: fmt(score.marks), v2: fmt(score.penalty), v3: tn(score.unattempted, "{n} question", "{n} questions") })}</p></>
         : <p className="small" style={{ marginTop: 10 }}>{t("Marks under this rule are calculated when you submit.")}</p>}
-      {rule && <p className="small" style={{ marginTop: 6, maxWidth: 520 }}>{rule.line}</p>}
+      {rule && <p className="small" style={{ marginTop: 6, maxWidth: 520 }}>{said(rule.line)}</p>}
       <p className="sub" style={{ marginTop: 14, maxWidth: 520 }}>{t("Your plan is rebuilt from your results across all papers. This can take a minute. Submitting again does not count this paper twice.")}</p>
       <p className="small" role="status" style={{ marginTop: 8 }}>{retry}</p>
       {err && <div style={{ marginTop: 14 }}><Fail m={err} retry={update} /></div>}
@@ -66,7 +66,7 @@ function Paper({ init, resumed }) {
       <p style={{ marginTop: 16 }}><button type="button" className="lk" onClick={toPractice}>{t("Back to Practice without updating")}</button></p></section>
       <section style={{ paddingTop: 34 }}><h2 className="lab acc">{t("Certainty and accuracy")}</h2><div className="cal">{sm.by.map(b => <div key={b.level}><div className="N">{b.n ? t("{right} of {n}", { right: b.right, n: b.n }) : "–"}</div><div className="small">{t(b.label)}</div></div>)}</div><p className="small" style={{ marginTop: 8 }}>{t("Answers that were right, at each level of certainty.")}</p>
         {sm.confidentWrong > 0 && <div className="rule acc" style={{ marginTop: 14, paddingTop: 8, borderTopColor: "#FEB914" }}><h2 className="lab acc" style={{ fontSize: "1.25rem" }}>{t("Confident errors")}</h2>
-          <p style={{ fontSize: "1.0625rem" }}>{t("{v1} incorrect. These are the answers worth studying first, and they return in your plan.", { v1: plural(sm.confidentWrong, t("answer you were sure about was"), t("answers you were sure about were")) })}</p></div>}</section></div>); }
+          <p style={{ fontSize: "1.0625rem" }}>{tn(sm.confidentWrong, "{n} answer you were sure about was incorrect.", "{n} answers you were sure about were incorrect.")} {t("These are the answers worth studying first, and they return in your plan.")}</p></div>}</section></div>); }
 
   const head1 = <div className="pcount"><div className="N" aria-hidden="true">{i + 1} / {qs.length}</div><span className="E"><span className="hl" style={{ padding: "4px 8px", margin: 0 }}>{t("Mock test")}</span></span></div>;
   const strip = <Strip n={i} total={qs.length} label={t("Question {v1} of {length}", { v1: i + 1, length: qs.length })} />;
@@ -77,5 +77,5 @@ function Paper({ init, resumed }) {
     <div className="field" style={{ marginTop: 24, maxWidth: 760 }}><label className="fd" htmlFor="why">{t("Say why in one line, aloud or typed")}</label><input id="why" className="in" value={why} onChange={e => setWhy(e.target.value)} /><span className="help">{t("For you only. It is not stored.")}</span></div></section>
     <aside style={{ paddingTop: 88 }}>{!answered(q, pick) ? <p className="sub" style={{ fontSize: "1.125rem" }}>{t("Choose an answer. Then say how sure you are, and the explanation appears.")}</p>
       : <Certainty value={level} onChange={lock} scored groupRef={certRef} hint={t("Tap one to lock in your answer. The explanation appears straight away.")} />}{err && <Fail m={err} />}
-      <div className="rule acc" style={{ marginTop: 36, paddingTop: 10 }}>{session.user()?.scoring?.provisional && <p className="small">{session.user().scoring.line}</p>}<strong>{t("Why a paper:")}</strong>{" "}{t("a paper is marked on your certainty as well as your answer, which shows where you are over-sure.")}</div>{exit}</aside></div>);
+      <div className="rule acc" style={{ marginTop: 36, paddingTop: 10 }}>{session.user()?.scoring?.provisional && <p className="small">{said(session.user().scoring.line)}</p>}<strong>{t("Why a paper:")}</strong>{" "}{t("a paper is marked on your certainty as well as your answer, which shows where you are over-sure.")}</div>{exit}</aside></div>);
 }

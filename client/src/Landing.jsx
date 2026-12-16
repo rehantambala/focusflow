@@ -86,7 +86,7 @@ export function Setup({ onDone }) {
     try { const d = await api("/me", { method: "PATCH", json: { ...f, timezone: tz() } }); session.set(d.user); try { localStorage.setItem("ff.when", when.trim().slice(0, 80)); } catch { /* optional */ } onDone(); }
     catch (x) { setErr(x.message); setBusy(false); }
   }
-  const pick = (k, list) => (<div className="ops">{list.map((o, i) => <button type="button" key={o} className="op" aria-pressed={f[k] === o} onClick={() => setF({ ...f, [k]: o })}><b className="l">{String.fromCharCode(65 + i)}</b><span className="t">{o}</span></button>)}</div>);
+  const pick = (k, list) => (<div className="ops">{list.map((o, i) => <button type="button" key={o} className="op" aria-pressed={f[k] === o} onClick={() => setF({ ...f, [k]: o })}><b className="l">{String.fromCharCode(65 + i)}</b><span className="t">{t(o)}</span></button>)}</div>);
   return (<div className="app" data-ground="cream"><header className="top"><Logo /><span style={{ marginLeft: "auto" }}><ThemeToggle /></span><button type="button" className="lk" onClick={() => { session.end(); onDone(); }}>{t("Sign out")}</button></header>
     <main className="page setup"><form className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }} onSubmit={save}>
       <section><Flag>{t("Step 2 of 2")}</Flag><h1 className="H h1" style={{ ...sz(52, 104), marginTop: 14 }}>{t("Your exam")}</h1>
@@ -98,6 +98,6 @@ export function Setup({ onDone }) {
         <div className="field" style={{ marginTop: 26 }}><label className="fd" htmlFor="d">{t("Exam date")}</label><DatePicker id="d" value={f.examDate} onChange={v => setF(x => ({ ...x, examDate: v }))} lang={f.language} required /></div>
         <h2 className="lab acc" style={{ marginTop: 26 }}>{t("Explanations in")}</h2>{pick("language", LANGS)}
         {err && <div style={{ marginTop: 16 }}><Fail m={err} /></div>}
-        <div className="tk-wrap" style={{ marginTop: 26 }}><Ticket type="submit" busy={busy}>{busy ? "Saving…" : t("Save and continue")}</Ticket></div></section>
+        <div className="tk-wrap" style={{ marginTop: 26 }}><Ticket type="submit" busy={busy}>{busy ? t("Saving…") : t("Save and continue")}</Ticket></div></section>
     </form></main><div className="scallop" aria-hidden="true" /></div>);
 }

@@ -8,6 +8,8 @@ import { readFile } from "node:fs/promises"; import { createRequire } from "node
 const B = (process.env.API_URL || "http://localhost:4000") + "/api", PDF = process.env.PDF || new URL("../server/tests/sample.pdf", import.meta.url);
 const rows = [], row = (step, ok, note = "") => rows.push(`${ok ? "PASS" : "FAIL"}  ${step}${note ? "  (" + note + ")" : ""}`);
 let token = "";
+// A time zone in which it is now about noon: after the learner's stop time Today offers no tasks, so a fixed zone would fail every evening.
+const ahead = new Date().getUTCHours() - 12, NOON = `Etc/GMT${ahead < 0 ? "" : "+"}${ahead}`;
 async function api(path, { method = "GET", json, form } = {}) {
   const r = await fetch(B + path, { method, headers: { ...(json && { "content-type": "application/json" }), ...(token && { authorization: "Bearer " + token }) }, body: json ? JSON.stringify(json) : form });
   return { s: r.status, d: await r.json().catch(() => null) };
@@ -19,7 +21,7 @@ async function main() {
   token = must(await api("/auth/register", { method: "POST", json: { email, password, name: "QA Learner" } }), "sign-up").token;
   const exam = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   if (db) uid = (await db.collection("users").findOne({ email }))?._id;
-  must(await api("/me", { method: "PATCH", json: { examDate: exam, exam: "GATE", language: "English", timezone: "Asia/Kolkata" } }), "exam date");
+  must(await api("/me", { method: "PATCH", json: { examDate: exam, exam: "GATE", language: "English", timezone: NOON } }), "exam date");
   row("sign up and set the exam date", true, exam);
 
   const form = new FormData(); form.append("file", new Blob([await readFile(PDF)], { type: "application/pdf" }), "qa-notes.pdf");
@@ -27,6 +29,7 @@ async function main() {
   let deck; for (let i = 0; i < 200 && deck?.status !== "ready" && deck?.status !== "failed"; i++) { await new Promise(r => setTimeout(r, 1000)); deck = must(await api("/decks"), "materials").find(d => d._id === id); }
   row("upload a PDF and wait for the job", deck?.status === "ready", deck?.status === "ready" ? `${deck.cards.length} cards, ${deck.mcqs.length} questions` : `status ${deck?.status}`);
   if (deck?.status !== "ready") return;
+  row("the summary, its sections and the cards are kept", !!deck.summary?.trim() && deck.outline?.length > 0 && deck.cards.every(c => c.q && c.topic), `${deck.outline?.length || 0} sections, topics: ${[...new Set(deck.cards.map(c => c.topic))].join(", ")}`);
 
   const today = must(await api("/today"), "today"), before = must(await api("/plan"), "plan");
   row("today has cards due and a plan day", today.due.length > 0 && today.day?.tasks?.length > 0, `${today.due.length} due, ${today.day?.tasks?.length || 0} tasks`);

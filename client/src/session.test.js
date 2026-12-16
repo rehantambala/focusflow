@@ -38,9 +38,9 @@ assert.equal(mark(0, true), 0); assert.equal(mark(0, false), 0); assert.equal(ma
 assert.deepEqual(byTopic([{ topic: "T", level: 0, right: false }]), [{ topic: "T", correct: 0, total: 1, confidentWrong: 0 }]);
 
 // The confidence line states only the figures it is given.
-assert.equal(confidenceLine({ days: 7, answers: 12, stated: 10, certainMisses: 2, sureMisses: 5 }), "In the last 7 days you stated how sure you were on 10 answers of 12. 2 answers you marked Certain were incorrect. Counting Fairly sure as well, 5 were incorrect.");
-assert.equal(confidenceLine({ days: 7, answers: 1, stated: 1, certainMisses: 1, sureMisses: 1 }), "In the last 7 days you stated how sure you were on 1 answer of 1. 1 answer you marked Certain was incorrect.");
-assert.equal(confidenceLine({ days: 7, answers: 3, stated: 3, certainMisses: 0, sureMisses: 0 }), "In the last 7 days you stated how sure you were on 3 answers of 3. None of the answers you marked Certain was incorrect.");
+assert.equal(confidenceLine({ days: 7, answers: 12, stated: 10, certainMisses: 2, sureMisses: 5 }), "In the last 7 days you stated how sure you were on 10 answers of 12. 2 answers you marked “Certain” were incorrect. Counting “Fairly sure” as well, 5 were incorrect.");
+assert.equal(confidenceLine({ days: 7, answers: 1, stated: 1, certainMisses: 1, sureMisses: 1 }), "In the last 7 days you stated how sure you were on 1 answer of 1. 1 answer you marked “Certain” was incorrect.");
+assert.equal(confidenceLine({ days: 7, answers: 3, stated: 3, certainMisses: 0, sureMisses: 0 }), "In the last 7 days you stated how sure you were on 3 answers of 3. None of the answers you marked “Certain” was incorrect.");
 
 
 // The retry line states the attempt.

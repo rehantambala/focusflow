@@ -175,7 +175,8 @@ test("syllabus unit ids carry no year, so ratings survive a new syllabus", () =>
 
 // ---------- review and tests ----------
 test("a month away shows at most a day's worth of cards, not thousands", { skip }, async () => {
-  const who = await person(), due = new Date(Date.now() - 30 * DAY);
+  const ahead = new Date().getUTCHours() - 12; // a zone where it is about noon: after the stop time Today offers nothing
+  const who = await person({ timezone: `Etc/GMT${ahead < 0 ? "" : "+"}${ahead}` }), due = new Date(Date.now() - 30 * DAY);
   await app.Deck.create({ user: who.u._id, title: "old", status: "ready", cards: Array.from({ length: 3000 }, (_, i) => ({ topic: "t" + (i % 7), q: "q" + i, a: "a", due })) });
   assert.equal((await call(who, "GET", "/today")).d.due.length, 40);
   const s = await call(who, "GET", "/session?minutes=40&mode=recall"); assert.ok(s.d.recall.length > 0 && s.d.recall.length <= 50);
@@ -327,8 +328,50 @@ test("a retry reads again only the pages that failed, and keeps the rest", { ski
   assert.deepEqual(extracts, ["2"]); assert.equal(done2.coverage.covered, 3); assert.equal(done2.coverage.routes.failed, 0);
   const m = await app.Material.findOne({ deck: String(d._id) }).lean(); assert.match(m.pages[0].text, /^Kept page 1/); assert.match(m.pages[1].text, /^Page 2/);
 });
+// ---------- YouTube: the captions are read with the youtube-transcript package; no audio is fetched and no model listens ----------
+test("a video link is studied from its captions, and a link that cannot be read says why", { skip }, async () => {
+  const { YoutubeTranscript, YoutubeTranscriptDisabledError } = await import("youtube-transcript"), { io: connect } = await import("socket.io-client");
+  const fetchTranscript = YoutubeTranscript.fetchTranscript, p = await person(), asked = [], failures = [];
+  const s = connect(base.replace("/api", ""), { auth: { token: p.token }, transports: ["websocket"], reconnection: false, forceNew: true });
+  await new Promise((ok, no) => { s.on("connect", ok); s.on("connect_error", no); }); s.on("job", e => e.stage === "failed" && failures.push(e.error));
+  const add = url => { const fd = new FormData(); fd.append("url", url); return upload(p, fd); };
+  try {
+    YoutubeTranscript.fetchTranscript = async url => { asked.push(url); return NOTES.split(". ").map((text, i) => ({ text, offset: i * 1000, duration: 1000 })); };
+    const good = await add("https://www.youtube.com/shorts/abcdefghijk");
+    assert.equal(good.status, "ready"); assert.equal(good.cards.length, 1); assert.deepEqual(asked, ["https://www.youtube.com/watch?v=abcdefghijk"]);
+    const kept = await app.Material.findOne({ deck: String(good._id) }).lean(); assert.match(kept.pages.map(x => x.text).join(" "), /Entropy of an isolated system/);
+    YoutubeTranscript.fetchTranscript = async () => { throw new YoutubeTranscriptDisabledError("abcdefghijk"); };
+    assert.equal((await add("https://youtu.be/abcdefghijk")).status, "failed");
+    YoutubeTranscript.fetchTranscript = async () => { throw new TypeError("fetch failed"); };
+    assert.equal((await add("https://youtu.be/abcdefghijl")).status, "failed");
+    await new Promise(r => setTimeout(r, 100)); assert.equal(failures.length, 2);
+    assert.match(failures[0], /no captions that can be read.*paste the notes as text/); assert.match(failures[1], /could not be read.*paste the notes as text/); assert.doesNotMatch(failures[1], /fetch failed|TypeError/);
+  } finally { YoutubeTranscript.fetchTranscript = fetchTranscript; s.close(); }
+});
+// ---------- study room ----------
+test("two people in a room see each other, their progress, messages and timer, and who has left", { skip }, async () => {
+  const { io: connect } = await import("socket.io-client"), wait = async (f, what) => { for (let i = 0; i < 200; i++) { if (f()) return; await new Promise(r => setTimeout(r, 10)); } assert.fail(what); };
+  const join = async name => { const p = await person({ name }), s = connect(base.replace("/api", ""), { auth: { token: p.token }, transports: ["websocket"], reconnection: false, forceNew: true }), seen = { said: [] };
+    s.on("room:state", x => { seen.state = x; }); s.on("room:message", m => seen.said.push(`${m.name}: ${m.text}`)); await new Promise((ok, no) => { s.on("connect", ok); s.on("connect_error", no); });
+    s.emit("room:join", "two-stubs"); return { s, seen }; };
+  const a = await join("Asha"), b = await join("Ravi"), names = x => (x.seen.state?.members || []).map(m => m.name).join();
+  try {
+    await wait(() => names(a) === "Asha,Ravi" && names(b) === "Asha,Ravi", "both see both");
+    a.s.emit("room:progress", "two-stubs", { done: 3, total: 10 }); await wait(() => b.seen.state.members[0].done === 3 && b.seen.state.members[0].total === 10, "progress reaches the other");
+    b.s.emit("room:message", "two-stubs", "Starting now"); await wait(() => a.seen.said[0] === "Ravi: Starting now", "the message reaches the other");
+    a.s.emit("room:timer", "two-stubs", 25); await wait(() => b.seen.state.timer > 1490 && b.seen.state.timer <= 1500, "the timer is shared");
+    b.s.emit("room:leave", "two-stubs"); await wait(() => names(a) === "Asha", "leaving is seen");
+  } finally { a.s.close(); b.s.close(); }
+});
 test("headings from the layout engine become the outline", () => {
   const pages = [{ headings: [{ level: 1, title: "Unit 3" }, { level: 2, title: "First law" }] }, { headings: [{ level: 2, title: "Second law" }, { level: 1, title: "Unit 4" }] }];
   assert.deepEqual(app.headingTree(pages), [{ title: "Unit 3", children: [{ title: "First law", children: [] }, { title: "Second law", children: [] }] }, { title: "Unit 4", children: [] }]);
   assert.equal(app.headingTree([{ headings: [{ level: 1, title: "Only" }] }]), null);
+});
+test("the topic tree follows a skipped level and cleans marks, and is null without headings", () => {
+  const fixture = [[1, "**Thermodynamics**"], [3, "First law"], [3, "Second law"], [2, "Entropy"], [3, "Isolated systems"], [1, "Waves"], [2, "`Interference`"]];
+  const outline = (nodes, depth = 0) => nodes.flatMap(x => ["  ".repeat(depth) + x.title, ...outline(x.children, depth + 1)]);
+  assert.deepEqual(outline(app.headingTree([{ headings: fixture.slice(0, 4).map(([level, title]) => ({ level, title })) }, {}, { headings: fixture.slice(4).map(([level, title]) => ({ level, title })) }])),
+    ["Thermodynamics", "  First law", "  Second law", "  Entropy", "    Isolated systems", "Waves", "  Interference"]);
+  assert.equal(app.headingTree([{ text: "plain" }]), null);
 });

@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { io } from "socket.io-client"; import { isStill, manualScroll, pageChanged, stamp } from "./nav.js"; import { flash } from "./fx.js"; import { setPref } from "./theme.js"; import ThemeToggle from "./ui/ThemeToggle.jsx";
-import { api, session } from "./api.js"; import { t, loadLanguage } from "./i18n.js"; import { useAsync, GroundCtx, useGround } from "./hooks.js"; import { Bar, Dialog, Fail } from "./parts.jsx";
+import { api, session } from "./api.js"; import { list, loadLanguage, said, t, tn } from "./i18n.js"; import { useAsync, GroundCtx, useGround } from "./hooks.js"; import { Bar, Dialog, Fail } from "./parts.jsx";
 import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as resumeRoom, myKey, subscribe as watchRoom, validRoom, say, setTimer } from "./rooms.js";
-import DatePicker from "./ui/DatePicker.jsx"; import PlanSetup, { Feasibility } from "./PlanSetup.jsx"; import Logo from "./Logo.jsx"; import { Ring, Count, Flag, Skeleton, Stamp, Ticket, Tick, sz, plural } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
+import DatePicker from "./ui/DatePicker.jsx"; import PlanSetup, { Feasibility } from "./PlanSetup.jsx"; import Logo from "./Logo.jsx"; import { Ring, Count, Flag, Skeleton, Stamp, Ticket, Tick, sz } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
 import { GROUND_OF } from "./tokens.js"; import { nextChange, todayView } from "../../shared/studyday.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
 import { PAUSED_LINE, progressLine, routesLine, allowanceLine, resetLine, mistakeLine, LENGTHS, UPLOAD, confidenceLine, coverageLine, readingLine, tooBig, hasReadyMaterial, planKey, sessionShape, whyToday, workFirst, retryLine } from "./session.js";
@@ -34,7 +34,7 @@ function Tabs({ items, route }) {
       const lb = nav.querySelector('[aria-current="page"] .lb'), n = nav.getBoundingClientRect();
       if (!lb || !n.width) { nav.dataset.ind = "off"; return; }
       const r = lb.getBoundingClientRect(), v = r.height * .12; // the same band the label used to carry: 12% to 88% of its height
-      nav.style.setProperty("--ix", r.left - n.left); nav.style.setProperty("--iy", r.top - n.top + v);
+      nav.style.setProperty("--ix", r.left - n.left); nav.style.setProperty("--iy", r.top - n.top - nav.clientTop + v);
       nav.style.setProperty("--iw", r.width); nav.style.setProperty("--ih", r.height - 2 * v); nav.dataset.ind = "on";
     };
     place(); const ro = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null; ro?.observe(nav); document.fonts?.ready.then(place);
@@ -59,7 +59,7 @@ function useNow() {
 const viewNow = (u, now) => todayView({ examDate: u?.examDate, now, timezone: u?.timezone, rollover: u?.rolloverHour, stop: u?.stopHour });
 
 function Frame({ route, ground, onSignOut, children }) {
-  const u = session.user(), flag = viewNow(u, useNow()).flag, [open, setOpen] = useState(false);
+  const u = session.user(), flag = examFlag(viewNow(u, useNow()).daysToExam), [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [route]);
   return (<div className="app" data-ground={ground} data-script={["Hindi", "Telugu"].includes(session.user()?.language) ? "indic" : undefined}><a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById("main")?.focus(); }}>{t("Skip to content")}</a>
     <header className="top"><a href="#app/today" className="brand" aria-label={t("FocusFlow, Today")}><Logo size={40} /></a>
@@ -75,7 +75,7 @@ const Title = ({ children, m = 44, x = 120, style }) => <h1 className="H h1" sty
 const Empty = ({ title, text, actions }) => (<div className="stack" style={{ maxWidth: 560 }}><h2 className="lab acc">{title}</h2><p className="sub">{text}</p><div className="row">{actions}</div></div>);
 // A page that could not load still says which page it is, and offers another try.
 const Failed = ({ title, s }) => <><Title>{title}</Title><div style={{ marginTop: 20 }}><Fail m={s.error} retry={s.retry} /></div></>;
-const Load = ({ children = "Loading…" }) => <Skeleton label={children} />;
+const Load = ({ children }) => <Skeleton label={children} />;
 
 /* ---------- Today ---------- */
 function Today() {
@@ -85,7 +85,7 @@ function Today() {
   useGround(eve || late || v.mode === "examday" ? "teal" : null);
   // /today comes first: it re-plans a plan made before today, so a missed day changes nothing the learner has to see. Fetched again when the study day or the view changes.
   const s = useAsync(async () => { if (late || over || v.mode === "examday") return null; const now = await api("/today"); return [...await Promise.all([api(`/session?minutes=${eve ? 25 : min}&mode=${eve ? "recall" : mode}${eve ? "&only=returning" : ""}`), api("/plan")]), now]; }, [eve, min, mode, v.mode, v.studyDate]);
-  if (late) return (<div className="stack" style={{ maxWidth: 620 }}>{v.flag && <Flag tone="amber">{v.flag}</Flag>}<Title m={44} x={96} style={{ marginTop: 14 }}>{t("It is late. Stop and sleep.")}</Title>
+  if (late) return (<div className="stack" style={{ maxWidth: 620 }}>{examFlag(v.daysToExam) && <Flag tone="amber">{examFlag(v.daysToExam)}</Flag>}<Title m={44} x={96} style={{ marginTop: 14 }}>{t("It is late. Stop and sleep.")}</Title>
     <p className="sub" style={{ marginTop: 16 }}>{t("No new tasks are shown between {stopAt} and {rolloverAt}. The next study day opens at {rolloverAt}.", { stopAt: v.stopAt, rolloverAt: v.rolloverAt })}</p>
     <p className="small" style={{ marginTop: 12 }}>{t("The stop time and the start of the study day are set in Settings.")}</p><div className="row" style={{ marginTop: 8 }}><a className="lk" href="#app/settings">{t("Open Settings")}</a></div></div>);
   if (!over && v.mode !== "examday") { if (s.loading) return <Load>{t("Loading today’s session…")}</Load>; if (s.error) return <Failed title={t("Today")} s={s} />; }
@@ -98,17 +98,17 @@ function Today() {
     return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr", "--gap": "80px" }}><section><Flag tone="amber">{t("Exam tomorrow")}</Flag><Title m={40} x={76} style={{ marginTop: 14, lineHeight: .92 }}>{t("Tonight is for calm")}</Title>
       <p className="sub" style={{ marginTop: 16, maxWidth: 440 }}>{t("No new material tonight. The evening is for a light review and for rest.")}</p></section>
       <section style={{ paddingTop: 24 }}><div className="rule">
-        {v.timeline.map(x => { const [head, text] = { review: [t("Light review, {v1}", { v1: recall.length ? `${m} min` : "none" }), recall.length ? t("Only the answers you were sure about and got wrong") : t("No answer is waiting to be rechecked, so there is nothing to review")], prepare: [t("Prepare, 5 min"), t("Admit card, pens, route to the centre")], stop: [t("Stop"), t("Put the books away for the night")] }[x.key];
+        {v.timeline.map(x => { const [head, text] = { review: [recall.length ? t("Light review, {n} min", { n: m }) : t("Light review, none"), recall.length ? t("Only the answers you were sure about and got wrong") : t("No answer is waiting to be rechecked, so there is nothing to review")], prepare: [t("Prepare, 5 min"), t("Admit card, pens, route to the centre")], stop: [t("Stop"), t("Put the books away for the night")] }[x.key];
           return <div key={x.key} className="eve-row" data-state={x.state} aria-current={x.state === "now" ? "time" : undefined}><div className="N big">{x.at}</div><div><div className="N t">{head} <span className="E">{{ past: t("Past"), now: t("Now"), next: t("Next") }[x.state]}</span></div><div style={{ fontSize: "1rem" }}>{text}</div></div></div>; })}</div>
         {recall.length > 0 && <div className="tk-wrap" style={{ marginTop: 24 }}><Ticket href="#app/session?mode=recall&minutes=25&only=returning">{t("Begin light review")}</Ticket></div>}</section></div>); }
-  const topics = [...new Set((planned ? planned.tasks : [...recall, ...mixed]).map(x => x.topic))].slice(0, 3), title = topics.length ? topics.length > 1 ? `${topics.slice(0, -1).join(", ")} and ${topics.at(-1)}` : topics[0] : t("Today’s practice");
-  const reason = whyToday({ returning, dueCount, mixed: mixed.length, mode }), planReason = dayPlan?.tasks?.[0]?.reason;
+  const topics = [...new Set((planned ? planned.tasks : [...recall, ...mixed]).map(x => x.topic))].slice(0, 3), title = topics.length ? list(topics.map(said)) : t("Today’s practice");
+  const reason = whyToday({ returning, dueCount, mixed: mixed.length, mode }), planReason = said(dayPlan?.tasks?.[0]?.reason);
   return (<div className="today cols" style={{ "--a": "7fr", "--b": "5fr" }}><section>
     <div className="row lg-only" style={{ gap: 20 }}>{examFlag(days) && <Flag>{examFlag(days)}</Flag>}<span className="E">{longDay(today)}</span></div>
     <div className="E sm-only" style={{ marginTop: 12 }}>{longDay(today)}</div>
     <Title m={60} x={132} style={{ marginTop: 12 }}>{t("Today")}</Title>
     {total || planned ? <><section className="sess" aria-label={t("Recommended session")}><div className="sess-main"><Flag tone="amber">{sv ? t("In progress") : t("Start here")}</Flag><div className="tp">{title}</div><div className="big"><Count n={planned ? planned.minutes : minutes} /> {t("min")}</div>
-        <div style={{ fontSize: "1.1875rem" }}>{!total ? t("No cards for these topics yet. Study them from your own material, then mark the day complete in the plan.") : mode === "recall" ? t("{cards}, review only", { cards: plural(recall.length, t("card"), t("cards")) }) : t("{cards} and {questions}", { cards: plural(recall.length, t("card"), t("cards")), questions: plural(mixed.length, t("mixed question"), t("mixed questions")) })}</div></div>
+        <div style={{ fontSize: "1.1875rem" }}>{!total ? t("No cards for these topics yet. Study them from your own material, then mark the day complete in the plan.") : mode === "recall" ? tn(recall.length, "{n} card, review only", "{n} cards, review only") : t("{cards} and {questions}", { cards: tn(recall.length, "{n} card", "{n} cards"), questions: tn(mixed.length, "{n} mixed question", "{n} mixed questions") })}</div></div>
         <div className="sess-why"><strong>{t("Why today")}:</strong> {planned ? planReason : reason}{!planned && planReason && <p style={{ marginTop: 8 }}>{planReason}</p>}</div></section>
       <div className="row" style={{ marginTop: 22, gap: "12px 28px", alignItems: "center" }}><div className="tk-wrap" style={{ flex: "1 1 320px" }}>
         {sv ? <Ticket href="#app/session">{t("Continue session")}</Ticket> : total ? <Ticket href={`#app/session?minutes=${min}&mode=${mode}`}>{t("Begin session")}</Ticket> : <Ticket href="#app/plan">{t("Open the plan")}</Ticket>}</div>
@@ -117,10 +117,10 @@ function Today() {
       {now.feasibility?.shortfallHours > 0 && <p className="small" style={{ marginTop: 14 }}><strong>{verdict(now.feasibility)}</strong> <a className="lk" href="#app/plan">{t("See what was left out")}</a></p>}</>
       : <div style={{ marginTop: 26 }}><Empty title={t("Nothing is due today.")} text={dueCount ? t("Choose a different length.") : t("Add study material and the first session is written from it.")} actions={<><Ticket href="#app/materials">{t("Add study material")}</Ticket><a className="lk" href="#app/length">{t("Change length")}</a></>} /></div>}</section>
     <aside style={{ paddingTop: 62 }}><h2 className="lab">{t("Next")}</h2>
-      {next ? <div className="next"><div className="tn">{next.tasks[0].topic}</div><div className="big">{next.minutes} {t("min")} {"→"} {weekdayWord(next.date)}</div><div style={{ fontSize: "1.0625rem" }}>{next.tasks[0].reason || KIND[next.tasks[0].kind] || ""}</div></div>
+      {next ? <div className="next"><div className="tn">{said(next.tasks[0].topic)}</div><div className="big">{next.minutes} {t("min")} {"→"} {weekdayWord(next.date)}</div><div style={{ fontSize: "1.0625rem" }}>{said(next.tasks[0].reason) || (KIND[next.tasks[0].kind] ? t(KIND[next.tasks[0].kind]) : "")}</div></div>
         : <div className="next"><p className="small">{plan ? t("No later day with a session is planned.") : t("Your timetable appears here once it is built.")} <a className="lk" href="#app/plan">{t("Open the plan")}</a></p></div>}
       <h2 className="lab" style={{ marginTop: 34 }}>{t("This week")}</h2>
-      <div className="rl week" style={{ marginTop: 12 }} role="list">{week.map(d => { const p = plan?.days?.find(x => x.date === d), st = d === today ? t("Today") : p?.status === "done" ? t("Done") : p?.status === "short" ? t("Short") : p?.rest ? t("Rest") : p?.minutes ? `${p.minutes} min` : "–";
+      <div className="rl week" style={{ marginTop: 12 }} role="list">{week.map(d => { const p = plan?.days?.find(x => x.date === d), st = d === today ? t("Today") : p?.status === "done" ? t("Done") : p?.status === "short" ? t("Short") : p?.rest ? t("Rest") : p?.minutes ? t("{n} min", { n: p.minutes }) : "–";
         return <div key={d} role="listitem" aria-current={d === today ? "date" : undefined}><span className="lb">{dayName(d)}</span><span className="nm">{d === today ? <span className="hl" style={{ margin: 0 }}>{st}</span> : st}</span></div>; })}</div>
       <p className="small" style={{ marginTop: 28, maxWidth: 440 }}>{t("The order comes from your topics and your recent answers. You can shorten or defer any session from the plan.")}</p></aside></div>);
 }
@@ -133,7 +133,7 @@ function Length() {
   return (<form className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }} onSubmit={e => e.preventDefault()}><section><Title m={44} x={96}>{t("How long today?")}</Title>
     <p className="sub" style={{ marginTop: 16, maxWidth: 430 }}>{t("The session shortens to fit. Anything left over waits for another day, and nothing is counted as missed.")}</p></section>
     <section style={{ paddingTop: 20 }}><div className="ops" role="group" aria-label={t("Session length")}>{LENGTHS.map(m => { const sh = sessionShape(m, low ? "recall" : "both");
-      return <button type="button" key={m} className="op big" aria-pressed={min === m} onClick={() => setMin(m)}><b className="l">{m}</b><span className="t"><b>{t("minutes")}</b> <span className="small">{NOTE[m] || t("A medium session")}{t(": up to")}{" "}{plural(sh.cards, t("card"), t("cards"))}{sh.questions ? ` ${t("and {questions}", { questions: plural(sh.questions, t("question"), t("questions")) })}` : ""}</span></span></button>; })}</div>
+      return <button type="button" key={m} className="op big" aria-pressed={min === m} onClick={() => setMin(m)}><b className="l">{m}</b><span className="t"><b>{t("minutes")}</b> <span className="small">{t(sh.questions ? "{note}: up to {cards} and {questions}" : "{note}: up to {cards}", { note: NOTE[m] || t("A medium session"), cards: tn(sh.cards, "{n} card", "{n} cards"), questions: tn(sh.questions, "{n} question", "{n} questions") })}</span></span></button>; })}</div>
       <div className="rule acc" style={{ marginTop: 14, paddingTop: 8 }}><h2 className="lab acc" style={{ fontSize: "1.25rem" }}>{t("Low energy")}</h2>
         <button type="button" className="op" aria-pressed={low} style={{ borderBottom: 0 }} onClick={() => setLow(!low)}><span className="t">{t("Review only: no new questions")}</span></button>
         <p className="small">{t("Cards due today only. Nothing is marked as missed.")}</p></div>
@@ -149,8 +149,8 @@ function Practice() {
     : <a className="op big" href={href} style={{ textDecoration: "none" }}><b className="l">{n}</b><span className="t"><b>{head}</b> <span className="small">{text}</span></span></a>;
   return (<div className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }}><section><Title m={44} x={76}>{t("Practice")}</Title><p className="sub" style={{ marginTop: 16, maxWidth: 430 }}>{t("Choose a useful session. Each one asks for your answer, and how sure you are, before it shows the explanation.")}</p></section>
     <section style={{ paddingTop: 20 }}><div className="ops">
-      <Row n="1" head={t("Review due cards")} off={!dueCount} href="#app/session?mode=recall&minutes=25" text={dueCount ? t("{concepts} due, about {minutes} minutes", { concepts: plural(dueCount, t("concept"), t("concepts")), minutes: Math.max(1, Math.round(recall.length * .8)) }) : t("No cards are due right now")} />
-      <Row n="2" head={t("Mixed practice")} off={!mixed.length} href="#app/session?mode=mixed&minutes=25" text={mixed.length ? `${plural(mixed.length, t("question"), t("questions"))}, about ${mixed.length * 2} minutes` : t("Add study material to create questions")} />
+      <Row n="1" head={t("Review due cards")} off={!dueCount} href="#app/session?mode=recall&minutes=25" text={dueCount ? tn(dueCount, "{n} concept due, about {minutes} min", "{n} concepts due, about {minutes} min", { minutes: Math.max(1, Math.round(recall.length * .8)) }) : t("No cards are due right now")} />
+      <Row n="2" head={t("Mixed practice")} off={!mixed.length} href="#app/session?mode=mixed&minutes=25" text={mixed.length ? tn(mixed.length, "{n} question, about {minutes} min", "{n} questions, about {minutes} min", { minutes: mixed.length * 2 }) : t("Add study material to create questions")} />
       <Row n="3" head={t("Mock test")} href="#app/test" text={(tst ? t("Up to 10 questions from your material, each with a certainty level. A paper is waiting for you to resume.") : t("Up to 10 questions from your material, each with a certainty level. A practice simulation, not an exam replica."))} /></div></section></div>);
 }
 
@@ -163,7 +163,7 @@ function ExplainPlan() {
     {!state.turns && <button type="button" className="lk" disabled={state.busy} onClick={ask}>{state.busy ? t("Writing the explanation…") : t("Explain my plan")}</button>}
     {state.error && <Fail m={state.error} />}
     {state.turns && <section aria-label={t("Explanation of the plan")}><span className="lab acc" style={{ display: "block" }}>{t("Your plan, explained by the AI")}</span>
-      {state.turns.map(x => <p key={x.who} style={{ marginTop: 8 }}><strong>{x.who}.</strong> <Md inline>{x.text}</Md></p>)}</section>}
+      {state.turns.map(x => <p key={x.who} style={{ marginTop: 8 }}><strong>{t(x.who)}.</strong> <Md inline>{x.text}</Md></p>)}</section>}
   </div>;
 }
 
@@ -181,7 +181,7 @@ function Plan() {
   const p = local || s.data, today = todayStr(), n = daysLeft(u?.examDate);
   async function build() { setBusy(true); setErr(""); try { await api("/plan/rebuild", { method: "POST", json: {} }); setLocal(await api("/plan")); } catch (e) { setErr(e.message); } setBusy(false); }
   if (!p) return (<><Title>{t("Plan")}</Title><div style={{ marginTop: 24 }}><Empty title={t("Your plan is not built yet.")} text={t("The plan is worked backwards from your deadline, over your syllabus or the topics in your material. Choose these in Settings, or build it now with what is saved.")}
-    actions={<><div className="tk-wrap" style={{ flex: "1 1 280px" }}><Ticket busy={busy} onClick={build}>{busy ? "Building…" : t("Build my plan")}</Ticket></div><a className="lk" href="#app/settings">{t("Open Settings")}</a>{noMaterial && <a className="lk" href="#app/materials">{t("Add study material")}</a>}</>} /></div>{err && <div style={{ marginTop: 16 }}><Fail m={err} /></div>}</>);
+    actions={<><div className="tk-wrap" style={{ flex: "1 1 280px" }}><Ticket busy={busy} onClick={build}>{busy ? t("Building…") : t("Build my plan")}</Ticket></div><a className="lk" href="#app/settings">{t("Open Settings")}</a>{noMaterial && <a className="lk" href="#app/materials">{t("Add study material")}</a>}</>} /></div>{err && <div style={{ marginTop: 16 }}><Fail m={err} /></div>}</>);
   const week = weekOf(today), by = Object.fromEntries((p.days || []).map(d => [d.date, d])), chosen = sel || (by[today] ? today : week.find(d => by[d]?.tasks?.length) || week[0]), cur = by[chosen];
   const can = { complete: cur && !cur.rest && cur.status !== "done" && chosen <= today, defer: cur && !cur.rest && chosen >= today, shorten: cur && !cur.rest && chosen >= today && cur.minutes > 10, skip: cur && !cur.rest && chosen >= today };
   async function act(action) { setErr(""); setMsg(""); try { setLocal(await api("/plan/day", { method: "PATCH", json: { date: chosen, action } })); setMsg({ complete: t("Marked complete."), defer: t("Moved to the next day."), shorten: t("Shortened."), skip: t("Skipped. Nothing is counted as missed.") }[action]); } catch (e) { setErr(e.message); } }
@@ -193,19 +193,19 @@ function Plan() {
     <div className="wk" role="group" aria-label={t("This week")}>{week.map(d => { const p1 = by[d], on = d === chosen;
       return (<div key={d} className="wk-day" data-sel={on}>{d === today && <Flag tone="amber">{t("Today")}</Flag>}
         <button type="button" className="wk-pick" aria-pressed={on} onClick={() => setSel(d)}><span className="dn">{dayName(d)} {+d.slice(8)}</span></button>
-        <div className="wk-body">{before && by[d] && (before[d] ?? 0) !== (by[d].minutes || 0) && <div className="was"><s>{before[d] ?? 0} {t("min")}</s> {"→"} <b>{by[d].minutes || 0} {t("min")}</b></div>}{!p1 ? <div className="why">{t("Not in the plan.")}</div> : p1.rest ? <><div className="tn">{t("Rest day")}</div><div className="why">{p1.note || t("Every seventh day is free.")}</div></>
-          : <>{p1.tasks.map((x, i) => <div key={i}><div className="tn">{x.topic}</div><div className="tm">{x.minutes}{" "}{t("min ·")}{" "}{KIND[x.kind] || x.kind}</div>{x.reason && <div className="why">{x.reason}</div>}</div>)}
-            {p1.status === "done" ? <div className="E" style={{ marginTop: 12, display: "flex", gap: 6, alignItems: "center" }}><Tick />{t("Complete")}</div> : p1.note && <div className="why">{p1.note}</div>}</>}</div></div>); })}</div>
+        <div className="wk-body">{before && by[d] && (before[d] ?? 0) !== (by[d].minutes || 0) && <div className="was"><s>{before[d] ?? 0} {t("min")}</s> {"→"} <b>{by[d].minutes || 0} {t("min")}</b></div>}{!p1 ? <div className="why">{t("Not in the plan.")}</div> : p1.rest ? <><div className="tn">{t("Rest day")}</div><div className="why">{said(p1.note) || t("Every seventh day is free.")}</div></>
+          : <>{p1.tasks.map((x, i) => <div key={i}><div className="tn">{said(x.topic)}</div><div className="tm">{t("{n} min · {kind}", { n: x.minutes, kind: t(KIND[x.kind] || x.kind) })}</div>{x.reason && <div className="why">{said(x.reason)}</div>}</div>)}
+            {p1.status === "done" ? <div className="E" style={{ marginTop: 12, display: "flex", gap: 6, alignItems: "center" }}><Tick />{t("Complete")}</div> : p1.note && <div className="why">{said(p1.note)}</div>}</>}</div></div>); })}</div>
     <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 40, marginTop: 22 }}>
       <div className="rl" role="group" aria-label={t("Actions for {v1}", { v1: longDay(chosen) })} style={{ width: "min(520px,100%)" }}>{[["complete", t("Complete")], ["defer", t("Defer")], ["shorten", t("Shorten")], ["skip", t("Skip")]].map(([k, l]) =>
         <button type="button" key={k} className="E" disabled={!can[k]} onClick={() => act(k)} style={!can[k] ? { opacity: .45, cursor: "not-allowed" } : undefined}><span className="lb">{t(l)}</span></button>)}</div>
       <p className="small" style={{ maxWidth: 520 }}>{t("Actions apply to the selected day, {v1}. The order comes from your topics and your recent answers. The app calculates the timetable.", { v1: shortDay(chosen) })}</p></div>
     <div role="status" className="small" style={{ marginTop: 10, minHeight: 24 }}>{msg}</div>{err && <Fail m={err} />}
-    {more > 0 && <p className="small">{t("{v1} planned up to your exam date.", { v1: plural(more, t("more day is"), t("more days are")) })}</p>}
+    {more > 0 && <p className="small">{tn(more, "{n} more day is planned up to your exam date.", "{n} more days are planned up to your exam date.")}</p>}
     {p.note && <p style={{ marginTop: 22, maxWidth: 640 }}><span className="lab acc" style={{ display: "block" }}>{t("A note from the AI")}</span><Md inline>{p.note}</Md></p>}
     {p.source === "planner" && <ExplainPlan key={keyNow} />}
     {p.feasibility && <div style={{ marginTop: 28, maxWidth: 640 }}><Feasibility report={p.feasibility} /></div>}
-    {p.weakTopics?.length > 0 && <section style={{ marginTop: 28, maxWidth: 640 }}><h2 className="lab acc">{t("Topics to work on first")}</h2><div className="stack" style={{ marginTop: 10, "--g": "14px" }}>{p.weakTopics.map(w => <div key={w.topic} className="stack" style={{ "--g": "6px" }}><span className="num">{t("{topic}: accuracy {v1}%", { topic: w.topic, v1: Math.round(w.accuracy * 100) })}</span><Bar v={w.accuracy * 100} label={`${w.topic} accuracy`} /></div>)}</div></section>}
+    {p.weakTopics?.length > 0 && <section style={{ marginTop: 28, maxWidth: 640 }}><h2 className="lab acc">{t("Topics to work on first")}</h2><div className="stack" style={{ marginTop: 10, "--g": "14px" }}>{p.weakTopics.map(w => <div key={w.topic} className="stack" style={{ "--g": "6px" }}><span className="num">{t("{topic}: accuracy {v1}%", { topic: w.topic, v1: Math.round(w.accuracy * 100) })}</span><Bar v={w.accuracy * 100} label={t("{topic} accuracy", { topic: w.topic })} /></div>)}</div></section>}
     <div className="row" style={{ marginTop: 28 }}><div className="tk-wrap" style={{ flex: "1 1 320px" }}><Ticket href="#app/test">{t("Take a mock test")}</Ticket></div><span className="small" style={{ maxWidth: 380 }}>{t("Its results change what comes next.")}</span></div></>);
 }
 
@@ -218,14 +218,14 @@ function Chapters({ deck, onSent, onError }) {
   return <fieldset style={{ border: 0, padding: 0, margin: "8px 0" }}><legend className="small">{t("This file is too long to read in one go. Choose the chapters you need first.")}</legend>
     <div style={{ maxHeight: 260, overflowY: "auto", marginTop: 6 }}>{deck.chapters.map((c, i) => <label key={i} className="small" style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 44 }}>
       <input type="checkbox" checked={chosen.includes(i)} onChange={e => setChosen(e.target.checked ? [...chosen, i] : chosen.filter(x => x !== i))} />
-      <span>{c.title} <span className="num">({c.from === c.to ? c.from : `${c.from} to ${c.to}`})</span></span></label>)}</div>
+      <span>{c.title} <span className="num">({c.from === c.to ? c.from : t("{from} to {to}", { from: c.from, to: c.to })})</span></span></label>)}</div>
     <button type="button" className="lk" disabled={!chosen.length || busy} onClick={go} style={{ opacity: chosen.length ? 1 : .5 }}>{t("Read the chosen chapters")}</button></fieldset>;
 }
 
 function Materials() {
   const [tick, setTick] = useState(0), decks = useAsync(() => api("/decks"), [tick]), allow = useAsync(() => api("/allowance"), [tick]), zone = session.user()?.timezone, [file, setFile] = useState(null), [url, setUrl] = useState(""), [stage, setStage] = useState(-1), [err, setErr] = useState(""), [del, setDel] = useState(null), [busy, setBusy] = useState(false), [over, setOver] = useState(false), [formulas, setFormulas] = useState(false), [reading, setReading] = useState(null), [retry, setRetry] = useState(null);
   useEffect(() => { const s = io();
-    s.on("job", e => { if (e.kind === "plan") return; if (e.stage === "retrying") return setRetry(e); setRetry(null); setReading(e.stage === "reading" ? e : null); if (e.stage === "choose" || e.stage === "paused") { setStage(-1); setFile(null); setTick(x => x + 1); return; } if (e.stage === "failed") { setErr(`${e.error || "The upload failed."} Check the file or link, then try again.`); setStage(-1); setTick(x => x + 1); } else { setStage({ stored: 0, summarising: 1, cards: 2, ready: 3 }[e.stage] ?? 0); if (e.stage === "ready") { setTick(x => x + 1); setFile(null); setUrl(""); } } });
+    s.on("job", e => { if (e.kind === "plan") return; if (e.stage === "retrying") return setRetry(e); setRetry(null); setReading(e.stage === "reading" ? e : null); if (e.stage === "choose" || e.stage === "paused") { setStage(-1); setFile(null); setTick(x => x + 1); return; } if (e.stage === "failed") { setErr(`${said(e.error) || t("The upload failed.")} ${t("Check the file or link, then try again.")}`); setStage(-1); setTick(x => x + 1); } else { setStage({ stored: 0, summarising: 1, cards: 2, ready: 3 }[e.stage] ?? 0); if (e.stage === "ready") { setTick(x => x + 1); setFile(null); setUrl(""); } } });
     return () => s.disconnect(); }, []);
   async function send(body) { setErr(""); setRetry(null); setStage(0); try { await api("/upload", { method: "POST", body }); } catch (x) { setErr(x.message); setStage(-1); } }
   const drop = e => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f) setFile(f); }, working = stage >= 0 && stage < 3;
@@ -242,22 +242,22 @@ function Materials() {
       <label htmlFor="u" className="fd" style={{ marginTop: 18, fontSize: ".9375rem" }}>{t("Or paste a YouTube link")}</label><input id="u" className="in" type="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://" />
       <button type="button" className="lk" disabled={!url || working} onClick={() => { const fd = new FormData(); fd.append("url", url); send(fd); }} style={{ opacity: !url || working ? .5 : 1 }}>{t("Add video link")}</button></div></section>
     <section style={{ paddingTop: 12 }}><h2 className="lab acc">{t("Progress of your uploads")}</h2>
-      <div className="rl" style={{ marginTop: 10 }} role="list" aria-label={t("Upload stages")}>{STAGE.map((n, i) => <div key={n} role="listitem" className="E" aria-current={i === stage ? "step" : undefined} style={{ fontSize: ".6875rem" }}><span className={i === stage ? "lb hl" : "lb"} style={i === stage ? { margin: 0 } : undefined}>{i < stage || stage === 3 ? `${n} ✓` : n}</span></div>)}</div>
+      <div className="rl" style={{ marginTop: 10 }} role="list" aria-label={t("Upload stages")}>{STAGE.map((n, i) => <div key={n} role="listitem" className="E" aria-current={i === stage ? "step" : undefined} style={{ fontSize: ".6875rem" }}><span className={i === stage ? "lb hl" : "lb"} style={i === stage ? { margin: 0 } : undefined}>{t(n)}{i < stage || stage === 3 ? " ✓" : ""}</span></div>)}</div>
       <div className={"upl" + (stage === 3 ? " done" : "")} style={{ "--p": stage < 0 ? 0 : (stage + 1) / STAGE.length }} aria-hidden="true"><i className="fill" /><i className="mk" /></div>
       <p className="small" role="status" style={{ marginTop: 8, minHeight: 24 }}>{stage < 0 ? t("Nothing is being processed.") : stage === 3 ? t("Ready to review.") : t("Now: {v1}.", { v1: t(STAGE[stage]).toLowerCase() })}{working && reading?.page && ` ${readingLine(reading)}`}{working && retry && ` ${retryLine(retry)}`}{stage === 3 && <Stamp tone="acc" aria-hidden="true">{t("Ready")}</Stamp>}</p>
       {err && <Fail m={err} />}
       <div style={{ marginTop: 10 }}>{decks.loading ? <Load>{t("Loading…")}</Load> : decks.error ? <Fail m={decks.error} /> : !decks.data.length ? <p className="small">{t("Nothing here yet. Add a file or a link on the left.")}</p> :
         decks.data.map(d => { const ready = d.status === "ready", failed = d.status === "failed", waiting = d.status === "choose", paused = d.status === "paused", due = paused && (!d.pausedUntil || new Date(d.pausedUntil) <= new Date());
           return (<div key={d._id} className="mrow"><div style={{ minWidth: 0 }}><div className="N">{d.title}</div>
-            <div className="small">{ready ? `${plural(d.cards?.length || 0, t("card"), t("cards"))}, ${plural(d.mcqs?.length || 0, t("question"), t("questions"))}` : failed ? t("This file could not be processed. Remove it and try a smaller or clearer file.") : paused ? `${t(PAUSED_LINE)} ${due ? t("The reset has passed; it will start again shortly.") : resetLine(d.pausedUntil, zone)}` : waiting ? t("Waiting for your choice") : t("Being prepared")}</div>
+            <div className="small">{ready ? `${tn(d.cards?.length || 0, "{n} card", "{n} cards")}, ${tn(d.mcqs?.length || 0, "{n} question", "{n} questions")}` : failed ? t("This file could not be processed. Remove it and try a smaller or clearer file.") : paused ? `${t(PAUSED_LINE)} ${due ? t("The reset has passed; it will start again shortly.") : resetLine(d.pausedUntil, zone)}` : waiting ? t("Waiting for your choice") : t("Being prepared")}</div>
             {coverageLine(d.coverage) && <div className="small">{coverageLine(d.coverage)}</div>}{routesLine(d.coverage) && <div className="small">{routesLine(d.coverage)}</div>}{progressLine(d.progress) && <div className="small">{progressLine(d.progress)}</div>}
-            {d.solver?.dropped > 0 && <div className="small">{t("{v1} removed after a second check disagreed with the answer.", { v1: plural(d.solver.dropped, t("question was"), t("questions were")) })}</div>}
+            {d.solver?.dropped > 0 && <div className="small">{tn(d.solver.dropped, "{n} question was removed after a second check disagreed with the answer.", "{n} questions were removed after a second check disagreed with the answer.")}</div>}
             {waiting && d.chapters?.length > 0 && <Chapters deck={d} onSent={() => { setErr(""); setStage(0); setTick(x => x + 1); }} onError={setErr} />}
             {(failed && d.ext || due) && <button type="button" className="lk" onClick={async () => { try { await api(`/decks/${d._id}/retry`, { method: "POST", json: {} }); setErr(""); setStage(0); setTick(x => x + 1); } catch (x) { setErr(x.message); } }}>{t("Try again")}</button>}{ready && (d.coverage?.routes?.failed > 0 || (d.progress?.error && d.progress.done < d.progress.of)) && <button type="button" className="lk" onClick={async () => { try { await api(`/decks/${d._id}/retry`, { method: "POST", json: {} }); setErr(""); setStage(0); setTick(x => x + 1); } catch (x) { setErr(x.message); } }}>{d.progress?.error && d.progress.done < d.progress.of ? t("Write the remaining parts") : t("Read the pages that failed again")}</button>}{" "}
             <button type="button" className="lk" onClick={() => setDel(d)}>{t("Delete uploaded file")}</button></div>
             <Flag tone={ready ? "teal" : failed ? "err" : "amber"}>{ready ? t("Ready") : failed ? t("Needs attention") : paused ? t("Paused") : waiting ? t("Choose chapters") : t("Processing")}</Flag></div>); })}</div></section></div>
     <Dialog open={!!del} title={t("Delete this uploaded file?")} confirm={t("Delete uploaded file")} cancel={t("Keep file")} danger busy={busy} onConfirm={remove} onCancel={() => setDel(null)}>
-      <p>{t("This removes {title} and the {cards} cards and {questions}", { title: del?.title, cards: del?.cards?.length || 0, questions: del?.mcqs?.length || 0 })}{" "}{t("questions made from it. Your past results stay. This cannot be undone.")}</p></Dialog></>);
+      <p>{t("This removes {title} and the {cards} and {questions} made from it. Your past results stay. This cannot be undone.", { title: del?.title, cards: tn(del?.cards?.length || 0, "{n} card", "{n} cards"), questions: tn(del?.mcqs?.length || 0, "{n} question", "{n} questions") })}</p></Dialog></>);
 }
 
 /* ---------- Learn ---------- */
@@ -298,18 +298,18 @@ function Progress() {
   const s = useAsync(() => Promise.all([api("/progress"), api("/calibration"), api("/confidence"), api("/analysis"), api("/mistakes").catch(() => [])]), []);
   if (s.loading) return <Load>{t("Loading evidence…")}</Load>; if (s.error) return <Failed title={t("Progress")} s={s} />;
   const [rows, cal, conf, analysis, mistakes] = s.data;
-  if (!rows.length) return (<><Title m={44} x={84}>{t("Progress")}</Title><div style={{ marginTop: 24 }}><Empty title={t("No practice evidence yet.")} text={t("Finish a session or a mock test and your results appear here, by topic.")} actions={<Ticket href="#app/practice">{t("Go to Practice")}</Ticket>} /></div></>);
+  if (!rows.length) return (<><Title m={44} x={84}>{t("Progress")}</Title><div style={{ marginTop: 24 }}><Empty title={t("No practice evidence yet.")} text={t("Finish a session or a mock test and your results appear here, by topic.")} actions={<Ticket href="#app/practice">{t("Go to Practice")}</Ticket>} /></div><Heatmap analysis={analysis} /></>);
   const all = rows.reduce((a, r) => ({ c: a.c + r.correct, t: a.t + r.total, e: a.e + r.confidentWrong }), { c: 0, t: 0, e: 0 }), first = workFirst(rows);
   const top = cal?.[2], sure = top && top.n >= 5 ? Math.round(top.right / top.n * 100) : null;
   return (<div className="cols" style={{ "--a": "7fr", "--b": "5fr" }}><section><Title m={44} x={84}>{t("Progress")}</Title>
-    <p className="N" style={{ fontSize: "1.375rem", letterSpacing: ".06em", marginTop: 10 }}>{plural(all.t, t("answer"), t("answers"))} · {all.t ? pc(all.c, all.t) : "–"}{" "}{t("correct ·")}{" "}{plural(all.e, t("confident error"), t("confident errors"))}</p>
+    <p className="N" style={{ fontSize: "1.375rem", letterSpacing: ".06em", marginTop: 10 }}>{[tn(all.t, "{n} answer", "{n} answers"), t("{share} correct", { share: all.t ? pc(all.c, all.t) : "–" }), tn(all.e, "{n} confident error", "{n} confident errors")].join(" · ")}</p>
     <Heatmap analysis={analysis} />
     {mistakes.length > 0 && <><h2 className="lab acc" style={{ marginTop: 30 }}>{t("Your mistake tags")}</h2><ul className="rule">{mistakes.map(m => <li key={m.topic}><strong>{m.topic}</strong>: {mistakeLine(m.mistakes)}</li>)}</ul></>}
     <p className="tiny" style={{ marginTop: 10 }}>{t("A topic is secure only after correct, independent answers on a later day.")}</p></section>
-    <aside style={{ paddingTop: 36 }}>{first.length > 0 && <><h2 className="lab acc">{t("Work on these first")}</h2><ol className="work rule" style={{ marginTop: 6 }}>{first.map((r, i) => <li key={r.topic}><div className="N">{i + 1}&nbsp; {r.topic}</div><div>{t("{share} right in {answers}", { share: pc(r.correct, r.total), answers: plural(r.total, t("answer"), t("answers")) })}{r.confidentWrong ? `; ${plural(r.confidentWrong, t("confident error"), t("confident errors"))}` : ""}.</div></li>)}</ol></>}
+    <aside style={{ paddingTop: 36 }}>{first.length > 0 && <><h2 className="lab acc">{t("Work on these first")}</h2><ol className="work rule" style={{ marginTop: 6 }}>{first.map((r, i) => <li key={r.topic}><div className="N">{i + 1}&nbsp; {r.topic}</div><div>{t("{share} right in {answers}", { share: pc(r.correct, r.total), answers: tn(r.total, "{n} answer", "{n} answers") })}{r.confidentWrong ? `; ${tn(r.confidentWrong, "{n} confident error", "{n} confident errors")}` : ""}.</div></li>)}</ol></>}
       <h2 className="lab acc" style={{ marginTop: 30 }}>{t("Certainty and accuracy")}</h2>
-      <div className="cal">{(cal || []).map(c => <div key={c.level}><Ring pct={c.n ? Math.round(c.right / c.n * 100) : 0}><div className="N">{c.n ? <Count n={Math.round(c.right / c.n * 100)} format={v => Math.round(v) + "%"} /> : "–"}</div></Ring><div className="small">{[t("Guessing"), t("Fairly sure"), t("Certain")][c.level - 1]}</div><div className="tiny">{c.n ? `${c.right} of ${c.n}` : "no answers"}</div></div>)}</div>
-      <p className="small" style={{ marginTop: 10 }}>{sure == null ? t("Five or more answers at the Certain level are needed before this can be read fairly.") : sure >= 80 ? t("When you say Certain, you are right {sure}% of the time. That matches what Certain should mean.", { sure: sure }) : t("When you say Certain, you are right {sure}% of the time. Certain should mean more than four in five, so slow down on answers that only feel sure.", { sure: sure })}{" "}{t("These figures are calculated from your own answers.")}</p>
+      <div className="cal">{(cal || []).map(c => <div key={c.level}><Ring pct={c.n ? Math.round(c.right / c.n * 100) : 0}><div className="N">{c.n ? <Count n={Math.round(c.right / c.n * 100)} format={v => Math.round(v) + "%"} /> : "–"}</div></Ring><div className="small">{[t("Guessing"), t("Fairly sure"), t("Certain")][c.level - 1]}</div><div className="tiny">{c.n ? t("{right} of {n}", { right: c.right, n: c.n }) : t("no answers")}</div></div>)}</div>
+      <p className="small" style={{ marginTop: 10 }}>{sure == null ? t("Five or more answers at the “Certain” level are needed before this can be read fairly.") : sure >= 80 ? t("When you say “Certain”, you are right {sure}% of the time. That matches what “Certain” should mean.", { sure: sure }) : t("When you say “Certain”, you are right {sure}% of the time. “Certain” should mean more than four in five, so slow down on answers that only feel sure.", { sure: sure })}{" "}{t("These figures are calculated from your own answers.")}</p>
       {conf?.stated > 0 && <p className="small" style={{ marginTop: 10 }} data-confidence>{confidenceLine(conf)}</p>}</aside></div>);
 }
 
@@ -323,7 +323,7 @@ function RoomTalk({ st }) {
     <div className="row" style={{ marginTop: 6 }}>{left > 0 ? <><span className="N" role="timer" style={{ fontSize: "2rem" }}>{clock}</span><button type="button" className="lk" onClick={() => setTimer(0)}>{t("Stop timer")}</button></>
       : [25, 50].map(m => <button type="button" className="lk" key={m} onClick={() => setTimer(m)}>{t("Start {m} minutes", { m: m })}</button>)}</div>
     <h2 className="lab acc" style={{ marginTop: 18 }}>{t("Messages")}</h2>
-    <ul className="rule" aria-live="polite" style={{ marginTop: 4 }}>{(st.messages || []).map((m, i) => <li key={i}><strong>{m.name}{m.k === myKey() ? " (you)" : ""}:</strong> {m.text}</li>)}</ul>
+    <ul className="rule" aria-live="polite" style={{ marginTop: 4 }}>{(st.messages || []).map((m, i) => <li key={i}><strong>{m.k === myKey() ? t("{name} (you)", { name: m.name }) : m.name}:</strong> {m.text}</li>)}</ul>
     <form className="field" onSubmit={e => { e.preventDefault(); if (text.trim()) { say(text); setText(""); } }}><label className="fd" htmlFor="rm">{t("Message to the room")}</label>
       <input id="rm" className="in" value={text} maxLength={200} onChange={e => setText(e.target.value)} autoComplete="off" /><button type="submit" className="lk" disabled={!text.trim()}>{t("Send")}</button></form>
     <p className="small" role="status">{st.limited ? t("Too many at once. Wait a few seconds and try again.") : t("Messages are not stored. Everyone in the room can read them.")}</p></div>);
@@ -337,8 +337,8 @@ function Rooms() {
     <input id="r" className="in" value={code} onChange={e => setCode(e.target.value)} placeholder="gate-chemistry-friends" autoComplete="off" aria-describedby="rh" /><p id="rh" className="help" style={{ marginTop: 6 }}>{t("Anyone who knows the name can join. Choose one your friends will recognise and strangers will not guess. Creating a room and joining one are the same step.")}</p>
     {err && <div style={{ marginTop: 10 }}><Fail m={err} /></div>}<div className="tk-wrap" style={{ marginTop: 20 }}><Ticket type="submit">{t("Join room")}</Ticket></div></form>;
   return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr" }}><section><Title m={44} x={110}>{t("Rooms")}</Title>
-    {st.room ? <><div className="lab acc" style={{ fontSize: "1.5rem", marginTop: 14 }}>{t("Room:")}{" "}{st.room} <span className="small" style={{ textTransform: "none", letterSpacing: 0, fontFamily: "Source Sans 3,sans-serif", fontWeight: 400 }}>{st.connected ? t("Connected.") : "Reconnecting…"}</span></div>
-      <ul className="rule" style={{ marginTop: 4, maxWidth: 620 }}>{st.members.map((m, i) => <li key={i} className="member"><span className="N">{m.name}{m.k === myKey() ? " (you)" : ""}</span><span className="N">{m.total ? `${m.done} of ${m.total}` : t("Not in a session")}</span></li>)}</ul>
+    {st.room ? <><div className="lab acc" style={{ fontSize: "1.5rem", marginTop: 14 }}>{t("Room:")}{" "}{st.room} <span className="small" style={{ textTransform: "none", letterSpacing: 0, fontFamily: "Source Sans 3,sans-serif", fontWeight: 400 }}>{st.connected ? t("Connected.") : t("Reconnecting…")}</span></div>
+      <ul className="rule" style={{ marginTop: 4, maxWidth: 620 }}>{st.members.map((m, i) => <li key={i} className="member"><span className="N">{m.k === myKey() ? t("{name} (you)", { name: m.name }) : m.name}</span><span className="N">{m.total ? t("{right} of {n}", { right: m.done, n: m.total }) : t("Not in a session")}</span></li>)}</ul>
       <p role="status" className="small" style={{ marginTop: 10, maxWidth: 560 }}>{st.members.length === 1 ? t("Only you are here so far. Share the room name with a friend. ") : ""}{t("Members are listed alphabetically, never ranked. Your name, your count and anything you write here are shared, never your answers. Leave at any time.")}</p><RoomTalk st={st} />
       <div className="row" style={{ marginTop: 12 }}><a className="lk" href="#app/session">{t("Start a session")}</a><button type="button" className="lk" onClick={copy}>{copied ? t("Room name copied") : t("Copy room name")}</button></div></>
       : <p className="sub" style={{ marginTop: 16, maxWidth: 480 }}>{t("Study alongside friends. Everyone in a room sees how many items the others have finished, a shared timer and short messages.")}</p>}</section>
@@ -347,7 +347,7 @@ function Rooms() {
 
 /* ---------- Settings and Help ---------- */
 function Settings({ onGone }) {
-  const u = session.user(), [lang, setLang] = useState(u?.language || t("English")), [exam, setExam] = useState(u?.exam || EXAMS[1]), [date, setDate] = useState(String(u?.examDate || "").slice(0, 10)), [msg, setMsg] = useState(""), [err, setErr] = useState(""), [ask, setAsk] = useState(false), [busy, setBusy] = useState(false), [pw, setPw] = useState(""), [pwErr, setPwErr] = useState("");
+  const u = session.user(), [lang, setLang] = useState(u?.language || LANGS[0]), [exam, setExam] = useState(u?.exam || EXAMS[1]), [date, setDate] = useState(String(u?.examDate || "").slice(0, 10)), [msg, setMsg] = useState(""), [err, setErr] = useState(""), [ask, setAsk] = useState(false), [busy, setBusy] = useState(false), [pw, setPw] = useState(""), [pwErr, setPwErr] = useState("");
   const [text, setText] = useState(localStorage.getItem("ff.text") || ""), [motion, setMotion] = useState(localStorage.getItem("ff.motion") || ""), [evening, setEvening] = useState(localStorage.getItem("ff.evening") || "auto");
   const pref = (k, v, set, e) => { set(v); if (k === "ff.text" || k === "ff.motion") document.documentElement.dataset[k.slice(3)] = v; setPref(k, v, e); };
   useEffect(() => { const f = () => setEvening(localStorage.getItem("ff.evening") || "auto"); addEventListener("ff-prefs", f); return () => removeEventListener("ff-prefs", f); }, []); // the header's toggle changes it too
@@ -362,7 +362,7 @@ function Settings({ onGone }) {
   return (<><div className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }}><section><Title m={44} x={76}>{t("Settings")}</Title><p className="sub" style={{ marginTop: 16, maxWidth: 420 }}>{t("Changes are saved as you make them, except the exam, which has its own button.")}</p>
     <div role="status" className="small" style={{ marginTop: 12, minHeight: 24 }}>{msg}</div>{err && <Fail m={err} />}</section>
     <section className="stack" style={{ "--g": "26px", paddingTop: 8 }}>
-      <div><h2 className="lab acc">{t("Explanations in")}</h2>{group(lang, LANGS.map(l => [l, t(l)]), v => { setLang(v); loadLanguage(v).then(() => patch({ language: v }, t("Saved."))); }, t("Language"))}</div>
+      <div><h2 className="lab acc">{t("Explanations in")}</h2>{group(lang, LANGS.map(l => [l, t(l)]), v => { setLang(v); loadLanguage(v).then(() => patch({ language: v }, () => t("Saved.")).then(ok => ok && dispatchEvent(new Event("ff-language")))); }, t("Language"))}</div>
       <div><h2 className="lab acc">{t("Your exam")}</h2>{group(exam, EXAMS.map(l => [l, t(l)]), setExam, t("Exam"))}{exam === "NEET" && <p className="small" style={{ marginTop: 8 }}>{t("NEET marking is provisional: +4 correct, -1 incorrect, 0 unanswered, 180 questions. 2026 pattern; the 2027 bulletin has not been published.")}</p>}<div className="field" style={{ marginTop: 16 }}><label className="fd" htmlFor="ed">{t("Exam date")}</label><DatePicker id="ed" value={date} onChange={setDate} lang={lang} /></div>
         <div className="tk-wrap" style={{ marginTop: 16 }}><Ticket onClick={() => { if (!date) return setErr(t("Choose your exam date.")); if (date < todayStr()) return setErr(t("The exam date is in the past. Choose a date from today onwards.")); patch({ exam, examDate: date, timezone: tz() }, d => (d.planReset ? t("Exam saved. Your timetable has been rebuilt for the new date.") : t("Exam saved."))); }}>{t("Save exam")}</Ticket></div></div>
       <div><h2 className="lab acc">{t("Study plan")}</h2><PlanSetup /></div>
@@ -384,7 +384,7 @@ function Help() {
   const Row = ({ a, b }) => <li className="member" style={{ alignItems: "baseline" }}><span className="N" style={{ fontSize: "1.5rem" }}>{a}</span><span style={{ textAlign: "right" }}>{b}</span></li>;
   return (<div className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }}><section><Title m={44} x={96}>{t("Help")}</Title></section><section className="stack" style={{ "--g": "26px", paddingTop: 8 }}>
     <div><h2 className="lab acc">{t("What each page is for")}</h2><ul className="rule"><Row a={t("Today")} b={t("The next session, and why")} /><Row a={t("Plan")} b={t("Your timetable up to the exam")} /><Row a={t("Progress")} b={t("Evidence by topic, and how well your certainty matches your answers")} /><Row a={t("Materials")} b={t("Your uploads, and what was made from them")} /><Row a={t("Practice")} b={t("Due cards, mixed practice, mock test")} /></ul></div>
-    <div><h2 className="lab acc">{t("Keys")}</h2><p>{t("Keys 1, 2 and 3 choose how sure you are. Escape closes a dialog. Your session is saved on this device after every item, and you can leave with Save and exit session.")}</p></div>
+    <div><h2 className="lab acc">{t("Keys")}</h2><p>{t("Keys 1, 2 and 3 choose how sure you are. Escape closes a dialog. Your session is saved on this device after every item, and you can leave with “Save and exit session”.")}</p></div>
     <div><h2 className="lab acc">{t("Your files")}</h2><p>{t("Uploaded files are kept in the storage the server is set up with. Delete a file in Materials and what was made from it is removed too.")}</p></div></section></div>);
 }
 

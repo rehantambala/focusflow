@@ -1,5 +1,6 @@
 // A mock test in progress, kept on this device until it is submitted or discarded. The store is a parameter so that this runs under plain Node.
 // The draft holds the paper (`qs`), the answers so far (`log`), the position (`i`) and the seconds spent (`elapsed`).
+import { t, tn } from "./i18n.js";
 export const DRAFT_KEY = "ff.test";
 
 export function readDraft(store) {
@@ -18,6 +19,6 @@ export const discardDraft = store => { try { store.removeItem(DRAFT_KEY); } catc
 
 export const clock = seconds => { const s = Math.max(0, Math.floor(seconds)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 // What the Practice page says about a paper waiting to be finished.
-export const resumeLine = d => `Question ${Math.min(d.i + 1, d.qs.length)} of ${d.qs.length}, ${d.log.length === 1 ? "1 answer" : `${d.log.length} answers`} kept, ${clock(d.elapsed)} spent. Kept on this device.`;
+export const resumeLine = d => t("Question {v1} of {length}, {answers} kept, {time} spent. Kept on this device.", { v1: Math.min(d.i + 1, d.qs.length), length: d.qs.length, answers: tn(d.log.length, "{n} answer", "{n} answers"), time: clock(d.elapsed) });
 // True when the last answer was given but the learner had not yet moved on from its explanation.
 export const answerPending = d => d.log.length > d.i && d.i < d.qs.length;

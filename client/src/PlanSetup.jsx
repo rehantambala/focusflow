@@ -1,4 +1,4 @@
-import { t } from "./i18n.js";
+import { said, t } from "./i18n.js";
 import { useState } from "react";
 import { api, session } from "./api.js"; import { useAsync } from "./hooks.js"; import { Fail } from "./parts.jsx"; import { Skeleton, Ticket } from "./ui.jsx";
 import DatePicker from "./ui/DatePicker.jsx";
@@ -11,7 +11,7 @@ export function Feasibility({ report }) {
     <p className={report.shortfallHours > 0 ? "feas-short" : undefined}>{verdict(report)}</p>
     <dl className="feas-figures">{figures(report).map(([k, v]) => <div key={k}><dt className="small">{k}</dt><dd className="N">{v}</dd></div>)}</dl>
     {report.deferred.length > 0 && <details><summary className="lk">{t("Topics left out ({length})", { length: report.deferred.length })}</summary>
-      <ul className="feas-list">{report.deferred.map(d => <li key={d.id}><strong>{d.topic}</strong> <span className="small">{d.reason}</span></li>)}</ul></details>}
+      <ul className="feas-list">{report.deferred.map(d => <li key={d.id}><strong>{d.topic}</strong> <span className="small">{said(d.reason)}</span></li>)}</ul></details>}
     <p className="small">{t("The hours a topic needs are our estimate, not a measured figure. Change them in Settings.")}</p></section>);
 }
 
@@ -23,7 +23,7 @@ function Chapters({ syllabus, ratings, onRate }) {
   return (<div><h3 className="lab">{t("Rate your chapters")}</h3><p className="small">{t("0 is not studied, 3 is confident. Each choice is saved as you make it.")}</p>
     {subjects.map(k => <details key={k} className="chapters"><summary className="lk">{name(k)}</summary>
       {s.data.units.filter(u => u.subject === k).map(u => <div key={u.id} className="chapter" role="group" aria-label={u.title}><span>{u.title}</span>
-        <span className="rate">{RATINGS.map(([v, l]) => <button type="button" key={v} aria-pressed={(ratings[u.id] ?? 0) === v} aria-label={`${v}: ${l}`} title={l} onClick={() => onRate(u.id, v)}>{v}</button>)}</span></div>)}</details>)}</div>);
+        <span className="rate">{RATINGS.map(([v, l]) => <button type="button" key={v} aria-pressed={(ratings[u.id] ?? 0) === v} aria-label={`${v}: ${t(l)}`} title={t(l)} onClick={() => onRate(u.id, v)}>{v}</button>)}</span></div>)}</details>)}</div>);
 }
 
 export default function PlanSetup({ onBuilt }) {
@@ -43,15 +43,15 @@ function Form({ saved, onBuilt }) {
   const choose = (cur, opts, on, label) => <div className="ops" role="group" aria-label={label}>{opts.map(([v, l]) => <button type="button" key={v} className="op" aria-pressed={cur === v} onClick={() => on(v)}><span className="t">{l}</span></button>)}</div>;
   return (<div className="stack" style={{ "--g": "18px" }}>
     <div><h3 className="lab">{t("Syllabus")}</h3>{choose(form.syllabus, [...saved.syllabuses.map(x => [x.id, x.label]), ["none", t("None: use the topics in my material")]], set("syllabus"), t("Syllabus"))}</div>
-    <div><h3 className="lab">{t("Work towards")}</h3>{choose(form.mode, DEADLINES, set("mode"), t("Deadline"))}
+    <div><h3 className="lab">{t("Work towards")}</h3>{choose(form.mode, DEADLINES.map(([v, l]) => [v, t(l)]), set("mode"), t("Deadline"))}
       {form.mode === "at" && <div className="field" style={{ marginTop: 12 }}><label className="fd" htmlFor="pat">{t("Exam date and time")}</label><DatePicker id="pat" value={form.at} onChange={set("at")} withTime lang={session.user()?.language} /></div>}
       {form.mode === "within" && <div className="row" style={{ marginTop: 12, alignItems: "flex-end" }}><div className="field" style={{ width: 120 }}><label className="fd" htmlFor="pwn">{t("Within")}</label><input id="pwn" className="in" type="number" min="1" inputMode="numeric" value={form.amount} onChange={set("amount")} /></div>
-        <div className="rate" role="group" aria-label={t("Hours or days")}>{["hours", "days"].map(u => <button type="button" key={u} aria-pressed={form.unit === u} onClick={() => set("unit")(u)}>{u}</button>)}</div></div>}</div>
+        <div className="rate" role="group" aria-label={t("Hours or days")}>{["hours", "days"].map(u => <button type="button" key={u} aria-pressed={form.unit === u} onClick={() => set("unit")(u)}>{t(u)}</button>)}</div></div>}</div>
     <div className="row" style={{ gap: 24 }}><div className="field"><label className="fd" htmlFor="phd">{t("Study hours a day")}</label><input id="phd" className="in" type="number" min="0.5" max="16" step="0.5" value={form.hoursPerDay} onChange={set("hoursPerDay")} aria-describedby="pest" /></div>
       <div className="field"><label className="fd" htmlFor="pht">{t("Hours a topic needs")}</label><input id="pht" className="in" type="number" min="0.5" max="50" step="0.5" value={form.hoursPerTopic} onChange={set("hoursPerTopic")} aria-describedby="pest" /></div></div>
     <p className="small" id="pest">{t("{hoursPerDay} hours a day and {hoursPerTopic} hours a topic are our estimates. Change them to suit you.", { hoursPerDay: saved.defaults.hoursPerDay, hoursPerTopic: saved.defaults.hoursPerTopic })}</p>
     {saved.syllabuses.some(x => x.id === form.syllabus) && <Chapters key={form.syllabus} syllabus={form.syllabus} ratings={ratings} onRate={rate} />}
-    <div className="tk-wrap"><Ticket busy={busy} onClick={build}>{busy ? "Building…" : t("Build my plan")}</Ticket></div>
+    <div className="tk-wrap"><Ticket busy={busy} onClick={build}>{busy ? t("Building…") : t("Build my plan")}</Ticket></div>
     <div role="status" className="small">{msg}</div>{err && <Fail m={err} />}
     <Feasibility report={report} /></div>);
 }
