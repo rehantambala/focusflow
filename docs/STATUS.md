@@ -341,4 +341,4 @@ The requests sent (38 in the second run) went past the cap of 30 attempts set fo
 - The whole loop, `node scripts/stub_e2e.mjs`: upload, summary and cards, mock test, weak topics, timetable rebuilt, 14 of 14 steps. **Real:** sign-up, upload and file store, MongoDB, FSRS dates, marking, weak topics, both timetables, account deletion. **Stand-in:** the agents service (PDF text, summary, outline, cards, questions, topic tags, plan note). No model was called.
 - Answers that stop at the model's output limit are now counted (`AgentCall.cut`, shown by `GET /api/allowance`). Tested with a stand-in under both frameworks; whether a real answer is cut off is UNVERIFIED.
 - `scripts/smoke_live.mjs` was written for the owner and has not been run; only its syntax was checked.
-- Two tests and the browser fixtures used the India time zone and failed after 21:00 there, when Today offers no tasks. They now use a zone where it is noon.
+- Three server tests, the stubbed journey and the browser fixtures used the India time zone and failed after 21:00 there, when Today offers no tasks. They now use a zone where it is noon.

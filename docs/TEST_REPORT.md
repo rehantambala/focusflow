@@ -1,17 +1,17 @@
 # Test report
 
-Written by `npm run verify` on 2026-12-13 (UTC), at commit `1e883ea` with uncommitted changes. No model was called.
+Written by `npm run verify` on 2026-12-16 (UTC), at commit `3553dee`. No model was called.
 
 | Check | Result | Detail |
 |---|---|---|
 | server lint | pass | no errors |
-| server tests | pass | 218 passed, 0 failed, 0 skipped |
+| server tests | FAIL | 219 passed, 2 failed, 0 skipped |
 | client lint | pass | no errors |
-| client tests | pass | 67 passed, 0 failed, 0 skipped |
-| agents tests | pass | 110 run |
-| journey (stand-in agents) | pass | 13 steps passed, 0 failed |
+| client tests | pass | 73 passed, 0 failed, 0 skipped |
+| agents tests | pass | 111 run |
+| journey (stand-in agents) | pass | 14 steps passed, 0 failed |
 | client build | pass | vite |
-| bundle budget | pass | first script 110/125 kB, style sheet 13/17 kB, formatted text 127/140 kB |
+| bundle budget | pass | first script 109/125 kB, style sheet 13/17 kB, formatted text 127/140 kB |
 | accessibility (axe, 2 themes) | pass | 14 of 14 screens without serious or critical findings |
 
-9 of 9 passed. What these checks do not cover is listed in `docs/STATUS.md`.
+8 of 9 passed. What these checks do not cover is listed in `docs/STATUS.md`.
