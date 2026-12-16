@@ -1,11 +1,11 @@
 // One place for the interface's motion. Durations and easings are mirrored in style.css as custom properties (--d-*, --e-*), so a rule in CSS
 // and a call here agree. Everything here is removed in one step when motion is reduced (isStill: the system setting, or the choice in Settings).
 // Only transform, opacity, clip-path and small filters are animated, so no layout is recalculated while something moves.
-import { isStill } from "./nav.js"; import { buildSky } from "./sky.js"; import { GROUNDS, PALETTE } from "./tokens.js";
+import { isStill } from "./nav.js"; import { buildSky } from "./sky.js"; import { GROUNDS, PALETTE } from "./tokens.js"; import { EASE, bezier } from "./motion.js";
+export { EASE, bezier };
 
 // Milliseconds. Feedback to a touch or key stays under 200; an entrance never runs past 700.
 export const DUR = { tap: 120, fast: 180, base: 280, slow: 480, max: 700 };
-export const EASE = { out: "cubic-bezier(.2,.7,.2,1)", inOut: "cubic-bezier(.65,0,.35,1)", spring: "cubic-bezier(.34,1.56,.64,1)", nav: "cubic-bezier(.32,.72,0,1)" };
 export const STEP = 55, STAGGER_CAP = 440; // the gap between neighbours, and the longest a list may wait for its last member
 
 // Delay for item i of n. Long lists do not wait longer than STAGGER_CAP, so the last row is never kept waiting.
@@ -25,8 +25,24 @@ export function stagger(parent, step = STEP, cap = STAGGER_CAP) {
 // Sets html.fx while motion is allowed. Rules that hide something until it is revealed are written under html.fx, so with motion removed
 // (or no script) nothing is ever left hidden.
 export function syncFx() {
-  const on = !isStill(); document.documentElement.classList.toggle("fx", on); return on;
+  const on = !isStill(), root = document.documentElement; root.classList.toggle("fx", on); root.dataset.motion = localStorage.getItem("ff.motion") || ""; return on;
 }
+// How much motion this visit gets. "reduced": the system setting or the Reduce motion control; pages are static, with a 150 ms fade.
+// "low": a touch screen, or four processor cores or fewer; only the tilt toward the cursor is left out. "full": everything.
+export function motionTier() {
+  if (isStill()) return "reduced";
+  const touch = typeof matchMedia === "function" && matchMedia("(hover: none), (pointer: coarse)").matches;
+  return touch || (globalThis.navigator?.hardwareConcurrency || 8) <= 4 ? "low" : "full";
+}
+// The Reduce motion control. Switching it off returns to the system setting, or overrides that setting where it asks for less motion.
+export function setReduced(on) {
+  localStorage.setItem("ff.motion", on ? "reduce" : matchMedia("(prefers-reduced-motion: reduce)").matches ? "on" : "");
+  dispatchEvent(new Event("ff-prefs"));
+}
+// The landing page's GSAP code. `landing.now` holds it once it has arrived, so that the first paint can tell whether the headline may still move.
+export const landing = { now: null, load: () => (motionTier() === "reduced" ? Promise.resolve(null) : import("./landing-motion.js").then(m => (landing.now = m), () => null)) };
+// Endless movements stop while the tab is hidden (html.away in style.css).
+export const syncAway = () => document.documentElement.classList.toggle("away", document.visibilityState === "hidden");
 
 // Marks each match of `sel` inside `root` as in view when it first scrolls into view (data-rv="in"). Returns a function that stops watching.
 // A fallback timer shows everything after `giveUp` ms, so a stalled observer can never leave content invisible.
@@ -79,9 +95,9 @@ export function themeTransition(update, origin, { evening = true, auto = false }
   return t;
 }
 
-// Pointer parallax for the landing page: writes --px and --py (-1 to 1) on `el`. Off for touch screens and for reduced motion. Returns a stop function.
+// The tilt toward the cursor on the landing page: writes --px and --py (-1 to 1) on `el`. Only in the full tier. Returns a stop function.
 export function parallax(el) {
-  if (!el || isStill() || (typeof matchMedia === "function" && matchMedia("(hover: none), (pointer: coarse)").matches)) return () => {};
+  if (!el || motionTier() !== "full") return () => {};
   let raf = 0, nx = 0, ny = 0;
   const move = e => { nx = (e.clientX / innerWidth) * 2 - 1; ny = (e.clientY / innerHeight) * 2 - 1; if (!raf) raf = requestAnimationFrame(() => { raf = 0; el.style.setProperty("--px", nx.toFixed(3)); el.style.setProperty("--py", ny.toFixed(3)); }); };
   addEventListener("pointermove", move, { passive: true });

@@ -344,11 +344,14 @@ html.fx .page:not([data-route="session"]):not([data-route="test"]) :is(.cols>sec
 .page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(7){--i:6}
 .page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(n+8){--i:7}
 
-/* ---------- (a) Landing: the headline's words rise in turn; the drawing follows the pointer a little (fx.js parallax: off for touch and reduced motion) ---------- */
-@keyframes ff-kin{from{opacity:0;transform:translateY(.45em) rotate(2.5deg)}to{opacity:1;transform:none}}
-html.fx .kin .w{display:inline-block;transform-origin:0 100%;animation:ff-kin var(--d-slow) var(--e-spring) backwards;animation-delay:calc(120ms + var(--i,0) * var(--step))}
-html.fx .land .sketch{transform:translate(calc(var(--px,0) * 10px),calc(var(--py,0) * 7px));transition:transform var(--d-base) var(--e-out);will-change:transform}
-html.fx .land-q blockquote{transform:translate(calc(var(--px,0) * -4px),calc(var(--py,0) * -3px));transition:transform var(--d-base) var(--e-out)}
+/* Reduced motion is static, with one short fade. Endless movements wait while the tab is hidden. */
+@keyframes ff-fade{from{opacity:0}to{opacity:1}}
+html:not(.fx) .land{animation:ff-fade 150ms linear}
+html.away *,html.away *::before,html.away *::after{animation-play-state:paused!important}
+
+/* ---------- (a) Landing: the drawing and the quotation tilt toward the cursor (fx.js parallax, full tier only). The headline and the story are in landing-motion.js ---------- */
+html.fx .land :is(.sketch,.pt-hold){transform:perspective(800px) rotateX(calc(var(--py,0) * -7deg)) rotateY(calc(var(--px,0) * 9deg));transition:transform var(--d-base) var(--e-out);will-change:transform}
+html.fx .land-q blockquote{transform:perspective(1100px) rotateX(calc(var(--py,0) * -3deg)) rotateY(calc(var(--px,0) * 4deg));transition:transform var(--d-base) var(--e-out)}
 
 /* ---------- (c) Ticket button: the stub tears a little under a press, the arrow nudges on hover and focus, a stamp confirms ---------- */
 .tk .st{transition:transform var(--d-fast) var(--e-spring);transform-origin:50% 100%}
@@ -585,7 +588,7 @@ html[data-theme="evening"] .heat .l4{background:#D6EEEA;color:#0B2223}
 .tree summary::-webkit-details-marker{display:none}
 
 /* ---------- The quotation and its portrait ---------- */
-.qp{display:flex;flex-direction:column;gap:28px;flex:1}
+.qp{--from:var(--d-slow);display:flex;flex-direction:column;gap:28px;flex:1}
 .pt-hold{position:relative;align-self:center;width:220px;max-width:100%;aspect-ratio:4/5}
 .pt{position:absolute;inset:0;margin:0;padding:10px;background:#FBFAF4;
   -webkit-mask:radial-gradient(circle 6px at 0 50%,#0000 98%,#000) 0 0/51% 20px repeat-y,radial-gradient(circle 6px at 100% 50%,#0000 98%,#000) 100% 0/51% 20px repeat-y;
@@ -599,9 +602,9 @@ html[data-theme="evening"] .heat .l4{background:#D6EEEA;color:#0B2223}
 .land-q .qy{font-weight:400}
 html.fx .pt{animation:pt-frame var(--d-slow) var(--e-inOut) both}
 html.fx .pt img{animation:pt-curtain 900ms var(--e-out) var(--d-slow) both,pt-drift 20s ease-in-out 2s infinite alternate}
-html.fx .qw>span{animation:q-rise var(--d-slow) var(--e-out) both;animation-delay:calc(900ms + var(--l,0) * 60ms)}
-html.fx .land-q .qa::after{content:"";position:absolute;left:0;right:0;bottom:-3px;height:2px;background:currentColor;transform-origin:left;animation:q-line var(--d-slow) var(--e-out) 1.4s both}
-html.fx .land-q .qs{animation:q-fade var(--d-slow) ease 1.7s both}
+html.fx .qw>span{animation:q-rise var(--d-slow) var(--e-out) both;animation-delay:calc(var(--from) + var(--w,0))}
+html.fx .land-q .qa::after{content:"";position:absolute;left:0;right:0;bottom:-3px;height:2px;background:currentColor;transform-origin:left;animation:q-line var(--d-slow) var(--e-inOut) calc(var(--from) + var(--end) + var(--d-slow)) both}
+html.fx .land-q .qs{animation:q-fade var(--d-slow) ease calc(var(--from) + var(--end) + var(--d-slow)) both}
 html.fx .pt-old{display:block;z-index:1;animation:pt-tear 650ms var(--e-inOut) both}
 html.fx .paused img{animation-play-state:paused}
 @keyframes pt-frame{from{clip-path:inset(0 100% 100% 0)}to{clip-path:inset(0)}}
@@ -637,3 +640,7 @@ main h2+p{margin-top:6px}
 .note .lk{display:inline-flex;align-items:center;min-height:44px}
 /* At 320 px the header needs smaller gaps, or Menu is pushed off the page. */
 @media (max-width:360px){.top{gap:8px;padding-left:14px;padding-right:14px}.top .pgflag{min-width:0;flex:0 1 auto;font-size:.625rem;padding-left:8px;padding-right:14px;white-space:normal;line-height:1.3}}
+
+.foot{background:#0F3A3C;color:#FBFAF4;--ink:#FBFAF4;display:flex;flex-wrap:wrap;gap:8px 32px;align-items:center;padding:24px 56px}
+.rm{gap:10px;min-height:44px;cursor:pointer}.rm input{width:24px;height:24px}
+@media (max-width:860px){.foot{padding:20px}}

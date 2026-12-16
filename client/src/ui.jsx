@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef } from "react"; import { countUp } from "./fx.js"; import { t } from "./i18n.js";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"; import { countUp, motionTier, setReduced } from "./fx.js"; import { t } from "./i18n.js";
 // Shared building blocks: the ticket button, the flag, the arrow.
 export const Arrow = () => (<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9 H14 M10 4 L15 9 L10 14" fill="none" stroke="#FBFAF4" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>);
 // A ticket button is a <button> by default, or a link when `href` is given.
@@ -16,14 +16,19 @@ export const sz = (m, x) => ({ "--m": m, "--x": x }); // page-title size: the sm
 export const Rich = ({ text, parts }) => text.split(/\{(\w+)\}/).map((x, i) => <Fragment key={i}>{i % 2 ? parts[x] : x}</Fragment>);
 // A short label stamped onto the page: it lands with a small overshoot. Used for a confirmed rating and for a finished upload.
 export const Stamp = ({ tone = "", children, ...p }) => <span className={`stamp ${tone}`.trim()} {...p}>{children}</span>;
-// A heading whose words rise in turn (the landing page). The words stay ordinary text for screen readers.
-export const Words = ({ children }) => String(children).split(" ").map((w, i, a) => <span key={i}><span className="w" style={{ "--i": i }}>{w}</span>{i < a.length - 1 ? " " : ""}</span>);
 // A number that counts up when it appears. It fills the span before the first paint, so there is no flash; with reduced motion it shows the final value at once.
 export function Count({ n, format }) {
   const ref = useRef();
   useLayoutEffect(() => countUp(ref.current, n, { format }), [n]);
   return <span ref={ref} className="cnt" />;
 }
+// The tier in use, kept up to date when the setting here or on the device changes.
+export function useTier() {
+  const [tier, set] = useState(motionTier);
+  useEffect(() => { const f = () => set(motionTier()), m = matchMedia("(prefers-reduced-motion: reduce)"); addEventListener("ff-prefs", f); m.addEventListener?.("change", f); return () => { removeEventListener("ff-prefs", f); m.removeEventListener?.("change", f); }; }, []);
+  return tier;
+}
+export const MotionToggle = () => { const on = useTier() === "reduced"; return <label className="row rm"><input type="checkbox" checked={on} onChange={e => setReduced(e.target.checked)} />{t("Reduce motion")}</label>; };
 // Loading: grey bars with a light band passing over them, in place of a line of text. The words stay for screen readers.
 export const Skeleton = ({ label = t("Loading…") }) => <div role="status" aria-busy="true" className="skel"><span className="sr">{label}</span><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" /></div>;
 

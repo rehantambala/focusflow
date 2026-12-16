@@ -12,7 +12,7 @@ globalThis.requestAnimationFrame = f => { frames.push(f); return frames.length; 
 globalThis.IntersectionObserver = class { constructor(cb) { observerCb = cb; } observe(e) { observed.push(e); } unobserve() {} disconnect() { disconnected++; } };
 const classes = new Set(), rootEl = { dataset: {}, classList: { toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)), contains: c => classes.has(c) }, animate: () => ({}) };
 let started = 0; globalThis.document = { documentElement: rootEl, visibilityState: "visible", querySelectorAll: () => [] };
-const { DUR, EASE, STEP, STAGGER_CAP, delayFor, delays, stagger, syncFx, reveal, countUp, circleRadius, themeTransition, parallax, flash } = await import("./fx.js");
+const { DUR, EASE, STEP, STAGGER_CAP, delayFor, delays, stagger, syncFx, reveal, countUp, circleRadius, themeTransition, parallax, flash, motionTier, setReduced, bezier } = await import("./fx.js");
 const el = () => ({ dataset: {}, textContent: "", style: { v: {}, setProperty(k, v) { this.v[k] = v; }, removeProperty(k) { delete this.v[k]; } }, animate() { flash.calls = (flash.calls || 0) + 1; } });
 const reset = () => { store.clear(); reduced = false; coarse = false; frames = []; observed = []; observerCb = null; disconnected = 0; classes.clear(); delete rootEl.dataset.nav; started = 0; delete document.startViewTransition; };
 
@@ -88,4 +88,17 @@ test("parallax is off for touch screens and for reduced motion", () => {
 
 test("flash is skipped when motion is reduced", () => {
   reset(); flash.calls = 0; const a = el(); flash(a); assert.equal(flash.calls, 1); reduced = true; flash(a); assert.equal(flash.calls, 1); flash(null);
+});
+
+test("the motion tier: reduced by the system or the control, low on touch or few cores, full otherwise", () => {
+  reset(); const cores = n => Object.defineProperty(globalThis, "navigator", { value: { hardwareConcurrency: n }, configurable: true }); globalThis.dispatchEvent = () => true;
+  cores(8); assert.equal(motionTier(), "full"); cores(4); assert.equal(motionTier(), "low"); cores(8); coarse = true; assert.equal(motionTier(), "low"); coarse = false;
+  setReduced(true); assert.equal(store.get("ff.motion"), "reduce"); assert.equal(motionTier(), "reduced"); setReduced(false); assert.equal(store.get("ff.motion"), ""); assert.equal(motionTier(), "full");
+  reduced = true; assert.equal(motionTier(), "reduced"); setReduced(false); assert.equal(store.get("ff.motion"), "on"); assert.equal(motionTier(), "full"); reset();
+});
+
+test("an easing as a function starts at 0, ends at 1 and matches its curve", () => {
+  const line = bezier("cubic-bezier(0,0,1,1)"), spring = bezier(EASE.spring), both = bezier(EASE.inOut);
+  for (const f of [line, spring, both]) { assert.equal(f(0), 0); assert.equal(f(1), 1); }
+  assert.ok(Math.abs(line(.3) - .3) < 1e-4); assert.ok(Math.abs(both(.5) - .5) < 1e-4); assert.ok(Math.max(...[.5, .6, .7, .8].map(spring)) > 1); // the spring passes its mark, then settles
 });

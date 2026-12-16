@@ -12,7 +12,7 @@ const SKIP_CALLS = new Set(["t", "require", "api", "fetch", "matchMedia", "query
   "setItem", "getItem", "setAttribute", "getAttribute", "toLocaleString", "toLocaleDateString", "toLocaleTimeString", "startsWith", "endsWith", "includes",
   "split", "replace", "test", "match", "append", "set", "get", "has"]);
 const TECHNICAL = new Set(["className", "style", "key", "type", "href", "id", "role", "name", "src", "rel", "target", "method", "autoComplete", "inputMode", "pattern",
-  "accept", "htmlFor", "lang", "dir", "tone", "kind", "variant", "size", "align", "as", "to", "route", "value", "defaultValue"]);
+  "accept", "d", "viewBox", "htmlFor", "lang", "dir", "tone", "kind", "variant", "size", "align", "as", "to", "route", "value", "defaultValue"]);
 const PLURALS = new Set(["plural", "n", "count", "many"]);   // helpers that join a number to a word: the words must come through t()
 const SKIP_OBJECTS = new Set(["console", "localStorage", "sessionStorage", "document", "socket"]);
 export const visible = s => /[A-Za-z]{2,}/.test(s) && /[a-z]/.test(s) && !/^[a-z0-9_.\-/#:?=&%]+$/.test(s) && !/^(https?:|\/|\.|#|var\(|--)/.test(s.trim())
