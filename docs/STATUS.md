@@ -365,3 +365,10 @@ Hero, ten-step story, day and evening, flashcards and the closing stamp are buil
 - Found in the stored attempts of 17 December: the retry loop did stop at a per-day 429, but CrewAI asked again, so each job spent three attempts. A failed job now makes no further call; on repeated 503s this is 5 calls instead of 15.
 - A per-day 429 moves the work to the second model, and the first is not asked again before midnight Pacific time (the agents service remembers this until it restarts). A file pauses only when both are used up.
 - Tested with stand-ins (`agents/tests/test_retry.py`, `server/tests/agentcall.test.mjs`, `server/tests/edges.test.mjs`). No live call was made; how well the new main model writes cards is UNVERIFIED. The Hindi and Telugu wording is unreviewed.
+
+## Independent groups in a long file (2026-12-17)
+
+- The stored job for `fielding_dissertation.pdf` (29 November) holds no attempts and no text, so why it failed is unknown. No timeout is on record for any file, so group size and the per-call limit (90 s) were not changed. Attempts and group sizes are now both recorded.
+- Each group of a file is written on its own. A failure no longer stops the later groups, and Materials shows "n of m groups done" with each failed group's pages and reason.
+- Found while testing: a call that timed out was recorded as "error", because the Gemini SDK now uses httpx2. It is recorded as "timeout" again. A call that takes longer than 90 s is not repeated by itself; "Try again" writes that group alone.
+- Tested with stand-ins: a 300-page file in seven groups with a timeout, 429, 503 and a lost connection (`server/tests/ingest.test.mjs`); model answers after 80 s and 120 s, with times divided by 40 (`agents/tests/test_retry.py`). The new Hindi and Telugu wording is unreviewed.

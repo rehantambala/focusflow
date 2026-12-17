@@ -17,7 +17,6 @@ Settings (environment):
 import asyncio, os, random, re, sys, threading, time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
-import httpx
 from email.utils import parsedate_to_datetime
 from google.genai import errors
 
@@ -102,11 +101,12 @@ def outcome_of(e: BaseException | None) -> str:
     """How one attempt ended: an HTTP status, "timeout", "no connection" or "error"."""
     if e is None:
         return "200"
-    if isinstance(e, (TimeoutError, asyncio.TimeoutError, asyncio.CancelledError, httpx.TimeoutException)):
+    kinds = {c.__name__ for c in type(e).__mro__}     # by name: the SDK has moved between httpx and httpx2, whose classes are not related
+    if isinstance(e, (TimeoutError, asyncio.TimeoutError, asyncio.CancelledError)) or "TimeoutException" in kinds:
         return "timeout"     # a job stopped at its time limit cancels the call it is waiting for
     if isinstance(e, errors.APIError):
         return str(e.code)
-    return "no connection" if isinstance(e, (httpx.TransportError, OSError)) else "error"
+    return "no connection" if isinstance(e, OSError) or "TransportError" in kinds else "error"
 
 
 class Job:

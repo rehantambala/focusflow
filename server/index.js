@@ -103,7 +103,7 @@ const Attempt = mongoose.model("Attempt", new mongoose.Schema({ user: mongoose.T
 const Score = mongoose.model("Score", new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, rule: String, exam: String, marks: Number, penalty: Number, net: Number, maxMarks: Number,
   correct: Number, wrong: Number, unattempted: Number, seconds: Number, planned: { type: Boolean, default: false }, at: { type: Date, default: Date.now } }));
 // What each job sent to the agents cost: model calls, retries, and whether the fallback model was used.
-const agentCallSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, job: String, route: String, ok: Boolean, calls: Number, retries: Number, fallback: Boolean, model: String, ms: Number, status: Number, limit: String, cut: Number, // cut: answers that stopped at the output limit
+const agentCallSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, job: String, route: String, ok: Boolean, chars: Number, calls: Number, retries: Number, fallback: Boolean, model: String, ms: Number, status: Number, limit: String, cut: Number, // cut: answers that stopped at the output limit
   attempts: { type: [{ _id: false, seconds: Number, outcome: String, model: String }], default: undefined }, // one for each attempt: how long it waited, its HTTP status or "timeout", and the model asked
   hash: String, deck: String, cached: Boolean, output: Object, at: { type: Date, default: Date.now } });
 agentCallSchema.index({ at: 1 }, { expireAfterSeconds: 90 * 86400 }); // kept for 90 days
@@ -214,7 +214,7 @@ const agents = async (path, body, { uid, retrying, deck, progress, raw, free } =
   const lose = e => { lost = e.name === "TimeoutError" ? "timeout" : "no connection"; return new ServiceError(lost === "timeout" ? "The agents service took too long to answer. Try again." : "The agents service could not be reached. Start it, then check AGENTS_URL."); };
   const record = () => { if (free) return; const cost = costOf(), attempts = attemptsOf(cost);
     // partial: the model call failed and only what was done without it came back, so it is neither counted as completed nor reused
-    return AgentCall.create({ user: uid, job, route: path, ok: !!output && !output.partial, calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ...(cost.cut && { cut: cost.cut }), ...(attempts && { attempts }), ms: Date.now() - began, hash, deck, cached: false, status: r?.status, ...((r?.headers.get("x-agent-limit") || cost.limit) && { limit: r.headers.get("x-agent-limit") || cost.limit }), output: raw ? undefined : output }).catch(e => console.error("agent call not recorded:", e.message)); };
+    return AgentCall.create({ user: uid, job, route: path, ok: !!output && !output.partial, ...(typeof body?.text === "string" && { chars: body.text.length }), calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ...(cost.cut && { cut: cost.cut }), ...(attempts && { attempts }), ms: Date.now() - began, hash, deck, cached: false, status: r?.status, ...((r?.headers.get("x-agent-limit") || cost.limit) && { limit: r.headers.get("x-agent-limit") || cost.limit }), output: raw ? undefined : output }).catch(e => console.error("agent call not recorded:", e.message)); };
   try {
     try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": raw ? "application/octet-stream" : "application/json", "x-job-id": job, ...agentHeaders() }, body: raw || JSON.stringify(body), signal: AbortSignal.timeout(path.startsWith("/extract") ? READ_MS : 180000) }); }
     catch (e) { throw lose(e); }
@@ -424,6 +424,21 @@ async function readWeakPages(me, deck, pages, buffer, job) {
 }
 
 
+// Why one group of a long file has no notes, from how the last attempt on the model ended.
+function groupReason(e) {
+  const how = e instanceof ServiceError ? e.last?.outcome : null;
+  if (how === "timeout") return "The model took too long to answer.";
+  if (how === "429") return "The model refused the request for now.";
+  if (/^5\d\d$/.test(how || "")) return "The model was not available.";
+  if (how === "no connection") return "The study agents could not be reached.";
+  return "The answer could not be turned into notes and questions.";
+}
+// The cards of a file written again in part: a card that is already there keeps its id and review dates, as reviewed up to now.
+async function studied(deck, cards) {
+  const now = await (async () => (await Deck.findById(deck._id).select("cards").lean())?.cards)().catch(() => null), key = c => `${c.q}\n${c.a}`;
+  const held = new Map((now || []).map(c => [key(c), c]));
+  return cards.map(c => { const h = held.get(key(c)); if (!h) return c; held.delete(key(c)); const { _id, topicId, ease, interval, due, recheck, memory, lastReview } = h; return { ...c, _id, topicId, ease, interval, due, recheck, memory, lastReview }; });
+}
 // From pages of text to a finished set of cards. A file that would need more model calls than allowed waits for a choice of chapters.
 async function studyFile(me, deck, { unit, pages, total, buffer, cut }, job) {
   const need = estimateCalls(pages, { unit, tagging: tagging(me) });
@@ -450,12 +465,14 @@ async function studyFile(me, deck, { unit, pages, total, buffer, cut }, job) {
   const coverage = { unit, covered: pages.filter(p => p.route !== "failed").length, total, routes: { local: count("local"), layout: count("layout"), ocr: count("ocr"), model: count("model"), failed: count("failed") },
     reasons: pages.filter(p => p.route === "failed" && p.why).slice(0, 20).map(p => ({ n: p.n, why: String(p.why).slice(0, 120) })), ...(cut && { note: String(cut).slice(0, 200) }) };
   const source = { material: deck.id, unit };
-  // Each group is written in turn. The first finished group is shown at once; a group that fails is recorded, and "Try again" writes only the groups not yet done.
+  // Each group is written in turn and stands alone: one that fails is recorded with its own reason, and the next is still tried. The first finished group
+  // is shown at once, and "Try again" writes only the groups not yet done.
+  const failed = [];
   const show = async (final, failure) => {
     const done = outs.filter(Boolean), first = done[0] || {};
     Object.assign(deck, { summary: done.map(o => o.summary).filter(Boolean).join("\n\n"), outline: done.flatMap(o => o.outline || []), tree: headingTree(pages) || (many ? done.flatMap(o => o.tree || []) : first.tree),
-      prequestions: first.prequestions, cards: withSources(done.flatMap(o => o.cards || []), pages, source), mcqs: withSources(done.flatMap(o => o.mcqs || []), pages, source), status: "ready", coverage, chapters: [],
-      progress: { done: done.length, of: parts.length, ...(failure && { error: failure }) } });
+      prequestions: first.prequestions, cards: await studied(deck, withSources(done.flatMap(o => o.cards || []), pages, source)), mcqs: withSources(done.flatMap(o => o.mcqs || []), pages, source), status: "ready", coverage, chapters: [],
+      progress: { done: done.length, of: parts.length, ...(failed.length && { failed }), ...(failure && { error: failure }) } });
     if (final) {
       const raw = done.flatMap(o => o.mcqs || []), hash = sha(`check\n${JSON.stringify(raw)}`), before = raw.length && (await ChunkNote.findOne({ user: me._id, hash }).lean());
       const check = before ? JSON.parse(before.notes) : raw.length ? await agents("/check", { mcqs: raw }, job.meta).catch(e => { if (e instanceof LimitError) throw e; console.warn("second check:", e.message); return null; }) : null;
@@ -465,18 +482,25 @@ async function studyFile(me, deck, { unit, pages, total, buffer, cut }, job) {
     }
     await deck.save();
   };
+  let last;
+  parts.forEach((_, i) => { if (kept.has(keys[i])) outs[i] = kept.get(keys[i]); });
+  if (many && outs.some(Boolean)) await show(false); // what an earlier try wrote stays shown while the rest is written
   for (const [i, g] of parts.entries()) {
-    if (kept.has(keys[i])) { outs[i] = kept.get(keys[i]); continue; }
+    if (outs[i]) continue;
     try {
       outs[i] = await agents("/summarise", { text: g.text, ...ask }, job.meta); await remember(keys[i], outs[i]);
     } catch (e) {
-      if (!outs.some(Boolean)) throw e; // nothing to show yet: the file fails or pauses as before
-      console.warn(`group ${i + 1} of ${parts.length} not written:`, e.message);
-      await show(false, e instanceof LimitError ? PAUSED : "Part of the file could not be turned into notes and questions.");
-      return job.emit("ready");
+      console.warn(`group ${i + 1} of ${parts.length} not written:`, e.message); last = e;
+      if (e instanceof LimitError) { // the day's allowance is gone, so the later groups would be refused as well
+        if (!outs.some(Boolean)) throw e;
+        await show(false, PAUSED); return job.emit("ready");
+      }
+      failed.push({ group: i + 1, from: g.from, to: g.to, chars: g.text.length, error: groupReason(e) });
+      continue;
     }
-    if (many && i === 0) { await show(false); job.emit("cards"); }
+    if (many && outs.filter(Boolean).length === 1) { await show(false); job.emit("cards"); }
   }
+  if (!outs.some(Boolean)) { if (many) deck.progress = { done: 0, of: parts.length, failed }; throw last; } // nothing to show: the file is kept and can be tried again
   await show(true);
   await refreshStarter(me.id || String(me._id)).catch(e => console.error("starter plan:", e.message)); job.emit("ready");
 }
@@ -590,6 +614,7 @@ app.post("/api/decks/:id/retry", uploadByIp, guard, uploadLimit, async (q, r) =>
   if (!oid(q.params.id)) return r.sendStatus(404);
   const deck = await Deck.findOne({ _id: q.params.id, user: q.uid }); if (!deck) return r.sendStatus(404);
   if (deck.status === "paused" && deck.pausedUntil > new Date()) return r.status(409).json({ error: `That file is paused until today's allowance resets.` });
+  if (running.has(deck.id)) return r.status(409).json({ error: "That file is still being read. Wait until it has finished." });
   const partly = deck.status === "ready" && ((deck.coverage?.routes?.failed > 0 && !!deck.fileKey) || deck.progress?.done < deck.progress?.of); // a finished file with pages that could not be read
   if (!(["failed", "paused"].includes(deck.status) || partly) || (!deck.fileKey && deck.status === "failed" && !(await Material.exists({ user: q.uid, deck: deck.id })))) return r.status(409).json({ error: "That upload cannot be tried again. Delete it and add it once more." });
   if ((working.get(q.uid) || 0) >= MAX_BUSY) return r.status(429).json({ error: "Two files are still being read. Wait until one is ready, then try again." });

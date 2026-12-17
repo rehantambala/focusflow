@@ -1,6 +1,6 @@
 // Upload rules and the path from a file to cards, with the database and the agents replaced by stand-ins.
 import test, { before, after } from "node:test"; import assert from "node:assert/strict";
-import { LIMITS, checkFile, chunkPages, chaptersOf, estimateCalls, partsOf } from "../ingest.js";
+import { LIMITS, checkFile, chunkPages, chaptersOf, estimateCalls, groupChunks, partsOf } from "../ingest.js";
 
 const UID = "b".repeat(24), UPLOADS = new URL("../.test-uploads-ingest", import.meta.url).pathname;
 const pageText = n => `Page ${n} explains one idea in thermodynamics. `.repeat(55); // about 2,500 characters
@@ -33,7 +33,9 @@ before(async () => {
     if (u.pathname === "/extract") return reply(u.searchParams.get("every") === "true" ? { ...extracted, pages: extracted.pages.map(p => ({ ...p, route: "weak" })) } : extracted); // the agents service marks every page for the model when asked
     if (u.pathname === "/read-pages") { const wanted = u.searchParams.get("pages").split(",").map(Number); return reply({ pages: wanted.filter(n => n !== 3).map(n => ({ n, text: pageText(n) })) }); }
     if (u.pathname === "/digest") return reply({ chunks: JSON.parse(o.body).chunks.map(c => ({ id: c.id, notes: "Notes on part " + c.id })) });
-    if (u.pathname === "/summarise") { const b = JSON.parse(o.body); summarised.push(b); if (failGroup && summarised.length === failGroup) return reply({ detail: "The model failed." }, 502);
+    if (u.pathname === "/summarise") { const b = JSON.parse(o.body); summarised.push(b); const bad = outcomes[b.text.match(/\[Page (\d+)\]/)?.[1]];
+      if (bad) return new Response(JSON.stringify({ detail: "The model failed." }), { status: { timeout: 504, 429: 429 }[bad] || 502, headers: { "x-agent-call": JSON.stringify({ calls: 1, attempts: [{ seconds: bad === "timeout" ? 90 : 1, outcome: bad, model: "main" }] }) } });
+      if (failGroup && summarised.length === failGroup) return reply({ detail: "The model failed." }, 502);
       return reply({ summary: "s" + summarised.length, outline: [], mcqs: [{ type: "mcq", topic: "Heat", q: "m" + summarised.length, options: ["a", "b", "c", "d"], answer: 0 }], cards: [{ topic: "Heat", q: "a" + summarised.length + "?", a: "b" }], covered: 1, total: 1 }); }
     if (u.pathname === "/check") return reply({ mcqs: JSON.parse(o.body).mcqs, solver: { checked: JSON.parse(o.body).mcqs.length, dropped: 0 } });
     return reply({ status: "running" });
@@ -47,7 +49,8 @@ const send = async (name, bytes, extra = {}) => { const fd = new FormData(); fd.
 const settle = async deck => { for (let i = 0; i < 100 && deck.status === "stored"; i++) await new Promise(r => setTimeout(r, 30)); return deck; };
 const run = async (name, pages, unit = "page", extra, bytes = `%PDF-1.7 ${name}`) => { extracted = { unit, pages }; calls = []; const r = await send(name, bytes, extra); assert.equal(r.s, 202, JSON.stringify(r.d)); return settle(decks.at(-1)); };
 const of = name => calls.filter(c => c.startsWith(name)).length;
-let summarised = [], failGroup = 0;
+const otherPerson = t => { const mine = token; token = app.issue({ cookie() {} }, { id: "c".repeat(24), tokenVersion: 0 }).token; t.after(() => { token = mine; }); }; // the limit on uploads is for each person
+let summarised = [], failGroup = 0, outcomes = {}; // outcomes: how the model fails for the group that starts at each page
 
 test("the name and the first bytes must agree, and old Office formats are refused with advice", () => {
   assert.equal(checkFile("a.doc", Buffer.from("x")).error, "Save the file as .docx, .pptx or .xlsx and upload it again.");
@@ -96,13 +99,38 @@ test("model calls with stand-in agents: 20 text pages take three, 100 take five,
 test("a group that fails leaves the finished groups shown, and trying again writes only the groups not done", async () => {
   summarised = []; failGroup = 2;
   const deck = await run("halfway.pdf", textPages(100).map(p => ({ ...p, text: p.text + " Halfway." })));
-  assert.equal(deck.status, "ready"); assert.deepEqual(deck.progress, { done: 1, of: 3, error: "Part of the file could not be turned into notes and questions." });
-  assert.deepEqual(deck.cards.map(c => c.q), ["a1?"]); assert.equal(of("/check"), 0);
+  assert.equal(deck.status, "ready"); assert.equal(deck.progress.done, 2); assert.equal(deck.progress.of, 3);
+  assert.deepEqual(deck.progress.failed.map(f => [f.group, f.error]), [[2, "The model was not available."]]); assert.ok(deck.progress.failed[0].from > 1 && deck.progress.failed[0].chars > 50_000);
+  assert.deepEqual(deck.cards.map(c => c.q), ["a1?", "a3?"], "the group after it was still written"); assert.equal(of("/check"), 1);
   failGroup = 0; calls = [];
   const r = await real(`${base}/decks/${deck.id}/retry`, { method: "POST", headers: { authorization: "Bearer " + token } });
   assert.equal(r.status, 202, await r.text());
   for (let i = 0; i < 100 && deck.progress?.done !== 3; i++) await new Promise(res => setTimeout(res, 30));
-  assert.equal(of("/summarise"), 2, "the first group was kept"); assert.deepEqual(deck.progress, { done: 3, of: 3 }); assert.equal(deck.cards.length, 3);
+  assert.equal(of("/summarise"), 1, "the finished groups were kept"); assert.deepEqual(deck.progress, { done: 3, of: 3 }); assert.equal(deck.cards.length, 3);
+});
+
+test("in a 300-page file every group finishes or fails with its own reason, and the file is never lost", async t => {
+  otherPerson(t);
+  const pages = textPages(300).map(p => ({ ...p, text: p.text + " Long file." })), firsts = groupChunks(chunkPages(pages)).map(g => g.from); assert.equal(firsts.length, 7);
+  summarised = []; outcomes = { [firsts[0]]: "timeout", [firsts[2]]: "429", [firsts[4]]: "503", [firsts[5]]: "no connection" }; // the first group fails too
+  const deck = await run("three-hundred.pdf", pages);
+  assert.equal(deck.status, "ready"); assert.equal(of("/summarise"), 7, "every group was tried"); assert.equal(deck.progress.done, 3); assert.equal(deck.cards.length, 3);
+  assert.deepEqual(deck.progress.failed.map(f => [f.group, f.from, f.error]), [[1, firsts[0], "The model took too long to answer."], [3, firsts[2], "The model refused the request for now."], [5, firsts[4], "The model was not available."], [6, firsts[5], "The study agents could not be reached."]]);
+  const again = async () => { calls = []; const r = await real(`${base}/decks/${deck.id}/retry`, { method: "POST", headers: { authorization: "Bearer " + token } }); assert.equal(r.status, 202, await r.text()); };
+  const ended = async want => { for (let i = 0; i < 150 && !(of("/summarise") === want && of("/check")); i++) await new Promise(res => setTimeout(res, 30)); await new Promise(res => setTimeout(res, 60)); };
+  outcomes = { [firsts[4]]: "503" }; await again(); await ended(4);
+  assert.equal(of("/summarise"), 4, "only the failed groups"); assert.equal(deck.status, "ready"); assert.deepEqual([deck.progress.done, deck.progress.failed.map(f => f.group)], [6, [5]]);
+  outcomes = {}; await again(); await ended(1);
+  assert.equal(of("/summarise"), 1); assert.deepEqual(deck.progress, { done: 7, of: 7 }); assert.equal(deck.cards.length, 7);
+});
+
+test("when every group fails the file is kept, with a reason for each, and can be tried again", async t => {
+  otherPerson(t);
+  const pages = textPages(100).map(p => ({ ...p, text: p.text + " All fail." })), firsts = groupChunks(chunkPages(pages)).map(g => g.from);
+  outcomes = Object.fromEntries(firsts.map(n => [n, "503"])); let deck = await run("all-fail.pdf", pages);
+  assert.equal(deck.status, "failed"); assert.equal(deck.failure.cause, "service"); assert.equal(deck.progress.done, 0); assert.equal(deck.progress.failed.length, 3); assert.ok(deck.fileKey && materials.some(m => m.deck === deck.id));
+  outcomes = {}; calls = []; const r = await real(`${base}/decks/${deck.id}/retry`, { method: "POST", headers: { authorization: "Bearer " + token } }); assert.equal(r.status, 202);
+  for (let i = 0; i < 100 && deck.progress?.done !== 3; i++) await new Promise(res => setTimeout(res, 30)); assert.equal(deck.status, "ready"); assert.deepEqual(deck.progress, { done: 3, of: 3 });
 });
 
 test("only pages without usable text go to the model, and a page it misses is marked failed", async () => {

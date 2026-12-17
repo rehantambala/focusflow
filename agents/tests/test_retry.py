@@ -221,11 +221,13 @@ class Policy(unittest.TestCase):
 
 
 class FakeGemini(BaseHTTPRequestHandler):
-    script, paths, sent, answers, finish = [], [], [], [], "STOP"
+    script, paths, sent, answers, finish, delays = [], [], [], [], "STOP", []
 
     def do_POST(self):
         FakeGemini.sent.append(json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}"))
         FakeGemini.paths.append(self.path)
+        if FakeGemini.delays:
+            time.sleep(FakeGemini.delays.pop(0))
         code = FakeGemini.script.pop(0) if FakeGemini.script else 200
         text = FakeGemini.answers.pop(0) if FakeGemini.answers and code == 200 else "Thought: I now know the final answer\nFinal Answer: {}"
         body = ({"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}, "finishReason": FakeGemini.finish}]} if code == 200
@@ -329,6 +331,21 @@ class BothFrameworks(unittest.TestCase):
         with mock.patch.object(service, "TOKEN", lambda: ""):
             self.assertEqual(TestClient(service.app).post("/summarise", json={"text": "x" * 300}).status_code, 502)
         self.assertEqual(len(FakeGemini.paths), 5)
+
+    def test_an_80_second_answer_is_used_and_a_120_second_one_is_a_timeout_of_its_own(self):
+        """Times are a fortieth of the real ones: the limit for one call is 90 seconds, here 2.25."""
+        import gemini, service
+        from fastapi.testclient import TestClient
+        good = json.dumps({"summary": "s", "outline": [{"heading": "h", "points": ["p"]}], "cards": [{"topic": "T", "q": "q?", "a": "a"}], "mcqs": []})
+        self.assertEqual(gemini.timeout_ms(), 90000)
+        got = []
+        with mock.patch.object(service, "TOKEN", lambda: ""), mock.patch.object(gemini, "timeout_ms", lambda: 2250):
+            for seconds in (80, 120, 1):
+                FakeGemini.delays, FakeGemini.answers = [seconds / 40], [good]
+                r = TestClient(service.app).post("/summarise", json={"text": "x" * 300, "check": False})
+                got.append((r.status_code, [a["outcome"] for a in json.loads(r.headers["x-agent-call"]).get("attempts", [])]))
+                time.sleep(0.9)      # let the stand-in finish the answer nobody is waiting for
+        self.assertEqual(got, [(200, ["200"]), (502, ["timeout"]), (200, ["200"])])
 
     def test_403_is_asked_once(self):
         for name, call in (("crewai", self.crew), ("autogen", self.autogen)):

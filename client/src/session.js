@@ -111,8 +111,9 @@ export function coverageLine(c) {
   return parts.join(" ");
 }
 // A long file is written in groups; while some are not yet written, say so and what to do.
-export const progressLine = p => (p && p.done < p.of ? (p.error ? t("Notes and questions so far come from {done} of {of} parts of the file. {error} Try again writes only the remaining parts.", { done: p.done, of: p.of, error: said(p.error) })
-    : t("Notes and questions so far come from {done} of {of} parts of the file. The rest are being written.", { done: p.done, of: p.of })) : "");
+export const progressLine = p => (p && p.done < p.of ? `${t("{done} of {of} groups done.", { done: p.done, of: p.of })} ${p.error ? `${said(p.error)} ${t("Try again writes only the remaining groups.")}` : p.failed?.length ? t("Try again writes only the remaining groups.") : t("The rest are being written.")}` : "");
+// Each group that failed, with the pages it holds and its own reason.
+export const groupLines = (p, unit) => (p && p.done < p.of ? p.failed || [] : []).map(f => (unit === "page" ? t("Group {n}, pages {from} to {to}: {why}", { n: f.group, from: f.from, to: f.to, why: said(f.error) }) : t("Group {n}: {why}", { n: f.group, why: said(f.error) })));
 // How the pages of one upload were read: from the file's text, its layout, local OCR, or by the model.
 export function routesLine(c) {
   const r = c?.routes; if (!r || !c.unit) return "";

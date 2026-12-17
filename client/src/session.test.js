@@ -1,4 +1,4 @@
-import assert from "node:assert/strict"; import { progressLine, routesLine, PAUSED_LINE, resetLine, allowanceLine, fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, verdictFlag, letter, ERROR_TYPES, mistakeLine, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine, retryLine, failureLine, attemptLine, tooBig, readingLine, coverageLine, sourceLine, answered, judge, answerText } from "./session.js";
+import assert from "node:assert/strict"; import { progressLine, groupLines, routesLine, PAUSED_LINE, resetLine, allowanceLine, fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, verdictFlag, letter, ERROR_TYPES, mistakeLine, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine, retryLine, failureLine, attemptLine, tooBig, readingLine, coverageLine, sourceLine, answered, judge, answerText } from "./session.js";
 assert.deepEqual([1, 2, 3].map(l => mark(l, true)), [1, 2, 3]); assert.deepEqual([1, 2, 3].map(l => mark(l, false)), [0, -2, -6]);
 assert.deepEqual(GRADES.map(g => g.grade), [0, 1, 2, 3]); assert.deepEqual(GRADES.map(g => g.label), ["Again", "Hard", "Good", "Easy"]); assert.deepEqual([0, 1, 2, 3].map(recalled), [false, true, true, true]);
 const log = [{ topic: "A", level: 3, right: true }, { topic: "A", level: 3, right: false }, { topic: "B", level: 1, right: false }, { topic: "B", level: 2, right: true }];
@@ -75,6 +75,8 @@ assert.equal(resetLine("2026-12-13T18:30:00Z", "Asia/Kolkata", Date.UTC(2026, 11
 assert.equal(resetLine("2026-12-14T08:00:00Z", "Asia/Kolkata", Date.UTC(2026, 11, 14, 2)), "Resets at 13:30 today.");
 assert.equal(resetLine(null), "");
 
-assert.equal(progressLine({ done: 1, of: 3 }), "Notes and questions so far come from 1 of 3 parts of the file. The rest are being written.");
-assert.equal(progressLine({ done: 1, of: 3, error: "Part of the file could not be turned into notes and questions." }), "Notes and questions so far come from 1 of 3 parts of the file. Part of the file could not be turned into notes and questions. Try again writes only the remaining parts.");
+assert.equal(progressLine({ done: 1, of: 3 }), "1 of 3 groups done. The rest are being written.");
+const broken = { done: 1, of: 3, failed: [{ group: 2, from: 41, to: 80, error: "The model took too long to answer." }, { group: 3, from: 81, to: 100, error: "The model was not available." }] };
+assert.equal(progressLine(broken), "1 of 3 groups done. Try again writes only the remaining groups."); assert.deepEqual(groupLines(broken, "page"), ["Group 2, pages 41 to 80: The model took too long to answer.", "Group 3, pages 81 to 100: The model was not available."]);
+assert.equal(groupLines(broken, "slide")[0], "Group 2: The model took too long to answer."); assert.deepEqual(groupLines({ done: 3, of: 3 }, "page"), []);
 assert.equal(progressLine({ done: 3, of: 3 }), ""); assert.equal(progressLine(undefined), "");

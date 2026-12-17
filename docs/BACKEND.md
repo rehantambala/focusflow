@@ -87,7 +87,7 @@ The API also serves Socket.io study rooms (`room:join`, `room:leave`, `room:prog
 2. In-flight attempts, busy uploads and study rooms are held in memory, so they are not shared between API processes.
 3. When all agent job slots are taken the agents answer 429, and that upload is marked failed rather than queued.
 4. Model output that is not valid JSON fails the whole job; nothing is repaired or partly kept.
-5. A group of parts that fails leaves the finished groups shown; `progress` records how many were written, and "Try again" writes the rest.
+5. Groups of parts are independent: when one fails the others are still written and shown. `progress` holds how many are done and, for each failed group, its pages, size and reason; "Try again" writes only those. Cards already studied keep their review dates.
 6. YouTube transcripts depend on a third party and can be refused at any time.
 7. `POST /api/test/submit` holds the request open while the model answers, for up to three minutes.
 8. Rate limits are counted per process unless `RATE_LIMIT_STORE=mongo`.
