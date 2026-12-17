@@ -180,6 +180,7 @@ export default {
 "From a lecture page to a daily plan": "From a lecture page to a daily plan",
 "From {v1} {page}": "From {v1} {page}",
 "GATE, JEE, NEET and university exams": "GATE, JEE, NEET and university exams",
+"Gemini's quota for today is used up for {models}.": "Gemini's quota for today is used up for {models}.",
 "Gemini's daily allowance is used up. Reviews, your plan and tests already made still work.": "Gemini's daily allowance is used up. Reviews, your plan and tests already made still work.",
 "Give between half an hour and 16 hours a day.": "Give between half an hour and 16 hours a day.",
 "Give between half an hour and 50 hours a topic.": "Give between half an hour and 50 hours a topic.",

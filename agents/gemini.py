@@ -5,7 +5,7 @@ implements AutoGen's ChatCompletionClient for plain text (the FocusFlow agents u
 
 Settings (environment):
   GEMINI_API_KEY          required
-  FOCUSFLOW_MODEL         default gemini-3.8-flash
+  FOCUSFLOW_MODEL         default gemini-3.5-flash-lite
   GEMINI_VERTEX_EXPRESS   "true" if the key only works on Vertex AI Express mode (some keys beginning "AQ." do)
   GEMINI_API_BASE         optional; used by the tests to point at a stand-in server
 Retries and the fallback model are in retry.py.
@@ -16,7 +16,7 @@ from google.genai import types
 from autogen_core.models import (AssistantMessage, ChatCompletionClient, CreateResult, ModelInfo, RequestUsage, SystemMessage, UserMessage)
 import retry
 
-MODEL = os.getenv("FOCUSFLOW_MODEL", "gemini-3.8-flash")
+MODEL = os.getenv("FOCUSFLOW_MODEL") or retry.PRIMARY
 KEY = lambda: os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or ""
 EXPRESS = lambda: os.getenv("GEMINI_VERTEX_EXPRESS", "").lower() == "true"
 BASE = lambda: os.getenv("GEMINI_API_BASE") or None
@@ -68,9 +68,9 @@ def _text(m) -> str:
 class GeminiClient(ChatCompletionClient):
     """AutoGen model client for Gemini. Text in, text out; sampling settings are left at the model's defaults."""
 
-    def __init__(self, model: str = MODEL, job=None, max_tokens=None, schema=None):
+    def __init__(self, model: str | None = None, job=None, max_tokens=None, schema=None):
         self._job, self._max_tokens, self._schema = job, max_tokens, schema
-        self._model, self._c, self._used = model, make_client(), RequestUsage(prompt_tokens=0, completion_tokens=0)
+        self._model, self._c, self._used = model or MODEL, make_client(), RequestUsage(prompt_tokens=0, completion_tokens=0)
         self._info = ModelInfo(vision=False, function_calling=False, json_output=False, family="unknown", structured_output=False)
 
     def _contents(self, messages):

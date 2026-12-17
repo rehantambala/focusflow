@@ -9,7 +9,8 @@ import httpx
 from google.genai import errors
 import retry
 
-QUICK = {"GEMINI_RETRY_BASE_MS": "1", "FOCUSFLOW_MAX_ATTEMPTS": "", "FOCUSFLOW_FALLBACK_MODEL": ""}
+SPARE = "gemini-3.8-flash"     # the default fallback
+QUICK = {"FOCUSFLOW_MODEL": "", "GEMINI_RETRY_BASE_MS": "1", "FOCUSFLOW_MAX_ATTEMPTS": "", "FOCUSFLOW_FALLBACK_MODEL": ""}
 
 
 class Reply:
@@ -19,6 +20,12 @@ class Reply:
 
 def error(code, headers=None):
     return errors.APIError(code, {"error": {"code": code, "message": "stub", "status": "STUB"}}, Reply(headers or {}))
+
+
+def daily():
+    """The 429 that Gemini sends when a model's per-day quota is gone."""
+    return errors.APIError(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "Quota exceeded",
+                                           "details": [{"violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}, Reply({}))
 
 
 def stub(*outcomes):
@@ -36,6 +43,10 @@ def stub(*outcomes):
 
 @mock.patch.dict(os.environ, QUICK)
 class Policy(unittest.TestCase):
+    def setUp(self):
+        retry._spent.clear()
+        self.addCleanup(retry._spent.clear)
+
     def test_503_503_200_succeeds(self):
         send, asked = stub(error(503), error(503), "ok")
         job = retry.Job()
@@ -49,8 +60,8 @@ class Policy(unittest.TestCase):
             send, asked = stub(*[error(503)] * 4, "ok")
             job = retry.Job()
             self.assertEqual(retry.run(send, "main", job), "ok")
-        self.assertEqual(asked, ["main"] * 4 + ["gemini-3.5-flash-lite"])
-        self.assertEqual(job.report(), {"calls": 5, "retries": 4, "fallback": True, "model": "gemini-3.5-flash-lite"})
+        self.assertEqual(asked, ["main"] * 4 + [SPARE])
+        self.assertEqual(job.report(), {"calls": 5, "retries": 4, "fallback": True, "model": SPARE})
 
     def test_at_most_eight_attempts_and_one_fallback(self):
         with mock.patch.dict(os.environ, {"FOCUSFLOW_MAX_ATTEMPTS": "50", "FOCUSFLOW_FALLBACK_MODEL": "spare"}):
@@ -82,22 +93,56 @@ class Policy(unittest.TestCase):
     def test_a_wait_the_job_cannot_afford_goes_to_the_fallback(self):
         send, asked = stub(error(429, {"retry-after": "600"}), "ok")
         self.assertEqual(retry.run(send, "main", retry.Job(170)), "ok")
-        self.assertEqual(asked, ["main", "gemini-3.5-flash-lite"])
+        self.assertEqual(asked, ["main", SPARE])
 
-    def test_a_per_day_quota_stops_at_once_without_a_fallback(self):
-        daily = errors.APIError(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "Quota exceeded",
-                                                "details": [{"violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}, Reply({}))
-        send, asked = stub(daily, "ok"); job = retry.Job()
-        with self.assertRaises(errors.APIError):
-            retry.run(send, "main", job)
-        self.assertEqual(asked, ["main"]); self.assertEqual(job.report()["limit"], "gemini-day"); self.assertFalse(job.fallback)
+    def test_a_per_day_quota_moves_the_job_to_the_fallback_which_then_has_the_attempts(self):
+        send, asked = stub(daily(), error(503), "ok", "ok"); job = retry.Job()
+        self.assertEqual(retry.run(send, "main", job), "ok")
+        self.assertEqual(asked, ["main", SPARE, SPARE]); self.assertTrue(job.fallback); self.assertIsNone(job.limit)
+        retry.run(send, "main", job)
+        self.assertEqual(asked, ["main", SPARE, SPARE, SPARE])     # the spent model is not asked again
+
+    def test_only_both_daily_quotas_stop_the_job_and_both_are_named(self):
+        send, asked = stub(daily(), daily(), "never"); job = retry.Job()
+        for _ in range(3):                                          # CrewAI asks three times; only the first may make calls
+            with self.assertRaises(retry.DailyQuota) as c:
+                retry.run(send, "main", job)
+        self.assertEqual((asked, job.calls), (["main", SPARE], 2))
+        self.assertIn(f"main and {SPARE}", str(c.exception))
+        self.assertEqual((job.report()["limit"], job.report()["spent"]), ("gemini-day", ["main", SPARE]))
+        later = retry.Job()
+        self.assertRaises(retry.DailyQuota, retry.run, send, "main", later)
+        self.assertEqual((len(asked), later.calls, later.spent), (2, 0, ["main", SPARE]))
+
+    def test_a_spent_model_is_asked_again_after_midnight_pacific(self):
+        retry.spend("main")
+        self.assertTrue(retry.spent("main"))
+        with mock.patch.object(retry.time, "time", lambda now=time.time(): now + 25.1 * 3600):
+            self.assertFalse(retry.spent("main"))
+
+    def test_a_refused_main_model_and_a_spent_fallback_are_not_a_day_without_gemini(self):
+        with mock.patch.dict(os.environ, {"FOCUSFLOW_MAX_ATTEMPTS": "1"}):
+            send, asked = stub(error(503), daily()); job = retry.Job()
+            self.assertRaises(errors.APIError, retry.run, send, "main", job)
+        self.assertEqual((asked, job.limit), (["main", SPARE], "gemini-rate"))
+
+    def test_a_failed_job_makes_no_further_call(self):
+        send, asked = stub(error(403), "never"); job = retry.Job()
+        for _ in range(2):
+            self.assertRaises(errors.APIError, retry.run, send, "main", job)
+        self.assertEqual(asked, ["main"])
+
+    def test_the_two_defaults_never_become_the_same_model(self):
+        for main, other in (("", "gemini-3.8-flash"), ("gemini-3.5-flash-lite", "gemini-3.8-flash"), ("gemini-3.8-flash", "gemini-3.5-flash-lite")):
+            with mock.patch.dict(os.environ, {"FOCUSFLOW_MODEL": main, "FOCUSFLOW_FALLBACK_MODEL": ""}):
+                self.assertEqual(retry.FALLBACK(), other)
 
     def test_at_most_three_retries_and_one_fallback_and_the_limit_is_recorded(self):
         send, asked = stub(*[error(429)] * 6)
         job = retry.Job()
         with self.assertRaises(errors.APIError):
             retry.run(send, "main", job)
-        self.assertEqual(asked, ["main"] * 4 + ["gemini-3.5-flash-lite"]); self.assertEqual(job.retries, 4); self.assertEqual(job.report()["limit"], "gemini-rate")
+        self.assertEqual(asked, ["main"] * 4 + [SPARE]); self.assertEqual(job.retries, 4); self.assertEqual(job.report()["limit"], "gemini-rate")
 
     def test_the_service_names_whose_limit_it_was(self):
         import service
@@ -113,7 +158,7 @@ class Policy(unittest.TestCase):
             send, _ = stub(error(503), error(429), httpx.ReadTimeout("slow"))
             job = retry.Job()
             self.assertRaises(httpx.ReadTimeout, retry.run, send, "main", job)
-        self.assertEqual([(a["outcome"], a["model"]) for a in job.attempts], [("503", "main"), ("429", "main"), ("timeout", "gemini-3.5-flash-lite")])
+        self.assertEqual([(a["outcome"], a["model"]) for a in job.attempts], [("503", "main"), ("429", "main"), ("timeout", SPARE)])
         self.assertTrue(all(a["seconds"] >= 0 for a in job.attempts))
         send, _ = stub(httpx.ConnectError("refused"))
         job = retry.Job()
@@ -185,6 +230,8 @@ class FakeGemini(BaseHTTPRequestHandler):
         text = FakeGemini.answers.pop(0) if FakeGemini.answers and code == 200 else "Thought: I now know the final answer\nFinal Answer: {}"
         body = ({"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}, "finishReason": FakeGemini.finish}]} if code == 200
                 else {"error": {"code": code, "message": "stub", "status": "STUB"}})
+        if code == "daily":
+            code, body = 429, {"error": {"code": 429, "message": "Quota exceeded for GenerateRequestsPerDayPerProjectPerModel", "status": "RESOURCE_EXHAUSTED"}}
         data = json.dumps(body).encode()
         self.send_response(code)
         self.send_header("content-type", "application/json")
@@ -214,6 +261,11 @@ class BothFrameworks(unittest.TestCase):
 
     def setUp(self):
         FakeGemini.script, FakeGemini.paths, FakeGemini.sent, FakeGemini.answers = [], [], [], []
+        retry._spent.clear()
+        self.addCleanup(retry._spent.clear)
+        import gemini
+        main = mock.patch.object(gemini, "MODEL", retry.PRIMARY)     # whatever this machine's .env names
+        main.start(); self.addCleanup(main.stop)
 
     def crew(self, job):
         import gemini
@@ -253,8 +305,30 @@ class BothFrameworks(unittest.TestCase):
                 FakeGemini.script, FakeGemini.paths, job = [503] * 4, [], retry.Job()
                 call(job)
                 self.assertEqual(len(FakeGemini.paths), 5, name)
-                self.assertIn("gemini-3.5-flash-lite", FakeGemini.paths[-1], name)
+                self.assertIn(SPARE, FakeGemini.paths[-1], name)
                 self.assertTrue(job.fallback, name)
+
+    def test_an_upload_goes_on_with_the_second_model_and_pauses_only_when_both_are_spent(self):
+        import service
+        from fastapi.testclient import TestClient
+        FakeGemini.script, FakeGemini.answers = ["daily"], [json.dumps({"summary": "s", "outline": [{"heading": "h", "points": ["p"]}], "cards": [{"topic": "T", "q": "q?", "a": "a"}], "mcqs": []})]
+        with mock.patch.object(service, "TOKEN", lambda: ""):
+            ask = lambda: TestClient(service.app).post("/summarise", json={"text": "x" * 300, "check": False})
+            r = ask()
+            self.assertEqual((r.status_code, len(FakeGemini.paths), json.loads(r.headers["x-agent-call"])["fallback"]), (200, 2, True))
+            FakeGemini.script = ["daily"]
+            r = ask()
+            self.assertEqual((r.status_code, r.headers["x-agent-limit"], len(FakeGemini.paths)), (429, "gemini-day", 3))     # the main model was not asked again
+            self.assertEqual(json.loads(r.headers["x-agent-call"])["spent"], [retry.PRIMARY, retry.SECOND])
+            self.assertEqual((ask().status_code, len(FakeGemini.paths)), (429, 3))
+
+    def test_crewai_does_not_repeat_a_failed_job(self):
+        import service
+        from fastapi.testclient import TestClient
+        FakeGemini.script = [503] * 20
+        with mock.patch.object(service, "TOKEN", lambda: ""):
+            self.assertEqual(TestClient(service.app).post("/summarise", json={"text": "x" * 300}).status_code, 502)
+        self.assertEqual(len(FakeGemini.paths), 5)
 
     def test_403_is_asked_once(self):
         for name, call in (("crewai", self.crew), ("autogen", self.autogen)):

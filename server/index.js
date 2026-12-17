@@ -78,7 +78,7 @@ const User = mongoose.model("User", new mongoose.Schema({ email: { type: String,
   emailVerified: { type: Boolean, default: false }, tokenVersion: { type: Number, default: 0 }, // emailVerified: set only when Google has confirmed the address
   name: String, examDate: Date, exam: String, selfRatings: Array, planSettings: Object, language: { type: String, default: "English" }, plan: Object, timezone: String, rolloverHour: Number, stopHour: Number, reflections: [{ text: String, at: { type: Date, default: Date.now } }] }));
 const Deck = mongoose.model("Deck", new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
-  outline: Array, mcqs: Array, status: String, pausedUntil: Date, pausedBy: String, fileKey: String, coverage: Object, progress: Object, failure: Object, ext: String, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, everyPage: Boolean, solver: Object, tree: Array, prequestions: Array,
+  outline: Array, mcqs: Array, status: String, pausedUntil: Date, pausedBy: String, pausedModels: [String], fileKey: String, coverage: Object, progress: Object, failure: Object, ext: String, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, everyPage: Boolean, solver: Object, tree: Array, prequestions: Array,
   cards: [{ topic: String, q: String, a: String, topicId: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
     due: { type: Date, default: Date.now }, recheck: Date, memory: Object, src: Object, lastReview: String }] }));
 // The text of one uploaded file, page by page, with the route each page took: "local" (read from the file), "model" or "failed".
@@ -175,7 +175,7 @@ class FileError extends UserError {}
 // The agents service or the model did not answer (a timeout, 429 or 5xx). last: how the last attempt ended.
 class ServiceError extends UserError { last = null; }
 // A job stopped by a daily allowance: ours (AGENTS_DAILY_CALLS) or Gemini's. The file is kept and read again after resetAt.
-class LimitError extends UserError { constructor(message, by, resetAt) { super(message); this.by = by; this.resetAt = resetAt; } }
+class LimitError extends UserError { constructor(message, by, resetAt, models) { super(message); Object.assign(this, { by, resetAt, models }); } } // models: those whose daily quota is gone, when the limit is Gemini's
 const shown = (e, fallback) => { if (e instanceof UserError) return e.message; console.error(fallback, e); return fallback; };
 // While a job runs, the agents are asked whether they are waiting to try the model again, so that the person can be told.
 const POLL_MS = +process.env.AGENTS_POLL_MS || 1000, agentHeaders = () => (AGENTS_TOKEN ? { "x-agents-token": AGENTS_TOKEN } : {});
@@ -220,7 +220,7 @@ const agents = async (path, body, { uid, retrying, deck, progress, raw, free } =
     catch (e) { throw lose(e); }
     finally { stop?.(); }
     if (r.status === 401) throw new UserError("The agents service refused the request. Check that AGENTS_TOKEN is the same in the API and the agents service.");
-    if (r.status === 429 && r.headers.get("x-agent-limit") === "gemini-day") throw new LimitError("Gemini's daily allowance is used up. Reviews, your plan and tests already made still work.", "gemini", new Date(dayBounds(Date.now(), GEMINI_ZONE).reset));
+    if (r.status === 429 && r.headers.get("x-agent-limit") === "gemini-day") throw new LimitError("Gemini's daily allowance is used up. Reviews, your plan and tests already made still work.", "gemini", new Date(dayBounds(Date.now(), GEMINI_ZONE).reset), costOf().spent);
     if (!r.ok) { const d = (await r.json().catch(() => ({}))).detail; 
       const Kind = r.status === 429 || r.status >= 500 ? ServiceError : typeof d === "string" && /^\/(extract|read-pages)/.test(path) ? FileError : UserError;
       throw new Kind(typeof d === "string" ? d : `The agents service refused the request (${r.status}).`); }
@@ -482,8 +482,8 @@ async function studyFile(me, deck, { unit, pages, total, buffer, cut }, job) {
 }
 // A limit is not a fault in the file: the file and its text are kept, and it is read again once the allowance resets.
 async function pauseDeck(deck, job, e) {
-  Object.assign(deck, { status: "paused", pausedUntil: e.resetAt, pausedBy: e.by });
-  await deck.save().catch(() => Deck.updateOne({ _id: deck._id }, { $set: { status: "paused", pausedUntil: e.resetAt, pausedBy: e.by } }).catch(() => {}));
+  const why = { status: "paused", pausedUntil: e.resetAt, pausedBy: e.by, pausedModels: e.models || [] }; Object.assign(deck, why);
+  await deck.save().catch(() => Deck.updateOne({ _id: deck._id }, { $set: why }).catch(() => {}));
   job.emit("paused", { error: PAUSED, until: e.resetAt });
 }
 // Reads a paused or failed file again: from its kept text when there is one, otherwise from the stored file. What the model already did is not paid for twice.
@@ -508,7 +508,7 @@ async function resumePaused(uid) {
   for (const { _id, user } of due) {
     const id = String(user); if ((working.get(id) || 0) >= MAX_BUSY || running.size >= MAX_JOBS_ALL || running.has(String(_id))) continue;
     const me = await User.findById(id); if (!me || (await allowance(id, me.timezone ?? null)).left < 1) continue;
-    const deck = await Deck.findOneAndUpdate({ _id, status: "paused" }, { $set: { status: "stored", startedAt: now }, $unset: { pausedUntil: 1, pausedBy: 1 } }, { returnDocument: "after" }); if (!deck) continue; // another sweep took it
+    const deck = await Deck.findOneAndUpdate({ _id, status: "paused" }, { $set: { status: "stored", startedAt: now }, $unset: { pausedUntil: 1, pausedBy: 1, pausedModels: 1 } }, { returnDocument: "after" }); if (!deck) continue; // another sweep took it
     const release = holdSlot(id), job = jobFor({ uid: id }, deck);
     runJob(deck, job, release, () => readAgain(me, deck, job)).catch(e => console.error("resume:", e.message));
   }

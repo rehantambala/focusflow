@@ -2,17 +2,21 @@
 
 429, 500, 503 and 504 are retried with exponential backoff and jitter, at most three retries (four attempts), waiting at least as long as Retry-After asks.
 When the attempts are spent, or the job has no time left to wait, one attempt is made on the fallback model. Every other error is raised at once.
-A 429 that names a per-day quota is not retried and gets no fallback: the day's allowance is gone, and asking again only spends attempts.
-Each job records which limit stopped it, if any: "gemini-day" (Gemini's daily quota) or "gemini-rate" (Gemini refused for now).
+Gemini's quotas are per model. A 429 that names a per-day quota is not retried on that model: the rest of the work moves to the fallback model,
+which then has the attempts to itself, and the spent model is not asked again before midnight Pacific time, by this job or a later one.
+Only when both are spent is the job stopped for the day. A job that has failed is over: a framework that asks again gets the same error, not another call.
+Each job records which limit stopped it, if any: "gemini-day" (the daily quotas of both models) or "gemini-rate" (Gemini refused for now).
 
 Settings (environment):
-  FOCUSFLOW_FALLBACK_MODEL   default gemini-3.5-flash-lite
+  FOCUSFLOW_FALLBACK_MODEL   default gemini-3.8-flash (or gemini-3.5-flash-lite when FOCUSFLOW_MODEL is gemini-3.8-flash)
   FOCUSFLOW_MAX_ATTEMPTS     attempts on the main model, 1 to 4 (default 4)
   GEMINI_RETRY_BASE_MS       the first wait (default 1000); the tests make it small
   AGENTS_LIVE_CALL_LIMIT     the most completed model calls this process will make (unset: no limit)
   AGENTS_LIVE_ATTEMPT_LIMIT  the most calls it will try, failures included (default 20 when the limit above is set)
 """
 import asyncio, os, random, re, sys, threading, time
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 import httpx
 from email.utils import parsedate_to_datetime
 from google.genai import errors
@@ -21,7 +25,33 @@ RETRY_CODES = frozenset({429, 500, 503, 504})
 ATTEMPT_LIMIT = 4    # the first attempt and three retries
 MAX_WAIT = 20.0      # the longest backoff between two attempts, in seconds (Retry-After may ask for longer)
 RESERVE = 20.0       # seconds of the job kept back for the fallback attempt
-FALLBACK = lambda: os.getenv("FOCUSFLOW_FALLBACK_MODEL") or "gemini-3.5-flash-lite"
+PRIMARY, SECOND = "gemini-3.5-flash-lite", "gemini-3.8-flash"     # the defaults
+
+
+def FALLBACK() -> str:
+    """The second model. Where the main one has been set to our default fallback, the two change places, so there are still two quotas."""
+    return os.getenv("FOCUSFLOW_FALLBACK_MODEL") or (PRIMARY if os.getenv("FOCUSFLOW_MODEL") == SECOND else SECOND)
+
+
+_spent: dict[str, float] = {}     # model -> the time (epoch seconds) its per-day quota resets
+
+
+def spend(model: str) -> None:
+    now = datetime.now(ZoneInfo("America/Los_Angeles"))      # Google resets the per-day quotas at midnight there
+    _spent[model] = datetime.combine(now.date() + timedelta(days=1), datetime.min.time(), now.tzinfo).timestamp()
+
+
+def spent(model: str) -> bool:
+    return _spent.get(model, 0) > time.time()
+
+
+class DailyQuota(Exception):
+    """The per-day quota of every model that may be used is gone."""
+    code = 429
+
+    def __init__(self, models: list[str]):
+        super().__init__("the per-day quota is used up for " + " and ".join(models))
+        self.models = models
 
 
 def _number(name: str, default: int) -> int:
@@ -90,6 +120,8 @@ class Job:
         self.cut = 0                             # answers that Gemini ended at the output limit, so their text may stop short
         self.attempts, self._open = [], None     # each finished attempt, and the (start, model) of the one being waited for
         self.limit = None                        # "gemini-day" or "gemini-rate" once a limit has stopped this job
+        self.spent = []                          # the models whose per-day quota is gone, when that stopped it
+        self.over = None                         # the error that ended it
 
     def begin(self, model: str):
         if self.stopped or (self.deadline is not None and time.monotonic() >= self.deadline):
@@ -109,7 +141,7 @@ class Job:
         self.end(TimeoutError())
 
     def report(self) -> dict:
-        return {"calls": self.calls, "retries": self.retries, "fallback": self.fallback, "model": self.model, **({"limit": self.limit} if self.limit else {}), **({"cut": self.cut} if self.cut else {})}
+        return {"calls": self.calls, "retries": self.retries, "fallback": self.fallback, "model": self.model, **({"limit": self.limit} if self.limit else {}), **({"spent": self.spent} if self.spent else {}), **({"cut": self.cut} if self.cut else {})}
 
     def status(self) -> dict:
         if self.attempt:
@@ -150,104 +182,111 @@ def daily_quota(e: Exception) -> bool:
     return getattr(e, "code", None) == 429 and bool(DAILY.search(f"{e} {getattr(e, 'details', '')}"))
 
 
-def _after_failure(e: errors.APIError, n: int, model: str, job: Job) -> float | None:
-    """The wait before attempt n + 1 on the same model, or None when it is time for the fallback. Raises e if it must not be retried."""
+def _first(model: str, job: Job) -> str:
+    """The model to begin with: the fallback where the main model has no quota left today."""
+    if job.over:
+        raise job.over
+    if not spent(model):
+        return model
+    if spent(FALLBACK()):
+        raise _both_spent(model, job)
+    job.fallback = True
+    return FALLBACK()
+
+
+def _both_spent(model: str, job: Job) -> DailyQuota:
+    job.limit, job.spent = "gemini-day", list(dict.fromkeys([model, FALLBACK()]))
+    return DailyQuota(job.spent)
+
+
+def _after_failure(e: errors.APIError, n: int, asked: str, model: str, job: Job, last: bool) -> tuple[float, str, int, bool]:
+    """After failed attempt n on the model asked: the wait, the next model, the attempts already counted on it, and whether it gets only one.
+    Raises when nothing more is to be tried. model is the main model; last says that this was the single fallback attempt."""
+    other = FALLBACK()
     if daily_quota(e):
-        job.limit = "gemini-day"
-        print(f"Gemini 429 on {model}: the per-day quota is used up; not retried", file=sys.stderr)
-        raise e
-    if e.code not in RETRY_CODES:
-        raise e
+        spend(asked)
+        if spent(model) and spent(other):
+            raise _both_spent(model, job) from e
+        if asked == other:                 # the main model still has quota, but this job has used its attempts on it
+            job.limit = "gemini-rate"
+            raise e
+        print(f"Gemini 429 on {asked}: its per-day quota is used up; going on with {other}", file=sys.stderr)
+        job.fallback, job.retries, job.attempt = True, job.retries + 1, 1
+        return 0.0, other, 0, False
     if e.code == 429:
         job.limit = "gemini-rate"
-    asked = retry_after(e)
-    if e.code == 429 and asked:
-        hold(asked)              # the whole queue waits, not only this request
-    wait = max(backoff(n), asked)
+    if last or e.code not in RETRY_CODES:
+        raise e
+    wait_asked = retry_after(e)
+    if e.code == 429 and wait_asked:
+        hold(wait_asked)              # the whole queue waits, not only this request
+    wait = max(backoff(n), wait_asked)
     late = job.deadline is not None and time.monotonic() + wait + RESERVE > job.deadline
-    last = n >= max_attempts() or late
+    if n >= max_attempts() or late:
+        if asked == other or spent(other):
+            raise e
+        job.retries, job.attempt, job.fallback = job.retries + 1, n + 1, True
+        print(f"Gemini {e.code} on {asked}: trying {other} once", file=sys.stderr)
+        return 0.0, other, n, True
     job.retries, job.attempt = job.retries + 1, n + 1
-    print(f"Gemini {e.code} on {model}: " + (f"trying {FALLBACK()} once" if last else f"attempt {n + 1} of {max_attempts()} in {wait:.1f} s"), file=sys.stderr)
-    return None if last else wait
+    print(f"Gemini {e.code} on {asked}: attempt {n + 1} of {max_attempts()} in {wait:.1f} s", file=sys.stderr)
+    return wait, asked, n, False
+
+
+def _answered(out, job: Job):
+    job.end()
+    job.attempt, job.limit = 0, None
+    _note_cut(out, job)
+    return out
 
 
 def run(send, model: str, job: Job | None = None):
     """send(model) makes one call."""
     job = job or Job()
-    n = 0
-    while True:
-        n += 1
-        job.begin(model)
-        ok = False
-        try:
-            out = send(model)
-            job.end()
-            ok, job.attempt, job.limit = True, 0, None
-            _note_cut(out, job)
-            return out
-        except errors.APIError as e:
-            job.end(e)
-            wait = _after_failure(e, n, model, job)
-        except BaseException as e:
-            job.end(e)
-            raise
-        finally:
-            settle(ok)
-        if wait is None:
-            break
-        time.sleep(wait)
-    job.fallback = True
-    job.begin(FALLBACK())
-    ok = False
     try:
-        out = send(FALLBACK())
-        job.end()
-        ok, job.attempt, job.limit = True, 0, None
-        _note_cut(out, job)
-        return out
-    except BaseException as e:
-        job.end(e)
+        asked, n, last = _first(model, job), 0, False
+        while True:
+            n, ok = n + 1, False
+            job.begin(asked)
+            try:
+                out = send(asked)
+                ok = True
+                return _answered(out, job)
+            except errors.APIError as e:
+                job.end(e)
+                wait, asked, n, last = _after_failure(e, n, asked, model, job, last)
+            except BaseException as e:
+                job.end(e)
+                raise
+            finally:
+                settle(ok)
+            time.sleep(wait)
+    except Exception as e:
+        job.over = e
         raise
-    finally:
-        settle(ok)
 
 
 async def arun(send, model: str, job: Job | None = None):
     """The same for a coroutine: await send(model) makes one call."""
     job = job or Job()
-    n = 0
-    while True:
-        n += 1
-        job.begin(model)
-        ok = False
-        try:
-            out = await send(model)
-            job.end()
-            ok, job.attempt, job.limit = True, 0, None
-            _note_cut(out, job)
-            return out
-        except errors.APIError as e:
-            job.end(e)
-            wait = _after_failure(e, n, model, job)
-        except BaseException as e:
-            job.end(e)
-            raise
-        finally:
-            settle(ok)
-        if wait is None:
-            break
-        await asyncio.sleep(wait)
-    job.fallback = True
-    job.begin(FALLBACK())
-    ok = False
     try:
-        out = await send(FALLBACK())
-        job.end()
-        ok, job.attempt, job.limit = True, 0, None
-        _note_cut(out, job)
-        return out
-    except BaseException as e:
-        job.end(e)
+        asked, n, last = _first(model, job), 0, False
+        while True:
+            n, ok = n + 1, False
+            job.begin(asked)
+            try:
+                out = await send(asked)
+                ok = True
+                return _answered(out, job)
+            except errors.APIError as e:
+                job.end(e)
+                wait, asked, n, last = _after_failure(e, n, asked, model, job, last)
+            except BaseException as e:
+                job.end(e)
+                raise
+            finally:
+                settle(ok)
+            await asyncio.sleep(wait)
+    except Exception as e:
+        job.over = e
         raise
-    finally:
-        settle(ok)

@@ -58,9 +58,9 @@ test("a failed job is not kept and does not use the allowance; completed calls d
 });
 
 test("Gemini's per-day quota pauses with Gemini's reset time, and is recorded as Gemini's", async () => {
-  answer = { code: 429, cost: { calls: 1 }, limit: "gemini-day" };
+  answer = { code: 429, cost: { calls: 2, spent: ["main", "spare"] }, limit: "gemini-day" };
   const e = await agents("/summarise", { text: "seven" }, { uid: "u7" }).catch(x => x);
-  assert.equal(e.by, "gemini"); assert.match(e.message, /Gemini's daily allowance is used up/);
+  assert.equal(e.by, "gemini"); assert.deepEqual(e.models, ["main", "spare"], "both models are named"); assert.match(e.message, /Gemini's daily allowance is used up/);
   const pacific = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Los_Angeles", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(e.resetAt);
   assert.equal(pacific, "00:00"); assert.equal(rows.at(-1).limit, "gemini-day");
   answer = { code: 429, cost: { calls: 5 }, limit: "gemini-rate" }; // refused for now: an ordinary failure, with its cause recorded

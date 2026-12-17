@@ -358,3 +358,10 @@ Hero, ten-step story, day and evening, flashcards and the closing stamp are buil
 - Cards are filed under syllabus units by sentence vectors on the agents' machine; Gemini is asked only about the cards that are not clear. How it works and the table of results are in `docs/BACKEND.md`.
 - On 84 held-out code-made English cards: 65% filed and right, 7% filed and wrong, 27% sent to the fallback, 42 ms a file. Seven of the eight files still needed a call. Hindi and Telugu go mostly to the fallback and are UNVERIFIED.
 - Tested with stand-ins (`agents/tests/test_tagger.py`, `agents/tests/test_retry.py`, `server/tests/agentcall.test.mjs`). `/tag` was also run with the real local model and no reachable Gemini: the local tags were kept. No live Gemini call was made, so the fallback's own tags were not checked.
+
+## Two models, two daily quotas (2026-12-17)
+
+- The default main model is now `gemini-3.5-flash-lite` and the fallback `gemini-3.8-flash`. A value in `.env` still wins. If `.env` names `gemini-3.8-flash` as the main model and no fallback, the fallback is `gemini-3.5-flash-lite`, so there are always two quotas.
+- Found in the stored attempts of 17 December: the retry loop did stop at a per-day 429, but CrewAI asked again, so each job spent three attempts. A failed job now makes no further call; on repeated 503s this is 5 calls instead of 15.
+- A per-day 429 moves the work to the second model, and the first is not asked again before midnight Pacific time (the agents service remembers this until it restarts). A file pauses only when both are used up.
+- Tested with stand-ins (`agents/tests/test_retry.py`, `server/tests/agentcall.test.mjs`, `server/tests/edges.test.mjs`). No live call was made; how well the new main model writes cards is UNVERIFIED. The Hindi and Telugu wording is unreviewed.

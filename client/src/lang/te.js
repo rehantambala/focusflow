@@ -180,6 +180,7 @@ export default {
 "From a lecture page to a daily plan": "పాఠం పేజీ నుండి రోజువారీ ప్రణాళిక వరకు",
 "From {v1} {page}": "{v1} {page} నుండి",
 "GATE, JEE, NEET and university exams": "GATE, JEE, NEET మరియు విశ్వవిద్యాలయ పరీక్షలు",
+"Gemini's quota for today is used up for {models}.": "{models} కోసం Gemini ఈ రోజు కోటా అయిపోయింది.",
 "Gemini's daily allowance is used up. Reviews, your plan and tests already made still work.": "Gemini రోజువారీ పరిమితి అయిపోయింది. పునశ్చరణలు, మీ ప్రణాళిక, ఇప్పటికే తయారైన పరీక్షలు ఇంకా పనిచేస్తాయి.",
 "Give between half an hour and 16 hours a day.": "రోజుకు అరగంట నుండి 16 గంటల మధ్య ఇవ్వండి.",
 "Give between half an hour and 50 hours a topic.": "ఒక్కో విషయానికి అరగంట నుండి 50 గంటల మధ్య ఇవ్వండి.",

@@ -27,7 +27,7 @@ before(async () => {
     if (u.pathname.startsWith("/jobs")) return reply({ status: "running" });
     if (u.pathname === "/extract") { extracts.push(u.searchParams.get("only") || "all"); const only = (u.searchParams.get("only") || "1,2,3").split(",").map(Number);
       return reply({ unit: "page", pages: only.map(n => ({ n, text: `Page ${n}. ` + NOTES, route: "local" })), routes: { local: only.length }, failed: 0 }); }
-    if (mode === "daily" && u.pathname !== "/extract") return new Response(JSON.stringify({ detail: "Gemini's daily allowance is used up." }), { status: 429, headers: { "x-agent-limit": "gemini-day", "x-agent-call": JSON.stringify({ calls: 1, limit: "gemini-day" }) } });
+    if (mode === "daily" && u.pathname !== "/extract") return new Response(JSON.stringify({ detail: "Gemini's daily allowance is used up." }), { status: 429, headers: { "x-agent-limit": "gemini-day", "x-agent-call": JSON.stringify({ calls: 1, limit: "gemini-day", spent: ["main", "spare"] }) } });
     if (mode === "timeout") throw Object.assign(new Error("slow"), { name: "TimeoutError" });
     if (/^\d+$/.test(mode)) return new Response(JSON.stringify({ detail: "It could not finish." }), { status: +mode, headers: { "x-agent-call": JSON.stringify({ calls: 1, attempts: [{ seconds: 12.3, outcome: mode, model: "main" }] }) } });
     if (hold) await hold;
@@ -321,7 +321,7 @@ test("the five-minute sweep also resumes a paused file once its time has passed"
 });
 test("Gemini's daily quota pauses the file until midnight Pacific time", { skip }, async () => {
   const p = await person(); mode = "daily";
-  try { const d = await upload(p, file("gemini.txt")); assert.equal(d.status, "paused"); assert.equal(d.pausedBy, "gemini");
+  try { const d = await upload(p, file("gemini.txt")); assert.equal(d.status, "paused"); assert.equal(d.pausedBy, "gemini"); assert.deepEqual([...d.pausedModels], ["main", "spare"]);
     assert.equal(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Los_Angeles", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d.pausedUntil), "00:00");
     const rec = await app.AgentCall.findOne({ user: p.u._id, limit: "gemini-day" }).lean(); assert.ok(rec, "recorded as Gemini's limit");
   } finally { mode = "ok"; }

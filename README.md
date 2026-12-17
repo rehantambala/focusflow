@@ -62,8 +62,8 @@ Names only. Values go in `.env` at the project root. Required: `GEMINI_API_KEY`,
 
 | Variable | Purpose |
 |---|---|
-| `GEMINI_API_KEY`, `FOCUSFLOW_MODEL`, `GEMINI_VERTEX_EXPRESS` | model access |
-| `FOCUSFLOW_FALLBACK_MODEL`, `FOCUSFLOW_MAX_ATTEMPTS` | retries on 429, 500, 503 and 504: at most eight attempts, then one on the fallback model |
+| `GEMINI_API_KEY`, `FOCUSFLOW_MODEL`, `GEMINI_VERTEX_EXPRESS` | model access; the main model is `gemini-3.5-flash-lite` and the fallback `gemini-3.8-flash` unless set |
+| `FOCUSFLOW_FALLBACK_MODEL`, `FOCUSFLOW_MAX_ATTEMPTS` | retries on 429, 500, 503 and 504: at most four attempts, then one on the fallback model. When a model's quota for the day is used up, the work moves to the fallback |
 | `LOCAL_TAGGER`, `LOCAL_TAGGER_SECONDS` | topic tags made on this machine; `off` sends every card to the model |
 | `MONGO_URL`, `AGENTS_URL`, `PORT` | connections |
 | `AGENTS_TOKEN`, `JWT_SECRET` | shared secrets |

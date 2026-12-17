@@ -250,6 +250,7 @@ function Materials() {
         decks.data.map(d => { const ready = d.status === "ready", failed = d.status === "failed", waiting = d.status === "choose", paused = d.status === "paused", due = paused && (!d.pausedUntil || new Date(d.pausedUntil) <= new Date());
           return (<div key={d._id} className="mrow"><div style={{ minWidth: 0 }}><div className="N">{d.title}</div>
             <div className="small">{ready ? `${tn(d.cards?.length || 0, "{n} card", "{n} cards")}, ${tn(d.mcqs?.length || 0, "{n} question", "{n} questions")}` : failed ? failureLine(d.failure) : paused ? `${t(PAUSED_LINE)} ${due ? t("The reset has passed; it will start again shortly.") : resetLine(d.pausedUntil, zone)}` : waiting ? t("Waiting for your choice") : t("Being prepared")}</div>
+            {paused && d.pausedModels?.length > 0 && <div className="small">{t("Gemini's quota for today is used up for {models}.", { models: list(d.pausedModels) })}</div>}
             {failed && attemptLine(d.failure?.last) && <div className="small">{attemptLine(d.failure.last)}</div>}
             {coverageLine(d.coverage) && <div className="small">{coverageLine(d.coverage)}</div>}{routesLine(d.coverage) && <div className="small">{routesLine(d.coverage)}</div>}{progressLine(d.progress) && <div className="small">{progressLine(d.progress)}</div>}
             {d.solver?.dropped > 0 && <div className="small">{tn(d.solver.dropped, "{n} question was removed after a second check disagreed with the answer.", "{n} questions were removed after a second check disagreed with the answer.")}</div>}

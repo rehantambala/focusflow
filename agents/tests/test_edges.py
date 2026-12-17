@@ -140,8 +140,9 @@ class Agents(unittest.TestCase):
 
     def test_a_spent_daily_allowance_gives_a_plain_message(self):
         r = run(PROD, SETUP + """
-class Spent(Exception): code = 429
-def boom(m, job=None): raise Spent("429 RESOURCE_EXHAUSTED quota PerDay")
+def boom(m, job=None):
+    job.limit, job.spent = "gemini-day", ["one", "two"]
+    raise service.retry.DailyQuota(job.spent)
 service.crew_run = boom
 r = c.post("/summarise", json={"text": "x" * 300}, headers={"x-agents-token": "test-agents-token-12345"})
 print(json.dumps([r.status_code, r.json()["detail"]]))
