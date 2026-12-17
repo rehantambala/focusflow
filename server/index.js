@@ -6,7 +6,7 @@ import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } fro
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./security.js";
 import { MongoStore } from "./ratestore.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./evidence.js"; import { interleaveTopics } from "./order.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
-const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, groupChunks, chaptersOf, estimateCalls, groups, inChapters, partsOf, videoLink, transcriptProblem } from "./ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./syllabus.js"; import { analyse, unitsByName } from "./analyst.js";
+const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, groupChunks, chaptersOf, estimateCalls, groups, inChapters, partsOf, videoLink, transcriptProblem } from "./ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./syllabus.js"; import { analyse, unitsByName } from "./analyst.js"; import { pipeline, runPipeline, saverFor, timeline } from "./pipeline.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
 const prod = process.env.NODE_ENV === "production", TEST = process.env.FOCUSFLOW_TEST === "1"; // TEST: tests import the app without a port or a database
@@ -363,6 +363,7 @@ app.delete("/api/me", guard, deleteLimit, async (q, r) => {
   if (me.hash) { const pw = typeof q.body?.password === "string" ? q.body.password : ""; if (!pw || !(await bcrypt.compare(pw.length <= 200 ? pw : "", me.hash))) return r.status(403).json({ error: "That password is not correct.", code: "password" }); }
   else if (now_s() - q.st > 600) return r.status(403).json({ error: "For your security, sign in again, then delete the account within ten minutes.", code: "recent-sign-in" });
   const decks = await Deck.find({ user: q.uid }).select("fileKey").lean();
+  for (const d of decks) await forget(d._id);
   const gone = await Promise.allSettled(decks.filter(d => d.fileKey).map(d => removeFile(d.fileKey)));
   if (!s3) await fs.rm(path.join(UPLOAD_DIR, String(q.uid)), { recursive: true, force: true }).catch(e => console.error("upload folder:", e.message));
   await Promise.all([Report.deleteMany({ user: q.uid }), Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid }), Deck.deleteMany({ user: q.uid }), Result.deleteMany({ user: q.uid }), Attempt.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), Score.deleteMany({ user: q.uid }), User.findByIdAndDelete(q.uid)]);
@@ -378,6 +379,7 @@ const working = new Map(); // account id -> uploads this process is still workin
 const withTimeout = (p, ms, message) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new UserError(message)), ms); })]).finally(() => clearTimeout(t)); };
 const sha = v => crypto.createHash("sha256").update(v).digest("hex");
 const readStored = async key => (s3 ? Buffer.from(await (await s3.send(new GetObjectCommand({ Bucket: S3_BUCKET, Key: key }))).Body.transformToByteArray()) : fs.readFile(path.join(UPLOAD_DIR, key)));
+const checkpoints = () => saverFor(mongoose.connection), forget = id => checkpoints().deleteThread(String(id)).catch(e => console.error("checkpoints not removed:", e.message)); // the steps of each upload, under its id
 const jobFor = (q, deck) => {
   const emit = (stage, more) => io.to(String(q.uid)).emit("job", { id: deck.id, stage, ...more });
   return { emit, meta: { uid: q.uid, deck: deck.id, retrying: n => emit("retrying", n) } };
@@ -440,68 +442,97 @@ async function studied(deck, cards) {
   return cards.map(c => { const h = held.get(key(c)); if (!h) return c; held.delete(key(c)); const { _id, topicId, ease, interval, due, recheck, memory, lastReview } = h; return { ...c, _id, topicId, ease, interval, due, recheck, memory, lastReview }; });
 }
 // From pages of text to a finished set of cards. A file that would need more model calls than allowed waits for a choice of chapters.
-async function studyFile(me, deck, { unit, pages, total, buffer, cut }, job) {
-  const need = estimateCalls(pages, { unit, tagging: tagging(me) });
-  const keep = () => Material.updateOne({ user: me._id, deck: deck.id }, { $set: { unit, pages } }, { upsert: true });
-  if (need.total > LIMITS.calls) {
-    await keep();
-    const chapters = chaptersOf(pages, unit).map(c => ({ ...c, calls: estimateCalls(pages.filter(p => p.n >= c.from && p.n <= c.to), { unit, tagging: false }).total - 3 }));
-    Object.assign(deck, { status: "choose", chapters }); await deck.save(); return job.emit("choose");
-  }
-  await keep(); // per-page results are kept before any model call, so a pause or failure does not lose them
-  await readWeakPages(me, deck, pages, buffer, job);
-  await keep();
-  const length = pages.reduce((n, p) => n + (p.text?.length || 0), 0);
-  if (length > LIMITS.chars) throw new UserError(`That file holds ${length.toLocaleString("en-GB")} characters of text. The limit is ${LIMITS.chars.toLocaleString("en-GB")}. Split it, then add the parts.`);
-  if (textLength(pages) < MIN_TEXT) throw new FileError("There is too little text to study from. Try a longer file or a clearer picture.");
-  job.emit("summarising");
-  const parts = groupChunks(chunkPages(pages, unit)), language = me.language || "English", exam = me.exam || "University semester";
-  const many = parts.length > 1, ask = { language, exam, cards: many ? 8 : 12, mcqs: many ? 4 : 6, check: false };
+// The steps run as a graph with checkpoints (pipeline.js). read() gives the file's pages; it is not called again when the work goes on from a later step.
+async function studyFile(me, deck, read, job) {
+  const language = me.language || "English", exam = me.exam || "University semester", outs = []; let file, last;
+  const open = async s => (file ||= { ...s.file, pages: (await Material.findOne({ user: me._id, deck: deck.id }).lean())?.pages || [] });
+  const cutUp = () => (file.parts ||= groupChunks(chunkPages(file.pages, file.unit)));
   // What each finished call wrote is kept by the hash of what it was given, so a retry or a second upload of the same file does not pay for it again.
-  const keys = parts.map(g => sha(`group\n${language}\n${exam}\n${ask.cards}\n${g.text}`)), outs = [];
-  const kept = new Map((await ChunkNote.find({ user: me._id, hash: mongoose.trusted({ $in: keys }) }).lean()).map(x => [x.hash, JSON.parse(x.notes)]));
   const remember = (hash, out) => ChunkNote.updateOne({ user: me._id, hash }, { $set: { notes: JSON.stringify(out), deck: deck.id } }, { upsert: true });
-  const count = route => pages.filter(p => p.route === route).length;
-  const coverage = { unit, covered: pages.filter(p => p.route !== "failed").length, total, routes: { local: count("local"), layout: count("layout"), ocr: count("ocr"), model: count("model"), failed: count("failed") },
-    reasons: pages.filter(p => p.route === "failed" && p.why).slice(0, 20).map(p => ({ n: p.n, why: String(p.why).slice(0, 120) })), ...(cut && { note: String(cut).slice(0, 200) }) };
-  const source = { material: deck.id, unit };
-  // Each group is written in turn and stands alone: one that fails is recorded with its own reason, and the next is still tried. The first finished group
-  // is shown at once, and "Try again" writes only the groups not yet done.
-  const failed = [];
-  const show = async (final, failure) => {
-    const done = outs.filter(Boolean), first = done[0] || {};
+  const written = async keys => new Map((await ChunkNote.find({ user: me._id, hash: mongoose.trusted({ $in: keys }) }).lean()).map(x => [x.hash, JSON.parse(x.notes)]));
+  const askFor = many => ({ language, exam, cards: many ? 8 : 12, mcqs: many ? 4 : 6, check: false });
+  // Puts together what the finished groups hold. A group that failed is named with its own reason, and "Try again" writes only the groups not yet done.
+  const compose = async (s, failure) => {
+    const { pages, unit, total, cut } = await open(s), many = s.groups.length > 1, missing = s.groups.filter((g, i) => g.done && !outs[i]).map(g => g.key);
+    if (missing.length) { const got = await written(missing); s.groups.forEach((g, i) => { if (g.done) outs[i] ||= got.get(g.key); }); }
+    const done = s.groups.map((g, i) => g.done && outs[i]).filter(Boolean), first = done[0] || {}, count = route => pages.filter(p => p.route === route).length, source = { material: deck.id, unit };
+    const failed = s.groups.flatMap((g, i) => (g.error && !g.done ? [{ group: i + 1, from: g.from, to: g.to, chars: g.chars, error: g.error }] : []));
+    const coverage = { unit, covered: pages.filter(p => p.route !== "failed").length, total, routes: { local: count("local"), layout: count("layout"), ocr: count("ocr"), model: count("model"), failed: count("failed") },
+      reasons: pages.filter(p => p.route === "failed" && p.why).slice(0, 20).map(p => ({ n: p.n, why: String(p.why).slice(0, 120) })), ...(cut && { note: String(cut).slice(0, 200) }) };
     Object.assign(deck, { summary: done.map(o => o.summary).filter(Boolean).join("\n\n"), outline: done.flatMap(o => o.outline || []), tree: headingTree(pages) || (many ? done.flatMap(o => o.tree || []) : first.tree),
       prequestions: first.prequestions, cards: await studied(deck, withSources(done.flatMap(o => o.cards || []), pages, source)), mcqs: withSources(done.flatMap(o => o.mcqs || []), pages, source), status: "ready", coverage, chapters: [],
-      progress: { done: done.length, of: parts.length, ...(failed.length && { failed }), ...(failure && { error: failure }) } });
-    if (final) {
-      const raw = done.flatMap(o => o.mcqs || []), hash = sha(`check\n${JSON.stringify(raw)}`), before = raw.length && (await ChunkNote.findOne({ user: me._id, hash }).lean());
-      const check = before ? JSON.parse(before.notes) : raw.length ? await agents("/check", { mcqs: raw }, job.meta).catch(e => { if (e instanceof LimitError) throw e; console.warn("second check:", e.message); return null; }) : null;
-      if (check?.mcqs && !before) await remember(hash, check);
-      if (check?.mcqs) Object.assign(deck, { mcqs: withSources(check.mcqs, pages, source), solver: check.solver });
-      deck.cards = await tagCards(me, deck.cards, job.meta);
-    }
-    await deck.save();
+      progress: { done: done.length, of: s.groups.length, ...(failed.length && { failed }), ...(failure && { error: failure }) } });
+    const raw = done.flatMap(o => o.mcqs || []); return { raw, checkKey: sha(`check\n${JSON.stringify(raw)}`), pages, source };
   };
-  let last;
-  parts.forEach((_, i) => { if (kept.has(keys[i])) outs[i] = kept.get(keys[i]); });
-  if (many && outs.some(Boolean)) await show(false); // what an earlier try wrote stays shown while the rest is written
-  for (const [i, g] of parts.entries()) {
-    if (outs[i]) continue;
-    try {
-      outs[i] = await agents("/summarise", { text: g.text, ...ask }, job.meta); await remember(keys[i], outs[i]);
-    } catch (e) {
-      console.warn(`group ${i + 1} of ${parts.length} not written:`, e.message); last = e;
-      if (e instanceof LimitError) { // the day's allowance is gone, so the later groups would be refused as well
-        if (!outs.some(Boolean)) throw e;
-        await show(false, PAUSED); return job.emit("ready");
+  const showSoFar = async (s, failure) => { await compose(s, failure); await deck.save(); };
+
+  const keysNow = () => { const { cards } = askFor(cutUp().length > 1); return cutUp().map(g => sha(`group\n${language}\n${exam}\n${cards}\n${g.text}`)); };
+  const fits = async s => {
+    if (!s.groups?.length) return true;
+    await open(s); const keys = keysNow(), done = s.groups.filter(g => g.done).map(g => g.key);
+    const same = keys.length === s.groups.length && keys.every((k, i) => k === s.groups[i].key) && (await written(done)).size === new Set(done).size;
+    if (!same) file = undefined; return same;
+  };
+
+  const graph = pipeline({
+    async extract() {
+      const { unit, pages, total, buffer, cut } = await read(), need = estimateCalls(pages, { unit, tagging: tagging(me) });
+      const keep = () => Material.updateOne({ user: me._id, deck: deck.id }, { $set: { unit, pages } }, { upsert: true });
+      await keep(); // per-page results are kept before any model call, so a pause or failure does not lose them
+      if (need.total > LIMITS.calls) {
+        const chapters = chaptersOf(pages, unit).map(c => ({ ...c, calls: estimateCalls(pages.filter(p => p.n >= c.from && p.n <= c.to), { unit, tagging: false }).total - 3 }));
+        Object.assign(deck, { status: "choose", chapters }); await deck.save(); return { stopped: "choose" };
       }
-      failed.push({ group: i + 1, from: g.from, to: g.to, chars: g.text.length, error: groupReason(e) });
-      continue;
-    }
-    if (many && outs.filter(Boolean).length === 1) { await show(false); job.emit("cards"); }
+      await readWeakPages(me, deck, pages, buffer, job);
+      await keep();
+      const length = pages.reduce((n, p) => n + (p.text?.length || 0), 0);
+      if (length > LIMITS.chars) throw new UserError(`That file holds ${length.toLocaleString("en-GB")} characters of text. The limit is ${LIMITS.chars.toLocaleString("en-GB")}. Split it, then add the parts.`);
+      if (textLength(pages) < MIN_TEXT) throw new FileError("There is too little text to study from. Try a longer file or a clearer picture.");
+      file = { unit, pages, total, cut }; return { file: { unit, total, cut } };
+    },
+    async group(s) {
+      await open(s); job.emit("summarising");
+      const keys = keysNow(), kept = await written(keys);
+      const groups = cutUp().map((g, i) => ({ from: g.from, to: g.to, chars: g.text.length, key: keys[i], done: kept.has(keys[i]) })); groups.forEach((g, i) => { if (g.done) outs[i] = kept.get(g.key); });
+      if (groups.length > 1 && groups.some(g => g.done)) await showSoFar({ ...s, groups }); // what an earlier try wrote stays shown while the rest is written
+      return { groups };
+    },
+    // One group: the CrewAI agent writes its summary, cards and questions. A group stands alone, so a failure is recorded and the next is still tried.
+    async summarise_quiz(s, i) {
+      await open(s); const g = s.groups[i], many = s.groups.length > 1, put = more => ({ groups: s.groups.map((x, k) => (k === i ? { ...x, ...more } : x)) }); let out;
+      if (many) job.emit("group", { group: i + 1, groups: s.groups.length });
+      try { out = await agents("/summarise", { text: cutUp()[i].text, ...askFor(many) }, job.meta); } catch (e) {
+        if (!(e instanceof UserError) || e instanceof LimitError) throw e; // a spent allowance would refuse the later groups as well: stop here and go on from this group
+        console.warn(`group ${i + 1} of ${s.groups.length} not written:`, e.message); last = e; return put({ done: false, error: groupReason(e) });
+      }
+      await remember(g.key, out); outs[i] = out; const now = put({ done: true, error: null });
+      if (many && now.groups.filter(x => x.done).length === 1) { await showSoFar({ ...s, ...now }); job.emit("cards"); } // the first finished group is shown at once
+      return now;
+    },
+    async check(s) {
+      const { raw, checkKey } = await compose(s); if (!raw.length || (await ChunkNote.findOne({ user: me._id, hash: checkKey }).lean())) return;
+      const check = await agents("/check", { mcqs: raw }, job.meta).catch(e => { if (e instanceof LimitError) throw e; console.warn("second check:", e.message); return null; });
+      if (check?.mcqs) await remember(checkKey, check);
+    },
+    async tag(s) { await compose(s); return { tags: (await tagCards(me, deck.cards, job.meta)).map(c => c.topicId || null) }; },
+    async save(s) {
+      const { raw, checkKey, pages, source } = await compose(s), held = raw.length && (await ChunkNote.findOne({ user: me._id, hash: checkKey }).lean()), check = held ? JSON.parse(held.notes) : null;
+      if (check?.mcqs) Object.assign(deck, { mcqs: withSources(check.mcqs, pages, source), solver: check.solver });
+      deck.cards = deck.cards.map((c, i) => (s.tags?.[i] ? { ...(c.toObject?.() || c), topicId: s.tags[i] } : c)); await deck.save();
+    },
+  }, checkpoints());
+
+  let end;
+  try { end = await runPipeline(graph, deck.id, fits); } catch (e) {
+    const s = (await graph.getState({ configurable: { thread_id: deck.id } })).values;
+    if (!(e instanceof LimitError) || !s.groups?.some(g => g.done) || s.groups.every(g => g.done)) throw e; // with every group written, the file pauses before its check and goes on from there
+    await showSoFar(s, PAUSED); return job.emit("ready"); // what was written stays shown; "Try again" goes on from the group that was refused
   }
-  if (!outs.some(Boolean)) { if (many) deck.progress = { done: 0, of: parts.length, failed }; throw last; } // nothing to show: the file is kept and can be tried again
-  await show(true);
+  if (end.stopped === "choose") return job.emit("choose");
+  if (!end.groups.some(g => g.done)) { // nothing to show: the file is kept and can be tried again
+    if (end.groups.length > 1) deck.progress = { done: 0, of: end.groups.length, failed: end.groups.map((g, i) => ({ group: i + 1, from: g.from, to: g.to, chars: g.chars, error: g.error })) };
+    throw last;
+  }
   await refreshStarter(me.id || String(me._id)).catch(e => console.error("starter plan:", e.message)); job.emit("ready");
 }
 // A limit is not a fault in the file: the file and its text are kept, and it is read again once the allowance resets.
@@ -511,9 +542,13 @@ async function pauseDeck(deck, job, e) {
   job.emit("paused", { error: PAUSED, until: e.resetAt });
 }
 // Reads a paused or failed file again: from its kept text when there is one, otherwise from the stored file. What the model already did is not paid for twice.
-async function readAgain(me, deck, job) {
-  const m = await Material.findOne({ user: me._id, deck: deck.id }).lean();
-  if (m?.pages?.length) {
+function readAgain(me, deck, job) {
+  return studyFile(me, deck, async () => {
+    const m = await Material.findOne({ user: me._id, deck: deck.id }).lean();
+    if (!m?.pages?.length) {
+      if (!deck.fileKey) throw new UserError("The text of that upload is no longer held. Delete it and add it again.");
+      return fileSource(deck, await readStored(deck.fileKey), job, me.language);
+    }
     const buffer = deck.fileKey && m.pages.some(p => ["weak", "failed"].includes(p.route)) ? await readStored(deck.fileKey) : undefined;
     let pages = m.pages;
     const failed = pages.filter(p => p.route === "failed").map(p => p.n);
@@ -521,10 +556,8 @@ async function readAgain(me, deck, job) {
       const again = new Map((await fileSource(deck, buffer, job, me.language, failed)).pages.map(p => [p.n, p]));
       pages = pages.map(p => again.get(p.n) || p);
     }
-    return studyFile(me, deck, { unit: m.unit, pages, total: pages.length, buffer }, job);
-  }
-  if (!deck.fileKey) throw new UserError("The text of that upload is no longer held. Delete it and add it again.");
-  return studyFile(me, deck, await fileSource(deck, await readStored(deck.fileKey), job, me.language), job);
+    return { unit: m.unit, pages, total: pages.length, buffer };
+  }, job);
 }
 // Paused files whose reset time has passed start again: from the five-minute sweep, and when the learner opens Materials.
 async function resumePaused(uid) {
@@ -606,7 +639,7 @@ app.post("/api/upload", uploadByIp, guard, uploadLimit, upload.single("file"), a
       const rows = await withTimeout(YoutubeTranscript.fetchTranscript(url), 60_000, "Reading that transcript took too long.").catch(e => { throw new UserError(e instanceof UserError ? e.message : transcriptProblem(e)); });
       source = textSource(rows.map(t => t.text).join(" "));
     } else source = textSource(pasted);
-    await studyFile(me, deck, source, job);
+    await studyFile(me, deck, async () => source, job);
   }); });
 
 // A file whose job failed is read again from the stored copy. What the model already did is not paid for twice.
@@ -643,14 +676,18 @@ app.post("/api/decks/:id/process", uploadByIp, guard, uploadLimit, async (q, r) 
   const job = jobFor(q, deck);
   await runJob(deck, job, release, async () => {
     const buffer = pages.some(p => p.route === "weak") ? await readStored(deck.fileKey) : undefined;
-    await studyFile(me, deck, { unit: material.unit, pages, total: material.pages.length, buffer }, job);
+    await studyFile(me, deck, async () => ({ unit: material.unit, pages, total: material.pages.length, buffer }), job);
   }); });
 app.delete("/api/decks/:id", guard, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
   const d = await Deck.findOneAndDelete({ _id: q.params.id, user: q.uid }); if (!d) return r.sendStatus(404);
   if (d.fileKey) await removeFile(d.fileKey).catch(e => console.error("stored file not removed:", e.message));
+  await forget(d._id);
   await Promise.all([Report.deleteMany({ user: q.uid, deck: String(d._id) }), Material.deleteMany({ user: q.uid, deck: String(d._id) }), ChunkNote.deleteMany({ user: q.uid, deck: String(d._id) })]).catch(e => console.error("file text not removed:", e.message));
   await AgentCall.updateMany({ user: q.uid, deck: String(d._id) }, { $unset: { output: 1 } }).catch(e => console.error("stored result not removed:", e.message));
   r.json({ deleted: true }); });
+// The steps of one upload, as its checkpoints tell them.
+app.get("/api/decks/:id/steps", guard, async (q, r) => { if (!oid(q.params.id) || !(await Deck.findOne({ _id: q.params.id, user: q.uid }).select("_id").lean())) return r.sendStatus(404);
+  r.json((await timeline(checkpoints(), q.params.id)) || { steps: [], groups: [], stopped: null }); });
 app.get("/api/decks", guard, async (q, r) => { await resumePaused(q.uid).catch(e => console.error("resume:", e.message)); // a visit to Materials after the reset starts paused files again
   r.json(await Deck.find({ user: q.uid }).select("-cards.a -fileKey -fileHash").sort("-_id")); });
 // What is left of today's allowance for the study agents, from the same count the limit uses.
@@ -878,13 +915,14 @@ async function housekeeping() {
       await User.updateOne({ _id: u._id }, { $set: { email: low } }).catch(e => console.warn(`Account ${u._id} has an address that matches another once lowercased (${e.code || e.message}); sign-in for it may fail until one is changed.`)); }
   } catch (e) { console.warn("Address clean-up skipped:", e.message); }
   try { await Result.createIndexes(); } catch (e) { console.warn(`The unique index on results could not be built, so a duplicate submission is only caught inside one process. Probably some attempts were stored twice before it existed. (${e.message})`); }
+  for (const e of (await checkpoints().setup?.()) || []) console.warn("An index on the upload steps could not be built:", e.message);
   try { // An upload that was running when the server stopped stays "stored" for ever. Mark those as failed so the person can retry.
     await sweepStuck();
     setInterval(() => { sweepStuck().catch(e => console.error("sweep:", e.message)); resumePaused().catch(e => console.error("resume:", e.message)); }, 5 * 60e3).unref();
   } catch (e) { console.warn("Upload clean-up skipped:", e.message); }
 }
 
-export { app, server, io, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED };
+export { app, server, io, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
 if (!TEST) {
   server.listen(PORT, () => console.log("API on " + PORT));
   for (;;) {
