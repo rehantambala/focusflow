@@ -40,6 +40,9 @@ Not on the accepted list, to review: @img/sharp-libvips-darwin-arm64 1.3.5 (LGPL
 | Package | Version | Licence | Use |
 |---|---|---|---|
 | @aws-sdk/client-s3 | 3.1188.0 | Apache-2.0 | File storage on S3 |
+| @langchain/core | 1.5.6 | MIT | Retriever and document types for Ask my notes |
+| @langchain/langgraph | 1.8.1 | MIT | Upload and timetable steps as graphs |
+| @langchain/langgraph-checkpoint-mongodb | 2.0.0 | MIT | Keeps each step in MongoDB |
 | bcryptjs | 2.4.3 | MIT | Password hashes |
 | cors | 2.8.6 | MIT | Cross-origin rules |
 | dotenv | 16.6.1 | BSD-2-Clause | Settings from .env |
@@ -59,7 +62,7 @@ Not on the accepted list, to review: @img/sharp-libvips-darwin-arm64 1.3.5 (LGPL
 | globals (dev) | 17.15.0 | MIT | Lint (development) |
 | socket.io-client (dev) | 4.8.4 | MIT | Study rooms, upload progress |
 
-All 279 installed packages by licence: MIT 210, Apache-2.0 47, ISC 9, BSD-2-Clause 8, BSD-3-Clause 3, Python-2.0 1, 0BSD 1.
+All 301 installed packages by licence: MIT 230, Apache-2.0 49, ISC 9, BSD-2-Clause 8, BSD-3-Clause 3, Python-2.0 1, 0BSD 1.
 
 Every installed package is on the accepted list.
 
@@ -104,3 +107,4 @@ Not on the accepted list, to review: crewai-core 1.15.51 (UNKNOWN); certifi 2026
 - Topic tagger model (2026-12-17): **multilingual-e5-small**, 8-bit ONNX, fetched on first use and not kept in this repository. Its model repository holds no LICENSE file; the model card declares MIT, and the LICENSE file of the authors' code (github.com/microsoft/unilm) was read and is MIT. No package was added: onnxruntime (MIT), tokenizers (Apache-2.0), huggingface_hub (Apache-2.0) and numpy (BSD-3-Clause) were already installed, their LICENSE files were read, and the last three are now pinned as direct needs. OSV listed no advisory for the four versions.
 - Compared for the topic tagger, not chosen: paraphrase-multilingual-MiniLM-L12-v2 (Apache-2.0; does not list Telugu), potion-multilingual-128M (MIT; 512 MB, about 2.6 GB of memory in our run), snowflake-arctic-embed-m-v2.0 (Apache-2.0 by its card; slightly better on the tuning cards, but a 328 MB download and 1.26 GB of memory against 0.78 GB), bge-m3 (MIT; 2.3 GB, not run), LaBSE (Apache-2.0; 1.9 GB, not run). Rejected for its licence: embeddinggemma-300m (Gemma terms).
 - fastembed 0.10.0 (Apache-2.0; LICENSE and NOTICE read on 2026-12-17; the Jina models its NOTICE names were not used): measured in a separate environment, not added. It gave the same tags as `agents/tagger.py` for the same model file, and would bring four packages (fastembed, loguru, mmh3, py_rust_stemmers). It returns the MiniLM vectors without scaling them to unit length, so they must be scaled before they are compared.
+- LangGraph 1.8.1, its MongoDB checkpoint package 2.0.0 and LangChain core 1.5.6 (all MIT; each LICENSE file read on 2026-12-17; npm audit found nothing). They run in the API, where the upload steps, the call records and the allowance already are. They brought 22 packages. The umbrella package `langchain` was not added, as nothing here uses it, and the prebuilt agents (`createReactAgent`) are not used. LangSmith comes with LangChain core; its tracing is switched off in code, so nothing is sent to it.
