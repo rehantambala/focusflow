@@ -305,6 +305,40 @@ class BothFrameworks(unittest.TestCase):
         config = FakeGemini.sent[0]["generationConfig"]
         self.assertEqual((config["maxOutputTokens"], "responseSchema" in config), (CAPS["tagger"], True))
 
+    def tag(self, tagged, answers=(), script=()):
+        """POST /tag for three cards, with a stand-in for what the local tagger is sure of."""
+        import service
+        from fastapi.testclient import TestClient
+        FakeGemini.answers, FakeGemini.script, seen = list(answers), list(script), []
+
+        async def local(units, cards):
+            seen.append(units)
+            return tagged
+        with mock.patch.object(service, "TOKEN", lambda: ""), mock.patch.object(service.tagger, "tag", local):
+            r = TestClient(service.app).post("/tag", json={"topics": [{"id": "u1", "title": "Optics", "topics": ["Lenses", 5]}, {"id": "u2", "title": "Waves"}],
+                                                           "cards": [{"topic": "Lenses", "q": "?"}, {"topic": "Beats", "q": "?"}, {"topic": "Other", "q": "?"}]})
+        self.assertEqual([u["topics"] for u in seen[0]], [["Lenses"], []])
+        self.assertEqual(service.RUNNING, {})
+        return r
+
+    def test_cards_filed_locally_cost_no_call(self):
+        sure = [{"card": i, "topicId": "u1"} for i in range(3)]
+        r = self.tag(sure)
+        self.assertEqual((r.status_code, r.json(), len(FakeGemini.paths), json.loads(r.headers["x-agent-call"])["calls"]), (200, {"tags": sure}, 0, 0))
+
+    def test_only_unsure_cards_go_to_the_model_and_it_cannot_change_the_others(self):
+        r = self.tag([{"card": 0, "topicId": "u1"}], [json.dumps({"tags": [{"card": 0, "topicId": "u2"}, {"card": 1, "topicId": "u2"}, {"card": 2, "topicId": "unmapped"}]})])
+        self.assertEqual((r.json(), len(FakeGemini.paths)), ({"tags": [{"card": 0, "topicId": "u1"}, {"card": 1, "topicId": "u2"}]}, 1))
+        sent = json.dumps(FakeGemini.sent[0]["contents"])
+        self.assertIn("Beats", sent)
+        self.assertNotIn("Lenses", sent)      # neither the card filed here nor the topic lines of the syllabus
+
+    def test_a_refused_fallback_keeps_the_local_tags_and_fails_without_any(self):
+        r = self.tag([{"card": 0, "topicId": "u1"}], script=[403])
+        self.assertEqual((r.status_code, r.json()), (200, {"tags": [{"card": 0, "topicId": "u1"}], "partial": True}))
+        self.assertEqual(json.loads(r.headers["x-agent-call"])["calls"], 1)
+        self.assertEqual(self.tag([], script=[403]).status_code, 502)
+
     def test_only_completed_calls_use_up_the_live_limit(self):
         with mock.patch.multiple(retry, _done=0, _tried=0, _flying=0), mock.patch.dict(os.environ, {"AGENTS_LIVE_CALL_LIMIT": "1"}):
             FakeGemini.script = [503, 503]

@@ -18,3 +18,7 @@ rapidocr==3.10.1          # local OCR; models about 57 MB, fetched once on first
 onnxruntime==1.32.0       # runs the OCR models; already installed with the packages above it (MIT)
 python-pptx==1.0.2        # speaker notes, tables and pictures on slides; installed with markitdown[pptx] (MIT)
 openpyxl==3.1.5          # XLSX: stored values, read-only, links not followed; already installed for MarkItDown xlsx (MIT)
+# The local topic tagger (tagger.py). All three were already installed with the packages above. Its model, multilingual-e5-small (MIT), is about 135 MB, fetched once on first use.
+tokenizers==0.23.3        # the model's tokeniser (Apache-2.0)
+huggingface_hub==2.7.0    # fetches the model file at a fixed revision (Apache-2.0)
+numpy==2.5.5              # vectors (BSD-3-Clause)

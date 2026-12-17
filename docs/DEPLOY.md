@@ -7,7 +7,7 @@ This is a checklist, not a record: nothing here has been carried out or checked 
 | Service | Required | Optional |
 |---|---|---|
 | API (`server/`) | `NODE_ENV=production`, `MONGO_URL`, `JWT_SECRET`, `AGENTS_TOKEN`, `AGENTS_URL` | `PORT`, `TRUST_PROXY`, `CORS_ORIGIN`, `RATE_LIMIT_STORE`, `PWNED_CHECK`, `GOOGLE_CLIENT_ID`, `S3_BUCKET`, `S3_ENDPOINT`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `UPLOAD_DIR`, `MAX_UPLOAD_MB`, `MAX_PAGES`, `MAX_CHARS`, `MAX_UPLOAD_CALLS`, `MAX_UPLOAD_JOBS`, `AGENTS_DAILY_CALLS`, `AGENTS_POLL_MS`, `SERVE_CLIENT` |
-| Agents (`agents/`) | `GEMINI_API_KEY`, `AGENTS_TOKEN` | `FOCUSFLOW_MODEL`, `FOCUSFLOW_FALLBACK_MODEL`, `GEMINI_VERTEX_EXPRESS`, `GEMINI_TIMEOUT_MS`, `AGENTS_MAX_JOBS`, `AGENTS_JOB_TIMEOUT` |
+| Agents (`agents/`) | `GEMINI_API_KEY`, `AGENTS_TOKEN` | `FOCUSFLOW_MODEL`, `FOCUSFLOW_FALLBACK_MODEL`, `GEMINI_VERTEX_EXPRESS`, `GEMINI_TIMEOUT_MS`, `AGENTS_MAX_JOBS`, `AGENTS_JOB_TIMEOUT`, `LOCAL_TAGGER`, `LOCAL_TAGGER_SECONDS`, `HF_HOME` |
 | Client, at build time | | `VITE_GOOGLE_CLIENT_ID` |
 
 ## Secrets
@@ -39,7 +39,7 @@ No hosting service has been chosen, and none of these steps has been carried out
    .venv/bin/uvicorn service:app --host <private address> --port 8001
    ```
 
-   Set `GEMINI_API_KEY` and `AGENTS_TOKEN`. Allow at least 1 GB of memory (an estimate, UNVERIFIED). The text recogniser downloads about 57 MB of models on first use.
+   Set `GEMINI_API_KEY` and `AGENTS_TOKEN`. Allow at least 2 GB of memory (an estimate, UNVERIFIED: the service peaked at 811 MB with the topic tagger loaded, and a file is read in a separate process). The text recogniser downloads about 57 MB of models on first use, and the topic tagger 135 MB. Keep `HF_HOME` on a disk that lasts, or the second is fetched again after each deployment; `LOCAL_TAGGER=off` does without it.
    Check: `curl http://<private address>:8001/health` answers 200 from the API host and cannot be reached from elsewhere.
 6. **API and client.** On a host with Node 20.19 or later:
 

@@ -17,7 +17,7 @@ For the owner to run by hand. It uses the real model, so it spends calls from th
    | `PASS  cards present` | number of cards and questions |
    | `PASS  topic tags present` | how many cards were filed under a syllabus chapter |
    | `PASS  no answer cut off at the output limit` | no answer ended because it reached its length limit |
-   | `Model calls used` | normally 3 completed; more tried than completed means that Gemini refused some |
+   | `Model calls used` | normally 2 or 3 completed (the tags need one only for cards the local tagger is not sure of); more tried than completed means that Gemini refused some |
    | `PASS  test account deleted` | nothing of the account is left |
 
 If `ready` fails, the line gives how the last attempt ended: its HTTP status or a timeout, the seconds waited and the model. `SKIP` with "not measured" on the cut-off line means that no model call completed. If `ready` fails with `paused`, the allowance is used up and the line gives the time of the reset. If an answer was cut off, the model ran out of room: note the number and raise the matching figure in `agents/schemas.py` (`CAPS`).

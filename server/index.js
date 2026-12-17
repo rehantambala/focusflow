@@ -213,7 +213,8 @@ const agents = async (path, body, { uid, retrying, deck, progress, raw, free } =
   const attemptsOf = cost => (cost.attempts?.length ? cost.attempts : output ? undefined : [{ seconds: Math.round((Date.now() - began) / 100) / 10, outcome: lost || String(r.status) }]);
   const lose = e => { lost = e.name === "TimeoutError" ? "timeout" : "no connection"; return new ServiceError(lost === "timeout" ? "The agents service took too long to answer. Try again." : "The agents service could not be reached. Start it, then check AGENTS_URL."); };
   const record = () => { if (free) return; const cost = costOf(), attempts = attemptsOf(cost);
-    return AgentCall.create({ user: uid, job, route: path, ok: !!output, calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ...(cost.cut && { cut: cost.cut }), ...(attempts && { attempts }), ms: Date.now() - began, hash, deck, cached: false, status: r?.status, ...((r?.headers.get("x-agent-limit") || cost.limit) && { limit: r.headers.get("x-agent-limit") || cost.limit }), output: raw ? undefined : output }).catch(e => console.error("agent call not recorded:", e.message)); };
+    // partial: the model call failed and only what was done without it came back, so it is neither counted as completed nor reused
+    return AgentCall.create({ user: uid, job, route: path, ok: !!output && !output.partial, calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ...(cost.cut && { cut: cost.cut }), ...(attempts && { attempts }), ms: Date.now() - began, hash, deck, cached: false, status: r?.status, ...((r?.headers.get("x-agent-limit") || cost.limit) && { limit: r.headers.get("x-agent-limit") || cost.limit }), output: raw ? undefined : output }).catch(e => console.error("agent call not recorded:", e.message)); };
   try {
     try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": raw ? "application/octet-stream" : "application/json", "x-job-id": job, ...agentHeaders() }, body: raw || JSON.stringify(body), signal: AbortSignal.timeout(path.startsWith("/extract") ? READ_MS : 180000) }); }
     catch (e) { throw lose(e); }
@@ -242,13 +243,14 @@ const starterPlan = (me, decks) => {
   return { source: "starter", weakTopics: [], days };
 };
 // The planner (planner.js) works from a syllabus where there is one for the exam, else from the topics of the learner's own material.
-// Files each new card under a unit of the learner's syllabus, in one call. An id the file does not have is ignored, and a card left
+// Files each new card under a unit of the learner's syllabus. The agents service does this itself and asks the model only about the cards
+// it is not sure of, in one call at most. An id the file does not have is ignored, and a card left
 // without one is "unmapped". The upload does not depend on it.
 async function tagCards(me, cards, meta) {
   const id = me.planSettings?.syllabus || SYLLABUS_FOR[me.exam]; if (!SYLLABUS_IDS.includes(id) || !cards?.length) return cards;
   const units = loadSyllabus(id).units, known = new Set(units.map(u => u.id));
   try {
-    const out = await agents("/tag", { topics: units.map(u => ({ id: u.id, title: u.title })), cards: cards.map(c => ({ topic: c.topic, q: c.q })) }, meta);
+    const out = await agents("/tag", { topics: units.map(u => ({ id: u.id, title: u.title, topics: u.topics })), cards: cards.map(c => ({ topic: c.topic, q: c.q })) }, meta);
     const tags = new Map((out?.tags || []).filter(t => known.has(t.topicId)).map(t => [t.card, t.topicId]));
     return cards.map((c, i) => (tags.has(i) ? { ...c, topicId: tags.get(i) } : c));
   } catch (e) { console.warn("cards not filed under topics:", e.message); return cards; }

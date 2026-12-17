@@ -290,6 +290,12 @@ def safe_units(topics) -> list[dict]:
             if isinstance(t, dict) and text(t.get("id"), 60)]
 
 
+def with_topics(units, topics) -> list[dict]:
+    """The same units with the topic lines of the syllabus, for the local tagger only; the model is sent ids and titles."""
+    lines = {text(t.get("id"), 60): t.get("topics") for t in (topics if isinstance(topics, list) else [])[:200] if isinstance(t, dict)}
+    return [{**u, "topics": [x for x in (text(v, 1000) for v in (lines[u["id"]] if isinstance(lines[u["id"]], list) else [])[:40]) if x]} for u in units]
+
+
 def safe_cards(cards) -> list[dict]:
     return [{"card": i, "topic": text(c.get("topic"), 120), "q": text(c.get("q"), 300)} for i, c in enumerate((cards if isinstance(cards, list) else [])[:80]) if isinstance(c, dict)]
 

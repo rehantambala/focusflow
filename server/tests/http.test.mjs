@@ -531,7 +531,7 @@ test("an upload files its cards under syllabus units in one call; unknown ids an
   globalThis.fetch = async (url, o) => {
     if (String(url).includes("/summarise")) return reply({ summary: "s", outline: [], mcqs: [], cards: [{ topic: "Sets", q: "a?", a: "b" }, { topic: "Poetry", q: "c?", a: "d" }], covered: 300, total: 300 });
     if (!String(url).endsWith("/tag")) return real(url, o);
-    tagged++; assert.equal(JSON.parse(o.body).topics.length, 54);
+    tagged++; const sent = JSON.parse(o.body).topics; assert.equal(sent.length, 54); assert.ok(sent.every(u => u.topics.length), "the local tagger needs the topic lines");
     return reply({ tags: [{ card: 0, topicId: "jee-math-01" }, { card: 1, topicId: "made-up" }] }, answer);
   };
   const upload = async exam => { const { t } = sessionFor({ exam }); decks = []; const fd = new FormData(); fd.append("file", new Blob(["x".repeat(300)]), "n.txt");

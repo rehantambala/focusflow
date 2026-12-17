@@ -36,7 +36,7 @@ Generated from the code by `node scripts/routes.mjs`; do not edit the table by h
 | API | POST | `/api/test/submit` | signed in | planLimit | server/index.js:466 |
 | Agents | POST | `/summarise` | agents token | one job slot per model call | agents/service.py:99 |
 | Agents | POST | `/explain` | agents token | one job slot per model call | agents/service.py:115 |
-| Agents | POST | `/tag` | agents token | one job slot per model call | agents/service.py:141 |
+| Agents | POST | `/tag` | agents token | tagged on this machine; one job slot only when the model is asked | agents/service.py, agents/tagger.py |
 | Agents | GET | `/jobs/{job_id}` | agents token | none | agents/service.py:167 |
 | Agents | GET | `/health` | public | none | agents/service.py:174 |
 <!-- routes:end -->
@@ -76,9 +76,9 @@ The API also serves Socket.io study rooms (`room:join`, `room:leave`, `room:prog
 | Requests waiting for the model before new ones are refused | `AGENTS_MAX_WAITING` (agents) | 50 |
 
 - The same request from the same person is answered from the stored result without a call. Deleting an upload removes its stored result.
-- After the cards are written, one `POST /tag` call files them under units of the learner's syllabus. An id that is not in the syllabus file is ignored, and a card without one stays unmapped. Cards made before this are not sent.
+- After the cards are written, `POST /tag` files them under units of the learner's syllabus on the agents' own machine; only the cards it is not sure of go to the model, in one call (see "Topic tags made locally"). An id that is not in the syllabus file is ignored, and a card without one stays unmapped. Cards made before this are not sent.
 - One global queue in the agents service (`ModelQueue` in `service.py`) runs every model request, first come, first served, `AGENTS_CONCURRENCY` at a time. A 429 with Retry-After holds the whole queue for that long (at most 300 s). A waiting upload shows "Queued, 2 ahead." (from `GET /jobs/{id}`).
-- One CrewAI agent writes the summary, mind map, cards and questions in one structured call per group of parts (up to 120,000 characters a group). The second check runs once for the questions of every group (`POST /check`), and syllabus tags once at the end. The first group is shown as soon as it is written; a group that fails is recorded on the deck (`progress`), and "Try again" writes only the groups not yet done. Each group's answer is kept by the hash of its text, so a retry or a second upload of the same file does not pay again. A limit reached after the first group does not pause the file: what was written stays, and "Try again" continues after the reset.
+- One CrewAI agent writes the summary, mind map, cards and questions in one structured call per group of parts (up to 120,000 characters a group). The second check runs once for the questions of every group (`POST /check`), and syllabus tags at most once at the end. The first group is shown as soon as it is written; a group that fails is recorded on the deck (`progress`), and "Try again" writes only the groups not yet done. Each group's answer is kept by the hash of its text, so a retry or a second upload of the same file does not pay again. A limit reached after the first group does not pause the file: what was written stays, and "Try again" continues after the reset.
 - The summary, quiz, tag and note answers must match a response schema.
 
 ## What could fail
@@ -134,9 +134,37 @@ Model calls per file type and size. Counted with stand-in agents (`server/tests/
 | Plain text or Markdown | 50,000 characters | 0 | 1 | 1 | 1 | 3 |
 | Plain text or Markdown | 500,000 characters | 0 | 5 | 1 | 1 | 7 |
 
+The Tags column is the most it can be: no call is made when the local tagger is sure of every card. The call cap still counts one.
+
 Before this change a 100-page text PDF took 9 calls (5 for notes, 3 inside `/summarise`, 1 for tags) and 20 pages took 4.
 
 Docling was measured and not chosen (see `.claude/plan/BAKEOFF.md`).
+
+## Topic tags made locally
+
+`agents/tagger.py` compares each card with the syllabus by multilingual sentence vectors, on the CPU, in one thread. A unit is known by its topic lines and the single phrases in them; the API now sends those lines to `/tag`, and they are not sent to Gemini. A card is filed when its best unit has a likeness of at least 0.85 and leads the second by at least 0.01. The other cards go to Gemini in one call. If that call fails, the local tags are kept, and the call is recorded as not completed.
+
+| Item | Value |
+|---|---|
+| Model | `intfloat/multilingual-e5-small`, 8-bit ONNX, MIT, at a fixed revision |
+| Download, once, on first use | 118.3 MB model and 17.1 MB tokeniser (135.4 MB), into the Hugging Face cache (`HF_HOME`) |
+| Memory | the agents process peaked at 811 MB with it and 223 MB before it was loaded |
+| Settings | `LOCAL_TAGGER=off` sends every card to Gemini; `LOCAL_TAGGER_SECONDS` (45) is how long a request waits for the local answer |
+
+Until the download has finished, and where the model cannot be loaded, every card goes to Gemini as before. A failed load is tried again after ten minutes.
+
+Measured on 2026-12-17 with `tests/fixtures/measure_tagging.py` on an Apple silicon Mac; no call to Gemini. The cards are code-made (`tests/fixtures/tagging_cards.py`). The thresholds were chosen on 73 other English cards. Shares are of all cards, including those that fit no unit.
+
+| Held-out cards | Filed here, right | Filed here, wrong | Sent to the fallback | Files that still need a call | Time per file |
+|---|---|---|---|---|---|
+| English, 84 cards, 8 files (JEE Main and GATE CS) | 55 (65%) | 6 (7%) | 23 (27%) | 7 of 8 | 42 ms |
+| Hindi, 24 cards, 2 files (JEE Main) | 4 (17%) | 0 | 20 (83%) | 2 of 2 | 56 ms |
+| Telugu, 24 cards, 2 files (JEE Main) | 5 (21%) | 1 (4%) | 18 (75%) | 2 of 2 | 56 ms |
+
+- The first file after a start also waits for the model to load (0.4 s) and the syllabus to be read (2.6 s for JEE Main, 0.5 s for GATE CS).
+- One unsure card is enough for a call, so most files still make one, with fewer cards in it. The fixture files mix up to twelve units each. The share for real files is UNVERIFIED.
+- Hindi and Telugu: UNVERIFIED beyond these small sets, whose wording no native speaker has reviewed.
+- UNVERIFIED: how often Gemini is right on the same cards, and the scores on an Intel or AMD host, where 8-bit arithmetic can differ slightly.
 
 ## Per-user and per-day limits
 

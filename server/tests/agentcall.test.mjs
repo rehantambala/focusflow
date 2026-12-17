@@ -4,7 +4,7 @@ const seen = []; let status = { status: "running" }, answer = { code: 200, cost:
 const fake = http.createServer((q, r) => { seen.push({ url: q.url, job: q.headers["x-job-id"], token: q.headers["x-agents-token"] });
   const send = (code, body, headers = {}) => { r.writeHead(code, { "content-type": "application/json", ...headers }); r.end(JSON.stringify(body)); };
   if (q.url.startsWith("/jobs/")) return send(200, status);
-  setTimeout(() => send(answer.code, answer.code === 200 ? { ok: 1 } : { detail: "It failed." }, { "x-agent-call": JSON.stringify(answer.cost), ...(answer.limit && { "x-agent-limit": answer.limit }) }), 120); });
+  setTimeout(() => send(answer.code, answer.code === 200 ? answer.body || { ok: 1 } : { detail: "It failed." }, { "x-agent-call": JSON.stringify(answer.cost), ...(answer.limit && { "x-agent-limit": answer.limit }) }), 120); });
 let agents, AgentCall; const rows = [];
 before(async () => { await new Promise(r => fake.listen(0, "127.0.0.1", r));
   Object.assign(process.env, { FOCUSFLOW_TEST: "1", JWT_SECRET: "test-secret-".repeat(4), AGENTS_TOKEN: "test-agents-token-12345", AGENTS_URL: `http://127.0.0.1:${fake.address().port}`, AGENTS_POLL_MS: "20" });
@@ -92,4 +92,11 @@ test("each attempt is recorded with its seconds, outcome and model, and the last
   answer = { code: 422, cost: {} }; // only a refusal from the reader is about the file
   assert.equal((await agents("/extract?ext=pdf", null, { uid: "ua", raw: Buffer.from("x"), free: true }).catch(x => x)).constructor.name, "FileError");
   assert.equal((await agents("/summarise", { n: "bad" }, { uid: "ua" }).catch(x => x)).constructor.name, "UserError");
+});
+
+test("tags made without the model are passed on, but a failed model call behind them is not a completed call and is asked again", async () => {
+  const body = { tags: [{ card: 0, topicId: "u1" }], partial: true }; status = { status: "running" }; answer = { code: 200, cost: { calls: 4 }, body };
+  assert.deepEqual(await agents("/tag", { n: 1 }, { uid: "ut" }), body); assert.deepEqual([rows.at(-1).ok, rows.at(-1).calls], [false, 4]);
+  answer = { code: 200, cost: { calls: 0 }, body: { tags: body.tags } };
+  assert.deepEqual(await agents("/tag", { n: 1 }, { uid: "ut" }), { tags: body.tags }); assert.deepEqual([rows.at(-1).ok, rows.at(-1).calls, rows.at(-1).cached], [true, 0, false]);
 });

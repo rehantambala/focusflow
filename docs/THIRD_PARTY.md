@@ -1,6 +1,6 @@
 # Third-party software
 
-Written by `node scripts/licences.mjs` from the packages installed on 2026-12-16. Licences are as each package declares them; where a licence was read from the LICENSE file itself before adding a package, the note says so.
+Written by `node scripts/licences.mjs` from the packages installed on 2026-12-17. Licences are as each package declares them; where a licence was read from the LICENSE file itself before adding a package, the note says so.
 Accepted: MIT, Apache-2.0, BSD, ISC (and public-domain equivalents). GPL and AGPL are refused. Never added: PyMuPDF, PyMuPDF4LLM, MinerU.
 
 ## Client (`client/`)
@@ -80,9 +80,12 @@ Every installed package is on the accepted list.
 | pypdfium2 | 5.15.2 | BSD-3-Clause, Apache-2.0, dependency licenses | PDF text layer and page pictures |
 | edgeparse | 0.3.2 | Apache-2.0 | Layout engine: headings, tables, columns |
 | rapidocr | 3.10.1 | Apache-2.0 | Local OCR for pages without text |
-| onnxruntime | 1.32.0 | MIT | Runs the local OCR models |
+| onnxruntime | 1.32.0 | MIT | Runs the local OCR models and the topic tagger |
 | python-pptx | 1.0.2 | MIT | Speaker notes and tables in PPTX |
 | openpyxl | 3.1.5 | MIT | XLSX stored values |
+| tokenizers | 0.23.3 | Apache-2.0 | Tokeniser of the topic tagger |
+| huggingface_hub | 2.7.0 | Apache-2.0 | Fetches the topic tagger's model |
+| numpy | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | Vectors of the topic tagger |
 
 All 151 installed packages by licence: MIT 62, Apache-2.0 40, BSD-3-Clause 19, BSD 7, UNKNOWN 3, BSD-2-Clause 3, PSF-2.0 3, MIT OR Apache-2.0 2, ISC 1, BSD-3-Clause, Apache-2.0, dependency licenses 1, BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 1, Apache-2.0 OR BSD-3-Clause 1, Apache-2.0 OR BSD-2-Clause 1, MIT-CMU 1, MPL-2.0 AND MIT 1, Apache-2.0 AND CNRI-Python 1, MIT-0 1, MPL-2.0 1, OSI Approved OR MIT 1, Apache-2.0 AND MIT 1.
 
@@ -98,3 +101,5 @@ Not on the accepted list, to review: crewai-core 1.15.51 (UNKNOWN); certifi 2026
 - For the owner to decide, already present before this work: @img/sharp-libvips (LGPL-3.0-or-later, development only, through sharp for portraits), axe-core (MPL-2.0, development only), certifi (MPL-2.0, through the Python HTTP clients). None is GPL or AGPL; none was added here.
 - Measured, not added: Docling 2.158.0 (MIT; its table model is also tagged CDLA-Permissive-2.0, not on the accepted list), opendataloader-pdf 2.6.0 (Apache-2.0; needs Java), EasyOCR 1.7.2 (last release 2024-09-24). Never added: PyMuPDF, PyMuPDF4LLM, MinerU.
 - openpyxl 3.1.5 (MIT; LICENCE.rst read in the installed package): last release 2024-06-28, more than 12 months ago. Already installed. Compared with MarkItDown's xlsx extra (pandas and openpyxl): that loads each whole sheet through pandas with no row cap, while openpyxl's read-only mode with `data_only=True` and `keep_links=False` streams rows, so the 2,000-row and 50-column limits stop reading early and no formula or external link is evaluated. openpyxl directly was chosen; pandas is not used for this.
+- Topic tagger model (2026-12-17): **multilingual-e5-small**, 8-bit ONNX, fetched on first use and not kept in this repository. Its model repository holds no LICENSE file; the model card declares MIT, and the LICENSE file of the authors' code (github.com/microsoft/unilm) was read and is MIT. No package was added: onnxruntime (MIT), tokenizers (Apache-2.0), huggingface_hub (Apache-2.0) and numpy (BSD-3-Clause) were already installed, their LICENSE files were read, and the last three are now pinned as direct needs. OSV listed no advisory for the four versions.
+- Compared for the topic tagger, not chosen: paraphrase-multilingual-MiniLM-L12-v2 (Apache-2.0; does not list Telugu), potion-multilingual-128M (MIT; 512 MB, about 2.6 GB of memory in our run), snowflake-arctic-embed-m-v2.0 (Apache-2.0 by its card; slightly better on the tuning cards, but a 328 MB download and 1.26 GB of memory against 0.78 GB), bge-m3 (MIT; 2.3 GB, not run), LaBSE (Apache-2.0; 1.9 GB, not run). Rejected for its licence: embeddinggemma-300m (Gemma terms). fastembed (Apache-2.0) was not needed, as onnxruntime runs the model directly.

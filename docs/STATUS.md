@@ -352,3 +352,9 @@ Hero, ten-step story, day and evening, flashcards and the closing stamp are buil
 - A timeout, a 429 (other than Gemini's daily quota, which pauses the file), a 5xx or no connection now says that the agents did not answer and that the file is kept. "Try again" stays available, also for pasted text and links. Only a file that cannot be read, or holds too little text, is blamed.
 - Each attempt is kept in `AgentCall.attempts`: seconds waited, outcome (HTTP status, "timeout", "no connection" or "error") and model. The last one is kept with the failed file (`Deck.failure.last`) and shown under it.
 - Tested with stand-ins (`agents/tests/test_retry.py`, `server/tests/agentcall.test.mjs`, `server/tests/edges.test.mjs`, `server/tests/smoke.test.mjs`, `client/src/session.test.js`). No live failure was produced. The new Hindi and Telugu wording has not been reviewed by a native speaker.
+
+## Topic tags made locally (2026-12-17)
+
+- Cards are filed under syllabus units by sentence vectors on the agents' machine; Gemini is asked only about the cards that are not clear. How it works and the table of results are in `docs/BACKEND.md`.
+- On 84 held-out code-made English cards: 65% filed and right, 7% filed and wrong, 27% sent to the fallback, 42 ms a file. Seven of the eight files still needed a call. Hindi and Telugu go mostly to the fallback and are UNVERIFIED.
+- Tested with stand-ins (`agents/tests/test_tagger.py`, `agents/tests/test_retry.py`, `server/tests/agentcall.test.mjs`). `/tag` was also run with the real local model and no reachable Gemini: the local tags were kept. No live Gemini call was made, so the fallback's own tags were not checked.

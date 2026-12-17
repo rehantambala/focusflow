@@ -15,7 +15,7 @@ const USE = {
   "ts-fsrs": "Review scheduling", "youtube-transcript": "YouTube captions",
   crewai: "Summariser and quiz agents", "google-genai": "Gemini client", "autogen-agentchat": "Plan explanation", "autogen-ext": "Plan explanation", fastapi: "Agents HTTP service", pydantic: "Request schemas",
   uvicorn: "Agents HTTP server", tiktoken: "Token counts", "python-dotenv": "Settings from .env", markitdown: "DOCX, PPTX and spreadsheet text", pypdfium2: "PDF text layer and page pictures",
-  edgeparse: "Layout engine: headings, tables, columns", rapidocr: "Local OCR for pages without text", onnxruntime: "Runs the local OCR models", "python-pptx": "Speaker notes and tables in PPTX", openpyxl: "XLSX stored values",
+  edgeparse: "Layout engine: headings, tables, columns", rapidocr: "Local OCR for pages without text", onnxruntime: "Runs the local OCR models and the topic tagger", tokenizers: "Tokeniser of the topic tagger", huggingface_hub: "Fetches the topic tagger's model", numpy: "Vectors of the topic tagger", "python-pptx": "Speaker notes and tables in PPTX", openpyxl: "XLSX stored values",
 };
 const OK = /^(MIT|ISC|0BSD|BSD(-[23]-Clause)?|Apache-2\.0|Python-2\.0|PSF-2\.0|Unlicense|CC0-1\.0|BlueOak-1\.0\.0|MIT-0|Zlib|CC-BY-4\.0|OFL-1\.1)$/;
 const norm = l => String(l || "UNKNOWN").replace(/^\((.*)\)$/, "$1").replace(/Apache License,? Version 2\.0|Apache Software License|Apache 2\.0|Apache License 2\.0/i, "Apache-2.0").replace(/^BSD License$/i, "BSD").replace(/MIT License/gi, "MIT").replace(/^ISC License \(ISCL\)$/, "ISC").replace(/^3-Clause BSD License$/, "BSD-3-Clause")
