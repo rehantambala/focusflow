@@ -161,6 +161,14 @@ Measured on 2026-12-17 with `tests/fixtures/measure_tagging.py` on an Apple sili
 | Hindi, 24 cards, 2 files (JEE Main) | 4 (17%) | 0 | 20 (83%) | 2 of 2 | 56 ms |
 | Telugu, 24 cards, 2 files (JEE Main) | 5 (21%) | 1 (4%) | 18 (75%) | 2 of 2 | 56 ms |
 
+Two models compared through fastembed 0.10.0 on the same cards. The thresholds of each were chosen on the tuning cards by one rule: the most cards filed right while at least 96% of those filed are right.
+
+| Model | Download | Time per file (English) | Peak memory | English: right / wrong / fallback | Hindi | Telugu |
+|---|---|---|---|---|---|---|
+| multilingual-e5-small, 8-bit | 135 MB | 35 ms | 630 MB | 65% / 7% / 27% | 4% / 0% / 96% | 4% / 0% / 96% |
+| the same with the thresholds in use | 135 MB | 34 ms | 630 MB | 65% / 7% / 27% | 17% / 0% / 83% | 21% / 4% / 75% |
+| paraphrase-multilingual-MiniLM-L12-v2 | 252 MB | 72 ms | 815 MB | 62% / 19% / 19% | 21% / 12% / 67% | 4% / 29% / 67% |
+
 - The first file after a start also waits for the model to load (0.4 s) and the syllabus to be read (2.6 s for JEE Main, 0.5 s for GATE CS).
 - One unsure card is enough for a call, so most files still make one, with fewer cards in it. The fixture files mix up to twelve units each. The share for real files is UNVERIFIED.
 - Hindi and Telugu: UNVERIFIED beyond these small sets, whose wording no native speaker has reviewed.
