@@ -22,6 +22,7 @@ before(async () => {
     calls.push(u.pathname + (from ? ` ${from}` : ""));
     const how = fail[from] || fail[u.pathname];
     if (how === "day") return new Response(JSON.stringify({ detail: "used up" }), { status: 429, headers: { "x-agent-limit": "gemini-day", "x-agent-call": JSON.stringify({ calls: 1, limit: "gemini-day", attempts: [{ seconds: 0.2, outcome: "429", model: "main" }] }) } });
+    if (how === "timeout") { delete fail[from]; return new Response(JSON.stringify({ detail: "The model failed." }), { status: 504, headers: { "x-agent-call": JSON.stringify({ calls: 1, attempts: [{ seconds: 90, outcome: "timeout", model: "main" }] }) } }); } // once: the next ask for the same page succeeds
     if (how) return new Response(JSON.stringify({ detail: "no" }), { status: how });
     if (u.pathname === "/extract") return reply({ unit: "page", pages, of: pages.length, routes: { local: pages.length }, failed: 0 });
     if (u.pathname === "/summarise") return reply({ summary: `s${from}`, outline: [], mcqs: [{ topic: "Heat", q: `m${from}?`, options: ["a", "b", "c", "d"], answer: 0 }], cards: [{ topic: "Heat", q: `c${from}?`, a: "b" }], covered: 1, total: 1 });
@@ -93,4 +94,13 @@ test("every call of every step is in the record the allowance is counted from", 
   const who = await person(); await upload(who);
   const rows = await app.AgentCall.find({ user: who.u._id }).lean(); assert.deepEqual(rows.map(r => r.route).sort(), ["/check", ...Array(5).fill("/summarise")]);
   assert.equal((await app.allowance(who.u._id)).used, 6);
+});
+
+test("a group that times out is cut in half and each half is asked once", { skip }, async () => {
+  const who = await person(), from = await starts(who); fail = { [from[2]]: "timeout" };
+  const deck = await upload(who), asked = groups();
+  assert.equal(asked.length, 5 + 2); // four groups asked once, and group 3 three times: the whole group (timed out), then its two halves
+  assert.equal(asked.filter(c => c === `/summarise ${from[2]}`).length, 2); // the whole group, which timed out, and its first half, which starts on the same page
+  assert.equal(new Set(asked).size, 6); // five different first pages, and the second half has its own
+  assert.equal(deck.status, "ready"); assert.equal(deck.progress.of, 6); assert.equal(deck.progress.done, 6); assert.ok(!deck.progress.failed);
 });
