@@ -1,0 +1,114 @@
+// Who may call what. (a) Every /api route found in the Express router refuses a caller with no credentials, except a short public list; a new route
+// without a guard fails here. (b) A route that takes a deck or card id refuses another user's id and leaves the owner's data as it was.
+// (c) Study-room connections need a valid token, and only a member of a room can write to it. Stand-in models, so no database is needed.
+process.env.FOCUSFLOW_TEST = "1"; process.env.NODE_ENV = "production"; process.env.JWT_SECRET = "test-secret-".repeat(4); process.env.AGENTS_TOKEN = "test-agents-token-12345"; process.env.AGENTS_URL = "http://127.0.0.1:9";
+delete process.env.CORS_ORIGIN; delete process.env.S3_BUCKET; delete process.env.PWNED_CHECK; delete process.env.GOOGLE_CLIENT_ID;
+process.env.UPLOAD_DIR = new URL("../.test-uploads-access", import.meta.url).pathname;
+import test, { before, after } from "node:test"; import assert from "node:assert/strict"; import jwt from "jsonwebtoken"; import mongoose from "mongoose"; import fs from "node:fs/promises";
+import { io as connect } from "socket.io-client";
+
+const { app, server, io, User, Deck, Material, ChunkNote, AgentCall, Report, Result, Attempt, Score } = await import("../index.js");
+Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true });
+const SECRET = process.env.JWT_SECRET, hex = () => new mongoose.Types.ObjectId().toHexString();
+
+const q = v => { const o = { select: () => o, lean: () => o, sort: () => o, then: (a, b) => Promise.resolve(v).then(a, b) }; return o; };
+const users = new Map(), writes = [];
+const makeUser = () => { const id = hex(), u = { _id: id, id, email: `u${id.slice(-6)}@example.com`, tokenVersion: 0, name: "Student" }; users.set(id, u); return u; };
+User.findById = id => q(users.get(String(id)) ?? null);
+
+// Decks and their text are held in memory, and a query is answered only for the user it names, as the database would.
+let decks = [], materials = [];
+const same = (a, b) => String(a) === String(b);
+const makeDeck = (user, o = {}) => { const _id = hex(), cards = [{ _id: hex(), due: new Date("2030-01-01"), interval: 1 }];
+  const d = { _id, id: _id, user, status: "ready", title: "Notes", cards: Object.assign(cards, { id: i => cards.find(c => same(c._id, i)) ?? null }), mcqs: [{ q: "What is a mole?" }], save: async () => { writes.push("Deck.save"); }, ...o }; decks.push(d); return d; };
+const matches = (d, f) => same(d._id, f._id) && same(d.user, f.user);
+Deck.findOne = f => q(decks.find(d => matches(d, f)) ?? null);
+Deck.find = () => q([]);
+Deck.findOneAndDelete = f => { const d = decks.find(x => matches(x, f)); if (d) { writes.push("Deck.delete"); decks = decks.filter(x => x !== d); } return q(d ?? null); };
+Deck.updateOne = async (f, upd) => { const d = decks.find(x => matches(x, f)); if (d) { writes.push("Deck.updateOne"); d.touched = upd; } return {}; };
+Material.findOne = f => q(materials.find(m => same(m.user, f.user) && same(m.deck, f.deck)) ?? null);
+Result.exists = async () => null; Result.insertMany = async () => {}; Attempt.insertMany = async () => {}; Result.createIndexes = async () => {}; Score.updateOne = async () => {}; Score.exists = async () => null; Result.find = () => q([]); Attempt.find = () => q([]); Result.aggregate = async () => [];
+for (const M of [Report, Material, ChunkNote, AgentCall, Result, Attempt]) M.deleteMany = async () => ({}); AgentCall.updateMany = async () => ({});
+AgentCall.find = () => q([]); Report.create = async () => { writes.push("Report.create"); }; Report.countDocuments = async () => 0;
+
+let base; before(async () => { await new Promise(r => server.listen(0, "127.0.0.1", r)); base = `http://127.0.0.1:${server.address().port}`; });
+after(async () => { io.close(); await new Promise(r => server.close(r)); await fs.rm(process.env.UPLOAD_DIR, { recursive: true, force: true }); });
+
+const sign = (u, opts = { expiresIn: "7d" }) => jwt.sign({ uid: u.id, v: 0 }, SECRET, { algorithm: "HS256", ...opts });
+const call = async (method, path, { json, token } = {}) => {
+  const r = await fetch(base + path, { method, headers: { ...(json !== undefined && { "content-type": "application/json" }), ...(token && { authorization: "Bearer " + token }) }, body: json !== undefined ? JSON.stringify(json) : undefined });
+  return { status: r.status, body: await r.json().catch(() => null) };
+};
+
+// ---- (a) every route
+const PUBLIC = new Set(["POST /api/auth/register", "POST /api/auth/login", "POST /api/auth/google", "POST /api/auth/logout", "GET /api/health"]);
+const routes = () => app._router.stack.filter(l => l.route && String(l.route.path).startsWith("/api")).flatMap(l => Object.keys(l.route.methods).map(m => ({ method: m.toUpperCase(), path: l.route.path })));
+
+test("every /api route is found, and each one refuses a caller with no credentials unless it is public", async () => {
+  const all = routes(), source = (await fs.readFile(new URL("../index.js", import.meta.url), "utf8")).match(/^app\.(get|post|put|patch|delete)\("\/api/gm).length;
+  assert.equal(all.length, source, "the router and the source disagree on how many /api routes there are, so a route was not read");
+  for (const p of PUBLIC) assert.ok(all.some(r => `${r.method} ${r.path}` === p), `the public list names ${p}, which is not a route`);
+  const open = [];
+  for (const { method, path } of all) {
+    if (PUBLIC.has(`${method} ${path}`)) continue;
+    const url = path.replace(/:id/g, hex()).replace(/:n/g, "1").replace(/:\w+/g, "x");
+    const r = await call(method, url, method === "GET" || method === "DELETE" ? {} : { json: {} });
+    if (r.status !== 401) open.push(`${method} ${path} answered ${r.status}`);
+  }
+  assert.deepEqual(open, [], "these routes answered a caller with no credentials");
+});
+
+test("a token that is wrong, expired or signed with another key is refused on a guarded route", async () => {
+  const u = makeUser();
+  for (const t of [jwt.sign({ uid: u.id, v: 0 }, "another-key-".repeat(4)), sign(u, { expiresIn: -10 }), jwt.sign({ uid: u.id, v: 5 }, SECRET), "junk"])
+    assert.equal((await call("GET", "/api/decks", { token: t })).status, 401);
+  assert.equal((await call("GET", "/api/decks", { token: sign(u) })).status, 200, "a good token is accepted");
+});
+
+// ---- (b) ownership
+test("user B cannot read, change or delete user A's deck, card, page or question, and A's data stays as it was", async () => {
+  const A = makeUser(), B = makeUser(), tb = sign(B), ta = sign(A);
+  decks = []; materials = []; writes.length = 0;
+  const deck = makeDeck(A.id); materials.push({ user: A.id, deck: deck.id, unit: "page", pages: [{ n: 1, text: "A's private page" }] });
+  const card = deck.cards[0]._id, snapshot = () => JSON.stringify({ decks: decks.map(({ save, ...d }) => d), materials });
+  const before = snapshot();
+  const attempts = [
+    ["DELETE", `/api/decks/${deck.id}`], ["GET", `/api/decks/${deck.id}/gaps`], ["GET", `/api/decks/${deck.id}/calls`], ["GET", `/api/decks/${deck.id}/steps`], ["GET", `/api/decks/${deck.id}/pages/1`],
+    ["POST", `/api/decks/${deck.id}/retry`, {}], ["POST", `/api/decks/${deck.id}/process`, { chapters: [0] }], ["POST", `/api/decks/${deck.id}/every`, { every: true }],
+    ["POST", "/api/review", { deck: deck.id, card, grade: 2 }], ["POST", "/api/report", { deck: deck.id, i: 0, reason: "wrong" }],
+  ];
+  for (const [method, path, json] of attempts) {
+    const r = await call(method, path, { token: tb, json }); assert.ok([403, 404].includes(r.status), `${method} ${path} answered ${r.status} to another user`);
+    assert.ok(!JSON.stringify(r.body ?? "").includes("private page"), `${method} ${path} showed A's text`);
+  }
+  const seen = await call("POST", "/api/results", { token: tb, json: { attempt: "b-1", topics: [{ topic: "K", correct: 1, total: 2 }], answers: [], seen: [{ deck: deck.id, i: 0 }] } });
+  assert.ok(seen.status < 500, "the results route did not fail");
+  assert.equal(snapshot(), before, "A's deck, cards and text are unchanged");
+  assert.deepEqual(writes, [], "nothing was written to A's deck");
+  // the same requests from the owner reach the data, so the refusals above are not just a broken route
+  assert.equal((await call("GET", `/api/decks/${deck.id}/pages/1`, { token: ta })).body?.text, "A's private page");
+  assert.equal((await call("GET", `/api/decks/${deck.id}/gaps`, { token: ta })).status, 200);
+  assert.equal((await call("POST", "/api/review", { token: ta, json: { deck: deck.id, card, grade: 2 } })).status, 200); assert.ok(writes.includes("Deck.save"));
+  assert.equal((await call("DELETE", `/api/decks/${deck.id}`, { token: ta })).status, 200);
+});
+
+// ---- (c) study rooms
+const open = token => new Promise((res, rej) => { const s = connect(base, { transports: ["websocket"], reconnection: false, forceNew: true, ...(token !== undefined && { auth: { token } }) }); s.on("connect", () => res(s)); s.on("connect_error", e => { s.close(); rej(e); }); });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+test("a connection with no token, a bad token or an expired token is refused", async () => {
+  const u = makeUser();
+  for (const [name, t] of [["none", undefined], ["empty", ""], ["junk", "junk"], ["expired", sign(u, { expiresIn: -10 })], ["wrong key", jwt.sign({ uid: u.id, v: 0 }, "another-key-".repeat(4))]])
+    await assert.rejects(open(t), /auth/, name);
+  const ok = await open(sign(u)); assert.ok(ok.connected); ok.close();
+});
+
+test("only a member of a room can write to it", async () => {
+  const M = makeUser(), N = makeUser(), room = "access-check", heard = [];
+  const member = await open(sign(M)), outsider = await open(sign(N));
+  member.on("room:message", m => heard.push(m.text)); member.emit("room:join", room); await wait(250);
+  outsider.emit("room:message", room, "from outside"); outsider.emit("room:timer", room, 5); outsider.emit("room:progress", room, { done: 1 }); await wait(300);
+  assert.deepEqual(heard, [], "a non-member's message reached the room");
+  member.emit("room:message", room, "from inside"); await wait(300); assert.deepEqual(heard, ["from inside"], "a member's message is delivered");
+  member.close(); outsider.close();
+});
