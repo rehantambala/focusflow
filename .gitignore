@@ -30,3 +30,4 @@ backups/
 # reading fixtures: real files are never committed; code-made ones are rebuilt by tests/fixtures/make_reading.py
 tests/fixtures/real/
 tests/fixtures/made/
+tests/fixtures/real/
