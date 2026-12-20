@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { str, oid, whole, normEmail, validEmail, passwordProblem, MAX_PASSWORD_BYTES, pwnedCount, isPwned, sameSecret, youtubeUrl, plain, contentSecurityPolicy } from "../security.js";
+import { str, oid, whole, normEmail, validEmail, passwordProblem, MAX_PASSWORD_BYTES, pwnedCount, isPwned, sameSecret, youtubeUrl, plain, contentSecurityPolicy, productionProblems } from "../security.js";
 import crypto from "node:crypto";
 
 test("str accepts only strings, so an object cannot reach a query", () => {
@@ -77,4 +77,15 @@ test("content security policy", () => {
   assert.deepEqual(off.scriptSrc, ["'self'"]); assert.deepEqual(off.frameSrc, ["'none'"]); assert.deepEqual(off.frameAncestors, ["'none'"]); assert.deepEqual(off.objectSrc, ["'none'"]);
   assert.ok(on.scriptSrc.includes("https://accounts.google.com/gsi/client")); assert.ok(!off.scriptSrc.some(x => x.includes("google")));
   for (const p of [off, on]) assert.ok(!p.scriptSrc.includes("'unsafe-inline'") && !p.scriptSrc.includes("'unsafe-eval'") && !p.scriptSrc.includes("*"));
+});
+
+test("production refuses to start unless the rate limit store, agents token, JWT secret and a credentialed Mongo address are all set", () => {
+  const good = { RATE_LIMIT_STORE: "mongo", AGENTS_TOKEN: "a".repeat(32), JWT_SECRET: "b".repeat(48), MONGO_URL: "mongodb://app:s3cret%40x@db.internal:27017/focusflow?authSource=admin" };
+  assert.deepEqual(productionProblems(good), []);
+  assert.deepEqual(productionProblems({ ...good, MONGO_URL: "mongodb+srv://app:pw@cluster0.example.net/focusflow" }), []);
+  for (const [name, env] of Object.entries({ "memory limits": { ...good, RATE_LIMIT_STORE: undefined }, "other store": { ...good, RATE_LIMIT_STORE: "memory" }, "no agents token": { ...good, AGENTS_TOKEN: "" }, "no secret": { ...good, JWT_SECRET: undefined },
+    "no Mongo address": { ...good, MONGO_URL: undefined }, "no credentials": { ...good, MONGO_URL: "mongodb://127.0.0.1:27017/focusflow" }, "user only": { ...good, MONGO_URL: "mongodb://app@db/focusflow" }, "empty password": { ...good, MONGO_URL: "mongodb://app:@db/focusflow" }, "wrong scheme": { ...good, MONGO_URL: "http://app:pw@db/focusflow" } }))
+    assert.equal(productionProblems(env).length, 1, name);
+  assert.equal(productionProblems({}).length, 4, "everything missing is reported");
+  assert.ok(!productionProblems({ MONGO_URL: "mongodb://app:topsecret@db/x" }).join(" ").includes("topsecret"), "no value is repeated in the message");
 });

@@ -89,3 +89,14 @@ export function contentSecurityPolicy({ google = false } = {}) {
     frameAncestors: ["'none'"],
   };
 }
+
+// ---- Production start-up. A server that would run with a weaker setting than production needs is not started. Returns the names that are wrong; never a value.
+const CREDENTIALED_MONGO = /^mongodb(?:\+srv)?:\/\/[^/:@\s]+:[^/@\s]+@/;
+export function productionProblems(env) {
+  const bad = [];
+  if (env.RATE_LIMIT_STORE !== "mongo") bad.push("RATE_LIMIT_STORE must be mongo, so sign-in limits survive a restart and are shared by every process");
+  if (!env.AGENTS_TOKEN) bad.push("AGENTS_TOKEN must be set");
+  if (!env.JWT_SECRET) bad.push("JWT_SECRET must be set");
+  if (!CREDENTIALED_MONGO.test(env.MONGO_URL || "")) bad.push("MONGO_URL must be a mongodb:// or mongodb+srv:// address that carries a user name and password");
+  return bad;
+}
