@@ -10,7 +10,7 @@ before(async () => {
   if (skip) return;
   dbDir = await mkdtemp(join(tmpdir(), "ff-graph-db-")); uploads = await mkdtemp(join(tmpdir(), "ff-graph-up-"));
   mongod = spawn("mongod", ["--dbpath", dbDir, "--port", String(PORT), "--bind_ip", "127.0.0.1", "--quiet"], { stdio: "ignore" });
-  Object.assign(process.env, { FOCUSFLOW_TEST: "1", JWT_SECRET: "test-secret-".repeat(4), UPLOAD_DIR: uploads, S3_BUCKET: "", AGENTS_URL: "http://127.0.0.1:8001" });
+  Object.assign(process.env, { FOCUSFLOW_TEST: "1", GROUP_CHARS: "120000", JWT_SECRET: "test-secret-".repeat(4), UPLOAD_DIR: uploads, S3_BUCKET: "", AGENTS_URL: "http://127.0.0.1:8001" });
   app = await import("../index.js"); mongoose = (await import("mongoose")).default;
   await mongoose.connect(`mongodb://127.0.0.1:${PORT}/graph`, { serverSelectionTimeoutMS: 20000 });
   await Promise.all(Object.values(mongoose.models).map(m => m.init().catch(() => {})));
@@ -21,6 +21,7 @@ before(async () => {
     const reply = b => new Response(JSON.stringify(b), { headers: { "x-agent-call": JSON.stringify({ calls: 1, retries: 0, model: "main" }) } }), body = u.pathname === "/extract" ? null : JSON.parse(o.body), from = body?.text ? firstPage(body.text) : 0;
     calls.push(u.pathname + (from ? ` ${from}` : ""));
     const how = fail[from] || fail[u.pathname];
+    if (how === "hang") return new Promise(() => {}); // the process stops here: this call never answers
     if (how === "day") return new Response(JSON.stringify({ detail: "used up" }), { status: 429, headers: { "x-agent-limit": "gemini-day", "x-agent-call": JSON.stringify({ calls: 1, limit: "gemini-day", attempts: [{ seconds: 0.2, outcome: "429", model: "main" }] }) } });
     if (how === "timeout") { delete fail[from]; return new Response(JSON.stringify({ detail: "The model failed." }), { status: 504, headers: { "x-agent-call": JSON.stringify({ calls: 1, attempts: [{ seconds: 90, outcome: "timeout", model: "main" }] }) } }); } // once: the next ask for the same page succeeds
     if (how) return new Response(JSON.stringify({ detail: "no" }), { status: how });
@@ -103,4 +104,29 @@ test("a group that times out is cut in half and each half is asked once", { skip
   assert.equal(asked.filter(c => c === `/summarise ${from[2]}`).length, 2); // the whole group, which timed out, and its first half, which starts on the same page
   assert.equal(new Set(asked).size, 6); // five different first pages, and the second half has its own
   assert.equal(deck.status, "ready"); assert.equal(deck.progress.of, 6); assert.equal(deck.progress.done, 6); assert.ok(!deck.progress.failed);
+});
+
+test("the API stops at group 3 of 5: after the restart the job goes on from group 3 and asks for no finished group again", { skip }, async () => {
+  const who = await person(), from = await starts(who); fail = { [from[2]]: "hang" };
+  const fd = new FormData(); fd.append("file", new Blob(["%PDF-1.7 " + ++n]), "long.pdf"); const r = await call(who, "POST", "/upload", fd); assert.equal(r.s, 202);
+  for (let i = 0; i < 200 && !calls.includes(`/summarise ${from[2]}`); i++) await new Promise(x => setTimeout(x, 25));
+  assert.deepEqual(groups().map(c => +c.split(" ")[1]), from.slice(0, 3)); // groups 1 and 2 finished, group 3 was sent and never answered
+  const held = await app.Deck.findById(r.d.id).lean(); assert.equal(held.status, "ready"); assert.ok(held.progress.done >= 1 && held.progress.done < 5 && held.progress.of === 5); // what is written is shown while the rest is written
+  app.running.delete(r.d.id); // the process is gone: nothing runs any more, and only MongoDB remembers the job
+  fail = {}; calls = []; assert.equal(await app.requeueRunning(), 1);
+  const deck = await ended(r.d.id);
+  assert.deepEqual(calls, [...from.slice(2).map(f => `/summarise ${f}`), "/check"]); // groups 3 to 5 and the check; no reading of the file, no group 1 or 2
+  assert.equal(deck.status, "ready"); assert.equal(deck.progress.done, 5); assert.equal(deck.cards.length, 5);
+});
+
+test("the pages not read, and what reading them costs, are private to the owner", { skip }, async () => {
+  const who = await person(), other = await person(), deck = await app.Deck.create({ user: who.u._id, title: "gaps.pdf", status: "ready" });
+  await app.Material.updateOne({ user: who.u._id, deck: deck.id }, { $set: { unit: "page", total: 40, pages: Array.from({ length: 40 }, (_, i) => ({ n: i + 1, text: [4, 8, 30].includes(i + 1) ? "" : `Page ${i + 1} explains one idea. `.repeat(55), route: [4, 8, 30].includes(i + 1) ? "failed" : "local" })) } }, { upsert: true });
+  assert.equal((await real(`${base}/decks/${deck.id}/gaps`)).status, 401);                         // no session
+  assert.equal((await call(other, "GET", `/decks/${deck.id}/gaps`)).s, 404);                      // another person's file
+  const mine = await call(who, "GET", `/decks/${deck.id}/gaps`); assert.equal(mine.s, 200);
+  assert.deepEqual(mine.d.pages, [4, 8, 30]); assert.equal(mine.d.reading, 1); assert.ok(mine.d.groups >= 1 && mine.d.total === mine.d.reading + mine.d.groups + 1, JSON.stringify(mine.d));
+  assert.equal(calls.length, 0); // asking what it would cost makes no call
+  assert.equal((await real(`${base}/decks/${deck.id}/calls`)).status, 401); assert.equal((await call(other, "GET", `/decks/${deck.id}/calls`)).s, 404); // the record of its model calls is private too
+  assert.deepEqual((await call(who, "GET", `/decks/${deck.id}/calls`)).d, []);
 });

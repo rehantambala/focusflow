@@ -14,7 +14,7 @@ const summary = text => ({ summary: "s", outline: [], mcqs: [{ topic: "Heat", q:
 before(async () => {
   if (skip) return;
   dbDir = await mkdtemp(join(tmpdir(), "ff-edge-db-")); uploads = await mkdtemp(join(tmpdir(), "ff-edge-up-")); startMongo();
-  Object.assign(process.env, { FOCUSFLOW_TEST: "1", JWT_SECRET: "test-secret-".repeat(4), UPLOAD_DIR: uploads, S3_BUCKET: "", AGENTS_URL: "http://127.0.0.1:8001", MAX_UPLOAD_JOBS: "3" });
+  Object.assign(process.env, { FOCUSFLOW_TEST: "1", GROUP_CHARS: "120000", JWT_SECRET: "test-secret-".repeat(4), UPLOAD_DIR: uploads, S3_BUCKET: "", AGENTS_URL: "http://127.0.0.1:8001", MAX_UPLOAD_JOBS: "3" });
   app = await import("../index.js"); mongoose = (await import("mongoose")).default;
   await mongoose.connect(`mongodb://127.0.0.1:${PORT}/edges`, { serverSelectionTimeoutMS: 20000 });
   await Promise.all(Object.values(mongoose.models).map(m => m.init().catch(() => {})));
@@ -82,7 +82,9 @@ test("Unicode, very long and path-traversal file names are safe", { skip }, asyn
 test("the same file twice reuses what was already worked out", { skip }, async () => {
   const who = await person(), text = "A long file about rates of reaction and their temperature dependence. ".repeat(400);
   calls = []; await upload(who, file("same.txt", text)); assert.ok(calls.includes("/summarise"));
-  calls = []; const again = await upload(who, file("same.txt", text)); assert.equal(again.status, "ready"); assert.deepEqual(calls, []);
+  const first = await app.Deck.findOne({ user: who.u._id }).lean(); assert.equal(first.status, "ready");
+  calls = []; const r = await call(who, "POST", "/upload", file("same.txt", text)); // the same bytes: the earlier deck is shown, no job, no call, no second deck
+  assert.equal(r.s, 200); assert.equal(r.d.duplicate, true); assert.equal(r.d.id, String(first._id)); assert.deepEqual(calls, []); assert.equal(await app.Deck.countDocuments({ user: who.u._id }), 1);
 });
 test("an upload cut off half-way leaves no job and no file", { skip }, async () => {
   const who = await person(), before = (await readdir(uploads)).length;

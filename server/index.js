@@ -6,7 +6,7 @@ import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } fro
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./security.js";
 import { MongoStore } from "./ratestore.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./evidence.js"; import { interleaveTopics } from "./order.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
-const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, groupChunks, chaptersOf, estimateCalls, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem } from "./ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./syllabus.js"; import { analyse, unitsByName } from "./analyst.js"; import { pipeline, runPipeline, saverFor, timeline } from "./pipeline.js";
+const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem } from "./ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./syllabus.js"; import { analyse, unitsByName } from "./analyst.js"; import { pipeline, runPipeline, saverFor, timeline } from "./pipeline.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
 const prod = process.env.NODE_ENV === "production", TEST = process.env.FOCUSFLOW_TEST === "1"; // TEST: tests import the app without a port or a database
@@ -183,7 +183,7 @@ const watchJob = (job, retrying, progress) => { let seen = 0, at = 0, done = fal
   const timer = setInterval(async () => { try { const s = await (await fetch(`${AGENTS_URL}/jobs/${job}`, { headers: agentHeaders(), signal: AbortSignal.timeout(2000) })).json();
     if (!done && s.status === "retrying" && s.attempt !== seen) { seen = s.attempt; retrying?.({ attempt: s.attempt, of: s.of }); }
     if (!done && s.status === "queued" && `q${s.ahead}` !== seen) { seen = `q${s.ahead}`; retrying?.({ queued: s.ahead }); } // waiting in the agents' one model queue
-    if (!done && s.page && s.page !== at) { at = s.page; progress?.({ page: s.page, of: s.pages }); } } catch { /* the job's own answer reports failures */ } }, POLL_MS);
+    if (!done && s.page && s.page !== at) { at = s.page; progress?.({ page: s.page, of: s.pages }); } } catch { /* the job's own answer reports failures */ } }, POLL_MS).unref(); // a poll alone does not keep the process alive
   return () => { done = true; clearInterval(timer); }; };
 // Model calls one account may complete in its calendar day (an upload is three, a mock test one for its note). Only completed calls count;
 // a separate, larger cap on attempts (failures included) guards against abuse. Both reset at midnight in the learner's time zone. Jobs already running can pass them slightly.
@@ -399,6 +399,21 @@ async function sweepStuck(now = Date.now()) {
   for await (const d of Deck.find({ status: "stored" }).select("_id startedAt").lean().cursor())
     if (!running.has(String(d._id)) && now - (d.startedAt ? +new Date(d.startedAt) : d._id.getTimestamp()) > STUCK_MS) await Deck.updateOne({ _id: d._id }, { $set: { status: "failed" } });
 }
+// Files that were being read when the API stopped are still "stored" and no job of this process holds them. Each goes on from its first
+// unfinished group (the group states are in the MongoDB checkpoints), so a finished group is not asked for again. Run once, at start.
+async function requeueRunning() {
+  let n = 0;
+  // A file with some groups written shows as "ready" while the rest are written, so it is found by its progress: groups left, and no failure recorded.
+  const cut = d => d.status === "stored" || (d.status === "ready" && d.progress?.done < d.progress?.of && !d.progress.error && !d.progress.failed?.length);
+  for (const { _id, user, status } of (await Deck.find({ status: mongoose.trusted({ $in: ["stored", "ready"] }) }).select("_id user status progress").lean()).filter(cut)) {
+    const id = String(user); if (running.has(String(_id)) || running.size >= MAX_JOBS_ALL) continue;
+    const me = await User.findById(id); if (!me) continue;
+    const deck = await Deck.findOneAndUpdate({ _id, status }, { $set: { status: "stored", startedAt: new Date() } }, { returnDocument: "after" }); if (!deck) continue;
+    const release = holdSlot(id), job = jobFor({ uid: id }, deck); n++;
+    runJob(deck, job, release, () => readAgain(me, deck, job)).catch(e => console.error("requeue:", e.message));
+  }
+  return n;
+}
 const holdSlot = uid => { // one of the two files a person may have in progress; returns how to give it back
   working.set(uid, (working.get(uid) || 0) + 1);
   return () => { const n = (working.get(uid) || 1) - 1; if (n > 0) working.set(uid, n); else working.delete(uid); };
@@ -517,7 +532,7 @@ async function studyFile(me, deck, read, job) {
     },
     async group(s) {
       await open(s); job.emit("summarising");
-      const many = cutUp().length > 1, cut = sameCut(s.groups) ? s.groups : cutUp().map((g, i) => groupOf(i, 0, g.text.length, many ? 8 : 12)), kept = await written(cut.map(g => g.key));
+      const cut = sameCut(s.groups) ? s.groups : cutUp().map((g, i) => groupOf(i, 0, g.text.length, LIMITS.cardsPerCall)), kept = await written(cut.map(g => g.key));
       const groups = cut.map(g => ({ ...g, done: kept.has(g.key), error: null })); outs.length = 0; groups.forEach((g, i) => { if (g.done) outs[i] = kept.get(g.key); });
       if (groups.length > 1 && groups.some(g => g.done)) await showSoFar({ ...s, groups }); // what an earlier try wrote stays shown while the rest is written
       return { groups };
@@ -530,7 +545,7 @@ async function studyFile(me, deck, read, job) {
         if (!(e instanceof UserError) || e instanceof LimitError) throw e; // a spent allowance would refuse the later groups as well: stop here and go on from this group
         console.warn(`group ${i + 1} of ${s.groups.length} not written:`, e.message); last = e; const cuts = halved.get(g.base) || 0;
         if (timedOut(e) && cuts < 2 && g.chars >= SMALLEST) { // asked again at the same size it would time out again
-          const middle = middleOf(cutUp()[g.base].text, g.start, g.end), halves = [groupOf(g.base, g.start, middle, 8), groupOf(g.base, middle, g.end, 8)];
+          const middle = middleOf(cutUp()[g.base].text, g.start, g.end), halves = [groupOf(g.base, g.start, middle, LIMITS.cardsPerCall), groupOf(g.base, middle, g.end, LIMITS.cardsPerCall)];
           halved.set(g.base, cuts + 1); outs.splice(i, 1, undefined, undefined); return { groups: s.groups.toSpliced(i, 1, ...halves) };
         }
         return put({ done: false, error: groupReason(e) });
@@ -649,6 +664,9 @@ app.post("/api/upload", uploadByIp, guard, uploadLimit, upload.single("file"), a
   if (video?.error) return r.status(400).json({ error: video.error });
   if (!q.file && q.body.url && !url) return r.status(400).json({ error: "Paste a YouTube link that starts with https://." });
   if (!q.file && !url && pasted.trim().length < MIN_TEXT) return r.status(400).json({ error: `Add a file or a YouTube link, or paste at least ${MIN_TEXT} characters of notes.` });
+  // The same file again (the same bytes): the earlier results are shown and no model call is made.
+  const same = q.file && (await Deck.findOne({ user: q.uid, fileHash: sha(q.file.buffer), status: "ready" }).select("_id title").sort("_id").lean());
+  if (same) return r.status(200).json({ id: String(same._id), duplicate: true, title: same.title });
   if (await Deck.countDocuments({ user: q.uid }) >= MAX_DECKS) return r.status(400).json({ error: `You have ${MAX_DECKS} uploads, which is the limit. Delete one to add another.` });
   const stored = (await Deck.find({ user: q.uid, status: "stored" }).select("_id").lean()).filter(d => Date.now() - d._id.getTimestamp() < 15 * 60e3).length;
   if (Math.max(stored, working.get(q.uid) || 0) >= MAX_BUSY) return r.status(429).json({ error: "Two files are still being read. Wait until one is ready, then add the next." });
@@ -721,13 +739,23 @@ async function goOn(q, r, deck, me, { unit, pages, total }) {
     await studyFile(me, deck, async () => ({ unit, pages, total, buffer }), job);
   });
 }
-app.delete("/api/decks/:id", guard, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
-  const d = await Deck.findOneAndDelete({ _id: q.params.id, user: q.uid }); if (!d) return r.sendStatus(404);
+// Removes one upload with its stored file, its text, its notes and its steps. d: the deck as it was before it was deleted.
+async function removeDeck(d) {
+  const user = d.user, deck = String(d._id);
   if (d.fileKey) await removeFile(d.fileKey).catch(e => console.error("stored file not removed:", e.message));
   await forget(d._id);
-  await Promise.all([Report.deleteMany({ user: q.uid, deck: String(d._id) }), Material.deleteMany({ user: q.uid, deck: String(d._id) }), ChunkNote.deleteMany({ user: q.uid, deck: String(d._id) })]).catch(e => console.error("file text not removed:", e.message));
-  await AgentCall.updateMany({ user: q.uid, deck: String(d._id) }, { $unset: { output: 1 } }).catch(e => console.error("stored result not removed:", e.message));
-  r.json({ deleted: true }); });
+  await Promise.all([Report.deleteMany({ user, deck }), Material.deleteMany({ user, deck }), ChunkNote.deleteMany({ user, deck })]).catch(e => console.error("file text not removed:", e.message));
+  await AgentCall.updateMany({ user, deck }, { $unset: { output: 1 } }).catch(e => console.error("stored result not removed:", e.message));
+}
+app.delete("/api/decks/:id", guard, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
+  const d = await Deck.findOneAndDelete({ _id: q.params.id, user: q.uid }); if (!d) return r.sendStatus(404);
+  await removeDeck(d); r.json({ deleted: true }); });
+// The pages of one upload that were not read, and what reading only those would cost in model calls. Nothing is sent until the learner confirms.
+app.get("/api/decks/:id/gaps", guard, async (q, r) => { if (!oid(q.params.id) || !(await Deck.findOne({ _id: q.params.id, user: q.uid }).select("_id").lean())) return r.sendStatus(404);
+  const m = await Material.findOne({ user: q.uid, deck: q.params.id }).lean(); r.json(gapCost(m?.pages || [], m?.unit || "page")); });
+// What the model calls of one upload were: for each request the route, the model, how long it took and each attempt. No text of the file or of the answers.
+app.get("/api/decks/:id/calls", guard, async (q, r) => { if (!oid(q.params.id) || !(await Deck.findOne({ _id: q.params.id, user: q.uid }).select("_id").lean())) return r.sendStatus(404);
+  r.json(await AgentCall.find({ user: q.uid, deck: q.params.id, cached: false }).select("-_id route ok ms model fallback status attempts").sort("at").lean()); });
 // The steps of one upload, as its checkpoints tell them.
 app.get("/api/decks/:id/steps", guard, async (q, r) => { if (!oid(q.params.id) || !(await Deck.findOne({ _id: q.params.id, user: q.uid }).select("_id").lean())) return r.sendStatus(404);
   r.json((await timeline(checkpoints(), q.params.id)) || { steps: [], groups: [], stopped: null }); });
@@ -961,12 +989,13 @@ async function housekeeping() {
   try { await Result.createIndexes(); } catch (e) { console.warn(`The unique index on results could not be built, so a duplicate submission is only caught inside one process. Probably some attempts were stored twice before it existed. (${e.message})`); }
   for (const e of (await checkpoints().setup?.()) || []) console.warn("An index on the upload steps could not be built:", e.message);
   try { // An upload that was running when the server stopped stays "stored" for ever. Mark those as failed so the person can retry.
+    await requeueRunning();
     await sweepStuck();
     setInterval(() => { sweepStuck().catch(e => console.error("sweep:", e.message)); resumePaused().catch(e => console.error("resume:", e.message)); }, 5 * 60e3).unref();
   } catch (e) { console.warn("Upload clean-up skipped:", e.message); }
 }
 
-export { app, server, io, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
+export { app, server, io, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, requeueRunning, removeDeck, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
 if (!TEST) {
   server.listen(PORT, () => console.log("API on " + PORT));
   for (;;) {

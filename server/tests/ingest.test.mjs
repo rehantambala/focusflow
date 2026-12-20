@@ -1,15 +1,16 @@
 // Upload rules and the path from a file to cards, with the database and the agents replaced by stand-ins.
 import test, { before, after } from "node:test"; import assert from "node:assert/strict";
-import { LIMITS, checkFile, chunkPages, chaptersOf, estimateCalls, groupChunks, partsOf } from "../ingest.js";
+import { LIMITS, checkFile, chunkPages, chaptersOf, estimateCalls, groupChunks, partsOf, gapCost, accountOf } from "../ingest.js";
 
+const DEFAULT_GROUP = LIMITS.groupChars, DEFAULT_CARDS = LIMITS.cardsPerCall; LIMITS.groupChars = 120_000; // the size the figures in these tests were worked out with; the settings test below uses the defaults
 const UID = "b".repeat(24), UPLOADS = new URL("../.test-uploads-ingest", import.meta.url).pathname;
 const pageText = n => `Page ${n} explains one idea in thermodynamics. `.repeat(55); // about 2,500 characters
 const textPages = (n, route = "local") => Array.from({ length: n }, (_, i) => ({ n: i + 1, text: route === "weak" ? "" : pageText(i + 1), route }));
-const q = v => ({ select() { return this; }, lean: () => Promise.resolve(v), then: (ok, no) => Promise.resolve(v).then(ok, no) });
+const q = v => ({ select() { return this; }, sort() { return this; }, lean: () => Promise.resolve(v), then: (ok, no) => Promise.resolve(v).then(ok, no) });
 
 let base, server, app, token, decks = [], materials = [], notes = new Map(), calls = [], extracted, real;
 before(async () => {
-  Object.assign(process.env, { FOCUSFLOW_TEST: "1", JWT_SECRET: "test-secret-".repeat(4), UPLOAD_DIR: UPLOADS });
+  Object.assign(process.env, { FOCUSFLOW_TEST: "1", GROUP_CHARS: "120000", JWT_SECRET: "test-secret-".repeat(4), UPLOAD_DIR: UPLOADS });
   app = await import("../index.js"); server = app.server; const mongoose = (await import("mongoose")).default;
   Object.defineProperty(mongoose.connection, "readyState", { get: () => 1 });
   const me = { _id: UID, id: UID, tokenVersion: 0, exam: "Other", language: "English", plan: { source: "planner", builtOn: "2999-01-01", days: [] }, save: async () => {} };
@@ -17,7 +18,7 @@ before(async () => {
   app.Deck.countDocuments = async () => decks.length;
   app.Deck.find = () => q([]);
   app.Deck.create = async d => { const deck = { ...d, _id: { getTimestamp: () => new Date() }, id: String(decks.length + 1).padStart(24, "0"), chapters: [], save: async () => {} }; decks.push(deck); return deck; };
-  app.Deck.findOne = async f => decks.find(d => d.id === String(f._id)) || null;
+  app.Deck.findOne = f => (f.fileHash ? q(null) : Promise.resolve(decks.find(d => d.id === String(f._id)) || null));
   app.Material.updateOne = async (f, u) => { materials = materials.filter(m => m.deck !== f.deck).concat({ deck: f.deck, ...structuredClone(u.$set) }); };
   app.Material.findOne = f => q(materials.find(m => m.deck === f.deck) || null);
   app.ChunkNote.find = f => q(f.hash.$in.filter(h => notes.has(h)).map(h => ({ hash: h, notes: notes.get(h) })));
@@ -87,7 +88,7 @@ test("model calls with stand-in agents: 20 text pages take three, 100 take five,
   assert.deepEqual(estimateCalls(textPages(100)), { reading: 0, groups: 3, total: 5 });
   summarised = []; let deck = await run("twenty.pdf", textPages(20));
   assert.equal(deck.status, "ready"); assert.equal(of("/summarise"), 1); assert.equal(of("/check"), 1); assert.equal(of("/digest"), 0);
-  assert.equal(summarised[0].check, false, "the check is shared, not made inside /summarise"); assert.equal(summarised[0].cards, 12);
+  assert.equal(summarised[0].check, false, "the check is shared, not made inside /summarise"); assert.equal(summarised[0].cards, LIMITS.cardsPerCall);
   summarised = []; deck = await run("hundred.pdf", textPages(100));
   assert.equal(deck.status, "ready"); assert.equal(of("/read-pages"), 0); assert.equal(of("/summarise"), 3); assert.equal(of("/check"), 1); assert.equal(of("/digest"), 0);
   assert.equal(calls.length - of("/jobs") - of("/extract"), 4, "three groups and one check; a syllabus adds one call for tags (five in all)");
@@ -164,4 +165,23 @@ test("above the call limit the learner chooses chapters, and only those are read
 test("a file over the size limit is refused before any job exists", async () => {
   const n = decks.length, r = await send("big.pdf", Buffer.alloc(60 * 1024 * 1024, 37));
   assert.equal(r.s, 413); assert.match(r.d.error, /larger than 50 MB/); assert.equal(decks.length, n);
+});
+
+test("group size and cards per call are settings, and the starting values keep a 300,000-character file within the call limit", () => {
+  assert.equal(DEFAULT_GROUP, 40_000); assert.equal(DEFAULT_CARDS, 8);
+  const pages = Array.from({ length: 180 }, (_, i) => ({ n: i + 1, text: "x".repeat(1670) + ` ${i}`, route: "local" })); // about the size of the measured dissertation
+  const was = LIMITS.groupChars; LIMITS.groupChars = DEFAULT_GROUP;
+  try { const need = estimateCalls(pages); assert.ok(groupChunks(chunkPages(pages)).every(g => g.text.length <= DEFAULT_GROUP)); assert.ok(need.groups > 3 && need.total <= LIMITS.calls, JSON.stringify(need)); }
+  finally { LIMITS.groupChars = was; }
+});
+
+test("reading only the pages that were not read costs the reading calls, the groups holding them and one check", () => {
+  const pages = textPages(40).map(p => ([4, 8, 30].includes(p.n) ? { n: p.n, text: "", route: "failed", why: "x" } : p));
+  const cost = gapCost(pages); assert.deepEqual(cost.pages, [4, 8, 30]); assert.equal(cost.reading, 1); assert.ok(cost.groups >= 1 && cost.groups <= 3); assert.equal(cost.total, 1 + cost.groups + 1);
+  assert.deepEqual(gapCost(textPages(5)), { pages: [], reading: 0, groups: 0, total: 0 });
+});
+test("the pages by method and the unreadable pages must add up to the file's total, or the code stops", () => {
+  const pages = [...textPages(5), { n: 6, text: "", route: "failed" }, { n: 7, text: "t", route: "ocr" }], a = accountOf(pages, 7, "page");
+  assert.equal(Object.values(a.routes).reduce((n, v) => n + v, 0) + a.left, a.total); assert.equal(a.covered, 6);
+  assert.throws(() => accountOf(pages, 6, "page"), /do not add up/); assert.throws(() => accountOf([...pages, { n: 8, text: "t", route: "mystery" }], 8, "page"), /do not add up/);
 });

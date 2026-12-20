@@ -8,7 +8,8 @@ export const LIMITS = {
   readBatch: 15,        // pages the model reads in one call
   chunkChars: 12_000,   // about 3,000 tokens
   chunksPerCall: 5,
-  groupChars: 120_000, // text for one call that writes the summary and questions together (the agents service reads at most 150,000)
+  groupChars: whole(process.env.GROUP_CHARS, 40_000),   // text for one call that writes the summary and questions together, about 10,000 tokens (the agents service reads at most 150,000)
+  cardsPerCall: Math.min(20, whole(process.env.CARDS_PER_CALL, 8)), // cards one call writes, with half as many questions; short answers finish before the time limit
 };
 export const tooLarge = () => `That file is larger than ${LIMITS.uploadMb} MB. Split it, or export it with smaller images, then upload it again.`;
 
@@ -146,6 +147,16 @@ export function accountOf(pages, total, unit, note) {
   if (left < 0 || sum + left !== total) throw new Error(`page count: ${JSON.stringify(routes)} and ${left} not chosen do not add up to ${total}`);
   const failed = pages.filter(p => p.route === "failed");
   return { unit, covered: sum - routes.failed, total, left, routes, reasons: failed.slice(0, 20).map(p => ({ n: p.n, why: String(p.why || "it could not be read").slice(0, 120) })), ...(note && { note: String(note).slice(0, 200) }) };
+}
+
+// What it costs to read again only the pages that were not read: the reading calls, the groups that hold those pages (their text changes, so
+// they are written again), and one second check. The groups are cut as they would be once the pages have text.
+export function gapCost(pages, unit = "page") {
+  const gaps = pages.filter(p => p.route === "failed" || p.route === "weak").map(p => p.n), stand = "x ".repeat(ASSUMED_PAGE_CHARS / 2);
+  if (!gaps.length) return { pages: [], reading: 0, groups: 0, total: 0 };
+  const filled = pages.map(p => (gaps.includes(p.n) && !p.text?.trim() ? { ...p, text: stand } : p));
+  const groups = groupChunks(chunkPages(filled, unit)).filter(g => gaps.some(n => n >= g.from && n <= g.to)).length, reading = Math.ceil(gaps.length / LIMITS.readBatch);
+  return { pages: gaps, reading, groups, total: reading + groups + (groups ? 1 : 0) };
 }
 
 // What the learner can choose from when a file is too long: its headings, or blocks of pages where it has none.

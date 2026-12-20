@@ -2,8 +2,11 @@
 // It spends real model calls (normally three: notes and questions, the second check, topic tags). The steps on screen are in docs/SMOKE.md.
 //   node scripts/dev.mjs            in one terminal
 //   node scripts/smoke_live.mjs     in another; API_URL defaults to http://localhost:4000
+//   node scripts/smoke_live.mjs --file a.pdf --file b.pdf   reads each real file and prints one table per file (spends real calls)
 // The account (qa-…@example.com) is deleted at the end, also when a step fails. No key, password or token is printed.
-import { randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto"; import { readFile } from "node:fs/promises"; import { basename } from "node:path";
+const FILES = process.argv.flatMap((a, i, all) => (a === "--file" && all[i + 1] ? [all[i + 1]] : [])), FILE_WAIT_S = 3600, written = []; // written: every line printed, to check at the end that no key is in it
+const log = console.log; console.log = (...a) => { const line = a.join(" "); written.push(line); log(line); };
 const BASE = (process.env.API_URL || "http://localhost:4000") + "/api", WAIT_S = 300;
 const TEXT = `Process scheduling in an operating system
 
@@ -37,11 +40,36 @@ async function api(path, { method = "GET", json, form } = {}) {
   if (!r.ok) throw new Error(`${method} ${path} answered ${r.status}: ${d?.error || "no reason given"}`);
   return d;
 }
+const at = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.ceil(p * s.length) - 1)] : null; };
+const fmtS = v => (v === null ? "n/a" : v.toFixed(1) + " s");
+// One real file: upload it, wait for the end state, and print what it took.
+async function oneFile(path) {
+  const name = basename(path), form = new FormData(); form.append("file", new Blob([await readFile(path)]), name);
+  const began = Date.now(), seconds = () => (Date.now() - began) / 1000, { id, duplicate } = await api("/upload", { method: "POST", form });
+  if (duplicate) { console.log(`${name}: recognised as a file added before; no calls were made.`); return; }
+  let deck, last = ""; do { await new Promise(r => setTimeout(r, 5000)); deck = (await api("/decks")).find(d => d._id === id);
+    const line = `${deck?.status}${deck?.now?.group ? `, group ${deck.now.group} of ${deck.now.groups}` : ""}${deck?.now?.page ? `, page ${deck.now.page}` : ""}`; if (line !== last && deck?.status === "stored") { last = line; console.log(`  ${seconds().toFixed(0)} s: ${line}`); }
+  } while (deck?.status === "stored" && seconds() < FILE_WAIT_S);
+  const total = seconds(), rows = await api(`/decks/${id}/calls`), tries = rows.flatMap(r => (r.attempts?.length ? r.attempts : [{ outcome: String(r.status || (r.ok ? 200 : "error")), model: r.model, seconds: r.ms / 1000 }]));
+  const models = [...new Set(tries.map(t => t.model || "unknown"))], retries = {}; for (const t of tries) if (t.outcome !== "200") retries[t.outcome] = (retries[t.outcome] || 0) + 1;
+  const done = Object.fromEntries(models.map(m => [m, rows.filter(r => r.ok && (r.model || "unknown") === m).length])), times = tries.map(t => t.seconds).filter(Number.isFinite), c = deck?.coverage, p = deck?.progress;
+  const state = deck?.status === "ready" ? ((c?.routes?.failed || 0) > 0 || (p && p.done < p.of) ? "Ready with gaps" : c?.covered === 0 ? "Needs attention (nothing read)" : "Ready") : deck?.status === "failed" ? `Needs attention: ${deck.failure?.error || "no reason recorded"}` : deck?.status === "paused" ? `Paused until ${deck.pausedUntil}` : `not finished after ${FILE_WAIT_S} s (${deck?.status})`;
+  console.log(`\n${name}\n${"-".repeat(name.length)}`);
+  console.log(`units by method   ${c ? `${c.total} ${c.unit}s: ${Object.entries(c.routes || {}).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ")}${c.left ? `, ${c.left} not chosen` : ""}` : "not reported"}`);
+  console.log(`groups            ${p ? `${p.done} of ${p.of} written` : "not reported"}`);
+  console.log(`calls per model   ${models.map(m => `${m}: ${tries.filter(t => (t.model || "unknown") === m).length} tried, ${done[m]} completed`).join("; ") || "none recorded"}`);
+  console.log(`retries by status ${Object.entries(retries).map(([k, v]) => `${k}: ${v}`).join(", ") || "none"}`);
+  console.log(`call time         p50 ${fmtS(at(times, 0.5))}, p95 ${fmtS(at(times, 0.95))} (${times.length} attempts)`);
+  console.log(`cards kept        ${deck?.cards?.length ?? "not reported"}`);
+  console.log(`end state         ${state}\ntotal time        ${total.toFixed(0)} s`);
+  say(deck?.status === "ready", `${name} finished`, state);
+}
 async function main() {
   token = (await api("/auth/register", { method: "POST", json: { email, password, name: "QA Smoke" } })).token;
   await api("/me", { method: "PATCH", json: { exam: "GATE", language: "English", timezone: "Asia/Kolkata", examDate: new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10) } });
   say(true, "test account created", "GATE, exam in 60 days");
 
+  if (FILES.length) { for (const f of FILES) await oneFile(f).catch(e => say(false, `${basename(f)}`, e.message)); return; }
   const form = new FormData(); form.append("file", new Blob([TEXT], { type: "text/plain" }), "process-scheduling.txt");
   const began = Date.now(), seconds = () => ((Date.now() - began) / 1000).toFixed(1), { id } = await api("/upload", { method: "POST", form });
   say(true, "file uploaded", `${TEXT.length} characters`);
@@ -66,5 +94,6 @@ try { await main(); }
 catch (e) { say(false, "run", e.cause ? `no answer from ${BASE}: is node scripts/dev.mjs running?` : e.message); }
 finally {
   if (token) await api("/me", { method: "DELETE", json: { password } }).then(() => say(true, "test account deleted"), e => say(false, "test account deleted", `${e.message}; delete ${email} by hand`));
+  const keys = written.join("\n").split("AIza").length - 1; console.log(`Key check: "AIza" appears ${keys} times in this log.`); if (keys) failed++;
   process.exit(failed ? 1 : 0);
 }
