@@ -344,12 +344,19 @@ test("a member of a study room without a name is shown as Student, never as an e
 });
 
 test("the exam date must be a real day in a sensible range", async () => {
-  const { t } = sessionFor(); reset(); const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const { t } = sessionFor({ timezone: "Asia/Kolkata" }); reset(); const day = n => new Date(Date.now() + n * 864e5).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }); // the learner's today, not UTC
   for (const v of ["+010000-01-01", "2027", "Jan 5 2027 10:00 PST", "2027-02-30", "2027-1-5", " " + day(30), day(30) + "T00:00:00Z", "２０２７-01-05", "9999-12-31", day(2200), 20270105, true, ["2027-01-05"]])
     assert.equal((await call("PATCH", "/api/me", { token: t, json: { examDate: v } })).status, 400, JSON.stringify(v));
   assert.equal(seen("User.findByIdAndUpdate").length, 0);
   const ok = await call("PATCH", "/api/me", { token: t, json: { examDate: day(30) } }); assert.equal(ok.status, 200); assert.equal(seen("User.findByIdAndUpdate")[0].args[1].examDate.toISOString().slice(0, 10), day(30));
   assert.equal((await call("PATCH", "/api/me", { token: t, json: { examDate: day(0) } })).status, 200, "today is allowed");
+});
+
+test("the exam date rule follows the learner's calendar day at a fixed instant", async t0 => {
+  const { t } = sessionFor({ timezone: "Asia/Kolkata" }); reset(); t0.mock.method(Date, "now", () => Date.parse("2026-12-20T18:37:00Z")); // 00:07 on 21 December in India, still 20 December in UTC
+  assert.equal((await call("PATCH", "/api/me", { token: t, json: { examDate: "2026-12-21" } })).status, 200, "the learner's today is accepted");
+  const yesterday = await call("PATCH", "/api/me", { token: t, json: { examDate: "2026-12-20" } }); assert.equal(yesterday.status, 400, "yesterday is refused");
+  assert.match(yesterday.body.error, /today or later/);
 });
 
 test("changing the exam date rebuilds a plan that was made for the old one", async () => {
