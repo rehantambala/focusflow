@@ -20,6 +20,7 @@ export const modeOf = s => (s.within ? "within" : s.at ? "at" : "exam");
 
 // The shortfall is always stated, including when it is nothing.
 export function verdict(f) {
+  if (!f.topics) return t("There are no topics to plan yet. Add material or choose a syllabus.");
   return f.shortfallHours > 0
     ? t("There is not enough time for every topic. You are {hours} short, and {left} of {topics} topics are left out.", { hours: tn(f.shortfallHours, "{n} hour", "{n} hours"), left: f.deferred.length, topics: f.topics })
     : t("Everything fits: all {topics} topics have time in the plan.", { topics: f.topics });

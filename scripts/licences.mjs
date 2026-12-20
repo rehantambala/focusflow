@@ -8,7 +8,7 @@ const USE = {
   "@fontsource-variable/archivo": "Display type", "@fontsource/barlow-condensed": "Condensed labels", "@fontsource/noto-sans-devanagari": "Hindi text", "@fontsource/noto-sans-telugu": "Telugu text",
   "@fontsource/source-sans-3": "Body text", katex: "Formulas", react: "Interface", "react-dom": "Interface", "react-markdown": "Summaries and notes", "rehype-katex": "Formulas in Markdown",
   "rehype-sanitize": "Removes unsafe HTML from model text", "remark-math": "Formulas in Markdown", "socket.io-client": "Study rooms, upload progress", gsap: "Landing page motion: ScrollTrigger and SplitText",
-  lenis: "Smooth scroll on the landing page only", "@eslint/js": "Lint (development)", "@vitejs/plugin-react": "Build (development)", "axe-core": "Accessibility checks (development)", eslint: "Lint (development)",
+  "@eslint/js": "Lint (development)", "@vitejs/plugin-react": "Build (development)", "axe-core": "Accessibility checks (development)", eslint: "Lint (development)",
   "eslint-plugin-react": "Lint (development)", "eslint-plugin-react-hooks": "Lint (development)", globals: "Lint (development)", sharp: "Portrait processing (development)", vite: "Build (development)",
   "@aws-sdk/client-s3": "File storage on S3", bcryptjs: "Password hashes", cors: "Cross-origin rules", dotenv: "Settings from .env", express: "HTTP API", "express-async-errors": "Errors in async routes",
   "express-rate-limit": "Rate limits", "google-auth-library": "Google sign-in", helmet: "Security headers", jsonwebtoken: "Sign-in tokens", mongoose: "MongoDB", multer: "Uploads", "socket.io": "Study rooms, upload progress",

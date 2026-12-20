@@ -64,7 +64,7 @@ export const letter = n => String.fromCharCode(65 + n);
 export function confidenceLine(c) {
   const parts = [t("In the last {days} days you stated how sure you were on {v1} of {answers}.", { days: c.days, v1: tn(c.stated, "{n} answer", "{n} answers"), answers: c.answers }),
     c.certainMisses ? tn(c.certainMisses, "{n} answer you marked “Certain” was incorrect.", "{n} answers you marked “Certain” were incorrect.") : t("None of the answers you marked “Certain” was incorrect.")];
-  if (c.sureMisses > c.certainMisses) parts.push(t("Counting “Fairly sure” as well, {sureMisses} were incorrect.", { sureMisses: c.sureMisses }));
+  if (c.sureMisses > c.certainMisses) parts.push(tn(c.sureMisses, "Counting “Fairly sure” as well, {n} answer was incorrect.", "Counting “Fairly sure” as well, {n} answers were incorrect."));
   return parts.join(" ");
 }
 
@@ -89,6 +89,32 @@ export const elapsedSince = (began, now = Date.now()) => Math.max(0, (now - bega
 /* ---------- Uploads ---------- */
 export const UPLOAD = { mb: 50, pages: 300, accept: ".pdf,.docx,.pptx,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg" };
 export const tooBig = file => (file && file.size > UPLOAD.mb * 1048576 ? t("That file is larger than {mb} MB. Split it, or export it with smaller images, then choose it again.", { mb: UPLOAD.mb }) : "");
+// The one state of a file: working, choose, paused, attention (it failed, or nothing could be read), gaps (made, but some pages were not read) or ready.
+export function deckState(d) {
+  const c = d.coverage, gaps = (c?.routes?.failed || 0) > 0 || (d.progress && d.progress.done < d.progress.of);
+  if (d.status === "paused") return "paused";
+  if (d.status === "failed") return "attention";
+  if (d.status === "choose" || d.status === "confirm") return "choose";
+  if (d.status !== "ready") return "working";
+  if ((c && c.total > 0 && c.covered === 0) || (!d.cards?.length && !d.mcqs?.length)) return "attention";
+  return gaps ? "gaps" : "ready";
+}
+export const STATE_FLAG = { ready: "Ready", gaps: "Ready with gaps", attention: "Needs attention", paused: "Paused", choose: "Choose chapters", working: "Processing" };
+export const NOTHING_READ = "No page could be read, so nothing was made from this file. Check that it is not damaged or protected, then add it again.";
+const spell = s => (s >= 60 ? t("{m} min {s} s", { m: Math.floor(s / 60), s: s % 60 }) : t("{s} s", { s }));
+// The line of a file that is being worked on. It changes every ten seconds, so a long wait does not look like a stop.
+export function workingLine(d, now = Date.now()) {
+  const from = d.startedAt ? +new Date(d.startedAt) : 0, time = spell(from ? Math.max(0, Math.floor((now - from) / 10_000)) * 10 : d.now?.seconds ?? 0);
+  return d.now?.group ? t("Writing group {group} of {groups}. Working for {time}.", { group: d.now.group, groups: d.now.groups, time }) : t("Working for {time}.", { time });
+}
+// A paused file: when it will be tried again, in the learner's time zone.
+export function nextTryLine(at, zone, now = Date.now()) {
+  if (!at) return ""; const z = zone || "Asia/Kolkata", day = o => new Intl.DateTimeFormat(o.month === "long" ? locale() : "en-GB", { timeZone: z, ...o }).format(new Date(at));
+  const same = day({ year: "numeric", month: "2-digit", day: "2-digit" }) === new Intl.DateTimeFormat("en-GB", { timeZone: z, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now));
+  return t(same ? "The next try is at {time} today." : "The next try is at {time} on {date}.", { time: day({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), date: day({ day: "numeric", month: "long" }) });
+}
+export const gapsLine = g => (g?.pages?.length ? t("Pages not read: {pages}.", { pages: g.pages.length > 30 ? `${g.pages.slice(0, 30).join(", ")} …` : g.pages.join(", ") }) : "");
+export const gapCostLine = g => t("Reading these again needs about {calls} model calls. Nothing is sent until you confirm.", { calls: g.total });
 export const readingLine = e => (e?.page ? t("Reading page {page} of {of}.", { page: e.page, of: e.of }) : "");
 // What was read of one upload. Older uploads recorded characters; files now record pages.
 // A paused upload: why, and when it will be read again, in the learner's own time zone.

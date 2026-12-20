@@ -38,7 +38,7 @@ assert.equal(mark(0, true), 0); assert.equal(mark(0, false), 0); assert.equal(ma
 assert.deepEqual(byTopic([{ topic: "T", level: 0, right: false }]), [{ topic: "T", correct: 0, total: 1, confidentWrong: 0 }]);
 
 // The confidence line states only the figures it is given.
-assert.equal(confidenceLine({ days: 7, answers: 12, stated: 10, certainMisses: 2, sureMisses: 5 }), "In the last 7 days you stated how sure you were on 10 answers of 12. 2 answers you marked “Certain” were incorrect. Counting “Fairly sure” as well, 5 were incorrect.");
+assert.equal(confidenceLine({ days: 7, answers: 12, stated: 10, certainMisses: 2, sureMisses: 5 }), "In the last 7 days you stated how sure you were on 10 answers of 12. 2 answers you marked “Certain” were incorrect. Counting “Fairly sure” as well, 5 answers were incorrect.");
 assert.equal(confidenceLine({ days: 7, answers: 1, stated: 1, certainMisses: 1, sureMisses: 1 }), "In the last 7 days you stated how sure you were on 1 answer of 1. 1 answer you marked “Certain” was incorrect.");
 assert.equal(confidenceLine({ days: 7, answers: 3, stated: 3, certainMisses: 0, sureMisses: 0 }), "In the last 7 days you stated how sure you were on 3 answers of 3. None of the answers you marked “Certain” was incorrect.");
 
@@ -80,3 +80,20 @@ const broken = { done: 1, of: 3, failed: [{ group: 2, from: 41, to: 80, error: "
 assert.equal(progressLine(broken), "1 of 3 groups done. Try again writes only the remaining groups."); assert.deepEqual(groupLines(broken, "page"), ["Group 2, pages 41 to 80: The model took too long to answer.", "Group 3, pages 81 to 100: The model was not available."]);
 assert.equal(groupLines(broken, "slide")[0], "Group 2: The model took too long to answer."); assert.deepEqual(groupLines({ done: 3, of: 3 }, "page"), []);
 assert.equal(progressLine({ done: 3, of: 3 }), ""); assert.equal(progressLine(undefined), "");
+
+// The state of a file, its progress line and its next try. READY is never shown beside nothing read.
+import { deckState, workingLine, nextTryLine, gapsLine, gapCostLine } from "./session.js";
+const made = { status: "ready", cards: [{}], mcqs: [{}], coverage: { total: 10, covered: 10, routes: { local: 10, failed: 0 } } };
+assert.equal(deckState(made), "ready");
+assert.equal(deckState({ ...made, coverage: { total: 10, covered: 8, routes: { local: 8, failed: 2 } } }), "gaps");
+assert.equal(deckState({ ...made, progress: { done: 1, of: 3 } }), "gaps");
+assert.equal(deckState({ ...made, coverage: { total: 10, covered: 0, routes: { failed: 10 } } }), "attention"); // never Ready beside "Read 0 of 10"
+assert.equal(deckState({ ...made, cards: [], mcqs: [] }), "attention");
+assert.deepEqual(["failed", "paused", "choose", "confirm", "stored"].map(status => deckState({ status })), ["attention", "paused", "choose", "choose", "working"]);
+const began = Date.parse("2026-12-20T10:00:00Z");
+assert.equal(workingLine({ startedAt: began }, began + 5_000), "Working for 0 s."); assert.equal(workingLine({ startedAt: began }, began + 25_000), "Working for 20 s.");
+assert.notEqual(workingLine({ startedAt: began }, began + 20_000), workingLine({ startedAt: began }, began + 40_000)); // different within 20 seconds of each other
+assert.equal(workingLine({ startedAt: began, now: { group: 3, groups: 9 } }, began + 95_000), "Writing group 3 of 9. Working for 1 min 30 s.");
+assert.equal(nextTryLine("2026-12-20T13:30:00Z", "Asia/Kolkata", Date.parse("2026-12-20T05:00:00Z")), "The next try is at 19:00 today."); assert.equal(nextTryLine(null), "");
+assert.equal(gapsLine({ pages: [4, 8, 11] }), "Pages not read: 4, 8, 11."); assert.equal(gapsLine({ pages: [] }), "");
+assert.equal(gapCostLine({ total: 3 }), "Reading these again needs about 3 model calls. Nothing is sent until you confirm.");
