@@ -1,7 +1,9 @@
 """Retries for Gemini calls, shared by both agent frameworks.
 
-429, 500, 503 and 504 are retried with exponential backoff and jitter, at most three retries (four attempts), waiting at least as long as Retry-After asks.
-When the attempts are spent, or the job has no time left to wait, one attempt is made on the fallback model. Every other error is raised at once.
+429, 500, 503 and 504 mean that the model is busy. The same model is asked again after growing waits with jitter (about 4, 12 and 30 seconds), at most three
+times, waiting at least as long as Retry-After asks and never more than 60 seconds in all. Then one attempt is made on the fallback model, for which the job keeps
+the time of a whole call. A call that times out is not repeated at the same size: the job ends, and the API sends the text again in halves.
+Every other error is raised at once.
 Gemini's quotas are per model. A 429 that names a per-day quota is not retried on that model: the rest of the work moves to the fallback model,
 which then has the attempts to itself, and the spent model is not asked again before midnight Pacific time, by this job or a later one.
 Only when both are spent is the job stopped for the day. A job that has failed is over: a framework that asks again gets the same error, not another call.
@@ -10,7 +12,7 @@ Each job records which limit stopped it, if any: "gemini-day" (the daily quotas 
 Settings (environment):
   FOCUSFLOW_FALLBACK_MODEL   default gemini-3.8-flash (or gemini-3.5-flash-lite when FOCUSFLOW_MODEL is gemini-3.8-flash)
   FOCUSFLOW_MAX_ATTEMPTS     attempts on the main model, 1 to 4 (default 4)
-  GEMINI_RETRY_BASE_MS       the first wait (default 1000); the tests make it small
+  GEMINI_RETRY_BASE_MS       the first wait (default 4000); the tests make it small
   AGENTS_LIVE_CALL_LIMIT     the most completed model calls this process will make (unset: no limit)
   AGENTS_LIVE_ATTEMPT_LIMIT  the most calls it will try, failures included (default 20 when the limit above is set)
 """
@@ -22,8 +24,9 @@ from google.genai import errors
 
 RETRY_CODES = frozenset({429, 500, 503, 504})
 ATTEMPT_LIMIT = 4    # the first attempt and three retries
-MAX_WAIT = 20.0      # the longest backoff between two attempts, in seconds (Retry-After may ask for longer)
-RESERVE = 20.0       # seconds of the job kept back for the fallback attempt
+GROWTH = (1, 3, 7.5)  # the waits before the second, third and fourth attempt, as multiples of the first
+TOTAL_WAIT = 60.0    # the most seconds one job waits for a busy model, in all
+RESERVE = 20.0       # seconds of the job kept back for the fallback attempt, where the job does not say how long one call may take
 PRIMARY, SECOND = "gemini-3.5-flash-lite", "gemini-3.8-flash"     # the defaults
 
 
@@ -112,8 +115,9 @@ def outcome_of(e: BaseException | None) -> str:
 class Job:
     """What one request to this service has cost so far, and whether it is waiting to try again."""
 
-    def __init__(self, seconds: float | None = None):
+    def __init__(self, seconds: float | None = None, call: float | None = None):
         self.deadline = time.monotonic() + seconds if seconds else None
+        self.call, self.waited = call, 0.0       # the longest one call may take, and the seconds spent waiting for a busy model so far
         self.calls, self.retries, self.fallback, self.model = 0, 0, False, None
         self.attempt, self.stopped = 0, False    # attempt: the number being waited for or made again, 0 on a first try
         self.page, self.of = 0, 0                # pages read so far, while a file is being read
@@ -170,8 +174,8 @@ def retry_after(e: errors.APIError) -> float:
 
 
 def backoff(failed_attempts: int) -> float:
-    top = min(MAX_WAIT, max(1, _number("GEMINI_RETRY_BASE_MS", 1000)) / 1000 * 2 ** (failed_attempts - 1))
-    return top / 2 + random.random() * top / 2
+    top = max(1, _number("GEMINI_RETRY_BASE_MS", 4000)) / 1000 * GROWTH[min(failed_attempts, len(GROWTH)) - 1]
+    return top * (0.75 + random.random() / 4)
 
 
 DAILY = re.compile(r"per ?day|perday|daily", re.I)
@@ -221,14 +225,14 @@ def _after_failure(e: errors.APIError, n: int, asked: str, model: str, job: Job,
     if e.code == 429 and wait_asked:
         hold(wait_asked)              # the whole queue waits, not only this request
     wait = max(backoff(n), wait_asked)
-    late = job.deadline is not None and time.monotonic() + wait + RESERVE > job.deadline
+    late = job.waited + wait > TOTAL_WAIT or (job.deadline is not None and time.monotonic() + wait + (job.call or RESERVE) > job.deadline)
     if n >= max_attempts() or late:
         if asked == other or spent(other):
             raise e
         job.retries, job.attempt, job.fallback = job.retries + 1, n + 1, True
         print(f"Gemini {e.code} on {asked}: trying {other} once", file=sys.stderr)
         return 0.0, other, n, True
-    job.retries, job.attempt = job.retries + 1, n + 1
+    job.retries, job.attempt, job.waited = job.retries + 1, n + 1, job.waited + wait
     print(f"Gemini {e.code} on {asked}: attempt {n + 1} of {max_attempts()} in {wait:.1f} s", file=sys.stderr)
     return wait, asked, n, False
 

@@ -123,6 +123,10 @@ print(json.dumps({"status": res.status_code, "body": res.text, "free": service.Q
 import gemini
 print(json.dumps([gemini.http_options().timeout, gemini.timeout_ms()]))""")
         self.assertEqual(r, [7000, 7000])
+        r = run({"GEMINI_TIMEOUT_MS": ""}, """
+import gemini
+print(json.dumps([gemini.call_seconds(n) for n in (0, 60000, 120000, 150000)] + [gemini.http_options(gemini.call_seconds(60000)).timeout]))""")
+        self.assertEqual(r, [45, 99, 150, 150, 99000])      # grows with the text, at most 150 seconds
         r = run({"GEMINI_TIMEOUT_MS": "nonsense", "GEMINI_VERTEX_EXPRESS": "true"}, """
 import gemini
 o = gemini.http_options(); print(json.dumps([o.timeout, o.api_version]))""")

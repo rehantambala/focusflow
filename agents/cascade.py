@@ -118,9 +118,10 @@ def read_page(pdf, path: str, i: int, language: str = "English", every: bool = F
         s = signals(page, text)
         conf = text_confidence(s)
         out = {"n": i + 1, "text": text, "route": "local", "confidence": conf, "signals": s}
-        if every:
-            out.update(route="weak", why="every page read by the model, as asked")
-        elif conf >= _float("TEXT_MIN", 0.35):
+        if not text and next(iter(page.get_objects(max_depth=2)), None) is None:
+            textpage.close()
+            return {**out, "confidence": 1.0, "blank": True}      # nothing is drawn on it, so there is nothing to read
+        if conf >= _float("TEXT_MIN", 0.35):
             if engine() == "deep" and layoutish(page, textpage, text, s):
                 md = layout(path, i + 1)
                 if len(md) >= 0.8 * len(text):        # the layout engine lost nothing the text layer had
@@ -133,6 +134,8 @@ def read_page(pdf, path: str, i: int, language: str = "English", every: bool = F
                 out.update(text=got.strip(), route="ocr", confidence=oconf)
             else:
                 out.update(route="weak", why="low confidence after the text layer" + ("" if language == "Hindi" else " and local OCR"))
+        if every and out["route"] != "weak":      # read here first: if the model cannot read the page, this reading stands
+            out.update(held=out["route"], route="weak", why="to be read by the model, as asked")
         textpage.close()
         return out
     finally:

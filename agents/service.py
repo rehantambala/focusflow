@@ -104,8 +104,14 @@ def allowed(x_agents_token: str | None = Header(default=None)):
 
 RUNNING: dict[str, retry.Job] = {}   # the API chooses the id, then asks GET /jobs/{id} while it waits
 
-def start(job_id: str | None) -> retry.Job:
-    job = retry.Job(JOB_SECONDS)
+OVERHEAD = 90.0   # seconds a job may spend beside its one long call: at most 60 waiting for a busy model, and the attempts it refused
+
+def seconds_for(call: float | None) -> float:
+    return call + OVERHEAD if call and not os.getenv("AGENTS_JOB_TIMEOUT") else JOB_SECONDS
+
+def start(job_id: str | None, call: float | None = None) -> retry.Job:
+    """call: the longest one call may take, where that depends on the size of the text. The job then has that and OVERHEAD, unless AGENTS_JOB_TIMEOUT is set."""
+    job = retry.Job(seconds_for(call), call)
     if job_id and re.fullmatch(r"[A-Za-z0-9-]{8,64}", job_id):
         RUNNING[job_id] = job
     return job
@@ -129,7 +135,7 @@ def failed(what: str, e: Exception, job: retry.Job):
 
 def too_slow(what: str, job: retry.Job):
     job.stop()
-    print(f"{what} took longer than {JOB_SECONDS:g} seconds and were stopped", file=sys.stderr)
+    print(f"{what} took longer than {seconds_for(job.call):g} seconds and were stopped", file=sys.stderr)
     return HTTPException(504, f"{what} took too long. Try again in a minute.", headers=cost(job))
 
 class Material(BaseModel):
@@ -220,9 +226,9 @@ async def second_check(out: dict, job: retry.Job) -> dict:
 @app.post("/summarise", dependencies=[Depends(allowed)])
 async def summarise(m: Material, response: Response, x_job_id: str | None = Header(default=None)):
     async with QUEUE.slot(x_job_id):
-        job = start(x_job_id)
+        job = start(x_job_id, gemini.call_seconds(len(m.text)))
         try:
-            out = await asyncio.wait_for(asyncio.to_thread(crew_run, m, job), JOB_SECONDS)
+            out = await asyncio.wait_for(asyncio.to_thread(crew_run, m, job), seconds_for(job.call))
             if m.check:
                 out = await asyncio.wait_for(second_check(out, job), JOB_SECONDS)
             response.headers.update(cost(job))

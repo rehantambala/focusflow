@@ -30,8 +30,14 @@ def timeout_ms() -> int:
         return 90000
 
 
-def http_options() -> types.HttpOptions:
-    t = timeout_ms()
+def call_seconds(chars: int) -> float:
+    """How long one call that writes notes from this much text may take: 45 seconds and 0.9 for each 1,000 characters, at most 150.
+    GEMINI_TIMEOUT_MS, where it is set, is the limit for every call instead."""
+    return timeout_ms() / 1000 if os.getenv("GEMINI_TIMEOUT_MS") else min(150.0, 45 + 0.9 * chars / 1000)
+
+
+def http_options(seconds: float | None = None) -> types.HttpOptions:
+    t = int(seconds * 1000) if seconds else timeout_ms()
     if BASE():
         return types.HttpOptions(base_url=BASE(), timeout=t)
     return types.HttpOptions(api_version="v1", timeout=t) if EXPRESS() else types.HttpOptions(timeout=t)
@@ -53,7 +59,7 @@ def limited(config, max_tokens=None, schema=None):
 def crew_llm(job=None, max_tokens=None, schema=None):
     """The CrewAI model object. CrewAI has no hook for retries, so the one SDK call it makes is wrapped on this object's own client."""
     from crewai import LLM
-    llm = LLM(model=f"gemini/{MODEL}", api_key=KEY() or None, use_vertexai=EXPRESS() and not BASE(), client_params={"http_options": http_options()})
+    llm = LLM(model=f"gemini/{MODEL}", api_key=KEY() or None, use_vertexai=EXPRESS() and not BASE(), client_params={"http_options": http_options(job.call if job else None)})
     models = llm._get_sync_client().models
     send = models.generate_content
     models.generate_content = lambda *, model, config=None, **kw: retry.run(lambda m: send(model=m, config=limited(config, max_tokens, schema), **kw), model, job)

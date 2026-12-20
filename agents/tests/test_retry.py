@@ -192,10 +192,36 @@ class Policy(unittest.TestCase):
         self.assertEqual([a["outcome"] for a in job.attempts], ["timeout"])
 
     def test_the_backoff_grows_and_varies(self):
-        with mock.patch.dict(os.environ, {"GEMINI_RETRY_BASE_MS": "1000"}):
-            for n, top in ((1, 1), (2, 2), (3, 4), (8, retry.MAX_WAIT)):
+        with mock.patch.dict(os.environ, {"GEMINI_RETRY_BASE_MS": ""}):
+            for n, top in ((1, 4), (2, 12), (3, 30)):
                 seen = {retry.backoff(n) for _ in range(50)}
-                self.assertTrue(all(top / 2 <= w <= top for w in seen) and len(seen) > 1, n)
+                self.assertTrue(all(top * .75 <= w <= top for w in seen) and len(seen) > 1, n)
+
+    def test_a_busy_model_is_waited_for_at_most_a_minute_then_the_fallback_has_a_whole_call(self):
+        for code in (503, 429):
+            waits, clock = [], [1000.0]
+            def sleep(w):
+                waits.extend([w] if w else []); clock[0] += w
+            def send(model):
+                clock[0] += 4                                          # as recorded: a 503 after 4 seconds
+                return replies.pop(0)(model)
+            def refuse(model): raise error(code)
+            replies = [refuse] * 4 + [lambda model: (model, left())]
+            job = None
+            with mock.patch.dict(os.environ, {"GEMINI_RETRY_BASE_MS": ""}), mock.patch.object(retry.time, "sleep", sleep), mock.patch.object(retry.time, "monotonic", lambda: clock[0]):
+                job = retry.Job(150 + 90, 150); left = lambda: job.deadline - clock[0] + 4
+                model, seconds = retry.run(send, "main", job)
+            self.assertEqual((model, len(waits)), (SPARE, 3), code); self.assertEqual(waits, sorted(waits))
+            self.assertTrue(30 <= sum(waits) <= 60, waits); self.assertGreaterEqual(seconds, 150)
+
+    def test_a_timeout_is_not_repeated_at_the_same_size(self):
+        class ReadTimeout(Exception): pass
+        ReadTimeout.__name__ = "TimeoutException"
+        asked, job = [], retry.Job(240, 150)
+        def send(model): asked.append(model); raise ReadTimeout()
+        for _ in range(3):
+            self.assertRaises(ReadTimeout, retry.run, send, "main", job)
+        self.assertEqual((asked, job.attempts[0]["outcome"]), (["main"], "timeout"))
 
     def test_status_shows_the_attempt_being_waited_for(self):
         job, seen = retry.Job(), []
@@ -333,13 +359,12 @@ class BothFrameworks(unittest.TestCase):
         self.assertEqual(len(FakeGemini.paths), 5)
 
     def test_an_80_second_answer_is_used_and_a_120_second_one_is_a_timeout_of_its_own(self):
-        """Times are a fortieth of the real ones: the limit for one call is 90 seconds, here 2.25."""
+        """Times are a fortieth of the real ones: the limit for this call is taken as 90 seconds, here 2.25."""
         import gemini, service
         from fastapi.testclient import TestClient
         good = json.dumps({"summary": "s", "outline": [{"heading": "h", "points": ["p"]}], "cards": [{"topic": "T", "q": "q?", "a": "a"}], "mcqs": []})
-        self.assertEqual(gemini.timeout_ms(), 90000)
         got = []
-        with mock.patch.object(service, "TOKEN", lambda: ""), mock.patch.object(gemini, "timeout_ms", lambda: 2250):
+        with mock.patch.object(service, "TOKEN", lambda: ""), mock.patch.object(gemini, "call_seconds", lambda chars: 2.25):
             for seconds in (80, 120, 1):
                 FakeGemini.delays, FakeGemini.answers = [seconds / 40], [good]
                 r = TestClient(service.app).post("/summarise", json={"text": "x" * 300, "check": False})
