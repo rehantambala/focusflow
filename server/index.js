@@ -19,7 +19,6 @@ if (prod && AGENTS_TOKEN && AGENTS_TOKEN.length < 16) { console.error("AGENTS_TO
 if (prod && process.env.JWT_SECRET && process.env.JWT_SECRET.length < 32) { console.error("JWT_SECRET is too short: use at least 32 characters (a random string of 48 or more is better)."); process.exit(1); }
 const SECRET = process.env.JWT_SECRET || (prod ? (console.error("JWT_SECRET is required in production."), process.exit(1))
   : (console.warn("JWT_SECRET is not set: using a temporary secret, so sign-ins end when the server restarts."), crypto.randomBytes(32).toString("hex")));
-if (prod && !TEST) { const bad = productionProblems(process.env); if (bad.length) { console.error("Production start-up refused:\n - " + bad.join("\n - ")); process.exit(1); } }
 // Production: only the origins listed in CORS_ORIGIN (none by default, so the browser app must be served from this same address). Development: this machine only.
 const ORIGIN = process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(",").map(x => x.trim()).filter(Boolean) : prod ? false : [/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 if (prod && !process.env.CORS_ORIGIN) console.warn("CORS_ORIGIN is not set: browsers on other origins are refused. This is right when this server also serves the client.");
@@ -998,6 +997,7 @@ async function housekeeping() {
 
 export { app, server, io, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, requeueRunning, removeDeck, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
 if (!TEST) {
+  if (prod) { const bad = productionProblems(process.env); if (bad.length) { console.error("Production start-up refused:\n - " + bad.join("\n - ")); process.exit(1); } }
   server.listen(PORT, () => console.log("API on " + PORT));
   for (;;) {
     try { await mongoose.connect(MONGO_URL, { serverSelectionTimeoutMS: 5000 }); console.log("MongoDB connected"); break; }
