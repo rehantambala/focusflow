@@ -112,10 +112,10 @@ test("a group that fails leaves the finished groups shown, and trying again writ
 test("in a 300-page file every group finishes or fails with its own reason, and the file is never lost", async t => {
   otherPerson(t);
   const pages = textPages(300).map(p => ({ ...p, text: p.text + " Long file." })), firsts = groupChunks(chunkPages(pages)).map(g => g.from); assert.equal(firsts.length, 7);
-  summarised = []; outcomes = { [firsts[0]]: "timeout", [firsts[2]]: "429", [firsts[4]]: "503", [firsts[5]]: "no connection" }; // the first group fails too
+  summarised = []; outcomes = { [firsts[0]]: "503", [firsts[2]]: "429", [firsts[4]]: "503", [firsts[5]]: "no connection" }; // the first group fails too
   const deck = await run("three-hundred.pdf", pages);
   assert.equal(deck.status, "ready"); assert.equal(of("/summarise"), 7, "every group was tried"); assert.equal(deck.progress.done, 3); assert.equal(deck.cards.length, 3);
-  assert.deepEqual(deck.progress.failed.map(f => [f.group, f.from, f.error]), [[1, firsts[0], "The model took too long to answer."], [3, firsts[2], "The model refused the request for now."], [5, firsts[4], "The model was not available."], [6, firsts[5], "The study agents could not be reached."]]);
+  assert.deepEqual(deck.progress.failed.map(f => [f.group, f.from, f.error]), [[1, firsts[0], "The model was not available."], [3, firsts[2], "The model refused the request for now."], [5, firsts[4], "The model was not available."], [6, firsts[5], "The study agents could not be reached."]]);
   const again = async () => { calls = []; const r = await real(`${base}/decks/${deck.id}/retry`, { method: "POST", headers: { authorization: "Bearer " + token } }); assert.equal(r.status, 202, await r.text()); };
   const ended = async want => { for (let i = 0; i < 150 && !(of("/summarise") === want && of("/check")); i++) await new Promise(res => setTimeout(res, 30)); await new Promise(res => setTimeout(res, 60)); };
   outcomes = { [firsts[4]]: "503" }; await again(); await ended(4);

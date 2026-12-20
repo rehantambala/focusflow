@@ -17,19 +17,19 @@ export function saverFor(connection) {
 
 const State = Annotation.Root({
   file: Annotation(),     // { unit, total, cut }: what is known of the file beside its pages
-  groups: Annotation(),   // [{ from, to, chars, key, done, error }]
+  groups: Annotation({ reducer: (_, now) => now, default: () => [] }), // [{ from, to, chars, key, base, start, end, cards, done, error }]; kept for a later run, so that a group once cut in half stays so
   tags: Annotation(),     // the syllabus unit of each card, in order
-  stopped: Annotation(),  // "choose" when the learner has to choose chapters, "none" when no group could be written
+  stopped: Annotation(),  // "choose" or "confirm" when the learner has to answer first
   log: Annotation({ reducer: (old, more) => (more === null ? [] : [...old, ...more]), default: () => [] }), // [{ step, at, ms, group, ok }]
 });
 
 // steps: { extract, group, summarise_quiz(state, i), check, tag, save }. Each returns the part of the state it changes.
 export function pipeline(steps, checkpointer) {
-  const tried = new Set(); // groups tried in this run: one that failed is tried once a run, and again when the learner asks
-  const next = s => s.groups.findIndex((g, i) => !g.done && !tried.has(i));
+  const tried = new Set(); // the keys of the groups tried in this run: one that failed is tried once a run, and again when the learner asks
+  const next = s => s.groups.findIndex((g, i) => !g.done && !tried.has(g.key));
   const timed = (step, work) => async s => {
     const i = step === "summarise_quiz" ? next(s) : -1, at = Date.now(), out = (await work(s, i)) || {};
-    if (i >= 0) tried.add(i);
+    if (i >= 0) tried.add(s.groups[i].key);
     return { ...out, log: [{ step, at: new Date(at).toISOString(), ms: Date.now() - at, ...(i >= 0 && { group: i + 1, ok: !!out.groups[i].done }) }] };
   };
   const after = s => (next(s) >= 0 ? "summarise_quiz" : s.groups.some(g => g.done) ? "check" : END);
@@ -44,7 +44,7 @@ const at = id => ({ configurable: { thread_id: String(id) }, recursionLimit: 200
 // fits(state) says whether what was held still matches the file: after a change of language or text the work starts again.
 export async function runPipeline(graph, id, fits = () => true) {
   const held = await graph.getState(at(id)), resume = held.next?.length > 0 && (await fits(held.values));
-  return graph.invoke(resume ? null : { groups: [], tags: null, stopped: null, log: null }, at(id));
+  return graph.invoke(resume ? null : { tags: null, stopped: null, log: null }, at(id));
 }
 
 // What the checkpoints say about one upload, for the timeline on Materials.

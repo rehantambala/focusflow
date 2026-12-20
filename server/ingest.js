@@ -123,6 +123,31 @@ export function estimateCalls(pages, { unit = "page", tagging = true } = {}) {
   return { reading, groups: parts, total: reading + parts + 1 + (tagging ? 1 : 0) };
 }
 
+// The text of one part of a group that was cut in half: from start to end, beginning with the mark of the page it starts in.
+const MARK = /\[[A-Z][a-z]+ (\d+)\]\n/g, marksIn = text => [...text.matchAll(MARK)];
+export function pieceOf(text, start = 0, end = text.length) {
+  const piece = text.slice(start, end), before = marksIn(text.slice(0, start)).at(-1);
+  return before && !/^\[[A-Z][a-z]+ \d+\]\n/.test(piece) ? before[0] + piece : piece;
+}
+export const pagesIn = text => { const n = marksIn(text).map(m => +m[1]); return n.length ? { from: n[0], to: n.at(-1) } : {}; };
+// Where to cut a stretch of text in two: at the page mark nearest the middle, otherwise at a line or a word.
+export function middleOf(text, start, end) {
+  const half = (start + end) / 2, quarter = (end - start) / 4, near = marksIn(text).map(m => m.index).filter(i => Math.abs(i - half) < quarter).sort((a, b) => Math.abs(a - half) - Math.abs(b - half))[0];
+  if (near) return near;
+  for (const gap of ["\n", " "]) { const i = text.lastIndexOf(gap, half); if (i > start + quarter) return i + 1; }
+  return Math.floor(half);
+}
+
+// Every page of a file, accounted for: read here (from its text, its layout or by local OCR), read by the model, failed with a reason, or in a
+// chapter that was not chosen. The counts must add up to the file's own number of pages; if they do not, the code is wrong and says so.
+const ROUTES = ["local", "layout", "ocr", "model", "failed"];
+export function accountOf(pages, total, unit, note) {
+  const routes = Object.fromEntries(ROUTES.map(k => [k, pages.filter(p => p.route === k).length])), left = total - pages.length, sum = ROUTES.reduce((n, k) => n + routes[k], 0);
+  if (left < 0 || sum + left !== total) throw new Error(`page count: ${JSON.stringify(routes)} and ${left} not chosen do not add up to ${total}`);
+  const failed = pages.filter(p => p.route === "failed");
+  return { unit, covered: sum - routes.failed, total, left, routes, reasons: failed.slice(0, 20).map(p => ({ n: p.n, why: String(p.why || "it could not be read").slice(0, 120) })), ...(note && { note: String(note).slice(0, 200) }) };
+}
+
 // What the learner can choose from when a file is too long: its headings, or blocks of pages where it has none.
 export function chaptersOf(pages, unit = "page", block = 20) {
   const found = [];
