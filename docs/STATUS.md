@@ -372,3 +372,17 @@ Hero, ten-step story, day and evening, flashcards and the closing stamp are buil
 - Each group of a file is written on its own. A failure no longer stops the later groups, and Materials shows "n of m groups done" with each failed group's pages and reason.
 - Found while testing: a call that timed out was recorded as "error", because the Gemini SDK now uses httpx2. It is recorded as "timeout" again. A call that takes longer than 90 s is not repeated by itself; "Try again" writes that group alone.
 - Tested with stand-ins: a 300-page file in seven groups with a timeout, 429, 503 and a lost connection (`server/tests/ingest.test.mjs`); model answers after 80 s and 120 s, with times divided by 40 (`agents/tests/test_retry.py`). The new Hindi and Telugu wording is unreviewed.
+
+## Added on 20 December 2026 (fix plan, stage 1)
+
+Built, and how each was checked:
+
+- Group size and cards per call are settings (`GROUP_CHARS`, 40,000 characters; `CARDS_PER_CALL`, 8). Chosen from `.claude/plan/DOC_MEASURE.md`, made by `node scripts/measure_docs.mjs` with the local reading engine only. Server unit test of the defaults and the call limit.
+- A file that was being read when the API stopped goes on from its first unfinished group at the next start (`requeueRunning`). Server test with stand-in agents: the call for group 3 never answers, the process is treated as gone, and only groups 3 to 5 and the check are asked after the restart.
+- File states: Ready, Ready with gaps, Needs attention, Paused (with the time of the next try). A file with no page read is never shown as Ready. The line of a file in progress changes every ten seconds. Client unit tests (`session.test.js`); not seen in a browser.
+- Ready with gaps lists the pages not read and shows the cost in model calls before the learner confirms (`GET /api/decks/:id/gaps`). Server tests: 401 without a session, 404 for another person's file.
+- The same file again (the same bytes) shows the earlier results and makes no call. Server test. `scripts/merge_duplicates.mjs` lists existing duplicates (dry run by default).
+- Four screen faults: "Everything fits" with no topics, the upload buttons staying disabled after a stage the screen did not know, a count in `{sureMisses}` that was not pluralised, and `lenis` in the licence list.
+- `scripts/smoke_live.mjs --file <path>` (repeatable) prints one table per file and checks its own log for a key.
+
+Not verified: no live model call was made, so the group size, the time limits and the new smoke script have not met the real model. The screen changes were not opened in a browser.
