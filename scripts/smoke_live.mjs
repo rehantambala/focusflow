@@ -40,6 +40,10 @@ async function api(path, { method = "GET", json, form } = {}) {
   if (!r.ok) throw new Error(`${method} ${path} answered ${r.status}: ${d?.error || "no reason given"}`);
   return d;
 }
+// Still working: stored, or ready with groups left to write and no failure recorded (the same test the API uses on restart).
+const working = d => d?.status === "stored" || (d?.status === "ready" && d.progress?.done < d.progress?.of && !d.progress.error && !d.progress.failed?.length);
+// Fewer groups written than the total, and the job is neither paused nor waiting for confirmation.
+const short = d => d?.progress?.done < d?.progress?.of && d.status !== "paused" && d.status !== "confirm";
 const at = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.ceil(p * s.length) - 1)] : null; };
 const fmtS = v => (v === null ? "n/a" : v.toFixed(1) + " s");
 // One real file: upload it, wait for the end state, and print what it took.
@@ -48,12 +52,12 @@ async function oneFile(path) {
   const began = Date.now(), seconds = () => (Date.now() - began) / 1000, { id, duplicate } = await api("/upload", { method: "POST", form });
   if (duplicate) { console.log(`${name}: recognised as a file added before; no calls were made.`); return; }
   let deck, last = ""; do { await new Promise(r => setTimeout(r, 5000)); deck = (await api("/decks")).find(d => d._id === id);
-    const line = `${deck?.status}${deck?.now?.group ? `, group ${deck.now.group} of ${deck.now.groups}` : ""}${deck?.now?.page ? `, page ${deck.now.page}` : ""}`; if (line !== last && deck?.status === "stored") { last = line; console.log(`  ${seconds().toFixed(0)} s: ${line}`); }
-  } while (deck?.status === "stored" && seconds() < FILE_WAIT_S);
+    const line = `${deck?.status}${deck?.now?.group ? `, group ${deck.now.group} of ${deck.now.groups}` : ""}${deck?.now?.page ? `, page ${deck.now.page}` : ""}`; if (line !== last && working(deck)) { last = line; console.log(`  ${seconds().toFixed(0)} s: ${line}`); }
+  } while (working(deck) && seconds() < FILE_WAIT_S);
   const total = seconds(), rows = await api(`/decks/${id}/calls`), tries = rows.flatMap(r => (r.attempts?.length ? r.attempts : [{ outcome: String(r.status || (r.ok ? 200 : "error")), model: r.model, seconds: r.ms / 1000 }]));
   const models = [...new Set(tries.map(t => t.model || "unknown"))], retries = {}; for (const t of tries) if (t.outcome !== "200") retries[t.outcome] = (retries[t.outcome] || 0) + 1;
   const done = Object.fromEntries(models.map(m => [m, rows.filter(r => r.ok && (r.model || "unknown") === m).length])), times = tries.map(t => t.seconds).filter(Number.isFinite), c = deck?.coverage, p = deck?.progress;
-  const state = deck?.status === "ready" ? ((c?.routes?.failed || 0) > 0 || (p && p.done < p.of) ? "Ready with gaps" : c?.covered === 0 ? "Needs attention (nothing read)" : "Ready") : deck?.status === "failed" ? `Needs attention: ${deck.failure?.error || "no reason recorded"}` : deck?.status === "paused" ? `Paused until ${deck.pausedUntil}` : `not finished after ${FILE_WAIT_S} s (${deck?.status})`;
+  const state = deck?.status === "ready" && short(deck) ? `Needs attention (${p.done} of ${p.of} groups written)` : deck?.status === "ready" ? ((c?.routes?.failed || 0) > 0 || (p && p.done < p.of) ? "Ready with gaps" : c?.covered === 0 ? "Needs attention (nothing read)" : "Ready") : deck?.status === "failed" ? `Needs attention: ${deck.failure?.error || "no reason recorded"}` : deck?.status === "paused" ? `Paused until ${deck.pausedUntil}` : `not finished after ${FILE_WAIT_S} s (${deck?.status})`;
   console.log(`\n${name}\n${"-".repeat(name.length)}`);
   console.log(`units by method   ${c ? `${c.total} ${c.unit}s: ${Object.entries(c.routes || {}).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ")}${c.left ? `, ${c.left} not chosen` : ""}` : "not reported"}`);
   console.log(`groups            ${p ? `${p.done} of ${p.of} written` : "not reported"}`);
@@ -62,7 +66,7 @@ async function oneFile(path) {
   console.log(`call time         p50 ${fmtS(at(times, 0.5))}, p95 ${fmtS(at(times, 0.95))} (${times.length} attempts)`);
   console.log(`cards kept        ${deck?.cards?.length ?? "not reported"}`);
   console.log(`end state         ${state}\ntotal time        ${total.toFixed(0)} s`);
-  say(deck?.status === "ready", `${name} finished`, state);
+  say(deck?.status === "ready" && !short(deck) && !working(deck), `${name} finished`, state);
 }
 async function main() {
   token = (await api("/auth/register", { method: "POST", json: { email, password, name: "QA Smoke" } })).token;
@@ -73,9 +77,9 @@ async function main() {
   const form = new FormData(); form.append("file", new Blob([TEXT], { type: "text/plain" }), "process-scheduling.txt");
   const began = Date.now(), seconds = () => ((Date.now() - began) / 1000).toFixed(1), { id } = await api("/upload", { method: "POST", form });
   say(true, "file uploaded", `${TEXT.length} characters`);
-  let deck; do { await new Promise(r => setTimeout(r, 1000)); deck = (await api("/decks")).find(d => d._id === id); } while (deck?.status === "stored" && (Date.now() - began) / 1000 < WAIT_S);
-  const took = seconds(), why = { failed: reason(deck?.failure), paused: `today's allowance is used up until ${deck?.pausedUntil}`, stored: `not finished after ${WAIT_S} seconds` }[deck?.status] || "";
-  say(deck?.status === "ready", "ready", deck?.status === "ready" ? `${took} s` : `status ${deck?.status}: ${why}`);
+  let deck; do { await new Promise(r => setTimeout(r, 1000)); deck = (await api("/decks")).find(d => d._id === id); } while (working(deck) && (Date.now() - began) / 1000 < WAIT_S);
+  const took = seconds(), why = { failed: reason(deck?.failure), paused: `today's allowance is used up until ${deck?.pausedUntil}`, stored: `not finished after ${WAIT_S} seconds`, ready: short(deck) || working(deck) ? `${deck.progress?.done} of ${deck.progress?.of} groups written` : "" }[deck?.status] || "";
+  say(deck?.status === "ready" && !short(deck) && !working(deck), "ready", deck?.status === "ready" && !short(deck) && !working(deck) ? `${took} s` : `status ${deck?.status}: ${why}`);
   if (deck?.status === "ready") {
     say(!!deck.summary?.trim(), "summary present", `${deck.summary?.trim().length || 0} characters, ${deck.outline?.length || 0} sections`);
     say(deck.cards.length > 0, "cards present", `${deck.cards.length} cards, ${deck.mcqs.length} questions`);
@@ -83,6 +87,7 @@ async function main() {
     say(tagged > 0, "topic tags present", `${tagged} of ${deck.cards.length} cards filed under a syllabus chapter`);
     if (deck.progress?.error) say(false, "every part written", deck.progress.error);
   }
+  if (deck?.progress && deck.status !== "paused" && deck.status !== "confirm") say(!short(deck) && !working(deck), "all groups written", `${deck.progress.done} of ${deck.progress.of} written`);
   await new Promise(r => setTimeout(r, 1500)); // the last call is recorded just after its answer is used
   const a = await api("/allowance");
   if (a.cut === undefined) say(false, "no answer cut off at the output limit", "not reported: restart the API and the agents service, which are running older code");
