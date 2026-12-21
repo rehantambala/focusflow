@@ -365,14 +365,15 @@ app.delete("/api/me", guard, deleteLimit, async (q, r) => {
   if (me.hash) { const pw = typeof q.body?.password === "string" ? q.body.password : ""; if (!pw || !(await bcrypt.compare(pw.length <= 200 ? pw : "", me.hash))) return r.status(403).json({ error: "That password is not correct.", code: "password" }); }
   else if (now_s() - q.st > 600) return r.status(403).json({ error: "For your security, sign in again, then delete the account within ten minutes.", code: "recent-sign-in" });
   const decks = await Deck.find({ user: q.uid }).select("fileKey").lean();
+  // Files first. If the store refuses, nothing else is touched, so the person can try again.
+  try { await removeAccountFiles(storage, q.uid, decks); }
+  catch (e) { console.error(`Account ${q.uid} kept; stored files not removed: ${e.message}`); return r.status(502).json({ error: "Your stored files could not be removed, so your account has been kept. Try again in a few minutes.", code: "files", deleted: false }); }
   for (const d of decks) await forget(d._id);
-  const gone = s3 ? await Promise.allSettled([removeUnderPrefix(s3, S3_BUCKET, q.uid)]) : await Promise.allSettled(decks.filter(d => d.fileKey).map(d => removeFile(d.fileKey)));
-  if (!s3) await fs.rm(path.join(UPLOAD_DIR, String(q.uid)), { recursive: true, force: true }).catch(e => console.error("upload folder:", e.message));
   await Promise.all([Report.deleteMany({ user: q.uid }), Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid }), Deck.deleteMany({ user: q.uid }), Result.deleteMany({ user: q.uid }), Attempt.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), Score.deleteMany({ user: q.uid })]);
-  await User.findByIdAndDelete(q.uid); await Promise.all([Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid })]); // a job that wrote between the two steps is swept up here; after this its own check stops it
+  // A job that wrote between the steps above is swept up here; after this its own check stops it. Checkpoints (collections graph_checkpoints and graph_writes) are keyed by deck id, so each deck's thread is cleared again too.
+  await User.findByIdAndDelete(q.uid); await Promise.all([Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), ...decks.map(d => forget(d._id))]);
   io.in(String(q.uid)).disconnectSockets(true); r.clearCookie(COOKIE, COOKIE_OPTIONS);
-  const left = gone.filter(x => x.status === "rejected").length + gone.reduce((n, x) => n + (x.value || 0), 0); if (left) console.error(`Account ${q.uid} deleted; ${left} stored file(s) could not be removed.`);
-  r.json({ deleted: true, filesNotRemoved: left }); });
+  r.json({ deleted: true, filesNotRemoved: 0 }); });
 
 // Removes everything stored under one person's own prefix, "<user id>/". It refuses an empty id, or one that would reach beyond its own folder, and never
 // deletes a key outside the prefix. Returns how many keys the store reported as not removed.
@@ -386,7 +387,16 @@ async function removeUnderPrefix(client, bucket, uid) {
     if (keys.length) failed += (await client.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: keys.map(Key => ({ Key })), Quiet: true } }))).Errors?.length || 0;
     token = page.IsTruncated ? page.NextContinuationToken : undefined;
   } while (token);
+  if (failed) throw new Error(`${failed} stored file(s) could not be removed`);
   return failed;
+}
+// Where a person's files are kept; the route reads it at the time of deletion. Throws if any file remains.
+const storage = { client: s3, bucket: S3_BUCKET };
+async function removeAccountFiles(store, uid, owned) {
+  if (store.client) return removeUnderPrefix(store.client, store.bucket, uid);
+  const done = await Promise.allSettled(owned.filter(d => d.fileKey).map(d => removeFile(d.fileKey))), bad = done.filter(x => x.status === "rejected").length;
+  await fs.rm(path.join(UPLOAD_DIR, String(uid)), { recursive: true, force: true });
+  if (bad) throw new Error(`${bad} stored file(s) could not be removed`);
 }
 // A job writes for a person who may have deleted the account while it ran: it checks before it writes anything of theirs, and stops if they are gone.
 const stillHere = async me => { if (!(await User.findById(me._id).select("_id").lean())) throw new UserError("account deleted, job stopped"); };
@@ -1012,7 +1022,7 @@ async function housekeeping() {
   } catch (e) { console.warn("Upload clean-up skipped:", e.message); }
 }
 
-export { app, server, io, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeUnderPrefix, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
+export { app, server, io, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
 if (!TEST) {
   if (prod) { const bad = productionProblems(process.env); if (bad.length) { console.error("Production start-up refused:\n - " + bad.join("\n - ")); process.exit(1); } }
   server.listen(PORT, () => console.log("API on " + PORT));

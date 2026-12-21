@@ -191,6 +191,7 @@ export default {
 "For example, weekdays after dinner": "उदाहरण के लिए, सप्ताह के दिनों में रात के खाने के बाद",
 "For you only. It is not stored.": "केवल आपके लिए। इसे सहेजा नहीं जाता।",
 "For your security, sign in again, then delete the account within ten minutes.": "आपकी सुरक्षा के लिए, फिर से साइन इन करें और दस मिनट के भीतर खाता हटाएँ।",
+"Your stored files could not be removed, so your account has been kept. Try again in a few minutes.": "आपकी संग्रहीत फ़ाइलें हटाई नहीं जा सकीं, इसलिए आपका खाता रखा गया है। कुछ मिनट बाद फिर प्रयास करें।",
 "From a lecture page to a daily plan": "व्याख्यान के पृष्ठ से दैनिक योजना तक",
 "From {v1} {page}": "{v1} {page} से",
 "GATE, JEE, NEET and university exams": "GATE, JEE, NEET और विश्वविद्यालय परीक्षाएँ",

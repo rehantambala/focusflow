@@ -191,6 +191,7 @@ export default {
 "For example, weekdays after dinner": "For example, weekdays after dinner",
 "For you only. It is not stored.": "For you only. It is not stored.",
 "For your security, sign in again, then delete the account within ten minutes.": "For your security, sign in again, then delete the account within ten minutes.",
+"Your stored files could not be removed, so your account has been kept. Try again in a few minutes.": "Your stored files could not be removed, so your account has been kept. Try again in a few minutes.",
 "From a lecture page to a daily plan": "From a lecture page to a daily plan",
 "From {v1} {page}": "From {v1} {page}",
 "GATE, JEE, NEET and university exams": "GATE, JEE, NEET and university exams",

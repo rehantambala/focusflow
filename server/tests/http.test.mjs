@@ -7,7 +7,7 @@ import test, { before, after } from "node:test"; import assert from "node:assert
 import { OAuth2Client } from "google-auth-library"; import { io as connect } from "socket.io-client"; import fs from "node:fs/promises";
 
 let googleReply = null; OAuth2Client.prototype.verifyIdToken = async () => { if (!googleReply) throw new Error("bad token"); return { getPayload: () => googleReply }; };
-const { removeUnderPrefix, server, io, User, Deck, Result, Attempt, Score, AgentCall, Material, ChunkNote, housekeeping } = await import("../index.js");
+const { removeUnderPrefix, storage, server, io, User, Deck, Result, Attempt, Score, AgentCall, Material, ChunkNote, housekeeping } = await import("../index.js");
 const COOKIE = "ff_session";
 Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true });
 const SECRET = process.env.JWT_SECRET, hex = () => new mongoose.Types.ObjectId().toHexString();
@@ -219,7 +219,8 @@ test("deleting an account removes its data and ends its sessions", async () => {
   const { t, u } = sessionFor(); decks = [{ user: u.id, fileKey: `${u.id}/a.pdf`, status: "ready", _id: hex() }];
   await fs.mkdir(`${process.env.UPLOAD_DIR}/${u.id}`, { recursive: true }); await fs.writeFile(`${process.env.UPLOAD_DIR}/${u.id}/a.pdf`, "x"); reset();
   const r = await call("DELETE", "/api/me", { token: t }); assert.equal(r.status, 200); assert.deepEqual(r.body, { deleted: true, filesNotRemoved: 0 });
-  for (const n of ["Deck.deleteMany", "Result.deleteMany", "Attempt.deleteMany", "AgentCall.deleteMany", "Score.deleteMany", "User.findByIdAndDelete"]) assert.equal(seen(n).length, 1, n);
+  for (const n of ["Deck.deleteMany", "Result.deleteMany", "Attempt.deleteMany", "Score.deleteMany", "User.findByIdAndDelete"]) assert.equal(seen(n).length, 1, n);
+  assert.equal(seen("AgentCall.deleteMany").length, 2, "AgentCall is cleared before and after the user is deleted");
   assert.equal(existsSync(`${process.env.UPLOAD_DIR}/${u.id}`), false, "the uploaded files are gone");
   assert.equal((await call("GET", "/api/decks", { token: t })).status, 401);
 });
@@ -422,6 +423,29 @@ test("a failed upload tells the learner what to do and nothing about the server"
   s.close();
 });
 
+test("deleting an account clears an AgentCall written late and each upload's checkpoints", async () => {
+  const { t, u } = sessionFor(); const id = hex(); decks = [{ user: u.id, status: "ready", _id: id }]; reset();
+  const store = [{ user: u.id, route: "/summarise" }], saved = { create: AgentCall.create, del: AgentCall.deleteMany, gone: User.findByIdAndDelete };
+  const { saverFor } = await import("../pipeline.js"), proto = Object.getPrototypeOf(saverFor(mongoose.connection)), threads = [], real = proto.deleteThread; proto.deleteThread = async n => { threads.push(n); };
+  AgentCall.deleteMany = async f => { rec("AgentCall.deleteMany", f); for (let i = store.length - 1; i >= 0; i--) if (String(store[i].user) === String(f.user)) store.splice(i, 1); };
+  User.findByIdAndDelete = x => { saved.gone(x); store.push({ user: u.id, route: "/tag", late: true }); return q(null); }; // a job's record arrives between the two sweeps
+  try { const r = await call("DELETE", "/api/me", { token: t }); assert.equal(r.status, 200); assert.equal(store.length, 0, "the late record is cleared"); assert.equal(threads.filter(n => n === id).length, 2, "the deck's checkpoint thread is cleared in both sweeps"); }
+  finally { AgentCall.deleteMany = saved.del; User.findByIdAndDelete = saved.gone; proto.deleteThread = real; }
+});
+
+test("a refused S3 listing keeps the account and its data, and the deletion can be retried", async () => {
+  const { t, u } = sessionFor(); decks = [{ user: u.id, fileKey: `${u.id}/a.pdf`, status: "ready", _id: hex() }]; reset();
+  const was = { ...storage }; let refuse = true; const keys = new Set([`${u.id}/a.pdf`]);
+  storage.client = { send: async cmd => { const n = cmd.constructor.name; if (refuse) throw Object.assign(new Error("AccessDenied"), { name: "AccessDenied" });
+    if (n === "ListObjectsV2Command") return { Contents: [...keys].map(Key => ({ Key })) }; keys.clear(); return {}; } }; storage.bucket = "b";
+  try {
+    const r = await call("DELETE", "/api/me", { token: t }); assert.equal(r.status, 502); assert.equal(r.body.deleted, false); assert.equal(r.body.code, "files");
+    for (const n of ["User.findByIdAndDelete", "Deck.deleteMany", "AgentCall.deleteMany", "Material.deleteMany"]) assert.equal(seen(n).length, 0, n + " not called");
+    assert.ok(users.has(u.id), "the account is still there"); assert.equal((await call("GET", "/api/decks", { token: t })).status, 200, "the session still works");
+    refuse = false; const again = await call("DELETE", "/api/me", { token: t }); assert.equal(again.status, 200); assert.deepEqual(again.body, { deleted: true, filesNotRemoved: 0 }); assert.equal(keys.size, 0); assert.equal(users.has(u.id), false);
+  } finally { Object.assign(storage, was); }
+});
+
 test("deleting an account needs the password, or a recent sign-in when there is no password", async () => {
   const bcrypt = (await import("bcryptjs")).default; const withPw = makeUser({ email: "del@example.com", hash: await bcrypt.hash("river-lantern-47", 4) }); const t = sign(withPw); reset();
   assert.equal((await call("DELETE", "/api/me", { token: t })).status, 403); assert.equal((await call("DELETE", "/api/me", { token: t, json: { password: "wrong-wrong-wrong" } })).status, 403);
@@ -575,5 +599,5 @@ test("S3: deleting an account removes everything under its own prefix and nothin
   assert.ok(sent.filter(x => x === "ListObjectsV2Command").length >= 2, "a listing of several pages is followed to the end");
   for (const bad of ["", undefined, null, "a/b", "/"]) { const before = sent.length; await assert.rejects(() => removeUnderPrefix(client, "b", bad), /invalid user id/); assert.equal(sent.length, before, "an empty or odd id sends nothing to the store"); }
   assert.equal(bucket.size, 4);
-  const errs = { send: async cmd => (cmd.constructor.name === "ListObjectsV2Command" ? { Contents: [{ Key: "u3/x" }] } : { Errors: [{ Key: "u3/x" }] }) }; assert.equal(await removeUnderPrefix(errs, "b", "u3"), 1, "keys the store could not remove are counted");
+  const errs = { send: async cmd => (cmd.constructor.name === "ListObjectsV2Command" ? { Contents: [{ Key: "u3/x" }] } : { Errors: [{ Key: "u3/x" }] }) }; await assert.rejects(() => removeUnderPrefix(errs, "b", "u3"), /1 stored file\(s\) could not be removed/, "keys the store could not remove are an error");
 });

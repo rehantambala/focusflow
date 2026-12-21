@@ -191,6 +191,7 @@ export default {
 "For example, weekdays after dinner": "ఉదాహరణకు, వారపు రోజుల్లో రాత్రి భోజనం తర్వాత",
 "For you only. It is not stored.": "మీ కోసం మాత్రమే. ఇది నిల్వ చేయబడదు.",
 "For your security, sign in again, then delete the account within ten minutes.": "మీ భద్రత కోసం, మళ్లీ సైన్ ఇన్ చేసి, పది నిమిషాలలోపు ఖాతాను తొలగించండి.",
+"Your stored files could not be removed, so your account has been kept. Try again in a few minutes.": "మీ నిల్వ చేసిన ఫైళ్లను తొలగించలేకపోయాము, కాబట్టి మీ ఖాతా అలాగే ఉంచబడింది. కొన్ని నిమిషాల తర్వాత మళ్లీ ప్రయత్నించండి.",
 "From a lecture page to a daily plan": "పాఠం పేజీ నుండి రోజువారీ ప్రణాళిక వరకు",
 "From {v1} {page}": "{v1} {page} నుండి",
 "GATE, JEE, NEET and university exams": "GATE, JEE, NEET మరియు విశ్వవిద్యాలయ పరీక్షలు",
