@@ -39,7 +39,7 @@ Result.createIndexes = async () => rec("Result.createIndexes"); let planned = ne
 Attempt.find = () => q([]); Result.aggregate = async () => [];
 const { Report } = await import("../index.js");
 for (const M of [Material, ChunkNote, Report]) { M.updateOne = async () => ({}); M.deleteMany = async () => ({}); M.find = () => ({ lean: async () => [] }); M.findOne = () => ({ lean: async () => null }); }
-Result.find = () => ({ lean: async () => [] }); AgentCall.create = async d => rec("AgentCall.create", d); AgentCall.findOne = () => ({ sort: () => ({ lean: async () => null }) }); AgentCall.find = () => ({ select: () => ({ lean: async () => [] }) }); AgentCall.updateMany = async () => ({}); AgentCall.deleteMany = async f => rec("AgentCall.deleteMany", f); Score.deleteMany = async f => rec("Score.deleteMany", f);
+Result.find = () => q([]); Score.find = () => q([]); Result.updateOne = async () => ({}); AgentCall.create = async d => rec("AgentCall.create", d); AgentCall.findOne = () => ({ sort: () => ({ lean: async () => null }) }); AgentCall.find = () => ({ select: () => ({ lean: async () => [] }) }); AgentCall.updateMany = async () => ({}); AgentCall.deleteMany = async f => rec("AgentCall.deleteMany", f); Score.deleteMany = async f => rec("Score.deleteMany", f);
 const reset = () => { planned = new Set(); calls.length = 0; googleReply = null; storedAttempts = new Set(); slow = 0; insertFails = null; };
 
 let base;

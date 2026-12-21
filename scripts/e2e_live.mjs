@@ -33,7 +33,7 @@ async function main() {
   if (deck?.status !== "ready") return;
   row("the summary, its sections and the cards are kept", !!deck.summary?.trim() && deck.outline?.length > 0 && deck.cards.every(c => c.q && c.topic), `${deck.outline?.length || 0} sections, topics: ${[...new Set(deck.cards.map(c => c.topic))].join(", ")}`);
 
-  await seenIndexes(id, deck); await otherAccount(id, deck); await cookieAndRooms();
+  await seenIndexes(id, deck); await otherAccount(id, deck); await deletedDeck(); await cookieAndRooms();
 
   const today = must(await api("/today"), "today"), before = must(await api("/plan"), "plan");
   row("today has cards due and a plan day", today.due.length > 0 && today.day?.tasks?.length > 0, `${today.due.length} due, ${today.day?.tasks?.length || 0} tasks`);
@@ -65,6 +65,25 @@ async function seenIndexes(id, deck) {
   const send = seen => api("/results", { method: "POST", json: { attempt: "qa-seen", topics: [{ topic: deck.mcqs[0].topic, correct: 1, total: 1 }], answers: [], seen } });
   const res = await send([{ deck: id, i: n + 5 }, { deck: id, i: n }, { deck: id, i: 1.5 }, { deck: id, i: "2" }, { deck: id, i: -1 }, { deck: id, i: 0 }, { deck: id, i: 1 }]), now = await read();
   row("seen indexes outside the questions write nothing", res.s === 200 && now.length === n && was.length === n && now.every(m => m && typeof m === "object") && now.every((m, k) => (k < 2) === !!m.seenAt), `${n} questions before and after; seenAt on ${now.map((m, k) => m.seenAt ? k : "").filter(x => x !== "").join(",")}`);
+}
+// Deleting a deck takes the answers given to it, and corrects the totals built from them. Another deck's answers and another account's stay.
+async function deletedDeck() {
+  const name = "deleting a deck removes its answers and corrects the score";
+  if (!db || !uid || !second) return row(name, true, "UNVERIFIED without MONGO_URL");
+  const other = (await db.collection("users").findOne({ email: second.email }))._id, now = new Date();
+  const mk = async (user, topic) => (await db.collection("decks").insertOne({ user, title: "qa " + topic, status: "ready", cards: [{ topic, q: "Q?", a: "A" }], mcqs: [{ type: "mcq", topic, q: "Q?", options: ["a", "b", "c", "d"], answer: 0, explanation: "E", approaches: [] }] })).insertedId;
+  const [x, y, z] = [await mk(uid, "QA Alpha"), await mk(uid, "QA Beta"), await mk(other, "QA Gamma")];
+  const ans = (topic, deck, level = 3) => ({ topic, level, right: true, deck: String(deck), i: 0, chosen: 0, type: "mcq", kind: "mixed" }), paper = [ans("QA Alpha", x), ans("QA Beta", y)];
+  const sent = await api("/test/submit", { method: "POST", json: { attempt: "qa-del-paper", topics: paper.map(a => ({ topic: a.topic, correct: 1, total: 1, confidentWrong: 0 })), answers: paper, elapsed: 60 } });
+  await api("/results", { method: "POST", json: { attempt: "qa-del-other", topics: [{ topic: "QA Gamma", correct: 1, total: 1 }], answers: [{ ...ans("QA Gamma", z, 2), kind: "recall" }] }, as: second.token });
+  for (const user of [uid, other]) { await db.collection("attempts").insertOne({ user, attempt: "qa-old", topic: "QA Orphan", right: true, certainty: 1, kind: "recall", at: now }); await db.collection("results").insertOne({ user, attempt: "qa-old", topic: "QA Orphan", correct: 1, total: 1, confidentWrong: 0, at: now }); }
+  const before = await db.collection("scores").findOne({ user: uid, attempt: "qa-del-paper" }), mine = async c => (await db.collection(c).find({ user: uid }).toArray()), theirs = async () => JSON.stringify([await db.collection("attempts").find({ user: other }).sort({ _id: 1 }).toArray(), await db.collection("results").find({ user: other }).sort({ _id: 1 }).toArray()]);
+  const theirsBefore = await theirs(), del = await api(`/decks/${x}`, { method: "DELETE" });
+  const [att, res, after] = [await mine("attempts"), await mine("results"), await db.collection("scores").findOne({ user: uid, attempt: "qa-del-paper" })];
+  row(name, sent.s === 200 && !!before && del.s === 200 && att.every(a => String(a.deck) !== String(x) && !["QA Alpha", "QA Orphan"].includes(a.topic)) && att.some(a => a.topic === "QA Beta")
+    && res.every(r => !["QA Alpha", "QA Orphan"].includes(r.topic)) && res.some(r => r.topic === "QA Beta") && after && after.correct === before.correct - 1 && after.maxMarks === before.maxMarks / 2 && after.net === before.net / 2,
+    `submit ${sent.s}, delete ${del.s}, score ${before?.correct}/${before?.maxMarks} to ${after?.correct}/${after?.maxMarks}`);
+  row("deleting a deck leaves the owner's other decks and another account's answers untouched", (await theirs()) === theirsBefore && (await db.collection("decks").countDocuments({ _id: y })) === 1 && (await db.collection("decks").countDocuments({ _id: z })) === 1);
 }
 // A second account must not read, delete or change the first account's material.
 async function otherAccount(id, deck) {

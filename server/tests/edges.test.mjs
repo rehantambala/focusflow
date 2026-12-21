@@ -214,11 +214,11 @@ test("times are set by the server, whatever the device says", { skip }, async ()
   const card = (await app.Deck.findById(d._id).lean()).cards[0]; assert.ok(new Date(card.memory.last_review) > Date.now() - HOUR);
   for (const M of [app.Result, app.Attempt]) assert.ok((await M.findOne({ user: who.u._id }).lean()).at > Date.now() - HOUR);
 });
-test("deleting a deck keeps the history of answers", { skip }, async () => {
+test("deleting a deck removes the answers given to it", { skip }, async () => {
   const who = await person(); const d = await upload(who, file("history.txt", NOTES + "history"));
   await call(who, "POST", "/results", { attempt: "h-1", topics: [{ topic: "Heat", correct: 1, total: 1 }], answers: [{ topic: "Heat", right: true, deck: String(d._id) }] });
   assert.equal((await call(who, "DELETE", `/decks/${d._id}`)).s, 200);
-  assert.equal(await app.Attempt.countDocuments({ user: who.u._id }), 1); assert.equal(await app.Result.countDocuments({ user: who.u._id }), 1);
+  assert.equal(await app.Attempt.countDocuments({ user: who.u._id }), 0); assert.equal(await app.Result.countDocuments({ user: who.u._id }), 0);
   assert.equal(await app.Material.countDocuments({ user: who.u._id }), 0); assert.equal(await app.ChunkNote.countDocuments({ user: who.u._id }), 0);
 });
 test("a second submission of the same paper is refused", { skip }, async () => {

@@ -2,7 +2,7 @@ import dotenv from "dotenv"; import { fileURLToPath } from "url"; dotenv.config(
 import express from "express"; import "express-async-errors"; import http from "http"; import cors from "cors"; import multer from "multer";
 import { Server } from "socket.io"; import mongoose from "mongoose"; import jwt from "jsonwebtoken"; import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript } from "youtube-transcript";
-import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./fsrs.js"; import { ruleFor, scoreTest } from "./exams.js"; import { confidenceSummary, isLevel } from "./confidence.js";
+import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./fsrs.js"; import { ruleFor, scoreTest } from "./exams.js"; import { answersToDrop } from "./answers.js"; import { confidenceSummary, isLevel } from "./confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./security.js";
 import { MongoStore } from "./ratestore.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./evidence.js"; import { interleaveTopics } from "./order.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
@@ -780,6 +780,17 @@ async function removeDeck(d) {
   await forget(d._id);
   await Promise.all([Report.deleteMany({ user, deck }), Material.deleteMany({ user, deck }), ChunkNote.deleteMany({ user, deck })]).catch(e => fault("file text not removed:", e));
   await AgentCall.updateMany({ user, deck }, { $unset: { output: 1 } }).catch(e => fault("stored result not removed:", e));
+  await removeAnswers(d).catch(e => fault("answers not removed:", e));
+}
+// The answers that came from the deck go with it (answers.js), and the totals built from them are worked out again from the answers that stay.
+async function removeAnswers(d) {
+  const user = d.user, deck = String(d._id), ids = list => mongoose.trusted({ $in: list });
+  const [decks, attempts, results, scores] = await Promise.all([Deck.find({ user }).select("cards.topic mcqs.topic mcqs.marks").lean(),
+    Attempt.find({ user }).select("attempt topic deck qIndex right certainty kind outcome marks penalty").lean(), Result.find({ user }).select("attempt topic").lean(), Score.find({ user }).select("attempt rule").lean()]);
+  const out = answersToDrop({ deck, attempts, results, scores, decks });
+  if (out.uncorrected.length) fault("scores not corrected: a rule that is no longer known", new Error("unknown rule"), "warn");
+  await Promise.all([out.attempts.length && Attempt.deleteMany({ user, _id: ids(out.attempts) }), out.results.length && Result.deleteMany({ user, _id: ids(out.results) }), out.scores.length && Score.deleteMany({ user, _id: ids(out.scores) }),
+    ...out.resultSet.map(x => Result.updateOne({ _id: x._id, user }, { $set: x.set })), ...out.scoreSet.map(x => Score.updateOne({ _id: x._id, user }, { $set: x.set }))]);
 }
 app.delete("/api/decks/:id", guard, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
   const d = await Deck.findOneAndDelete({ _id: q.params.id, user: q.uid }); if (!d) return r.sendStatus(404);

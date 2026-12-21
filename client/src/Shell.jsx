@@ -269,7 +269,7 @@ function Materials() {
             <button type="button" className="lk" onClick={() => setDel(d)}>{t("Delete uploaded file")}</button></div>
             <Flag tone={state === "ready" ? "teal" : state === "attention" ? "err" : "amber"}>{t(STATE_FLAG[state])}</Flag></div>); })}</div></section></div>
     <Dialog open={!!del} title={t("Delete this uploaded file?")} confirm={t("Delete uploaded file")} cancel={t("Keep file")} danger busy={busy} onConfirm={remove} onCancel={() => setDel(null)}>
-      <p>{t("This removes {title} and the {cards} and {questions} made from it. Your past results stay. This cannot be undone.", { title: del?.title, cards: tn(del?.cards?.length || 0, "{n} card", "{n} cards"), questions: tn(del?.mcqs?.length || 0, "{n} question", "{n} questions") })}</p></Dialog></>);
+      <p>{t("This removes {title}, the {cards} and {questions} made from it, and the answers you gave to them. This cannot be undone.", { title: del?.title, cards: tn(del?.cards?.length || 0, "{n} card", "{n} cards"), questions: tn(del?.mcqs?.length || 0, "{n} question", "{n} questions") })}</p></Dialog></>);
 }
 
 /* ---------- Learn ---------- */
