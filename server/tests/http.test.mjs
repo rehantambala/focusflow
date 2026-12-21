@@ -166,15 +166,16 @@ test("malformed ids are answered with 404 or 400, never a database error", async
   assert.equal(seen("Deck.findOne").length, 0);
 });
 
-test("results ignore malformed deck ids and clamp question numbers", async () => {
+test("results ignore malformed deck ids and non-integer question numbers", async () => {
   const { t, u } = sessionFor(); reset(); const good = hex();
   const r = await call("POST", "/api/results", { token: t, json: { attempt: { $ne: 1 }, topics: [{ topic: "Kinetics", correct: 9, total: 4 }, "x", null, { topic: { a: 1 } }], answers: [null, "x", { topic: "Kinetics", level: 2, right: true, deck: { $ne: 1 }, i: 3, chosen: 1 }],
     seen: [{ deck: "bad", i: 1 }, { deck: { $ne: 1 }, i: 1 }, null, { deck: good, i: 99999 }, { deck: good, i: "$where" }, { deck: good, i: 4 }] } });
   assert.equal(r.status, 200);
   assert.deepEqual(seen("Result.exists").length, 0, "an empty attempt id is not looked up");
   assert.deepEqual(seen("Result.insertMany")[0].args[0].map(x => [x.topic, x.correct, x.total]), [["Kinetics", 4, 4]]);
-  const keys = seen("Deck.updateOne").map(c => Object.keys(c.args[1].$set)[0]); assert.deepEqual(keys, ["mcqs.199.seenAt", "mcqs.0.seenAt", "mcqs.4.seenAt"]);
+  const keys = seen("Deck.updateOne").map(c => Object.keys(c.args[1].$set)[0]); assert.deepEqual(keys, ["mcqs.99999.seenAt", "mcqs.4.seenAt"], "only integer indexes are written");
   assert.ok(seen("Deck.updateOne").every(c => c.args[0]._id === good && c.args[0].user === u.id));
+  assert.ok(seen("Deck.updateOne").every(c => Object.keys(c.args[1].$set)[0].slice(0, -7) === Object.keys(c.args[0]).find(k => k.startsWith("mcqs.")) && JSON.stringify(Object.values(c.args[0]).at(-1)) === '{"$exists":true}'), "the filter requires the card to exist");
   assert.equal(seen("Attempt.insertMany")[0].args[0][0].deck, "");
 });
 

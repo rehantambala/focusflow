@@ -827,7 +827,7 @@ const seconds = v => (Number.isFinite(v) && v >= 0 && v <= 86400 ? Math.floor(v)
 app.post("/api/results", guard, async (q, r) => { const attempt = str(q.body.attempt, 60), release = claim("results", q.uid, attempt);
   if (!release) return r.status(409).json(BUSY_ATTEMPT);
   try { if (await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers) === "duplicate") return r.json({ ok: true, duplicate: true });
-    await Promise.all((Array.isArray(q.body.seen) ? q.body.seen : []).slice(0, 50).filter(x => x && oid(x.deck)).map(x => Deck.updateOne({ _id: x.deck, user: q.uid }, { $set: { [`mcqs.${whole(x.i, 0, 199, 0)}.seenAt`]: new Date() } }).catch(() => {})));
+    await Promise.all((Array.isArray(q.body.seen) ? q.body.seen : []).slice(0, 50).filter(x => x && oid(x.deck) && Number.isInteger(x.i) && x.i >= 0).map(x => Deck.updateOne({ _id: x.deck, user: q.uid, [`mcqs.${x.i}`]: { $exists: true } }, { $set: { [`mcqs.${x.i}.seenAt`]: new Date() } }).catch(() => {})));
     r.json({ ok: true }); } finally { release(); } });
 app.post("/api/reflections", guard, async (q, r) => { const text = plain(q.body.text, 500); if (!text) return r.status(400).json({ error: "Write a sentence first." });
   await User.findByIdAndUpdate(q.uid, { $push: { reflections: { $each: [{ text }], $slice: -50 } } }); r.json({ ok: true }); });

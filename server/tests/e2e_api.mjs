@@ -64,6 +64,10 @@ r = await J("/test/submit", { method: "POST", json: { attempt: "a1", topics, ans
 ok("9", "per-question answers stored once; invalid certainty rejected; accuracy by certainty readable", cal[2].n === 1 && cal[2].right === 0 && cal[1].n === 1 && cal[0].n === 1 && cal[0].right === 1, JSON.stringify(cal));
 const prog = (await J("/progress", {}, tok)).d; ok("9", "a repeated submit is not double counted", prog.find(p => p.topic === "Thermodynamics").total === 5);
 ok("9", "progress feeds the heatmap (per topic accuracy, confident errors)", prog.length === 3 && prog[2].confidentWrong === 2 || prog.some(p => p.confidentWrong === 2));
+{ const col = dbc.db.collection("decks"), _id = new mongoose.Types.ObjectId(id), len0 = (await col.findOne({ _id })).mcqs.length;
+  r = await J("/results", { method: "POST", json: { attempt: "seen-1", topics: [{ topic: "Kinetics", correct: 1, total: 2 }], answers: [], seen: [{ deck: id, i: len0 + 5 }, { deck: id, i: 1.5 }, { deck: id, i: "2" }, { deck: id, i: -1 }, { deck: id, i: 0 }] } }, tok);
+  const after = (await col.findOne({ _id })).mcqs;
+  ok("9", "a seen index past the cards leaves the mcqs array unchanged and writes nothing", r.s === 200 && after.length === len0 && after.every((m, k) => k === 0 ? !!m?.seenAt : !m?.seenAt) && after.every(m => m !== null), `${len0} -> ${after.length}`); }
 // Then a different attempt id, three at once (stores a second attempt, so progress is checked above, before it).
 { const n = "a-" + Date.now(), call = () => J("/test/submit", { method: "POST", json: { attempt: n, topics, answers } }, tok); const both = await Promise.all([call(), call(), call()]); const codes = both.map(x => x.s).sort().join();
   ok("9", "three identical submits at once: one is stored, the others are told it is already being saved (409)", both.filter(x => x.s === 200).length === 1 && both.filter(x => x.s === 409).length === 2, codes); }
