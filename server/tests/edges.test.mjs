@@ -370,16 +370,17 @@ test("a video link is studied from its captions, and a link that cannot be read 
 // ---------- study room ----------
 test("two people in a room see each other, their progress, messages and timer, and who has left", { skip }, async () => {
   const { io: connect } = await import("socket.io-client"), wait = async (f, what) => { for (let i = 0; i < 200; i++) { if (f()) return; await new Promise(r => setTimeout(r, 10)); } assert.fail(what); };
-  const join = async name => { const p = await person({ name }), s = connect(base.replace("/api", ""), { auth: { token: p.token }, transports: ["websocket"], reconnection: false, forceNew: true }), seen = { said: [] };
+  const first = await call(await person({ name: "Host" }), "POST", "/rooms", {}), code = first.d.code;
+  const join = async name => { const p = await person({ name }), ticket = (await call(p, "POST", "/rooms/join", { code })).d.ticket, s = connect(base.replace("/api", ""), { auth: { token: p.token }, transports: ["websocket"], reconnection: false, forceNew: true }), seen = { said: [] };
     s.on("room:state", x => { seen.state = x; }); s.on("room:message", m => seen.said.push(`${m.name}: ${m.text}`)); await new Promise((ok, no) => { s.on("connect", ok); s.on("connect_error", no); });
-    s.emit("room:join", "two-stubs"); return { s, seen }; };
+    s.emit("room:join", ticket); return { s, seen }; };
   const a = await join("Asha"), b = await join("Ravi"), names = x => (x.seen.state?.members || []).map(m => m.name).join();
   try {
     await wait(() => names(a) === "Asha,Ravi" && names(b) === "Asha,Ravi", "both see both");
-    a.s.emit("room:progress", "two-stubs", { done: 3, total: 10 }); await wait(() => b.seen.state.members[0].done === 3 && b.seen.state.members[0].total === 10, "progress reaches the other");
-    b.s.emit("room:message", "two-stubs", "Starting now"); await wait(() => a.seen.said[0] === "Ravi: Starting now", "the message reaches the other");
-    a.s.emit("room:timer", "two-stubs", 25); await wait(() => b.seen.state.timer > 1490 && b.seen.state.timer <= 1500, "the timer is shared");
-    b.s.emit("room:leave", "two-stubs"); await wait(() => names(a) === "Asha", "leaving is seen");
+    a.s.emit("room:progress", code, { done: 3, total: 10 }); await wait(() => b.seen.state.members[0].done === 3 && b.seen.state.members[0].total === 10, "progress reaches the other");
+    b.s.emit("room:message", code, "Starting now"); await wait(() => a.seen.said[0] === "Ravi: Starting now", "the message reaches the other");
+    a.s.emit("room:timer", code, 25); await wait(() => b.seen.state.timer > 1490 && b.seen.state.timer <= 1500, "the timer is shared");
+    b.s.emit("room:leave", code); await wait(() => names(a) === "Asha", "leaving is seen");
   } finally { a.s.close(); b.s.close(); }
 });
 test("headings from the layout engine become the outline", () => {

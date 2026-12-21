@@ -92,10 +92,16 @@ async function cookieAndRooms() {
   row("sign-in sets an HttpOnly, SameSite session cookie", /ff_session=/.test(sc) && /HttpOnly/i.test(sc) && /SameSite=Strict/i.test(sc));
   const bare = await post({}), guarded = await post({ "x-requested-with": "focusflow" });
   row("a cookie-signed change needs the guard header", bare.status === 403 && guarded.status === 200, `without ${bare.status}, with ${guarded.status}`);
-  const room = "qa-room-" + Date.now() % 1e6, heard = [], noToken = await open(undefined).then(s => (s.close(), false), () => true);
-  const member = await open(token), outsider = await open(second.token); member.on("room:message", m => heard.push(m.text)); member.emit("room:join", room); await wait(250);
-  outsider.emit("room:message", room, "from outside"); await wait(250); const leaked = heard.length; member.emit("room:message", room, "from inside"); await wait(250);
+  const heard = [], noToken = await open(undefined).then(s => (s.close(), false), () => true), mk = await api("/rooms", { method: "POST", json: { name: "QA room" } }), { code, ticket } = mk.d || {};
+  const member = await open(token), outsider = await open(second.token); member.on("room:message", m => heard.push(m.text)); member.emit("room:join", ticket); await wait(250);
+  outsider.emit("room:message", code, "from outside"); await wait(250); const leaked = heard.length; member.emit("room:message", code, "from inside"); await wait(250);
   row("a valid token joins a room, none is refused, a non-member cannot write", member.connected && noToken && leaked === 0 && heard.join() === "from inside", `refused without token ${noToken}, heard ${JSON.stringify(heard)}`);
+  // A user without the code cannot join: not by guessing, not by using the creator's ticket, and not by presenting the creator's code in the wrong form.
+  const guess = await api("/rooms/join", { method: "POST", json: { code: "ZZZZZZZZZZ" }, as: second.token }), same = await api("/rooms/join", { method: "POST", json: { code: "qa room" }, as: second.token });
+  let got = "none"; outsider.once("room:state", () => { got = "joined"; }); outsider.emit("room:join", ticket); await wait(300);
+  row("a user without the code cannot join", guess.s === 404 && same.s === 404 && guess.d?.error === same.d?.error && got === "none", `wrong code ${guess.s}, name as code ${same.s}, creator's ticket ${got}`);
+  const ok = await api("/rooms/join", { method: "POST", json: { code }, as: second.token }); outsider.emit("room:join", ok.d?.ticket); await wait(300);
+  row("the right code joins", ok.s === 200 && got === "joined", `status ${ok.s}`);
   member.close(); outsider.close();
   const out = await fetch(B + "/auth/logout", { method: "POST", headers: { cookie, "x-requested-with": "focusflow" } }), old = await fetch(B + "/decks", { headers: { cookie } });
   row("after sign-out the old cookie gets 401", out.status === 200 && old.status === 401, `sign-out ${out.status}, old cookie ${old.status}`);

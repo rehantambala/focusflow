@@ -827,4 +827,7 @@ export default {
 "Last attempt: timed out after {n} s ({model}).": "पिछला प्रयास: {n} सेकंड बाद समय समाप्त ({model})।",
 "Last attempt: no answer after {n} s ({model}).": "पिछला प्रयास: {n} सेकंड बाद भी कोई उत्तर नहीं ({model})।",
 "agents service": "एजेंट सेवा",
+"That room code was not recognised.": "यह कक्ष कोड पहचाना नहीं गया।",
+"Many rooms were created in the last hour. Try again later.": "पिछले एक घंटे में कई कक्ष बनाए गए। कृपया बाद में पुनः प्रयास करें।",
+"No more rooms can be made just now. Try again later.": "अभी और कक्ष नहीं बनाए जा सकते। कृपया बाद में पुनः प्रयास करें।",
 };

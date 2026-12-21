@@ -4,7 +4,7 @@
 process.env.FOCUSFLOW_TEST = "1"; process.env.NODE_ENV = "production"; process.env.JWT_SECRET = "test-secret-".repeat(4); process.env.AGENTS_TOKEN = "test-agents-token-12345"; process.env.AGENTS_URL = "http://127.0.0.1:9";
 delete process.env.CORS_ORIGIN; delete process.env.S3_BUCKET; delete process.env.PWNED_CHECK; delete process.env.GOOGLE_CLIENT_ID;
 process.env.UPLOAD_DIR = new URL("../.test-uploads-access", import.meta.url).pathname;
-import test, { before, after } from "node:test"; import assert from "node:assert/strict"; import jwt from "jsonwebtoken"; import mongoose from "mongoose"; import fs from "node:fs/promises";
+import crypto from "node:crypto"; import test, { before, after } from "node:test"; import assert from "node:assert/strict"; import jwt from "jsonwebtoken"; import mongoose from "mongoose"; import fs from "node:fs/promises";
 import { io as connect } from "socket.io-client";
 
 const { app, server, io, User, Deck, Material, ChunkNote, AgentCall, Report, Result, Attempt, Score } = await import("../index.js");
@@ -103,12 +103,51 @@ test("a connection with no token, a bad token or an expired token is refused", a
   const ok = await open(sign(u)); assert.ok(ok.connected); ok.close();
 });
 
+const makeRoom = async (u, name) => (await call("POST", "/api/rooms", { json: { name }, token: sign(u) })).body;
+const outcome = (s, ticket) => new Promise(res => { s.once("room:state", () => res("joined")); s.once("room:refused", () => res("refused")); s.emit("room:join", ticket); });
+
 test("only a member of a room can write to it", async () => {
-  const M = makeUser(), N = makeUser(), room = "access-check", heard = [];
+  const M = makeUser(), N = makeUser(), { code, ticket } = await makeRoom(M, "Chemistry"), heard = [];
   const member = await open(sign(M)), outsider = await open(sign(N));
-  member.on("room:message", m => heard.push(m.text)); member.emit("room:join", room); await wait(250);
-  outsider.emit("room:message", room, "from outside"); outsider.emit("room:timer", room, 5); outsider.emit("room:progress", room, { done: 1 }); await wait(300);
+  member.on("room:message", m => heard.push(m.text)); assert.equal(await outcome(member, ticket), "joined");
+  outsider.emit("room:message", code, "from outside"); outsider.emit("room:timer", code, 5); outsider.emit("room:progress", code, { done: 1 }); await wait(300);
   assert.deepEqual(heard, [], "a non-member's message reached the room");
-  member.emit("room:message", room, "from inside"); await wait(300); assert.deepEqual(heard, ["from inside"], "a member's message is delivered");
+  member.emit("room:message", code, "from inside"); await wait(300); assert.deepEqual(heard, ["from inside"], "a member's message is delivered");
   member.close(); outsider.close();
+});
+
+test("a room is made with a random code, and a name is only a label", async () => {
+  const U = makeUser(), a = await makeRoom(U, "Same name"), b = await makeRoom(U, "Same name");
+  for (const r of [a, b]) assert.match(r.code, /^[A-HJKMNP-Z2-9]{10}$/, "at least 8 characters, none of 0 O 1 I L");
+  assert.notEqual(a.code, b.code); assert.equal(a.name, "Same name");
+  assert.equal((await call("POST", "/api/rooms/join", { json: { code: "Same name" }, token: sign(U) })).status, 404, "the name is not the key");
+});
+
+test("two rooms cannot get the same code", async () => {
+  const U = makeUser(), real = crypto.randomInt; let n = 0; crypto.randomInt = () => (n++ < 20 ? 0 : 1);
+  try { const a = await makeRoom(U), b = await makeRoom(U); assert.equal(a.code, "AAAAAAAAAA"); assert.equal(b.code, "BBBBBBBBBB", "the clash was drawn again"); } finally { crypto.randomInt = real; }
+});
+
+test("the right code joins; a wrong code, an unknown room and a full room give the same answer", async () => {
+  const A = makeUser(), B = makeUser(), { code } = await makeRoom(A), tb = sign(B);
+  const ok = await call("POST", "/api/rooms/join", { json: { code: code.toLowerCase() }, token: tb }); assert.equal(ok.status, 200); assert.ok(ok.body.ticket);
+  const bad = [];
+  for (const c of ["ZZZZZZZZZZ", code.slice(0, 9), "", null, { $ne: 1 }, "0OIL".repeat(3)]) bad.push(await call("POST", "/api/rooms/join", { json: { code: c }, token: tb }));
+  assert.ok(bad.every(r => r.status === 404 && r.body.error === bad[0].body.error), "one identical answer");
+  const s = await open(sign(A)); assert.equal(await outcome(s, (await call("POST", "/api/rooms/join", { json: { code }, token: sign(A) })).body.ticket), "joined"); s.close();
+});
+
+test("joining is rate-limited per user", async () => {
+  const U = makeUser(), t = sign(U), got = []; for (let i = 0; i < 22; i++) got.push((await call("POST", "/api/rooms/join", { json: { code: "ZZZZZZZZZZ" }, token: t })).status);
+  assert.deepEqual([...new Set(got.slice(0, 20))], [404]); assert.equal(got[21], 429);
+});
+
+test("a ticket is for one user and one minute, and is not a sign-in; a sign-in is not a ticket", async () => {
+  const A = makeUser(), B = makeUser(), { code, ticket } = await makeRoom(A), tb = sign(B);
+  const mine = (u, o = {}) => jwt.sign({ uid: u.id, room: code }, SECRET, { algorithm: "HS256", audience: "focusflow-room", expiresIn: 60, ...o });
+  const sb = await open(tb); assert.equal(await outcome(sb, ticket), "refused", "another user's ticket"); assert.equal(await outcome(sb, mine(A, { expiresIn: -5 })), "refused", "an expired ticket");
+  assert.equal(await outcome(sb, sign(B)), "refused", "a sign-in token as a ticket"); assert.equal(await outcome(sb, mine(B, { audience: "other" })), "refused", "a ticket for another audience");
+  assert.equal(await outcome(sb, mine(B, { expiresIn: 60 }).replace(/.$/, c => (c === "a" ? "b" : "a"))), "refused", "a tampered ticket"); sb.close();
+  assert.equal((await call("GET", "/api/decks", { token: ticket })).status, 401, "a ticket does not sign in an API call");
+  await assert.rejects(open(ticket), /auth/, "a ticket does not open a connection");
 });

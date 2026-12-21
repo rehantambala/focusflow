@@ -52,6 +52,7 @@ const call = async (method, path, { json, token, headers = {}, body } = {}) => {
 };
 const sign = (u, extra = {}, secret = SECRET, opts = { expiresIn: "7d" }) => jwt.sign({ uid: u.id, v: u.tokenVersion || 0, ...extra }, secret, { algorithm: "HS256", ...opts });
 const sessionFor = (o = {}) => { const u = makeUser(o); return { u, t: sign(u) }; };
+const roomFor = async (t, code) => (await call("POST", code ? "/api/rooms/join" : "/api/rooms", { json: { code }, token: t })).body; // { code, ticket } for a new room, or a ticket for a code
 const withCookie = (t, h = {}) => ({ cookie: `${COOKIE}=${t}`, ...h });
 const APP = { "x-requested-with": "focusflow" };
 
@@ -266,12 +267,13 @@ test("rooms: sign-in is checked, and the size of a room is limited", async () =>
   const sockets = []; const open = async tok => new Promise((res, rej) => { const s = connect(url, opts(tok)); s.on("connect", () => { sockets.push(s); res(s); }); s.on("connect_error", rej); });
   const a = await open(t); const states = []; a.on("room:state", s => states.push(s));
   const wait = ms => new Promise(r => setTimeout(r, ms));
-  a.emit("room:join", { $ne: 1 }); a.emit("room:join", "bad room!"); a.emit("room:join", "alpha"); a.emit("room:join", "beta"); a.emit("room:join", "gamma"); await wait(150);
-  assert.deepEqual(states.map(s => s.room).sort(), ["alpha", "beta"], "one connection joins two rooms at most");
-  a.emit("room:progress", "alpha", { done: 99999, total: -5 }); a.emit("room:progress", "alpha", null); a.emit("room:progress", { x: 1 }, {}); await wait(100);
-  const last = states.filter(s => s.room === "alpha").at(-1); assert.equal(last.members[0].done, 1000); assert.equal(last.members[0].total, 1000);
-  const many = []; for (let i = 0; i < 41; i++) { const x = sessionFor({ name: "S" + String(i).padStart(2, "0") }); many.push(await open(x.t)); many.at(-1).emit("room:join", "crowded"); }
-  await wait(250); const crowd = []; const probe = many[0]; probe.on("room:state", s => crowd.push(s)); probe.emit("room:progress", "crowded", { done: 1, total: 2 }); await wait(150);
+  const [alpha, beta, gamma] = [await roomFor(t), await roomFor(t), await roomFor(t)];
+  a.emit("room:join", { $ne: 1 }); a.emit("room:join", "bad room!"); a.emit("room:join", alpha.ticket); a.emit("room:join", beta.ticket); a.emit("room:join", gamma.ticket); await wait(150);
+  assert.deepEqual(states.map(s => s.room).sort(), [alpha.code, beta.code].sort(), "one connection joins two rooms at most");
+  a.emit("room:progress", alpha.code, { done: 99999, total: -5 }); a.emit("room:progress", alpha.code, null); a.emit("room:progress", { x: 1 }, {}); await wait(100);
+  const last = states.filter(s => s.room === alpha.code).at(-1); assert.equal(last.members[0].done, 1000); assert.equal(last.members[0].total, 1000);
+  const crowded = await roomFor(t), many = []; for (let i = 0; i < 41; i++) { const x = sessionFor({ name: "S" + String(i).padStart(2, "0") }); many.push(await open(x.t)); const k = (await roomFor(x.t, crowded.code))?.ticket; if (k) many.at(-1).emit("room:join", k); await wait(5); }
+  await wait(250); const crowd = []; const probe = many[0]; probe.on("room:state", s => crowd.push(s)); probe.emit("room:progress", crowded.code, { done: 1, total: 2 }); await wait(150);
   assert.equal(crowd.at(-1).members.length, 40, "the forty-first person is not added");
   sockets.forEach(s => s.close());
 });
@@ -339,7 +341,8 @@ test("a member of a study room without a name is shown as Student, never as an e
   const opts = tok => ({ auth: { token: tok }, transports: ["websocket"], reconnection: false, forceNew: true });
   const open = tok => new Promise((res, rej) => { const s = connect(base, opts(tok)); s.on("connect", () => res(s)); s.on("connect_error", rej); });
   const sockets = await Promise.all([named, unnamed, blank].map(x => open(x.t))); let state; sockets[0].on("room:state", s => { state = s; });
-  sockets.forEach(s => s.emit("room:join", "privacy-check")); await new Promise(r => setTimeout(r, 400));
+  const shared = await roomFor(named.t, undefined); sockets[0].emit("room:join", shared.ticket);
+  for (const [i, x] of [unnamed, blank].entries()) sockets[i + 1].emit("room:join", (await roomFor(x.t, shared.code)).ticket); await new Promise(r => setTimeout(r, 400));
   assert.deepEqual(state.members.map(m => m.name).sort(), ["Asha Reddy", "Student", "Student"]);
   const everything = JSON.stringify(state); for (const leak of ["ravi", "secret", "mina", "hidden", "example.com", "@"]) assert.ok(!everything.includes(leak), leak);
   sockets.forEach(s => s.close());

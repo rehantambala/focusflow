@@ -150,6 +150,7 @@ const sign = (id, v, st) => jwt.sign({ uid: String(id), v: v || 0, st: st || now
 const profile = u => ({ email: u.email, name: u.name, examDate: u.examDate, exam: u.exam, language: u.language, timezone: u.timezone, rolloverHour: u.rolloverHour ?? DEFAULT_ROLLOVER, stopHour: u.stopHour ?? DEFAULT_STOP, hasPassword: !!u.hash, scoring: (({ id, label, line, provisional, note }) => ({ id, label, line, provisional, note }))(ruleFor(u.exam)) });
 const issue = (res, u, st) => { const t = sign(u.id, u.tokenVersion, st); res.cookie(COOKIE, t, { ...COOKIE_OPTIONS, maxAge: WEEK * 1000 }); return { token: t, user: profile(u) }; };
 async function who(raw) { const p = jwt.verify(String(raw || ""), SECRET, { algorithms: ["HS256"] });
+  if (p.aud) throw Object.assign(new Error("not a session"), { name: "JsonWebTokenError" }); // a room ticket is not a sign-in
   const u = oid(p.uid) ? await User.findById(p.uid).select("tokenVersion").lean() : null;
   if (!u || (u.tokenVersion || 0) !== (p.v || 0)) throw new Error("revoked"); return { uid: p.uid, iat: p.iat, exp: p.exp, st: p.st || p.iat, v: u.tokenVersion || 0 }; }
 const auth = async (req, res, next) => {
@@ -964,6 +965,24 @@ app.post("/api/test/submit", modelByIp, guard, planLimit, async (q, r) => { cons
   } catch (e) { r.status(e instanceof UserError ? 502 : 500).json({ error: shown(e, "The test could not be saved or the plan could not be rebuilt. Try again.") }); }
   finally { release(); } });
 
+// Study-room invite codes. The code is the key to a room; a name is only a label. A person creates a room or joins one by code over HTTP (signed in, CSRF header, rate limits),
+// and is given a ticket that the socket redeems within a minute. A ticket is a different kind of token from a sign-in: it has an audience, is tied to one user and one room,
+// and the sign-in check refuses it, as the ticket check refuses a sign-in. A wrong code, an unknown room and a full room all give the same answer. The code is never logged.
+const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", CODE_LENGTH = 10, ROOM_AUD = "focusflow-room", ROOM_TTL = 86400e3, NO_ROOM = "That room code was not recognised.";
+const known = new Map(); // code -> { name, at }; kept for a day so a room can be joined before anyone has connected
+const ticketFor = (uid, room) => jwt.sign({ uid: String(uid), room }, SECRET, { algorithm: "HS256", audience: ROOM_AUD, expiresIn: 60 });
+const redeem = (s, raw) => { try { const p = jwt.verify(String(raw), SECRET, { algorithms: ["HS256"], audience: ROOM_AUD }); return p.uid === s.uid && known.has(p.room) ? p.room : null; } catch { return null; } };
+const makeRoom = () => { for (;;) { const code = Array.from({ length: CODE_LENGTH }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join(""); if (!known.has(code)) return code; } };
+const roomCreateLimit = limiter(60 * 60e3, 10, "Many rooms were created in the last hour. Try again later.", byUser);
+const roomJoinLimit = [limiter(15 * 60e3, 20, WAIT, byUser), limiter(15 * 60e3, 200, WAIT, byIp)];
+app.post("/api/rooms", ...guard, roomCreateLimit, (q, r) => {
+  for (const [c, k] of known) if (Date.now() - k.at > ROOM_TTL) known.delete(c);
+  if (known.size >= MAX_ROOMS) return r.status(503).json({ error: "No more rooms can be made just now. Try again later." });
+  const code = makeRoom(), name = plain(q.body?.name, 40); known.set(code, { name, at: Date.now() }); r.json({ code, name, ticket: ticketFor(q.uid, code) }); });
+app.post("/api/rooms/join", ...guard, ...roomJoinLimit, (q, r) => {
+  const code = typeof q.body?.code === "string" ? q.body.code.trim().toUpperCase() : "", k = ROOM_NAME.test(code) ? known.get(code) : null;
+  if (!k || (rooms.get(code)?.size || 0) >= MAX_MEMBERS) return r.status(404).json({ error: NO_ROOM }); r.json({ name: k.name, ticket: ticketFor(q.uid, code) }); });
+
 // A failing route answers with a message; it must never take the server down.
 app.use((e, q, r, n) => {
   if (r.headersSent) return;
@@ -977,19 +996,19 @@ process.on("unhandledRejection", e => console.error("Unhandled rejection:", e));
 const rooms = new Map(), timers = new Map(); // room -> Map(socket.id -> { name, done, total }); room -> when its shared timer ends
 const roster = room => [...(rooms.get(room)?.values() || [])].map(m => ({ ...m })).sort((a, b) => a.name.localeCompare(b.name));
 // What a room is told: who is there, and the seconds left on the shared timer (seconds, not a time of day, so that clocks need not agree).
-const roomState = room => ({ room, members: roster(room), timer: Math.max(0, Math.round(((timers.get(room) || 0) - Date.now()) / 1000)) });
+const roomState = room => ({ room, name: known.get(room)?.name || "", members: roster(room), timer: Math.max(0, Math.round(((timers.get(room) || 0) - Date.now()) / 1000)) });
 const announce = room => io.to("room:" + room).emit("room:state", roomState(room));
 // Messages and timer changes: at most this many from one connection in ten seconds.
 const BURST = 8, BURST_MS = 10_000;
 const within = s => { const now = Date.now(); s.sent = (s.sent || []).filter(t => now - t < BURST_MS); if (s.sent.length >= BURST) { s.emit("room:limit"); return false; } s.sent.push(now); return true; };
 const leave = (s, room) => { const m = rooms.get(room); if (!m) return; m.delete(s.id); if (!m.size) { rooms.delete(room); timers.delete(room); } s.leave("room:" + room); announce(room); };
-const ROOM_NAME = /^[\w-]{1,40}$/, MAX_MEMBERS = 40, MAX_ROOMS_EACH = 2, MAX_ROOMS = 2000;
+const ROOM_NAME = new RegExp(`^[${CODE_CHARS}]{${CODE_LENGTH}}$`), MAX_MEMBERS = 40, MAX_ROOMS_EACH = 2, MAX_ROOMS = 2000;
 // A connection is allowed in with the sign-in cookie (a browser) or a token (a script). It lasts no longer than the sign-in does, and a room action after that is refused.
 io.use(async (s, n) => { try { const given = s.handshake.auth?.token, w = await who(typeof given === "string" && given ? given : cookie(s.handshake.headers.cookie, COOKIE)); s.uid = w.uid; s.exp = w.exp;
   const u = await User.findById(s.uid).select("name").lean(); s.display = plain(u?.name, 40) || "Student"; n(); } catch { n(new Error("auth")); } }); // never an email address: a member without a name is shown as "Student"
 const alive = s => { if (now_s() < s.exp) return true; s.disconnect(true); return false; };
 io.on("connection", s => { s.join(s.uid); const timer = setTimeout(() => s.disconnect(true), Math.min(Math.max(0, s.exp * 1000 - Date.now()), 2 ** 31 - 1)); s.on("disconnect", () => clearTimeout(timer));
-  s.on("room:join", room => { if (!alive(s)) return; room = String(room); if (!ROOM_NAME.test(room)) return;
+  s.on("room:join", ticket => { if (!alive(s)) return; const room = redeem(s, ticket); if (!room) return void s.emit("room:refused");
     const members = rooms.get(room), mine = [...s.rooms].filter(x => x.startsWith("room:")).length;
     if (!members && rooms.size >= MAX_ROOMS) return;           // a limit on rooms
     if (members && !members.has(s.id) && members.size >= MAX_MEMBERS) return; // a limit on people in one room

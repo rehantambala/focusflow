@@ -827,4 +827,7 @@ export default {
 "Last attempt: timed out after {n} s ({model}).": "చివరి ప్రయత్నం: {n} సెకన్ల తర్వాత సమయం ముగిసింది ({model}).",
 "Last attempt: no answer after {n} s ({model}).": "చివరి ప్రయత్నం: {n} సెకన్ల తర్వాత కూడా సమాధానం లేదు ({model}).",
 "agents service": "ఏజెంట్ల సేవ",
+"That room code was not recognised.": "ఆ గది కోడ్ గుర్తించబడలేదు.",
+"Many rooms were created in the last hour. Try again later.": "గత ఒక గంటలో చాలా గదులు సృష్టించబడ్డాయి. దయచేసి తర్వాత మళ్లీ ప్రయత్నించండి.",
+"No more rooms can be made just now. Try again later.": "ప్రస్తుతం మరిన్ని గదులను సృష్టించలేము. దయచేసి తర్వాత మళ్లీ ప్రయత్నించండి.",
 };

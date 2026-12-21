@@ -3,7 +3,7 @@
 //   BASE=http://localhost:4000 node scripts/rooms_check.mjs
 import { createRequire } from "node:module"; import { randomBytes } from "node:crypto";
 const { io } = createRequire(new URL("../server/package.json", import.meta.url))("socket.io-client");
-const BASE = (process.env.BASE || "http://localhost:4000").replace(/\/$/, ""), room = "qa-" + randomBytes(5).toString("hex"), password = randomBytes(12).toString("base64url") + "aA1!";
+let room; const BASE = (process.env.BASE || "http://localhost:4000").replace(/\/$/, ""), password = randomBytes(12).toString("base64url") + "aA1!";
 const sockets = [], failed = [];
 const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) failed.push(what); };
 const api = async (method, path, body, cookie) => fetch(BASE + "/api" + path, { method, headers: { "content-type": "application/json", "x-requested-with": "focusflow", ...(cookie && { cookie }) }, body: body && JSON.stringify(body) });
@@ -17,14 +17,16 @@ const next = (s, event, when = () => true, ms = 4000) => new Promise((resolve, r
   const f = v => { if (when(v)) { clearTimeout(timer); s.off(event, f); resolve(v); } }; s.on(event, f); });
 const open = async cookie => { const s = io(BASE, { extraHeaders: { cookie, origin: BASE }, transports: ["websocket"], forceNew: true }); sockets.push(s); await next(s, "connect"); return s; };
 
-const cookies = [];
+const cookies = [], tickets = []; // one ticket per account, valid for a minute and usable by each of that account's connections
+const ticketFor = async (cookie, code) => (await (await api("POST", code ? "/rooms/join" : "/rooms", { code }, cookie)).json());
 try {
   cookies.push(await account("Room check one"), await account("Room check two"));
   const stranger = io(BASE, { transports: ["websocket"], forceNew: true, reconnection: false }); sockets.push(stranger);
   check((await next(stranger, "connect_error")).message === "auth", "a connection without a sign-in is refused");
+  const made = await ticketFor(cookies[0]); room = made.code; tickets.push(made.ticket, (await ticketFor(cookies[1], room)).ticket);
   const a = await open(cookies[0]), b = await open(cookies[1]);
-  a.emit("room:join", room); await next(a, "room:state");
-  let both = next(a, "room:state", s => s.members.length === 2); b.emit("room:join", room);
+  a.emit("room:join", tickets[0]); await next(a, "room:state");
+  let both = next(a, "room:state", s => s.members.length === 2); b.emit("room:join", tickets[1]);
   check((await both).members.map(m => m.name).join() === "Room check one,Room check two", "both are present, listed by name");
   let got = next(b, "room:message"); a.emit("room:message", room, "Ready?");
   check((await got).text === "Ready?", "a message reaches the other member");
@@ -37,9 +39,9 @@ try {
   check(passed === 8, `the message limit lets 8 of 20 through (let ${passed})`);
   // The cap is 40 people: two are in, thirty-eight more fit and the next does not.
   const more = [];
-  for (let i = 0; i < 38; i++) { const s = await open(cookies[i % 2]); s.emit("room:join", room); more.push(next(s, "room:state")); }
+  for (let i = 0; i < 38; i++) { const s = await open(cookies[i % 2]); s.emit("room:join", tickets[i % 2]); more.push(next(s, "room:state")); }
   await Promise.all(more);
-  const late = await open(cookies[0]); let admitted = false; late.on("room:state", () => { admitted = true; }); late.emit("room:join", room);
+  const late = await open(cookies[0]); let admitted = false; late.on("room:state", () => { admitted = true; }); late.emit("room:join", tickets[0]);
   await new Promise(r => setTimeout(r, 800)); check(!admitted, "the forty-first is not admitted");
   got = next(a, "room:state", s => !s.members.some(m => m.name === "Room check two") || s.members.length < 40); b.disconnect();
   check((await got).members.length === 39, "leaving is seen by the others");

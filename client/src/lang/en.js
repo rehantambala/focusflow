@@ -827,4 +827,7 @@ export default {
 "Last attempt: timed out after {n} s ({model}).": "Last attempt: timed out after {n} s ({model}).",
 "Last attempt: no answer after {n} s ({model}).": "Last attempt: no answer after {n} s ({model}).",
 "agents service": "agents service",
+"That room code was not recognised.": "That room code was not recognised.",
+"Many rooms were created in the last hour. Try again later.": "Many rooms were created in the last hour. Try again later.",
+"No more rooms can be made just now. Try again later.": "No more rooms can be made just now. Try again later.",
 };
