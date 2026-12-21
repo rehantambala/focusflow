@@ -109,7 +109,7 @@ Not checked: the note inside the live end-to-end run; filing real cards from a P
 | Lint | Clean, server and client | `npm run lint` in each |
 | Known vulnerabilities in dependencies | None found in the server (0), the client (0) and the 171 installed Python packages (0), on 10 December 2026 | `npm audit` in `server` and `client`; `pip-audit --path <site-packages>` |
 | The 28 screens served by the API in production mode, with its content security policy | No console errors, no layout or accessibility issues, desktop and phone. The browser was shown to block an inline script, a script from another site and a request to another site, and to allow a same-origin WebSocket | `node server/tests/serve_stubbed.mjs 4180`, then `render_screens.py` with `BASE` set |
-| Agents through CrewAI and AutoGen against a stand-in Gemini server | `/summarise` and `/plan` returned valid, schema-checked JSON, including a reason per task; a call without the token returned 401 | `server/tests/mock_gemini.py` (run as in the README) |
+| Agents through CrewAI and AutoGen against a stand-in Gemini server | `/summarise` and `/plan` returned valid, schema-checked JSON, including a reason per task; a call without the token returned 401 | Not repeatable: the stand-in Gemini server (`mock_gemini.py`) has been removed. Agent behaviour is now covered by `agents/tests` with stand-in models, and by `scripts/smoke_live.mjs` for live calls |
 | Production build of the client | Builds | `cd client && npm run build` |
 | 28 screens at 1440 and at 390 px, with the API answered from fixtures | No sideways overflow, no heading broken mid-word, every touch target at least 44 px, no console errors, no axe-core violations (WCAG 2.0 to 2.2 AA and best practice). Four faults found by this check were fixed: unstyled sign-in on the landing page, topic names broken in the heatmap, three headings broken mid-word, answer tags squeezing option text on phones | `python3 tests/browser/render_screens.py desktop` and `phone` |
 
@@ -122,7 +122,7 @@ Run against a throwaway local MongoDB 9.0.2 (scratch port, deleted afterwards), 
 | Check | Result | Re-run with |
 |---|---|---|
 | Shared rate-limit store and unique index on a real MongoDB | Pass (11 of 11). The probe's own fake clock started in 1970, so the TTL index deleted its counters at once and four checks failed; the clock now starts at the real time. The store itself was correct | `cd server && MONGODB_URI=mongodb://127.0.0.1:27017 npm run probe` |
-| Whole stack, `server/tests/e2e_api.mjs` (all steps, rooms, cookie, sign-out, account deletion; three identical submits at once give one 200 and two 409) | Pass, no failures. The script was out of date: it read `fileKey`, which the API hides on purpose, and assumed S3; it now reads the key from MongoDB and checks disk or S3 (`S3_ENDPOINT`). Its progress checks ran after the concurrent-submit block and counted its extra attempt; they now run before it | `cd server && MONGO_URL=... UPLOAD_DIR=./uploads node tests/e2e_api.mjs` (stack as in the README) |
+| Whole stack journey (upload, cards, marking, plan, second account, seen indexes, account deletion; three identical submits at once give one 200 and two 409; strict exam date; deletion refused without or with a wrong password) | Pass on the last run of `scripts/stub_e2e.mjs`, against a temporary real mongod and a stand-in agents service. `server/tests/e2e_api.mjs` has been removed; its checks live in `scripts/e2e_live.mjs`. Rooms, the session cookie and sign-out were only in the removed script and are not covered by the journey now (rooms and sign-out: UNVERIFIED) | `node scripts/stub_e2e.mjs` |
 | Client handling of 409 (session results, mock test) and of 500, in a real browser | Pass (14 of 14): 200 and 409 look alike, 500 shows the warning and a retry button, a 409 on a test goes to the plan and clears the saved test | `python3 tests/browser/conflict.py` |
 | Server tests | 61 of 61. One test failed whenever an agents service was running on the default port; it now uses an address that never answers | `cd server && npm test` |
 
@@ -130,7 +130,7 @@ Still not checked: real Gemini, real S3, Google sign-in, Safari and Firefox, the
 
 ## Earlier end-to-end evidence (9 December)
 
-The ten steps of the user-story diagram were driven end to end then, against a stand-in model, FerretDB and an S3-compatible server (moto), with the previous interface. **That run was repeated on 11 December (see "Real-database run")**; the table below is the older one, from before the move to Gemini, the new interface, the per-question records or the plan-day route. Treat the table as history until `server/tests/e2e_api.mjs` is run again, which needs MongoDB and S3 that were not available when this release was built.
+The ten steps of the user-story diagram were driven end to end then, against a stand-in model, FerretDB and an S3-compatible server (moto), with the previous interface. **That run was repeated on 11 December (see "Real-database run")**; the table below is the older one, from before the move to Gemini, the new interface, the per-question records or the plan-day route. Treat the table as history. `server/tests/e2e_api.mjs` has been removed; its journey now lives in `scripts/e2e_live.mjs`, run through `scripts/stub_e2e.mjs`.
 
 | # | Step | State on 9 December |
 |---|---|---|
@@ -239,7 +239,7 @@ The paste was cut off at the top: only items 2 to 5 of its numbered list were vi
 | Low: nothing limited PDF reading time | 400 pages and 60 seconds |
 | Next actions: lint and CI | ESLint on both sides and a workflow in `.github/workflows/ci.yml`. **Type-checking was not added**: the project has no TypeScript |
 | Next actions: `pip-audit` | Re-run after this round on the agents' installed packages: no known vulnerabilities found |
-| Next actions: run `e2e_api.mjs`, a live Google sign-in | **Not done**; they need your services |
+| Next actions: run `scripts/e2e_live.mjs` against live services, a live Google sign-in | **Not done**; they need your services |
 
 Found in this round and also fixed: a stalled Gemini call could hold an agent slot for ever (now 90 seconds a call, 170 a job, 504 on timeout); `/api/decks` sent each file's storage key; API answers are marked `no-store`; production refuses a `JWT_SECRET` under 32 or `AGENTS_TOKEN` under 16 characters; two sign-ups with the same Google address at once could fail with a 500; the "Skip to content" link changed the page address and could show the wrong page.
 
@@ -251,7 +251,7 @@ Found in this round and also fixed: a stalled Gemini call could hold an agent sl
 - The breach check (`PWNED_CHECK`) was tested against a stand-in reply, never against haveibeenpwned.com.
 - The start-up clean-up (lower-casing old addresses, failing uploads left "stored") ran against stand-ins only.
 - The shared rate-limit store (`RATE_LIMIT_STORE=mongo`) and the unique index on results were tested against stand-ins only. `server/tests/probe_mongo.mjs` checks them against a real MongoDB; it has never been run.
-- `server/tests/e2e_api.mjs` was updated for the cookie sign-in, the strict exam date, the 409 on a simultaneous submit and the password on account deletion. It has not been run, because it needs MongoDB, S3 and the agents.
+- `server/tests/e2e_api.mjs` has been removed. Its checks for the strict exam date, the 409 on a simultaneous submit and the password on account deletion now run in `scripts/e2e_live.mjs` through `scripts/stub_e2e.mjs` (stand-in agents, real mongod, disk store). They have not been run against S3 or the live model.
 - Page movement was checked in Chromium and WebKit; Firefox could not be started here and Safari itself was not tried; the fallback for a browser without View Transitions (the new page eases in alone) was tested against stand-ins, not in a browser.
 - Failure to remove a stored file during account deletion was not simulated.
 - Whether the study-room WebSocket passes the content security policy through a proxy or load balancer. It passed directly.

@@ -23,6 +23,8 @@ async function main() {
   if (db) uid = (await db.collection("users").findOne({ email }))?._id;
   must(await api("/me", { method: "PATCH", json: { examDate: exam, exam: "GATE", language: "English", timezone: NOON } }), "exam date");
   row("sign up and set the exam date", true, exam);
+  const badDates = []; for (const d of ["2020-01-01", "2027", "+010000-01-01", "Jan 5 2027 10:00 PST"]) badDates.push((await api("/me", { method: "PATCH", json: { examDate: d } })).s);
+  row("a past or non-YYYY-MM-DD exam date is refused", badDates.every(x => x === 400), `statuses ${badDates.join(",")}`);
 
   const form = new FormData(); form.append("file", new Blob([await readFile(PDF)], { type: "application/pdf" }), "qa-notes.pdf");
   const id = must(await api("/upload", { method: "POST", form }), "upload").id;
@@ -51,6 +53,10 @@ async function main() {
   row("submit a mock test with one topic missed", res.s === 200 && res.d?.score?.rule === "GATE", res.s === 200 ? `${target}: 0 of ${missed}; marks ${res.d.score?.net} of ${res.d.score?.maxMarks}` : `${res.s} ${res.d?.error || ""}`);
   if (res.s === 200) await planAfterTest(res, before);
   await feasibility();
+  // Three identical submits at once: one is stored and the others are told it is being saved.
+  const n = `qa-same-${Date.now()}`;
+  const three = await Promise.all([0, 1, 2].map(() => api("/test/submit", { method: "POST", json: { attempt: n, topics: totals(paper), answers: paper } })));
+  row("three identical submits at once give one 200 and two 409", three.filter(x => x.s === 200).length === 1 && three.filter(x => x.s === 409).length === 2, three.map(x => x.s).sort().join());
 }
 // /api/results marks questions as seen. An index that is not a whole number inside the questions must write nothing, and must not grow the array or leave holes.
 async function seenIndexes(id, deck) {
@@ -105,7 +111,9 @@ try {
 } catch (e) { row("run", false, e.message); }
 finally {
   if (second) { const r = await api("/me", { method: "DELETE", json: { password: second.password }, as: second.token }); row("delete the second account through the app", r.s === 200, `status ${r.s}`); }
-  if (token) { const r = await api("/me", { method: "DELETE", json: { password } });
+  if (token) { const none = await api("/me", { method: "DELETE" }), wrong = await api("/me", { method: "DELETE", json: { password: "not-the-password" } });
+    row("deleting the account without or with a wrong password is refused", none.s === 403 && wrong.s === 403, `${none.s}, ${wrong.s}`);
+    const r = await api("/me", { method: "DELETE", json: { password } });
     let left = 0; if (db && uid) for (const c of ["decks", "results", "attempts", "scores", "agentcalls"]) left += await db.collection(c).countDocuments({ user: uid });
     row("delete the account through the app", r.s === 200 && r.d?.filesNotRemoved === 0 && !left, `filesNotRemoved ${r.d?.filesNotRemoved}${db ? `, ${left} records left` : ""}`); }
   console.log(rows.join("\n"));

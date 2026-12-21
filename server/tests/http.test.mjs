@@ -1,5 +1,5 @@
 // The server's routes, run in production mode against stand-in models, so no database is needed. These tests show what the server accepts and refuses and what it
-// asks the database to do. They do not show that MongoDB behaves as the stand-ins do: tests/e2e_api.mjs does that, and needs a real database.
+// asks the database to do. They do not show that MongoDB behaves as the stand-ins do: scripts/e2e_live.mjs does that, run through scripts/stub_e2e.mjs against a real mongod.
 process.env.FOCUSFLOW_TEST = "1"; process.env.GROUP_CHARS = "120000"; /* the group size these figures were worked out with */ process.env.NODE_ENV = "production"; process.env.JWT_SECRET = "test-secret-".repeat(4); process.env.AGENTS_TOKEN = "test-agents-token-12345"; process.env.AGENTS_URL = "http://127.0.0.1:9"; // port 9 (discard) never answers, so a real agents service on this machine cannot change the result
 process.env.GOOGLE_CLIENT_ID = "test-client.apps.googleusercontent.com"; delete process.env.CORS_ORIGIN; delete process.env.S3_BUCKET; delete process.env.PWNED_CHECK;
 process.env.UPLOAD_DIR = new URL("../.test-uploads", import.meta.url).pathname;
