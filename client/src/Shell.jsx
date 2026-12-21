@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { io } from "socket.io-client"; import { isStill, manualScroll, pageChanged, stamp } from "./nav.js"; import { flash } from "./fx.js"; import { setPref } from "./theme.js"; import ThemeToggle from "./ui/ThemeToggle.jsx";
 import { api, session } from "./api.js"; import { list, loadLanguage, said, t, tn } from "./i18n.js"; import { useAsync, GroundCtx, useGround } from "./hooks.js"; import { Bar, Dialog, Fail } from "./parts.jsx";
-import { close as closeRooms, join as joinRoom, leave as leaveRoom, resume as resumeRoom, myKey, subscribe as watchRoom, validRoom, say, setTimer } from "./rooms.js";
+import { close as closeRooms, create as createRoom, join as joinRoom, leave as leaveRoom, resume as resumeRoom, myKey, subscribe as watchRoom, validRoom, say, setTimer } from "./rooms.js";
 import DatePicker from "./ui/DatePicker.jsx"; import PlanSetup, { Feasibility } from "./PlanSetup.jsx"; import Logo from "./Logo.jsx"; import { Ring, Count, Flag, Skeleton, Stamp, Ticket, Tick, sz } from "./ui.jsx"; import { EXAMS, LANGS, tz } from "./Landing.jsx";
 import Session, { clearSavedSession, savedSession } from "./Session.jsx"; import Test, { savedTest } from "./Test.jsx";
 import { GROUND_OF } from "./tokens.js"; import { nextChange, todayView } from "../../shared/studyday.js"; import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf, weekdayWord } from "./dates.js";
@@ -341,20 +341,26 @@ function RoomTalk({ st }) {
     <p className="small" role="status">{st.limited ? t("Too many at once. Wait a few seconds and try again.") : t("Messages are not stored. Everyone in the room can read them.")}</p></div>);
 }
 function Rooms() {
-  const [code, setCode] = useState(""), [st, setSt] = useState({ room: null, members: [], connected: false }), [err, setErr] = useState(""), [copied, setCopied] = useState(false);
+  const [code, setCode] = useState(""), [label, setLabel] = useState(""), [st, setSt] = useState({ room: null, members: [], connected: false }), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [copied, setCopied] = useState(false);
   useEffect(() => { resumeRoom(); return watchRoom(setSt); }, []);
-  const go = e => { e.preventDefault(); const c = code.trim(); if (!validRoom(c)) return setErr(t("Use letters, numbers, hyphens or underscores, up to 40 characters, with no spaces.")); setErr(""); joinRoom(c); setCode(""); };
+  const run = async f => { setErr(""); setBusy(true); try { await f(); } catch (x) { setErr(x.message); } setBusy(false); };
+  const go = e => { e.preventDefault(); if (!validRoom(code)) return setErr(t("Enter the 10-character room code, using letters and numbers.")); run(async () => { await joinRoom(code); setCode(""); }); };
+  const make = e => { e.preventDefault(); run(async () => { await createRoom(label.trim()); setLabel(""); }); };
   const copy = async () => { try { await navigator.clipboard.writeText(st.room); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { setCopied(false); } };
-  const Join = <form onSubmit={go} noValidate style={{ maxWidth: 420 }}><h2 className="lab acc">{st.room ? t("Join another room") : t("Join a room")}</h2><label htmlFor="r" className="fd" style={{ marginTop: 6 }}>{t("Room name")}</label>
-    <input id="r" className="in" value={code} onChange={e => setCode(e.target.value)} placeholder="gate-chemistry-friends" autoComplete="off" aria-describedby="rh" /><p id="rh" className="help" style={{ marginTop: 6 }}>{t("Anyone who knows the name can join. Choose one your friends will recognise and strangers will not guess. Creating a room and joining one are the same step.")}</p>
-    {err && <div style={{ marginTop: 10 }}><Fail m={err} /></div>}<div className="tk-wrap" style={{ marginTop: 20 }}><Ticket type="submit">{t("Join room")}</Ticket></div></form>;
+  const Make = <form onSubmit={make} noValidate style={{ maxWidth: 420 }}><h2 className="lab acc">{t("Make a room")}</h2><label htmlFor="rl" className="fd" style={{ marginTop: 6 }}>{t("Room label (optional)")}</label>
+    <input id="rl" className="in" value={label} maxLength={40} onChange={e => setLabel(e.target.value)} autoComplete="off" aria-describedby="rlh" /><p id="rlh" className="help" style={{ marginTop: 6 }}>{t("A code is made for the room. Share it only with people you want to study with. The label is only a name; it is not the code.")}</p>
+    <div className="tk-wrap" style={{ marginTop: 20 }}><Ticket type="submit" disabled={busy}>{t("Make room")}</Ticket></div></form>;
+  const Join = <form onSubmit={go} noValidate style={{ maxWidth: 420, marginTop: 34 }}><h2 className="lab acc">{st.room ? t("Join another room") : t("Join a room")}</h2><label htmlFor="r" className="fd" style={{ marginTop: 6 }}>{t("Room code")}</label>
+    <input id="r" className="in" value={code} onChange={e => setCode(e.target.value)} autoComplete="off" aria-describedby="rh" /><p id="rh" className="help" style={{ marginTop: 6 }}>{t("Enter the code a friend shared with you. Only people who have the code can join.")}</p>
+    {err && <div style={{ marginTop: 10 }}><Fail m={err} /></div>}<div className="tk-wrap" style={{ marginTop: 20 }}><Ticket type="submit" disabled={busy}>{t("Join room")}</Ticket></div></form>;
   return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr" }}><section><Title m={44} x={110}>{t("Rooms")}</Title>
-    {st.room ? <><div className="lab acc" style={{ fontSize: "1.5rem", marginTop: 14 }}>{t("Room:")}{" "}{st.room} <span className="small" style={{ textTransform: "none", letterSpacing: 0, fontFamily: "Source Sans 3,sans-serif", fontWeight: 400 }}>{st.connected ? t("Connected.") : t("Reconnecting…")}</span></div>
+    {st.room ? <><div className="lab acc" style={{ fontSize: "1.5rem", marginTop: 14 }}>{t("Room:")}{" "}{st.name || st.room} <span className="small" style={{ textTransform: "none", letterSpacing: 0, fontFamily: "Source Sans 3,sans-serif", fontWeight: 400 }}>{st.connected ? t("Connected.") : t("Reconnecting…")}</span></div>
+      <p className="small" style={{ marginTop: 6 }}>{t("Room code:")} <strong className="N">{st.room}</strong></p>
       <ul className="rule" style={{ marginTop: 4, maxWidth: 620 }}>{st.members.map((m, i) => <li key={i} className="member"><span className="N">{m.k === myKey() ? t("{name} (you)", { name: m.name }) : m.name}</span><span className="N">{m.total ? t("{right} of {n}", { right: m.done, n: m.total }) : t("Not in a session")}</span></li>)}</ul>
-      <p role="status" className="small" style={{ marginTop: 10, maxWidth: 560 }}>{st.members.length === 1 ? t("Only you are here so far. Share the room name with a friend. ") : ""}{t("Members are listed alphabetically, never ranked. Your name, your count and anything you write here are shared, never your answers. Leave at any time.")}</p><RoomTalk st={st} />
-      <div className="row" style={{ marginTop: 12 }}><a className="lk" href="#app/session">{t("Start a session")}</a><button type="button" className="lk" onClick={copy}>{copied ? t("Room name copied") : t("Copy room name")}</button></div></>
+      <p role="status" className="small" style={{ marginTop: 10, maxWidth: 560 }}>{st.members.length === 1 ? t("Only you are here so far. Share the room code with a friend. ") : ""}{t("Members are listed alphabetically, never ranked. Your name, your count and anything you write here are shared, never your answers. Leave at any time.")}</p><RoomTalk st={st} />
+      <div className="row" style={{ marginTop: 12 }}><a className="lk" href="#app/session">{t("Start a session")}</a><button type="button" className="lk" onClick={copy}>{copied ? t("Room code copied") : t("Copy room code")}</button></div></>
       : <p className="sub" style={{ marginTop: 16, maxWidth: 480 }}>{t("Study alongside friends. Everyone in a room sees how many items the others have finished, a shared timer and short messages.")}</p>}</section>
-    <section style={{ paddingTop: 34 }}>{Join}{st.room && <div style={{ marginTop: 18 }}><button type="button" className="lk" onClick={leaveRoom}>{t("Leave room")}</button></div>}</section></div>);
+    <section style={{ paddingTop: 34 }}>{Make}{Join}{st.room && <div style={{ marginTop: 18 }}><button type="button" className="lk" onClick={leaveRoom}>{t("Leave room")}</button></div>}</section></div>);
 }
 
 /* ---------- Settings and Help ---------- */
