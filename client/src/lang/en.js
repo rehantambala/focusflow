@@ -835,4 +835,6 @@ export default {
 "Room label (optional)": "Room label (optional)",
 "Room code:": "Room code:",
 "A code is made for the room. Share it only with people you want to study with. The label is only a name; it is not the code.": "A code is made for the room. Share it only with people you want to study with. The label is only a name; it is not the code.",
+"Many reports were sent in the last hour. Try again later.": "Many reports were sent in the last hour. Try again later.",
+"Many notes were saved in the last hour. Try again later.": "Many notes were saved in the last hour. Try again later.",
 };

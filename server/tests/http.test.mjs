@@ -604,3 +604,28 @@ test("S3: deleting an account removes everything under its own prefix and nothin
   assert.equal(bucket.size, 4);
   const errs = { send: async cmd => (cmd.constructor.name === "ListObjectsV2Command" ? { Contents: [{ Key: "u3/x" }] } : { Errors: [{ Key: "u3/x" }] }) }; await assert.rejects(() => removeUnderPrefix(errs, "b", "u3"), /1 stored file\(s\) could not be removed/, "keys the store could not remove are an error");
 });
+
+test("a duplicate registration, and a fault that carries an email address, log no address, only the kind, code and route", async () => {
+  const email = "private.person@example.com", seenLog = [], was = { error: console.error, warn: console.warn, log: console.log }, create = User.create, find = User.findOne;
+  for (const k of Object.keys(was)) console[k] = (...a) => seenLog.push(a.map(x => (typeof x === "string" ? x : JSON.stringify(x, Object.getOwnPropertyNames(Object(x))))).join(" "));
+  try {
+    const made = await call("POST", "/api/auth/register", { json: { email, password: "river-lantern-47", name: "Private" } }); assert.equal(made.status, 200);
+    User.findOne = () => q(null); User.create = async () => { throw Object.assign(new Error(`E11000 duplicate key error collection: focusflow.users index: email_1 dup key: { email: "${email}" }`), { name: "MongoServerError", code: 11000, keyValue: { email } }); };
+    assert.equal((await call("POST", "/api/auth/register", { json: { email, password: "river-lantern-47" } })).status, 409, "the repeat is told it cannot be used");
+    User.findOne = () => { throw Object.assign(new Error(`E11000 dup key { email: "${email}" } for ${email}`), { name: "MongoServerError", code: 11000, keyValue: { email } }); };
+    assert.equal((await call("POST", "/api/auth/login", { json: { email, password: "river-lantern-47" } })).status, 500);
+  } finally { Object.assign(console, was); User.create = create; User.findOne = find; }
+  const all = seenLog.join("\n"); assert.ok(!/private\.person|example\.com|keyValue|E11000/i.test(all), all);
+  assert.match(all, /MongoServerError 11000 on \/api\/auth\/login/);
+});
+
+test("notes, reports and plan rebuilds are limited per user", async () => {
+  const a = sessionFor(), b = sessionFor(), codes = [];
+  for (let i = 0; i < 21; i++) codes.push((await call("POST", "/api/reflections", { token: a.t, json: { text: "A short note." } })).status);
+  assert.deepEqual([codes[19], codes[20]], [200, 429], "the 21st note in an hour is refused");
+  assert.equal((await call("POST", "/api/reflections", { token: b.t, json: { text: "A short note." } })).status, 200, "another person is not held back");
+  const reports = []; for (let i = 0; i < 31; i++) reports.push((await call("POST", "/api/report", { token: a.t, json: { deck: hex(), i: 0, reason: "wrong" } })).status);
+  assert.equal(reports[30], 429); assert.notEqual(reports[29], 429);
+  const rebuilds = []; for (let i = 0; i < 31; i++) rebuilds.push((await call("POST", "/api/plan/rebuild", { token: a.t, json: { hoursPerDay: 99 } })).status);
+  assert.equal(rebuilds[30], 429); assert.equal(rebuilds[0], 400);
+});

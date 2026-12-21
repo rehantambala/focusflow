@@ -5,7 +5,7 @@ export class MongoStore {
   localKeys = false;
   constructor(prefix, getCollection, { log = console.error, now = () => Date.now() } = {}) { this.prefix = prefix; this.col = getCollection; this.log = log; this.now = now; this.lastLog = -Infinity; }
   init(options) { this.windowMs = options.windowMs; this.ready = Promise.resolve(this.col().createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 })).catch(e => this.fail("index", e)); }
-  fail(what, e) { if (this.now() - this.lastLog > 60_000) { this.lastLog = this.now(); this.log(`Rate-limit store (${what}) failed; requests are let through until it recovers: ${e?.message || e}`); } }
+  fail(what, e) { if (this.now() - this.lastLog > 60_000) { this.lastLog = this.now(); this.log(`Rate-limit store (${what}) failed; requests are let through until it recovers: ${e?.name || "Error"} ${e?.code ?? ""}`); } }
   key(k) { return this.prefix + k; }
   async increment(k) {
     const now = this.now(), live = { $gt: [{ $ifNull: ["$resetAt", 0] }, now] };

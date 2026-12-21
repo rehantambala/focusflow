@@ -835,4 +835,6 @@ export default {
 "Room label (optional)": "గది లేబుల్ (ఐచ్ఛికం)",
 "Room code:": "గది కోడ్:",
 "A code is made for the room. Share it only with people you want to study with. The label is only a name; it is not the code.": "గది కోసం ఒక కోడ్ సృష్టించబడుతుంది. మీరు కలిసి చదవాలనుకునే వారితో మాత్రమే దీన్ని పంచుకోండి. లేబుల్ కేవలం ఒక పేరు; అది కోడ్ కాదు.",
+"Many reports were sent in the last hour. Try again later.": "గత ఒక గంటలో చాలా నివేదికలు పంపబడ్డాయి. దయచేసి తర్వాత మళ్లీ ప్రయత్నించండి.",
+"Many notes were saved in the last hour. Try again later.": "గత ఒక గంటలో చాలా గమనికలు సేవ్ చేయబడ్డాయి. దయచేసి తర్వాత మళ్లీ ప్రయత్నించండి.",
 };
