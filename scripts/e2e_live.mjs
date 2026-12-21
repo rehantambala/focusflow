@@ -10,13 +10,13 @@ const rows = [], row = (step, ok, note = "") => rows.push(`${ok ? "PASS" : "FAIL
 let token = "";
 // A time zone in which it is now about noon: after the learner's stop time Today offers no tasks, so a fixed zone would fail every evening.
 const ahead = new Date().getUTCHours() - 12, NOON = `Etc/GMT${ahead < 0 ? "" : "+"}${ahead}`;
-async function api(path, { method = "GET", json, form } = {}) {
-  const r = await fetch(B + path, { method, headers: { ...(json && { "content-type": "application/json" }), ...(token && { authorization: "Bearer " + token }) }, body: json ? JSON.stringify(json) : form });
+async function api(path, { method = "GET", json, form, as = token } = {}) {
+  const r = await fetch(B + path, { method, headers: { ...(json && { "content-type": "application/json" }), ...(as && { authorization: "Bearer " + as }) }, body: json ? JSON.stringify(json) : form });
   return { s: r.status, d: await r.json().catch(() => null) };
 }
 const must = (r, what) => { if (r.s >= 300) throw new Error(`${what}: ${r.s} ${r.d?.error || ""}`); return r.d; };
 const email = `qa-${Date.now()}@example.com`, password = randomBytes(12).toString("base64url");
-let db, uid;
+let db, uid, ObjectId, second = null; // second: { token, password } of the other account
 async function main() {
   token = must(await api("/auth/register", { method: "POST", json: { email, password, name: "QA Learner" } }), "sign-up").token;
   const exam = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
@@ -30,6 +30,8 @@ async function main() {
   row("upload a PDF and wait for the job", deck?.status === "ready", deck?.status === "ready" ? `${deck.cards.length} cards, ${deck.mcqs.length} questions` : `status ${deck?.status}`);
   if (deck?.status !== "ready") return;
   row("the summary, its sections and the cards are kept", !!deck.summary?.trim() && deck.outline?.length > 0 && deck.cards.every(c => c.q && c.topic), `${deck.outline?.length || 0} sections, topics: ${[...new Set(deck.cards.map(c => c.topic))].join(", ")}`);
+
+  await seenIndexes(id, deck); await otherAccount(id, deck);
 
   const today = must(await api("/today"), "today"), before = must(await api("/plan"), "plan");
   row("today has cards due and a plan day", today.due.length > 0 && today.day?.tasks?.length > 0, `${today.due.length} due, ${today.day?.tasks?.length || 0} tasks`);
@@ -49,6 +51,30 @@ async function main() {
   row("submit a mock test with one topic missed", res.s === 200 && res.d?.score?.rule === "GATE", res.s === 200 ? `${target}: 0 of ${missed}; marks ${res.d.score?.net} of ${res.d.score?.maxMarks}` : `${res.s} ${res.d?.error || ""}`);
   if (res.s === 200) await planAfterTest(res, before);
   await feasibility();
+}
+// /api/results marks questions as seen. An index that is not a whole number inside the questions must write nothing, and must not grow the array or leave holes.
+async function seenIndexes(id, deck) {
+  if (!db) return row("seen indexes outside the questions write nothing", true, "UNVERIFIED without MONGO_URL");
+  const read = async () => (await db.collection("decks").findOne({ _id: new ObjectId(id) })).mcqs, n = deck.mcqs.length, was = await read();
+  const send = seen => api("/results", { method: "POST", json: { attempt: "qa-seen", topics: [{ topic: deck.mcqs[0].topic, correct: 1, total: 1 }], answers: [], seen } });
+  const res = await send([{ deck: id, i: n + 5 }, { deck: id, i: n }, { deck: id, i: 1.5 }, { deck: id, i: "2" }, { deck: id, i: -1 }, { deck: id, i: 0 }, { deck: id, i: 1 }]), now = await read();
+  row("seen indexes outside the questions write nothing", res.s === 200 && now.length === n && was.length === n && now.every(m => m && typeof m === "object") && now.every((m, k) => (k < 2) === !!m.seenAt), `${n} questions before and after; seenAt on ${now.map((m, k) => m.seenAt ? k : "").filter(x => x !== "").join(",")}`);
+}
+// A second account must not read, delete or change the first account's material.
+async function otherAccount(id, deck) {
+  const pw = randomBytes(12).toString("base64url"), reg = await api("/auth/register", { method: "POST", json: { email: `qa-b-${Date.now()}@example.com`, password: pw, name: "QA Other" }, as: "" });
+  if (reg.s !== 200) return row("a second account is created", false, `status ${reg.s}`);
+  const as = reg.d.token; second = { token: as, password: pw };
+  const list = await api("/decks", { as }), card = deck.cards[0]?._id || deck.cards[0]?.id;
+  const reads = await Promise.all(["gaps", "calls", "steps"].map(x => api(`/decks/${id}/${x}`, { as })));
+  row("the other account cannot read the first account's material", list.s === 200 && !list.d.some(d => d._id === id) && reads.every(x => x.s === 404), `list ${list.d?.length} decks, reads ${reads.map(x => x.s)}`);
+  const del = await api(`/decks/${id}`, { method: "DELETE", as }), still = must(await api("/decks"), "materials").some(d => d._id === id);
+  row("the other account cannot delete it", del.s === 404 && still, `status ${del.s}`);
+  const before = db && JSON.stringify(await db.collection("decks").findOne({ _id: new ObjectId(id) }));
+  const writes = [await api("/report", { method: "POST", json: { deck: id, i: 0, reason: "qa check" }, as }), await api("/review", { method: "POST", json: { deck: id, card, grade: 2 }, as }),
+    await api("/results", { method: "POST", json: { attempt: "qa-other", topics: [{ topic: "x", correct: 1, total: 1 }], answers: [], seen: [{ deck: id, i: 2 }] }, as })];
+  const same = db ? before === JSON.stringify(await db.collection("decks").findOne({ _id: new ObjectId(id) })) : null;
+  row("the other account cannot change it", !!card && writes[0].s === 404 && writes[1].s === 404 && writes[2].s < 300 && same !== false, `report ${writes[0].s}, review ${writes[1].s}, results ${writes[2].s}${same === null ? ", deck unchecked without MONGO_URL" : same ? ", deck unchanged" : ", DECK CHANGED"}`);
 }
 // The weak topics and the days are worked out in code; only the note comes from the model, and the plan does not depend on it.
 async function planAfterTest(res, before) {
@@ -74,10 +100,11 @@ async function feasibility() {
     row("model calls recorded", done("/summarise") && done("/tag"), calls.map(c => `${c.route} ${c.calls}${c.ok ? "" : " failed"}${c.fallback ? " fallback" : ""}`).join(", ")); }
 }
 try {
-  if (process.env.MONGO_URL) { const mongoose = createRequire(new URL("../server/package.json", import.meta.url))("mongoose"); db = (await mongoose.createConnection(process.env.MONGO_URL).asPromise()).db; }
+  if (process.env.MONGO_URL) { const mongoose = createRequire(new URL("../server/package.json", import.meta.url))("mongoose"); db = (await mongoose.createConnection(process.env.MONGO_URL).asPromise()).db; ObjectId = mongoose.mongo.ObjectId; }
   await main();
 } catch (e) { row("run", false, e.message); }
 finally {
+  if (second) { const r = await api("/me", { method: "DELETE", json: { password: second.password }, as: second.token }); row("delete the second account through the app", r.s === 200, `status ${r.s}`); }
   if (token) { const r = await api("/me", { method: "DELETE", json: { password } });
     let left = 0; if (db && uid) for (const c of ["decks", "results", "attempts", "scores", "agentcalls"]) left += await db.collection(c).countDocuments({ user: uid });
     row("delete the account through the app", r.s === 200 && r.d?.filesNotRemoved === 0 && !left, `filesNotRemoved ${r.d?.filesNotRemoved}${db ? `, ${left} records left` : ""}`); }
