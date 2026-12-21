@@ -7,7 +7,7 @@ import test, { before, after } from "node:test"; import assert from "node:assert
 import { OAuth2Client } from "google-auth-library"; import { io as connect } from "socket.io-client"; import fs from "node:fs/promises";
 
 let googleReply = null; OAuth2Client.prototype.verifyIdToken = async () => { if (!googleReply) throw new Error("bad token"); return { getPayload: () => googleReply }; };
-const { server, io, User, Deck, Result, Attempt, Score, AgentCall, Material, ChunkNote, housekeeping } = await import("../index.js");
+const { removeUnderPrefix, server, io, User, Deck, Result, Attempt, Score, AgentCall, Material, ChunkNote, housekeeping } = await import("../index.js");
 const COOKIE = "ff_session";
 Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true });
 const SECRET = process.env.JWT_SECRET, hex = () => new mongoose.Types.ObjectId().toHexString();
@@ -561,4 +561,19 @@ test("the analysis gives every unit of the syllabus, with figures only where som
     assert.deepEqual([r.body.units[0].attempts, r.body.units[0].correct, r.body.units[0].confidentErrors, r.body.units[0].accuracy], [3, 1, 2, 0.333]);
     assert.equal(r.body.units[1].accuracy, null); assert.deepEqual(r.body.other.map(x => x.title), ["Poetry"]); assert.equal(r.body.weak[0].topic, "Sets, relations and functions");
   } finally { Attempt.find = find; Deck.find = deckFind; }
+});
+
+test("S3: deleting an account removes everything under its own prefix and nothing else", async () => {
+  const bucket = new Set(["u1/a.pdf", "u1/b.pdf", "u1/deep/c.txt", "u10/keep.pdf", "u2/keep.pdf", "u1x/keep.pdf", "u1"]), sent = [];
+  const client = { send: async cmd => { const n = cmd.constructor.name, i = cmd.input; sent.push(n);
+    if (n === "ListObjectsV2Command") { const all = [...bucket].filter(k => k.startsWith(i.Prefix) && (!i.ContinuationToken || k > i.ContinuationToken)).sort(), page = all.slice(0, 2); // two keys a page; the token is the last key
+      return { Contents: page.map(Key => ({ Key })), IsTruncated: all.length > 2, NextContinuationToken: page.at(-1) }; }
+    if (n === "DeleteObjectsCommand") { i.Delete.Objects.forEach(o => bucket.delete(o.Key)); return {}; }
+    throw new Error("unexpected " + n); } };
+  assert.equal(await removeUnderPrefix(client, "b", "u1"), 0);
+  assert.deepEqual([...bucket].sort(), ["u1", "u10/keep.pdf", "u1x/keep.pdf", "u2/keep.pdf"], "only keys under u1/ are gone; u10/, u1x/, u2/ and the bare key u1 remain");
+  assert.ok(sent.filter(x => x === "ListObjectsV2Command").length >= 2, "a listing of several pages is followed to the end");
+  for (const bad of ["", undefined, null, "a/b", "/"]) { const before = sent.length; await assert.rejects(() => removeUnderPrefix(client, "b", bad), /invalid user id/); assert.equal(sent.length, before, "an empty or odd id sends nothing to the store"); }
+  assert.equal(bucket.size, 4);
+  const errs = { send: async cmd => (cmd.constructor.name === "ListObjectsV2Command" ? { Contents: [{ Key: "u3/x" }] } : { Errors: [{ Key: "u3/x" }] }) }; assert.equal(await removeUnderPrefix(errs, "b", "u3"), 1, "keys the store could not remove are counted");
 });

@@ -3,7 +3,7 @@ import test, { before, after, beforeEach } from "node:test"; import assert from 
 import { spawn, spawnSync } from "node:child_process"; import { mkdtemp, rm } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path";
 
 const skip = spawnSync("mongod", ["--version"]).status === 0 ? false : "mongod is not installed", PORT = 27900 + (process.pid % 500);
-let app, mongoose, mongod, dbDir, uploads, real, base, calls = [], fail = {}, n = 0;
+let held, app, mongoose, mongod, dbDir, uploads, real, base, calls = [], fail = {}, n = 0;
 const pages = Array.from({ length: 200 }, (_, i) => ({ n: i + 1, text: `Page ${i + 1} explains one idea in thermodynamics. `.repeat(55), route: "local" })); // five groups
 const firstPage = text => +text.match(/\[Page (\d+)\]/)[1];
 before(async () => {
@@ -21,10 +21,14 @@ before(async () => {
     const reply = b => new Response(JSON.stringify(b), { headers: { "x-agent-call": JSON.stringify({ calls: 1, retries: 0, model: "main" }) } }), body = u.pathname === "/extract" ? null : JSON.parse(o.body), from = body?.text ? firstPage(body.text) : 0;
     calls.push(u.pathname + (from ? ` ${from}` : ""));
     const how = fail[from] || fail[u.pathname];
+    if (how === "hold") return new Promise(res => { held = () => res(answer(u, reply, body, from)); }); // answers when the test lets it
     if (how === "hang") return new Promise(() => {}); // the process stops here: this call never answers
     if (how === "day") return new Response(JSON.stringify({ detail: "used up" }), { status: 429, headers: { "x-agent-limit": "gemini-day", "x-agent-call": JSON.stringify({ calls: 1, limit: "gemini-day", attempts: [{ seconds: 0.2, outcome: "429", model: "main" }] }) } });
     if (how === "timeout") { delete fail[from]; return new Response(JSON.stringify({ detail: "The model failed." }), { status: 504, headers: { "x-agent-call": JSON.stringify({ calls: 1, attempts: [{ seconds: 90, outcome: "timeout", model: "main" }] }) } }); } // once: the next ask for the same page succeeds
     if (how) return new Response(JSON.stringify({ detail: "no" }), { status: how });
+    return answer(u, reply, body, from);
+  };
+  const answer = (u, reply, body, from) => {
     if (u.pathname === "/extract") return reply({ unit: "page", pages, of: pages.length, routes: { local: pages.length }, failed: 0 });
     if (u.pathname === "/summarise") return reply({ summary: `s${from}`, outline: [], mcqs: [{ topic: "Heat", q: `m${from}?`, options: ["a", "b", "c", "d"], answer: 0 }], cards: [{ topic: "Heat", q: `c${from}?`, a: "b" }], covered: 1, total: 1 });
     if (u.pathname === "/check") return reply({ mcqs: body.mcqs, solver: { checked: body.mcqs.length, dropped: 0 } });
@@ -129,4 +133,19 @@ test("the pages not read, and what reading them costs, are private to the owner"
   assert.equal(calls.length, 0); // asking what it would cost makes no call
   assert.equal((await real(`${base}/decks/${deck.id}/calls`)).status, 401); assert.equal((await call(other, "GET", `/decks/${deck.id}/calls`)).s, 404); // the record of its model calls is private too
   assert.deepEqual((await call(who, "GET", `/decks/${deck.id}/calls`)).d, []);
+});
+
+// The account is deleted while a job is waiting on the model. When the answer arrives the job must write nothing for that person.
+const nothingLeft = async id => { const one = { user: id }; return [await app.Deck.countDocuments(one), await app.Material.countDocuments(one), await app.ChunkNote.countDocuments(one)]; };
+for (const [where, at] of [["reading the file", "/extract"], ["writing group 3", "group"]]) test(`a job whose account is deleted while ${where} writes nothing afterwards`, { skip }, async () => {
+  const who = await person(), from = await starts(who); fail = { [at === "group" ? from[2] : at]: "hold" }; held = null;
+  const fd = new FormData(); fd.append("file", new Blob(["%PDF-1.7 " + ++n]), "long.pdf"); const r = await call(who, "POST", "/upload", fd); assert.equal(r.s, 202);
+  for (let i = 0; i < 200 && !held; i++) await new Promise(x => setTimeout(x, 25));
+  assert.ok(held, "the job is waiting on the model");
+  const gone = await call(who, "DELETE", "/me", JSON.stringify({})); assert.equal(gone.s, 200, JSON.stringify(gone.d));
+  assert.deepEqual(await nothingLeft(who.u._id), [0, 0, 0], "everything of theirs is gone at deletion");
+  fail = {}; held(); for (let i = 0; i < 300 && app.running.has(String(r.d.id)); i++) await new Promise(x => setTimeout(x, 25));
+  assert.equal(app.running.has(String(r.d.id)), false, "the job has ended");
+  assert.deepEqual(await nothingLeft(who.u._id), [0, 0, 0], "the job wrote no deck, material or note after the deletion");
+  assert.equal(await app.User.countDocuments({ _id: who.u._id }), 0);
 });

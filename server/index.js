@@ -2,7 +2,7 @@ import dotenv from "dotenv"; import { fileURLToPath } from "url"; dotenv.config(
 import express from "express"; import "express-async-errors"; import http from "http"; import cors from "cors"; import multer from "multer";
 import { Server } from "socket.io"; import mongoose from "mongoose"; import jwt from "jsonwebtoken"; import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript } from "youtube-transcript";
-import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./fsrs.js"; import { ruleFor, scoreTest } from "./exams.js"; import { confidenceSummary, isLevel } from "./confidence.js";
+import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./fsrs.js"; import { ruleFor, scoreTest } from "./exams.js"; import { confidenceSummary, isLevel } from "./confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./security.js";
 import { MongoStore } from "./ratestore.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./evidence.js"; import { interleaveTopics } from "./order.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
@@ -366,13 +366,30 @@ app.delete("/api/me", guard, deleteLimit, async (q, r) => {
   else if (now_s() - q.st > 600) return r.status(403).json({ error: "For your security, sign in again, then delete the account within ten minutes.", code: "recent-sign-in" });
   const decks = await Deck.find({ user: q.uid }).select("fileKey").lean();
   for (const d of decks) await forget(d._id);
-  const gone = await Promise.allSettled(decks.filter(d => d.fileKey).map(d => removeFile(d.fileKey)));
+  const gone = s3 ? await Promise.allSettled([removeUnderPrefix(s3, S3_BUCKET, q.uid)]) : await Promise.allSettled(decks.filter(d => d.fileKey).map(d => removeFile(d.fileKey)));
   if (!s3) await fs.rm(path.join(UPLOAD_DIR, String(q.uid)), { recursive: true, force: true }).catch(e => console.error("upload folder:", e.message));
-  await Promise.all([Report.deleteMany({ user: q.uid }), Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid }), Deck.deleteMany({ user: q.uid }), Result.deleteMany({ user: q.uid }), Attempt.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), Score.deleteMany({ user: q.uid }), User.findByIdAndDelete(q.uid)]);
+  await Promise.all([Report.deleteMany({ user: q.uid }), Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid }), Deck.deleteMany({ user: q.uid }), Result.deleteMany({ user: q.uid }), Attempt.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), Score.deleteMany({ user: q.uid })]);
+  await User.findByIdAndDelete(q.uid); await Promise.all([Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid })]); // a job that wrote between the two steps is swept up here; after this its own check stops it
   io.in(String(q.uid)).disconnectSockets(true); r.clearCookie(COOKIE, COOKIE_OPTIONS);
-  const left = gone.filter(x => x.status === "rejected").length; if (left) console.error(`Account ${q.uid} deleted; ${left} stored file(s) could not be removed.`);
+  const left = gone.filter(x => x.status === "rejected").length + gone.reduce((n, x) => n + (x.value || 0), 0); if (left) console.error(`Account ${q.uid} deleted; ${left} stored file(s) could not be removed.`);
   r.json({ deleted: true, filesNotRemoved: left }); });
 
+// Removes everything stored under one person's own prefix, "<user id>/". It refuses an empty id, or one that would reach beyond its own folder, and never
+// deletes a key outside the prefix. Returns how many keys the store reported as not removed.
+async function removeUnderPrefix(client, bucket, uid) {
+  const id = String(uid ?? ""), prefix = `${id}/`;
+  if (!id || id.includes("/") || !prefix.endsWith("/") || prefix === "/") throw new Error("invalid user id, nothing deleted");
+  let token, failed = 0;
+  do {
+    const page = await client.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }));
+    const keys = (page.Contents || []).map(o => o.Key).filter(k => k.startsWith(prefix));
+    if (keys.length) failed += (await client.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: keys.map(Key => ({ Key })), Quiet: true } }))).Errors?.length || 0;
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  return failed;
+}
+// A job writes for a person who may have deleted the account while it ran: it checks before it writes anything of theirs, and stops if they are gone.
+const stillHere = async me => { if (!(await User.findById(me._id).select("_id").lean())) throw new UserError("account deleted, job stopped"); };
 // Removes one stored file. It throws on failure so a caller can report it; a missing file is not a failure.
 const removeFile = key => (s3 ? s3.send(new DeleteObjectCommand({ Bucket: S3_BUCKET, Key: key })) : fs.rm(path.join(UPLOAD_DIR, key), { force: true }));
 
@@ -444,7 +461,7 @@ async function readWeakPages(me, deck, pages, buffer, job) {
     }
     for (const p of batch) {
       const text = found.get(p.n)?.trim();
-      if (text) { read(p, text); await ChunkNote.updateOne({ user: me._id, hash: keyOf(p) }, { $set: { notes: text, deck: deck.id } }, { upsert: true }); }
+      if (text) { read(p, text); await stillHere(me); await ChunkNote.updateOne({ user: me._id, hash: keyOf(p) }, { $set: { notes: text, deck: deck.id } }, { upsert: true }); }
       else if (p.held) { p.route = p.held; delete p.held; delete p.why; }
       else Object.assign(p, { route: "failed", why });
     }
@@ -484,7 +501,7 @@ async function studyFile(me, deck, read, job) {
   const open = async s => (file ||= { ...s.file, pages: (await Material.findOne({ user: me._id, deck: deck.id }).lean())?.pages || [] });
   const cutUp = () => (file.parts ||= groupChunks(chunkPages(file.pages, file.unit))), textOf = g => pieceOf(cutUp()[g.base]?.text || "", g.start, g.end);
   // What each finished call wrote is kept by the hash of what it was given, so a retry or a second upload of the same file does not pay for it again.
-  const remember = (hash, out) => ChunkNote.updateOne({ user: me._id, hash }, { $set: { notes: JSON.stringify(out), deck: deck.id } }, { upsert: true });
+  const remember = async (hash, out) => { await stillHere(me); return ChunkNote.updateOne({ user: me._id, hash }, { $set: { notes: JSON.stringify(out), deck: deck.id } }, { upsert: true }); };
   const written = async keys => new Map((await ChunkNote.find({ user: me._id, hash: mongoose.trusted({ $in: keys }) }).lean()).map(x => [x.hash, JSON.parse(x.notes)]));
   const askFor = cards => ({ language, exam, cards, mcqs: cards / 2, check: false }), keyOf = (text, cards) => sha(`group\n${language}\n${exam}\n${cards}\n${text}`);
   const groupOf = (base, start, end, cards) => { const text = textOf({ base, start, end }); return { ...pagesIn(text), chars: text.length, base, start, end, cards, key: keyOf(text, cards), done: false }; };
@@ -513,7 +530,7 @@ async function studyFile(me, deck, read, job) {
   const graph = pipeline({
     async extract() {
       const { unit, pages, total, buffer, cut } = await read(), need = estimateCalls(pages, { unit, tagging: tagging(me) });
-      const keep = () => Material.updateOne({ user: me._id, deck: deck.id }, { $set: { unit, pages, total } }, { upsert: true });
+      const keep = async () => { await stillHere(me); return Material.updateOne({ user: me._id, deck: deck.id }, { $set: { unit, pages, total } }, { upsert: true }); };
       await keep(); // per-page results are kept before any model call, so a pause or failure does not lose them
       if (deck.everyPage && !deck.agreed && pages.some(p => p.held)) { // the learner asked for the model on every page: say what that may cost, and wait for a yes
         const without = estimateCalls(localFirst(pages), { unit, tagging: tagging(me) });
@@ -995,7 +1012,7 @@ async function housekeeping() {
   } catch (e) { console.warn("Upload clean-up skipped:", e.message); }
 }
 
-export { app, server, io, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, requeueRunning, removeDeck, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
+export { app, server, io, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeUnderPrefix, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
 if (!TEST) {
   if (prod) { const bad = productionProblems(process.env); if (bad.length) { console.error("Production start-up refused:\n - " + bad.join("\n - ")); process.exit(1); } }
   server.listen(PORT, () => console.log("API on " + PORT));
