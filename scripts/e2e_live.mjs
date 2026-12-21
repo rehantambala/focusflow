@@ -33,7 +33,7 @@ async function main() {
   if (deck?.status !== "ready") return;
   row("the summary, its sections and the cards are kept", !!deck.summary?.trim() && deck.outline?.length > 0 && deck.cards.every(c => c.q && c.topic), `${deck.outline?.length || 0} sections, topics: ${[...new Set(deck.cards.map(c => c.topic))].join(", ")}`);
 
-  await seenIndexes(id, deck); await otherAccount(id, deck);
+  await seenIndexes(id, deck); await otherAccount(id, deck); await cookieAndRooms();
 
   const today = must(await api("/today"), "today"), before = must(await api("/plan"), "plan");
   row("today has cards due and a plan day", today.due.length > 0 && today.day?.tasks?.length > 0, `${today.due.length} due, ${today.day?.tasks?.length || 0} tasks`);
@@ -68,9 +68,9 @@ async function seenIndexes(id, deck) {
 }
 // A second account must not read, delete or change the first account's material.
 async function otherAccount(id, deck) {
-  const pw = randomBytes(12).toString("base64url"), reg = await api("/auth/register", { method: "POST", json: { email: `qa-b-${Date.now()}@example.com`, password: pw, name: "QA Other" }, as: "" });
+  const pw = randomBytes(12).toString("base64url"), em = `qa-b-${Date.now()}@example.com`, reg = await api("/auth/register", { method: "POST", json: { email: em, password: pw, name: "QA Other" }, as: "" });
   if (reg.s !== 200) return row("a second account is created", false, `status ${reg.s}`);
-  const as = reg.d.token; second = { token: as, password: pw };
+  const as = reg.d.token; second = { token: as, password: pw, email: em };
   const list = await api("/decks", { as }), card = deck.cards[0]?._id || deck.cards[0]?.id;
   const reads = await Promise.all(["gaps", "calls", "steps"].map(x => api(`/decks/${id}/${x}`, { as })));
   row("the other account cannot read the first account's material", list.s === 200 && !list.d.some(d => d._id === id) && reads.every(x => x.s === 404), `list ${list.d?.length} decks, reads ${reads.map(x => x.s)}`);
@@ -81,6 +81,25 @@ async function otherAccount(id, deck) {
     await api("/results", { method: "POST", json: { attempt: "qa-other", topics: [{ topic: "x", correct: 1, total: 1 }], answers: [], seen: [{ deck: id, i: 2 }] }, as })];
   const same = db ? before === JSON.stringify(await db.collection("decks").findOne({ _id: new ObjectId(id) })) : null;
   row("the other account cannot change it", !!card && writes[0].s === 404 && writes[1].s === 404 && writes[2].s < 300 && same !== false, `report ${writes[0].s}, review ${writes[1].s}, results ${writes[2].s}${same === null ? ", deck unchecked without MONGO_URL" : same ? ", deck unchanged" : ", DECK CHANGED"}`);
+}
+// The session cookie, sign-out and study rooms against the real database. Sign-out is done on the second account, which then signs in again for its deletion.
+async function cookieAndRooms() {
+  if (!second) return row("cookie, sign-out and rooms", false, "no second account");
+  const { io } = createRequire(new URL("../server/package.json", import.meta.url))("socket.io-client"), base = B.slice(0, -4), wait = ms => new Promise(r => setTimeout(r, ms));
+  const open = t => new Promise((res, rej) => { const s = io(base, { transports: ["websocket"], reconnection: false, forceNew: true, ...(t !== undefined && { auth: { token: t } }) }); s.on("connect", () => res(s)); s.on("connect_error", e => { s.close(); rej(e); }); });
+  const login = () => fetch(B + "/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: second.email, password: second.password }) });
+  const sc = (await login()).headers.get("set-cookie") || "", cookie = sc.split(";")[0], post = h => fetch(B + "/reflections", { method: "POST", headers: { cookie, "content-type": "application/json", ...h }, body: JSON.stringify({ text: "A short note." }) });
+  row("sign-in sets an HttpOnly, SameSite session cookie", /ff_session=/.test(sc) && /HttpOnly/i.test(sc) && /SameSite=Strict/i.test(sc));
+  const bare = await post({}), guarded = await post({ "x-requested-with": "focusflow" });
+  row("a cookie-signed change needs the guard header", bare.status === 403 && guarded.status === 200, `without ${bare.status}, with ${guarded.status}`);
+  const room = "qa-room-" + Date.now() % 1e6, heard = [], noToken = await open(undefined).then(s => (s.close(), false), () => true);
+  const member = await open(token), outsider = await open(second.token); member.on("room:message", m => heard.push(m.text)); member.emit("room:join", room); await wait(250);
+  outsider.emit("room:message", room, "from outside"); await wait(250); const leaked = heard.length; member.emit("room:message", room, "from inside"); await wait(250);
+  row("a valid token joins a room, none is refused, a non-member cannot write", member.connected && noToken && leaked === 0 && heard.join() === "from inside", `refused without token ${noToken}, heard ${JSON.stringify(heard)}`);
+  member.close(); outsider.close();
+  const out = await fetch(B + "/auth/logout", { method: "POST", headers: { cookie, "x-requested-with": "focusflow" } }), old = await fetch(B + "/decks", { headers: { cookie } });
+  row("after sign-out the old cookie gets 401", out.status === 200 && old.status === 401, `sign-out ${out.status}, old cookie ${old.status}`);
+  second.token = (await (await login()).json()).token;
 }
 // The weak topics and the days are worked out in code; only the note comes from the model, and the plan does not depend on it.
 async function planAfterTest(res, before) {
