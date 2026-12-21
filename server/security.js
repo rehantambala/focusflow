@@ -97,6 +97,7 @@ export function productionProblems(env) {
   if (env.RATE_LIMIT_STORE !== "mongo") bad.push("RATE_LIMIT_STORE must be mongo, so sign-in limits survive a restart and are shared by every process");
   if (!env.AGENTS_TOKEN) bad.push("AGENTS_TOKEN must be set");
   if (!env.JWT_SECRET) bad.push("JWT_SECRET must be set");
+  if (!/^[1-9]\d*$/.test(env.TRUST_PROXY || "")) bad.push("TRUST_PROXY must be the number of proxies in front of the API, a whole number of 1 or more, so that per-address limits count real visitors");
   if (!CREDENTIALED_MONGO.test(env.MONGO_URL || "")) bad.push("MONGO_URL must be a mongodb:// or mongodb+srv:// address that carries a user name and password");
   return bad;
 }

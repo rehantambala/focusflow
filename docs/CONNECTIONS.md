@@ -104,7 +104,7 @@ These are the settings that matter once the app is reachable by strangers. The s
 | `AGENTS_TOKEN` | a **fresh** random string of at least 16 characters (48 or more is better). The same value must be in the API and in the agents service. |
 | `RATE_LIMIT_STORE` | `mongo`. Keeps sign-in and upload limits in MongoDB so that every server process shares them. |
 | `CORS_ORIGIN` | leave unset if the server also serves the client. Otherwise the exact origins, separated by commas. |
-| `TRUST_PROXY` | set (for example `1`) when a proxy or load balancer is in front, so limits count real visitors. |
+| `TRUST_PROXY` | required in production: the number of proxies in front of the API (for example `1`), so limits count real visitors. See `docs/OPERATIONS.md`. |
 | `SERVE_CLIENT` | `true` to serve the built client without `NODE_ENV=production`. |
 | `PWNED_CHECK` | `true` to refuse passwords found in known breaches (sends a partial hash to a third party; confirm that is acceptable before switching it on). |
 

@@ -3,12 +3,30 @@
 Moved from the README. Read with `docs/CONNECTIONS.md`.
 
 ## Putting it online
-Set `NODE_ENV=production`. The API then refuses to start unless `JWT_SECRET`, `AGENTS_TOKEN`, `RATE_LIMIT_STORE=mongo` and a `MONGO_URL` that carries a user name and password are all set (the message names what is missing, never a value), and so does the agents service without `AGENTS_TOKEN`. Build the client (`cd client && npm run build`) and the API serves it, with a content security policy, from the same address as `/api`, so no CORS setting is needed.
-Start the agents with `python -m uvicorn service:app --host 127.0.0.1 --port 8001` (never on a public address), put the API behind HTTPS, and set `TRUST_PROXY` to the number of proxies in front of it so that rate limits count real visitors.
+Set `NODE_ENV=production`. The API then refuses to start unless `JWT_SECRET`, `AGENTS_TOKEN`, `RATE_LIMIT_STORE=mongo`, `TRUST_PROXY` and a `MONGO_URL` that carries a user name and password are all set (the message names what is missing, never a value), and so does the agents service without `AGENTS_TOKEN`. Build the client (`cd client && npm run build`) and the API serves it, with a content security policy, from the same address as `/api`, so no CORS setting is needed.
+Start the agents with `python -m uvicorn service:app --host 127.0.0.1 --port 8001` (never on a public address), put the API behind HTTPS, and set `TRUST_PROXY` to the number of proxies in front of it (production refuses to start without it; see below).
 The rate limits and the duplicate-submit guard are held in the memory of one API process. With more than one process, set `RATE_LIMIT_STORE=mongo` to share the rate limits through MongoDB, and note that the duplicate guard is then backed only by the unique index on results (built at start-up; a warning is logged if it cannot be built because duplicates already exist). Run `cd server && MONGODB_URI=... npm run probe` against your database first: it checks the shared store and the index in a scratch database and removes it afterwards.
 Signing in sets an `HttpOnly`, `SameSite=Strict` cookie (`Secure` in production); the browser app keeps no sign-in secret in `localStorage`. Scripts may still send `Authorization: Bearer <token>`. Use fresh values for `JWT_SECRET` (32 or more characters) and `AGENTS_TOKEN` (16 or more); production refuses to start with shorter ones.
 `PWNED_CHECK=true` refuses passwords that appear in published breaches (five characters of a hash are sent to haveibeenpwned.com). Run `npm audit` in `server` and `client` and `pip-audit -r agents/requirements.txt` before each release.
 
+
+## One API process
+Run the API as one process. Study rooms, invite codes, the shared timers, open sockets and the duplicate-submit guard are held in the memory of the process that made them. A second process would not know a code made on the first, would keep a signed-out person's open connection until the sign-in expires, and would count submits on its own. The unique index on results and `RATE_LIMIT_STORE=mongo` hold across processes; nothing else does yet. Restart the one process and every open room and code is lost.
+
+## TRUST_PROXY
+Production refuses to start unless `TRUST_PROXY` is a whole number of 1 or more (the message names the setting and never its value). It is the number of proxies between the internet and the API that add an address to `X-Forwarded-For`. Count every hop that is yours or your host's: a CDN counts, a load balancer counts, nginx on the same machine counts. A host that runs the API directly on the internet has none, and should put one in front of it, because production needs a value of 1 or more.
+- Too low: every visitor appears with the proxy's address, so one person's failed sign-ins and uploads count against everyone.
+- Too high: the API trusts an address the visitor wrote, so a visitor can choose a new address on every request and the per-address limits stop working.
+- Check, with two requests from one machine and a made-up address in the header each time: `curl -si -X POST https://HOST/api/auth/login -H 'content-type: application/json' -H 'X-Forwarded-For: 203.0.113.1' -d '{"email":"qa@example.com","password":"x"}'`, then the same with `203.0.113.2`. Read the `RateLimit` header of each. If the second request shows one fewer left than the first, the forged address is ignored and the number is right. If the second request shows the full allowance again, the number is too high by one. A single request cannot show this, because the API has no page that returns the address it saw. UNVERIFIED: this check has not been run against a real proxy.
+
+## S3 checklist
+The API never sets an ACL, never makes a presigned link and reads every file itself. It assumes a private bucket and does not check one. Before the first upload:
+- Block Public Access is on for the bucket, and for the account.
+- ACLs are disabled (bucket owner enforced), so no object can be made public one by one.
+- Default encryption is on (SSE-S3 or a key of yours).
+- The bucket policy grants nothing to `*` or to any account outside yours.
+- The API's own credentials may only list, get, put and delete in this bucket and nowhere else.
+- Check once from outside: an unsigned request for a known object key returns 403.
 
 ## Movement between pages
 Going forward (to a page further right in the navigation, or into a session, a length choice or a mock test) the new page slides in from the right over the old one, which drifts left and dims. Going back (to a page further left, or out of those) the page you are leaving slides away to the right and the earlier page settles into place from the left. Signing in moves forward and signing out moves back. The browser's Back and Forward buttons follow the same rules and return each page to where it was scrolled. With reduced motion (the system setting, or Settings, Motion) only a short fade is used. It uses the browser's View Transitions API (`client/src/nav.js`); where that is missing the new page eases in from the matching side without the old page leaving.

@@ -27,7 +27,7 @@ const originOk = (origin, host) => { if (!origin) return true; try { if (new URL
   return Array.isArray(ORIGIN) && ORIGIN.some(o => (o instanceof RegExp ? o.test(origin) : o === origin)); };
 const hostOf = q => (process.env.TRUST_PROXY && q.headers["x-forwarded-host"]) || q.headers.host;
 const app = express(), server = http.createServer(app), io = new Server(server, { cors: { origin: ORIGIN, credentials: true }, allowRequest: (q, cb) => cb(null, originOk(q.headers.origin, hostOf(q))) });
-if (process.env.TRUST_PROXY) app.set("trust proxy", /^\d+$/.test(process.env.TRUST_PROXY) ? +process.env.TRUST_PROXY : process.env.TRUST_PROXY); // set when a proxy or load balancer sits in front, so limits count real visitors
+if (process.env.TRUST_PROXY && (!prod || /^[1-9]\d*$/.test(process.env.TRUST_PROXY))) app.set("trust proxy", /^\d+$/.test(process.env.TRUST_PROXY) ? +process.env.TRUST_PROXY : process.env.TRUST_PROXY); // set when a proxy or load balancer sits in front, so limits count real visitors; an invalid value is not passed on in production, where start-up refuses it
 app.use(helmet({ contentSecurityPolicy: { useDefaults: false, directives: contentSecurityPolicy({ google: !!GOOGLE_CLIENT_ID }) }, crossOriginEmbedderPolicy: false,
   // Google's sign-in pop-up cannot answer a page that is cut off from it, and Google recommends that the page's origin is sent to its script.
   ...(GOOGLE_CLIENT_ID && { crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" }, referrerPolicy: { policy: "strict-origin-when-cross-origin" } }) }));
@@ -1032,7 +1032,9 @@ async function housekeeping() {
     for await (const u of User.find({}).select("email").lean().cursor()) { const low = normEmail(u.email); if (low && low !== u.email)
       await User.updateOne({ _id: u._id }, { $set: { email: low } }).catch(e => console.warn(`Account ${u._id} has an address that matches another once lowercased (${e.code || e.message}); sign-in for it may fail until one is changed.`)); }
   } catch (e) { console.warn("Address clean-up skipped:", e.message); }
-  try { await Result.createIndexes(); } catch (e) { console.warn(`The unique index on results could not be built, so a duplicate submission is only caught inside one process. Probably some attempts were stored twice before it existed. (${e.message})`); }
+  try { await Result.createIndexes(); } catch (e) {
+    if (prod) { console.error(`Production start-up refused: the unique index on results could not be built (${e.code || e.name}). Two results for one attempt exist. Remove the duplicates, then start again.`); process.exit(1); }
+    console.warn(`The unique index on results could not be built, so a duplicate submission is only caught inside one process. Probably some attempts were stored twice before it existed. (${e.message})`); }
   for (const e of (await checkpoints().setup?.()) || []) console.warn("An index on the upload steps could not be built:", e.message);
   try { // An upload that was running when the server stopped stays "stored" for ever. Mark those as failed so the person can retry.
     await requeueRunning();
