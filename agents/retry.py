@@ -123,6 +123,7 @@ class Job:
         self.page, self.of = 0, 0                # pages read so far, while a file is being read
         self.cut = 0                             # answers that Gemini ended at the output limit, so their text may stop short
         self.attempts, self._open = [], None     # each finished attempt, and the (start, model) of the one being waited for
+        self.usage = []                          # the token counts of each answer: numbers only
         self.limit = None                        # "gemini-day" or "gemini-rate" once a limit has stopped this job
         self.spent = []                          # the models whose per-day quota is gone, when that stopped it
         self.over = None                         # the error that ended it
@@ -145,7 +146,7 @@ class Job:
         self.end(TimeoutError())
 
     def report(self) -> dict:
-        return {"calls": self.calls, "retries": self.retries, "fallback": self.fallback, "model": self.model, **({"limit": self.limit} if self.limit else {}), **({"spent": self.spent} if self.spent else {}), **({"cut": self.cut} if self.cut else {})}
+        return {"calls": self.calls, "retries": self.retries, "fallback": self.fallback, "model": self.model, **({"limit": self.limit} if self.limit else {}), **({"spent": self.spent} if self.spent else {}), **({"cut": self.cut} if self.cut else {}), **({"usage": self.usage[-20:]} if self.usage else {})}
 
     def status(self) -> dict:
         if self.attempt:
@@ -237,10 +238,22 @@ def _after_failure(e: errors.APIError, n: int, asked: str, model: str, job: Job,
     return wait, asked, n, False
 
 
+TOKEN_COUNTS = {"prompt": "prompt_token_count", "output": "candidates_token_count", "thinking": "thoughts_token_count", "cached": "cached_content_token_count"}
+
+
+def _note_usage(out, job: Job) -> None:
+    """Keeps the token counts Gemini sent with one answer. A count it did not send is left out; nothing else of the answer is read."""
+    metadata = getattr(out, "usage_metadata", None)
+    counts = {name: n for name, field in TOKEN_COUNTS.items() if isinstance(n := getattr(metadata, field, None), int)}
+    if counts:
+        job.usage.append(counts)
+
+
 def _answered(out, job: Job):
     job.end()
     job.attempt, job.limit = 0, None
     _note_cut(out, job)
+    _note_usage(out, job)
     return out
 
 

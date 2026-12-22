@@ -5,12 +5,28 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from types import SimpleNamespace
 import httpx
 from google.genai import errors
 import retry
 
 SPARE = "gemini-3.8-flash"     # the default fallback
 QUICK = {"FOCUSFLOW_MODEL": "", "GEMINI_RETRY_BASE_MS": "1", "FOCUSFLOW_MAX_ATTEMPTS": "", "FOCUSFLOW_FALLBACK_MODEL": ""}
+
+
+class Usage(unittest.TestCase):
+    def test_the_counts_of_an_answer_are_kept_as_numbers_and_missing_ones_do_no_harm(self):
+        full = SimpleNamespace(usage_metadata=SimpleNamespace(prompt_token_count=100, candidates_token_count=20, thoughts_token_count=7, cached_content_token_count=None), text="words")
+        job = retry.Job()
+        for out in (full, SimpleNamespace(usage_metadata=None), object()):
+            retry.run(lambda m, out=out: out, "m", job)
+        self.assertEqual(job.report()["usage"], [{"prompt": 100, "output": 20, "thinking": 7}])
+        empty = retry.Job()
+
+        async def send(m):
+            return object()
+        asyncio.run(retry.arun(send, "m", empty))
+        self.assertNotIn("usage", empty.report())
 
 
 class Reply:

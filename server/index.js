@@ -78,7 +78,7 @@ const User = mongoose.model("User", new mongoose.Schema({ email: { type: String,
   emailVerified: { type: Boolean, default: false }, tokenVersion: { type: Number, default: 0 }, // emailVerified: set only when Google has confirmed the address
   name: String, examDate: Date, exam: String, selfRatings: Array, planSettings: Object, language: { type: String, default: "English" }, plan: Object, timezone: String, rolloverHour: Number, stopHour: Number, reflections: [{ text: String, at: { type: Date, default: Date.now } }] }));
 const Deck = mongoose.model("Deck", new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
-  outline: Array, mcqs: Array, status: String, refile: Boolean, /* cards are still to be filed under the syllabus */ pausedUntil: Date, pausedBy: String, pausedModels: [String], fileKey: String, coverage: Object, progress: Object, failure: Object, ext: String, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, everyPage: Boolean, agreed: Boolean, ask: Object, solver: Object, tree: Array, prequestions: Array,
+  outline: Array, mcqs: Array, status: String, refile: Boolean, /* cards are still to be filed under the syllabus */ pausedUntil: Date, pausedBy: String, pausedModels: [String], fileKey: String, coverage: Object, progress: Object, failure: Object, ext: String, usage: Object, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, everyPage: Boolean, agreed: Boolean, ask: Object, solver: Object, tree: Array, prequestions: Array,
   cards: [{ topic: String, q: String, a: String, topicId: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
     due: { type: Date, default: Date.now }, recheck: Date, memory: Object, src: Object, lastReview: String }] }));
 // The text of one uploaded file, page by page, with the route each page took: "local" (read from the file), "model" or "failed".
@@ -186,7 +186,7 @@ const classOf = e => (e instanceof ConfigError ? "not_configured" : e instanceof
 // A stored upload as the browser gets it: no attempt record and no model names. Records written before the classes are given theirs here.
 const OLD_CAUSES = { service: "busy", file: "file_problem", other: "unknown", fault: "unknown" };
 const publicDeck = deck => {
-  const d = { ...(deck.toObject?.() || deck) }; delete d.pausedModels; if (!d.failure) return d;
+  const d = { ...(deck.toObject?.() || deck) }; delete d.pausedModels; delete d.usage; if (!d.failure) return d;
   const { last, cause, error } = d.failure, is = refusedKey(last?.outcome) ? "not_configured" : OLD_CAUSES[cause] || cause;
   return { ...d, failure: { cause: is, error: is === "not_configured" ? NOT_CONFIGURED : error } };
 };
@@ -220,6 +220,14 @@ async function allowance(uid, zone) {
   return { used, total: DAILY_CALLS, left: Math.max(0, DAILY_CALLS - used), tried, cut: rows.reduce((n, x) => n + (x.cut || 0), 0), attempts: DAILY_ATTEMPTS, resetAt: new Date(reset) };
 }
 const PAUSED = "Paused: today's allowance for the study agents is used up. This file will be retried after it resets.";
+// The tokens one request to the agents used, added to its upload under the stage (the route) and written to the log. Numbers only.
+const TOKEN_COUNTS = ["prompt", "output", "thinking", "cached"];
+const noteUsage = (deck, path, rows) => {
+  if (!deck || !Array.isArray(rows) || !rows.length) return;
+  const stage = path.split("?")[0].slice(1), sum = Object.fromEntries(TOKEN_COUNTS.map(k => [k, rows.reduce((n, x) => n + (Number.isSafeInteger(x?.[k]) && x[k] > 0 ? x[k] : 0), 0)]));
+  console.log(`usage deck=${deck} stage=${stage} calls=${rows.length} ${TOKEN_COUNTS.map(k => `${k}=${sum[k]}`).join(" ")}`);
+  Deck.updateOne({ _id: deck }, { $inc: Object.fromEntries([["calls", rows.length], ...Object.entries(sum)].map(([k, n]) => [`usage.${stage}.${k}`, n])) }).catch(e => fault("token use not recorded:", e));
+};
 // raw: the file itself is the body; such answers are large and are not kept. free: no model call, so no limit and no record.
 const agents = async (path, body, { uid, retrying, deck, progress, raw, free } = {}) => {
   // The same request from the same person is answered from the stored result: no call, and nothing counted against the day.
@@ -235,6 +243,7 @@ const agents = async (path, body, { uid, retrying, deck, progress, raw, free } =
   const attemptsOf = cost => (cost.attempts?.length ? cost.attempts : output ? undefined : [{ seconds: Math.round((Date.now() - began) / 100) / 10, outcome: lost || String(r.status) }]);
   const lose = e => { lost = e.name === "TimeoutError" ? "timeout" : "no connection"; console.warn(`agents ${path.split("?")[0]}: ${lost}. Check that the agents service is running at AGENTS_URL.`); return new ServiceError(NO_ANSWER); };
   const record = () => { if (free) return; const cost = costOf(), attempts = attemptsOf(cost);
+    noteUsage(deck, path, cost.usage);
     // partial: the model call failed and only what was done without it came back, so it is neither counted as completed nor reused
     return AgentCall.create({ user: uid, job, route: path, ok: !!output && !output.partial, ...(typeof body?.text === "string" && { chars: body.text.length }), calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ...(cost.cut && { cut: cost.cut }), ...(attempts && { attempts }), ms: Date.now() - began, hash, deck, cached: false, status: r?.status, ...((r?.headers.get("x-agent-limit") || cost.limit) && { limit: r.headers.get("x-agent-limit") || cost.limit }), output: raw ? undefined : output }).catch(e => fault("agent call not recorded:", e)); };
   try {

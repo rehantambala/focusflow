@@ -5,10 +5,10 @@ const fake = http.createServer((q, r) => { seen.push({ url: q.url, job: q.header
   const send = (code, body, headers = {}) => { r.writeHead(code, { "content-type": "application/json", ...headers }); r.end(JSON.stringify(body)); };
   if (q.url.startsWith("/jobs/")) return send(200, status);
   setTimeout(() => send(answer.code, answer.code === 200 ? answer.body || { ok: 1 } : { detail: "It failed." }, { "x-agent-call": JSON.stringify(answer.cost), ...(answer.limit && { "x-agent-limit": answer.limit }) }), 120); });
-let agents, AgentCall; const rows = [];
+let agents, AgentCall, Deck; const rows = [];
 before(async () => { await new Promise(r => fake.listen(0, "127.0.0.1", r));
   Object.assign(process.env, { FOCUSFLOW_TEST: "1", JWT_SECRET: "test-secret-".repeat(4), AGENTS_TOKEN: "test-agents-token-12345", AGENTS_URL: `http://127.0.0.1:${fake.address().port}`, AGENTS_POLL_MS: "20" });
-  ({ agents, AgentCall } = await import("../index.js")); AgentCall.create = async d => { rows.push(d); };
+  ({ agents, AgentCall, Deck } = await import("../index.js")); AgentCall.create = async d => { rows.push(d); };
   const q = v => { const o = { sort: () => o, select: () => o, lean: async () => v() }; return o; };
   AgentCall.findOne = f => q(() => rows.filter(x => x.user === f.user && x.hash === f.hash && x.ok && x.cached === false).at(-1) || null);
   AgentCall.find = f => q(() => rows.filter(x => x.user === f.user)); });
@@ -99,4 +99,16 @@ test("tags made without the model are passed on, but a failed model call behind 
   assert.deepEqual(await agents("/tag", { n: 1 }, { uid: "ut" }), body); assert.deepEqual([rows.at(-1).ok, rows.at(-1).calls], [false, 4]);
   answer = { code: 200, cost: { calls: 0 }, body: { tags: body.tags } };
   assert.deepEqual(await agents("/tag", { n: 1 }, { uid: "ut" }), { tags: body.tags }); assert.deepEqual([rows.at(-1).ok, rows.at(-1).calls, rows.at(-1).cached], [true, 0, false]);
+});
+
+test("token counts are added to the upload by stage and logged as numbers; counts that are not sent do no harm", async () => {
+  const kept = [], lines = [], log = console.log, update = Deck.updateOne; Deck.updateOne = async (f, u) => { kept.push([f, u]); };
+  console.log = (...a) => lines.push(a.join(" ")); status = { status: "running" };
+  try {
+    answer = { code: 200, cost: { calls: 2, usage: [{ prompt: 100, output: 20, thinking: 7, cached: 5 }, { prompt: 50, note: "secret words" }] } };
+    await agents("/summarise", { n: "usage" }, { uid: "uz", deck: "d9" });
+    answer = { code: 200, cost: { calls: 1 } }; await agents("/check", { n: "none" }, { uid: "uz", deck: "d9" }); // a service that sends no counts
+  } finally { console.log = log; Deck.updateOne = update; }
+  assert.deepEqual(kept, [[{ _id: "d9" }, { $inc: { "usage.summarise.calls": 2, "usage.summarise.prompt": 150, "usage.summarise.output": 20, "usage.summarise.thinking": 7, "usage.summarise.cached": 5 } }]]);
+  assert.deepEqual(lines, ["usage deck=d9 stage=summarise calls=2 prompt=150 output=20 thinking=7 cached=5"]);
 });
