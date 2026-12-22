@@ -269,13 +269,19 @@ const starterPlan = (me, decks) => {
 // Files each new card under a unit of the learner's syllabus, in batches of what the tagger takes, each saved before the next. The agents service files
 // what it can on this machine and asks the model only about the cards it is not sure of, in one call a batch at most. An id the file does not have is
 // ignored, and a card left without one is "unmapped". The upload does not depend on it: a failed batch leaves the upload flagged for a refile.
-const TAG_BATCH = createRequire(import.meta.url)("../shared/limits.json").tagBatch;
+// How many cards one /tag call takes is the agents service's limit, asked of it once. 0 while it does not answer.
+let batchSize = 0;
+const tagBatch = async () => {
+  if (!batchSize) try { const h = await (await fetch(AGENTS_URL + "/health", { headers: agentHeaders(), signal: AbortSignal.timeout(2000) })).json(); if (Number.isInteger(h.tagBatch) && h.tagBatch > 0) batchSize = h.tagBatch; } catch { /* asked again next time */ }
+  return batchSize;
+};
 async function tagCards(me, deck, meta) {
   const id = filingFor(me); if (!id || !deck.cards?.length) return;
   const units = loadSyllabus(id).units, known = new Set(units.map(u => u.id)), topics = units.map(u => ({ id: u.id, title: u.title, topics: u.topics }));
   let failed = false, localOnly = false;
   deck.refile = true; // stays so if the process stops between two batches
-  for (const batch of groups(deck.cards, TAG_BATCH)) {
+  const size = await tagBatch(); if (!size) { fault("cards not filed under topics:", new ServiceError(), "warn"); return void (await deck.save()); }
+  for (const batch of groups(deck.cards, size)) {
     try {
       const out = await agents("/tag", { topics, cards: batch.map(c => ({ topic: c.topic, q: c.q })), ...(localOnly && { localOnly }) }, { ...meta, free: localOnly });
       for (const t of out?.tags || []) if (known.has(t.topicId) && batch[t.card]) batch[t.card].topicId = t.topicId;
@@ -450,6 +456,8 @@ const jobFor = (q, deck) => {
   return { emit, meta: { uid: q.uid, deck: deck.id, retrying: n => emit("retrying", n) } };
 };
 const tagging = me => !!filingFor(me);
+// The calls a file will need, as ingest.js counts them.
+const callsFor = async (me, pages, unit) => estimateCalls(pages, { unit, tagging: tagging(me), ...(tagging(me) && { tagBatch: await tagBatch() }) });
 const live = new Map(); // upload id -> what its job is doing now, for a screen opened part-way through
 const running = new Set(), MAX_JOBS_ALL = whole(process.env.MAX_UPLOAD_JOBS, 1, 1000, 8), STUCK_MS = 20 * 60e3;
 const FULL = { error: "Many files are being read at the moment. Try again in a few minutes." };
@@ -579,11 +587,11 @@ async function studyFile(me, deck, read, job) {
 
   const graph = pipeline({
     async extract() {
-      const { unit, pages, total, buffer, cut } = await read(), need = estimateCalls(pages, { unit, tagging: tagging(me) });
+      const { unit, pages, total, buffer, cut } = await read(), need = await callsFor(me, pages, unit);
       const keep = async () => { await stillHere(me); return Material.updateOne({ user: me._id, deck: deck.id }, { $set: { unit, pages, total } }, { upsert: true }); };
       await keep(); // per-page results are kept before any model call, so a pause or failure does not lose them
       if (deck.everyPage && !deck.agreed && pages.some(p => p.held)) { // the learner asked for the model on every page: say what that may cost, and wait for a yes
-        const without = estimateCalls(localFirst(pages), { unit, tagging: tagging(me) });
+        const without = await callsFor(me, localFirst(pages), unit);
         Object.assign(deck, { status: "confirm", ask: { calls: need.total, without: without.total, pages: pages.length } }); await deck.save(); return { stopped: "confirm" };
       }
       if (need.total > LIMITS.calls) {
@@ -780,7 +788,7 @@ app.post("/api/decks/:id/process", uploadByIp, guard, uploadLimit, async (q, r) 
   const material = await Material.findOne({ user: q.uid, deck: deck.id }).lean(); if (!material) return r.status(410).json({ error: "The text of that file is no longer held. Delete it and upload it again." });
   const chosen = (Array.isArray(q.body.chapters) ? q.body.chapters : []).filter(i => Number.isInteger(i) && deck.chapters[i]);
   if (!chosen.length) return r.status(400).json({ error: "Choose at least one chapter." });
-  const me = await User.findById(q.uid), pages = inChapters(material.pages, deck.chapters, chosen), need = estimateCalls(pages, { unit: material.unit, tagging: tagging(me) });
+  const me = await User.findById(q.uid), pages = inChapters(material.pages, deck.chapters, chosen), need = await callsFor(me, pages, material.unit);
   if (need.total > LIMITS.calls) return r.status(400).json({ error: `Those chapters need about ${need.total} model calls; the limit for one file is ${LIMITS.calls}. Choose fewer chapters.` });
   await goOn(q, r, deck, me, { unit: material.unit, pages, total: material.total || material.pages.length }); });
 // The learner's answer once the cost of reading every page with the model is known: yes, or the text already read here.
@@ -838,7 +846,8 @@ async function refileDeck(uid, d) {
   d.refile = rest.length > 0; await d.save();
   const topics = units.map(u => ({ id: u.id, title: u.title, topics: u.topics }));
   let filed = 0, localOnly = false, exhausted = false, failure = null;
-  for (const batch of groups(rest, TAG_BATCH)) {
+  const size = await tagBatch(); if (rest.length && !size) throw new ServiceError("The cards could not be filed just now. Try again later.");
+  for (const batch of groups(rest, size)) {
     const ask = () => agents("/tag", { topics, cards: batch.map(c => ({ topic: c.topic, q: c.q })), ...(localOnly && { localOnly }) }, { uid, deck: String(d._id), free: localOnly });
     let out;
     try { out = await ask().catch(e => { if (localOnly) throw e; fault("cards not filed under topics:", e, "warn"); failure = e; exhausted = e instanceof LimitError; localOnly = true; return ask(); }); }

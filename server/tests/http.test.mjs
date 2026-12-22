@@ -9,6 +9,9 @@ import { OAuth2Client } from "google-auth-library"; import { io as connect } fro
 let googleReply = null; OAuth2Client.prototype.verifyIdToken = async () => { if (!googleReply) throw new Error("bad token"); return { getPayload: () => googleReply }; };
 const { removeUnderPrefix, storage, server, io, User, Deck, Result, Attempt, Score, AgentCall, Material, ChunkNote, housekeeping } = await import("../index.js");
 const COOKIE = "ff_session";
+// The agents service's limit on the cards of one /tag call, which the API asks of its /health.
+const netFetch = globalThis.fetch;
+globalThis.fetch = (url, o) => (String(url) === process.env.AGENTS_URL + "/health" ? Promise.resolve(new Response(JSON.stringify({ ok: true, tagBatch: 80 }))) : netFetch(url, o));
 Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true });
 const SECRET = process.env.JWT_SECRET, hex = () => new mongoose.Types.ObjectId().toHexString();
 

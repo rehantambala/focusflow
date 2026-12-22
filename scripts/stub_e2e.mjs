@@ -10,7 +10,7 @@ const SUMMARY = { summary: "Stand-in summary.", outline: [{ heading: "Thermodyna
   mcqs: [0, 0, 0, 0, 1, 2].map((t, i) => ({ type: "mcq", topic: TOPICS[t], q: `Question ${i + 1}?`, options: ["a", "b", "c", "d"], answer: i % 4, explanation: "Because.", approaches: [] })) };
 const stub = http.createServer((q, r) => { const chunks = []; q.on("data", c => chunks.push(c)); q.on("end", () => {
   const path = q.url.split("?")[0], body = (() => { try { return JSON.parse(Buffer.concat(chunks)); } catch { return {}; } })();
-  const out = path === "/health" ? { ok: true, key: true, model: "stand-in" } : path === "/extract" ? { pages: [{ n: 1, text: "Entropy of an isolated system never decreases. ".repeat(20), route: "local" }], weak: [] }
+  const out = path === "/health" ? { ok: true, key: true, model: "stand-in", tagBatch: 80 } : path === "/extract" ? { pages: [{ n: 1, text: "Entropy of an isolated system never decreases. ".repeat(20), route: "local" }], weak: [] }
     : path === "/summarise" ? SUMMARY : path === "/tag" ? { tags: (body.cards || []).map((_, i) => ({ card: i, topicId: body.topics?.[i % 3]?.id })) } : { note: "A short stand-in note.", turns: [], status: "done" };
   r.writeHead(path === "/tag" && body.cards?.length > 80 ? 422 : 200, { "content-type": "application/json", "x-agent-call": JSON.stringify({ calls: 1, retries: 0, model: "stand-in" }) }); r.end(JSON.stringify(out)); }); });
 const start = (cmd, args, env) => { const p = spawn(cmd, args, { cwd: root, env: { ...process.env, ...env }, stdio: "ignore" }); children.push(p); return p; };

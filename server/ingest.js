@@ -116,12 +116,14 @@ export function groupChunks(chunks, size = LIMITS.groupChars) {
   return out;
 }
 // The model calls an upload will need: reading weak pages, one call per group of parts (summary, cards and questions together),
-// one second check for the questions of every group, and (with a syllabus) one call that files the cards under topics.
-export function estimateCalls(pages, { unit = "page", tagging = true } = {}) {
+// one second check for the questions of every group, and (with a syllabus) the calls that file the cards under topics, one for each batch of tagBatch
+// cards. tagBatch is the agents service's own limit; while it is not known, one call is counted. cards: as many as the groups are asked to write.
+export function estimateCalls(pages, { unit = "page", tagging = true, tagBatch = 0, cards } = {}) {
   const weak = pages.filter(p => p.route === "weak").length, stand = "x ".repeat(ASSUMED_PAGE_CHARS / 2);
   const parts = groupChunks(chunkPages(pages.map(p => (p.route === "weak" && !p.text?.trim() ? { ...p, text: stand } : p)), unit)).length;
   const reading = Math.ceil(weak / LIMITS.readBatch);
-  return { reading, groups: parts, total: reading + parts + 1 + (tagging ? 1 : 0) };
+  const batches = tagBatch > 0 ? Math.ceil((cards ?? parts * LIMITS.cardsPerCall) / tagBatch) : 1;
+  return { reading, groups: parts, total: reading + parts + 1 + (tagging ? batches : 0) };
 }
 
 // The text of one part of a group that was cut in half: from start to end, beginning with the mark of the page it starts in.

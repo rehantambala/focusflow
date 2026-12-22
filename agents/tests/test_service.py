@@ -1,7 +1,7 @@
 """The agents service's doors: who may call, what it accepts, and what it says about itself. The model is replaced by a stand-in, so no key or network is used.
 Each mode runs in its own process because the service reads its mode when it is first imported.
 Run from the agents folder:  python -m unittest discover -s tests -v"""
-import asyncio, time, json, os, subprocess, sys, textwrap, unittest
+import asyncio, time, json, os, shutil, subprocess, sys, tempfile, textwrap, unittest
 from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import retry
@@ -44,7 +44,7 @@ class Production(unittest.TestCase):
         r = run(PROD, SETUP + """print(json.dumps([c.get('/health').json(), c.get('/health', headers={'x-agents-token': 'wrong'}).json(), c.get('/health', headers={'x-agents-token': 'test-agents-token-12345'}).json()]))""")
         self.assertEqual(r[0], {"ok": True})
         self.assertEqual(r[1], {"ok": True})
-        self.assertEqual(set(r[2]), {"ok", "model", "key", "token", "gemini", "startedAt"})
+        self.assertEqual(set(r[2]), {"ok", "model", "key", "token", "gemini", "startedAt", "tagBatch"})
 
     def test_the_token_is_required_on_both_routes(self):
         r = run(PROD, SETUP + """
@@ -194,13 +194,23 @@ class StartUpKeyCheck(unittest.TestCase):
         self.assertNotIn(SECRET, p.stderr)
 
 
+class Alone(unittest.TestCase):
+    def test_a_copy_of_this_folder_alone_starts_from_inside_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = shutil.copytree(HERE, os.path.join(tmp, "agents"), ignore=shutil.ignore_patterns(".*", "__pycache__", "tests"))
+            env = {**os.environ, "NODE_ENV": "development", "AGENTS_TOKEN": "", "PYTHONPATH": ""}
+            p = subprocess.run([sys.executable, "-c", "import service; print(service.safety.TAG_BATCH)"], cwd=copy, env=env, capture_output=True, text=True, timeout=120)
+            self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+            self.assertEqual(p.stdout.strip().splitlines()[-1], "80")
+
+
 class Development(unittest.TestCase):
     def test_without_a_token_local_use_works_and_the_pages_are_on(self):
         r = run({}, SETUP + """
 print(json.dumps({"docs": c.get('/docs').status_code, "health": sorted(c.get('/health').json()),
                   "call": c.post('/summarise', json={"text": "x" * 300}).status_code}))""")
         self.assertEqual(r["docs"], 200)
-        self.assertEqual(r["health"], ["gemini", "key", "model", "ok", "startedAt", "token"])
+        self.assertEqual(r["health"], ["gemini", "key", "model", "ok", "startedAt", "tagBatch", "token"])
         self.assertEqual(r["call"], 200)
 
     def test_with_a_token_it_is_still_required(self):

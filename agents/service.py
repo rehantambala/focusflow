@@ -594,4 +594,4 @@ def job_status(job_id: str):
 @app.get("/health")
 def health(x_agents_token: str | None = Header(default=None)):
     """Anyone may ask whether the service is up. Which model and whether a key is set go only to a caller that holds the token."""
-    return {"ok": True, **({"model": MODEL, "key": bool(KEY()), "token": bool(TOKEN()), "gemini": GEMINI or ("unreachable" if KEY() else "missing"), "startedAt": STARTED_AT, **({} if MODEL_FOUND is None else {"modelFound": MODEL_FOUND})} if authorised(x_agents_token) else {})}
+    return {"ok": True, **({"model": MODEL, "key": bool(KEY()), "token": bool(TOKEN()), "gemini": GEMINI or ("unreachable" if KEY() else "missing"), "startedAt": STARTED_AT, "tagBatch": safety.TAG_BATCH, **({} if MODEL_FOUND is None else {"modelFound": MODEL_FOUND})} if authorised(x_agents_token) else {})}

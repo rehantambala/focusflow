@@ -31,6 +31,7 @@ before(async () => {
     const u = new URL(url); if (u.port !== "8001") return real(url, o);
     calls.push(u.pathname + u.search);
     const reply = (b, status = 200) => new Response(JSON.stringify(b), { status });
+    if (u.pathname === "/health") return reply({ ok: true, tagBatch: 80 });
     if (u.pathname === "/extract") return reply(u.searchParams.get("every") === "true" ? { ...extracted, pages: extracted.pages.map(p => ({ ...p, route: "weak" })) } : extracted); // the agents service marks every page for the model when asked
     if (u.pathname === "/read-pages") { const wanted = u.searchParams.get("pages").split(",").map(Number); return reply({ pages: wanted.filter(n => n !== 3).map(n => ({ n, text: pageText(n) })) }); }
     if (u.pathname === "/digest") return reply({ chunks: JSON.parse(o.body).chunks.map(c => ({ id: c.id, notes: "Notes on part " + c.id })) });
@@ -80,6 +81,11 @@ test("chapters come from headings, or from blocks of pages where there are none"
 test("very long plain text is held in parts, so there is something to choose from", () => {
   const parts = partsOf("word ".repeat(280_000)); assert.equal(parts.length, 467); // 1.4 million characters: twelve groups, more than the call cap assert.ok(parts.every(p => p.text.length <= 3000));
   assert.ok(estimateCalls(parts, { unit: "part" }).total > LIMITS.calls); assert.ok(chaptersOf(parts, "part").length > 1);
+});
+
+test("filing under topics is counted as one call for each batch of cards", () => {
+  for (const [cards, batches] of [[79, 1], [80, 1], [81, 2], [200, 3]]) assert.equal(estimateCalls(textPages(20), { tagBatch: 80, cards }).total, 2 + batches, String(cards));
+  assert.equal(estimateCalls(textPages(20), { tagBatch: 80, cards: 200, tagging: false }).total, 2);
 });
 
 test("model calls with stand-in agents: 20 text pages take three, 100 take five, and summary and questions are one call per group", async () => {

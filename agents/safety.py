@@ -9,7 +9,6 @@ Neither is trusted. This module has no model, network or framework code, so ever
     Text is kept as written (no tag stripping, which would damage maths such as "x<5 and y>3"); the client shows it as text, never as HTML.
   * Time zones, dates, certainty levels and task kinds are checked against what they may be.
 """
-from pathlib import Path
 import json
 import hmac, re, secrets, unicodedata
 
@@ -297,7 +296,7 @@ def with_topics(units, topics) -> list[dict]:
     return [{**u, "topics": [x for x in (text(v, 1000) for v in (lines[u["id"]] if isinstance(lines[u["id"]], list) else [])[:40]) if x]} for u in units]
 
 
-TAG_BATCH = json.loads((Path(__file__).resolve().parent.parent / "shared" / "limits.json").read_text())["tagBatch"]   # the API sends no more than this
+TAG_BATCH = 80   # the most cards one /tag call takes. Owned here; the API reads it from /health
 
 
 def safe_cards(cards) -> list[dict]:
