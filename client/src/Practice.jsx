@@ -9,7 +9,7 @@ export function Ask({ item, pick, level, onPick, onLevel, onCheck, headRef, coun
   const has = answered(item, pick), ready = has && level > 0, key = useRef(); key.current = has ? onLevel : null;
   useEffect(() => { const k = e => { if (!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && ["1", "2", "3"].includes(e.key)) key.current?.(+e.key); };
     addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
-  return (<div className="pr q-in"><div className="cols" style={COLS}><section>{count}<div className="qtopic">{item.topic}</div><h1 ref={headRef} tabIndex={-1} className="qtext"><Md inline>{item.q}</Md></h1>
+  return (<div className="pr"><div className="cols" style={COLS}><section>{count}<div className="qtopic">{item.topic}</div><h1 ref={headRef} tabIndex={-1} className="qtext"><Md inline>{item.q}</Md></h1>
     <p className="lab acc step">{kindOf(item) === "mcq" ? t("Step 1. Choose one answer") : t("Step 1. Give your answer")}</p><Answer q={item} pick={pick} onPick={onPick} /></section>
     <aside className="sure" data-on={has || undefined}><h2 className="lab acc">{t("Step 2. How sure are you?")}</h2><p role="status">{has ? t("Be honest. It decides what you revise first.") : t("Choose an answer first.")}</p>
       <div className="ops" role="group" aria-label={t("How sure are you?")}>{CERTAINTY.map(c => (<button type="button" key={c.level} className="op" disabled={!has} aria-pressed={level === c.level} onClick={() => onLevel(c.level)}>

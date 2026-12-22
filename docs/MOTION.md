@@ -44,7 +44,10 @@ Older work also uses `tap` (120 ms), `max` (700 ms, the day and evening wipe and
 
 ## Practice questions
 
-CSS only, under `html.fx`. A choice is wiped in amber (0.22 s), and step 2 wakes when an answer is chosen. The Check ticket is printed when both steps are done. On the result the verdict slides in (0.28 s) and its mark is stamped, the score pops once, the progress segment fills (0.45 s) and the explanation rises (0.3 s). A right answer also drops punched paper from the ticket (0.48 s). These exact times were set by the owner for this screen, except the last.
+CSS only, transform and opacity only, no loops, nothing under reduced motion. The ceiling set by the owner is five approved movements and at most three more.
+
+- Approved: a choice is wiped in amber (0.22 s); the verdict slides in (0.28 s); the score pops once (0.28 s); the progress segment fills (0.45 s); the explanation rises (0.3 s).
+- Added, one job each: the certainty levels wake (step 2 is open); the ticket button arrives (Check is ready); the tick or cross is stamped (right or wrong, without relying on colour).
 
 ## Measurements (2026-12-16)
 
