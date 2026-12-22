@@ -159,7 +159,8 @@ class PlanFigures(BaseModel):
 
 class Cards(BaseModel):
     topics: list[dict] = Field(min_length=1, max_length=200)   # the syllabus units: id, title and topics
-    cards: list[dict] = Field(min_length=1, max_length=80)
+    cards: list[dict] = Field(min_length=1, max_length=safety.TAG_BATCH)
+    localOnly: bool = False   # file what this machine can and ask no model
 
 
 # How each kind of question is to be written; only the kinds the learner's exam sets are asked for.
@@ -550,7 +551,7 @@ async def tag(c: Cards, response: Response, x_job_id: str | None = Header(defaul
         tags = await tagger.tag(safety.with_topics(units, c.topics), cards)
         known = {t["card"] for t in tags}
         unsure = [k for k in cards if k["card"] not in known]
-        if not unsure:
+        if not unsure or c.localOnly:
             response.headers.update(cost(job))
             return {"tags": tags}
         ask = [SystemMessage(content="File each flashcard under the one syllabus unit it belongs to. Use only the unit ids given. "
@@ -567,6 +568,8 @@ async def tag(c: Cards, response: Response, x_job_id: str | None = Header(defaul
             if not tags:
                 raise problem
             out = {"tags": tags, "partial": True}   # the cards filed here are kept; the API does not count or store this as a finished call
+            if (problem.headers or {}).get("x-agent-limit") == "gemini-day":
+                out["exhausted"] = True
         response.headers.update(cost(job))
         return out
     finally:

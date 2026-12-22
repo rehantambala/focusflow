@@ -850,8 +850,11 @@ export default {
 "Many notes were saved in the last hour. Try again later.": "Many notes were saved in the last hour. Try again later.",
 "File cards under the syllabus": "File cards under the syllabus",
 "Filing upload {n} of {total}": "Filing upload {n} of {total}",
-"{n} card filed under the syllabus.": "{n} card filed under the syllabus.",
-"{n} cards filed under the syllabus.": "{n} cards filed under the syllabus.",
 "No further cards could be filed.": "No further cards could be filed.",
+"{n} of {m} cards filed.": "{n} of {m} cards filed.",
+"{n} upload could not be filed.": "{n} upload could not be filed.",
+"{n} uploads could not be filed.": "{n} uploads could not be filed.",
+"Today’s allowance for the study agents is used up, so filing stopped.": "Today’s allowance for the study agents is used up, so filing stopped.",
+"This upload is already being filed.": "This upload is already being filed.",
 "The cards could not be filed just now. Try again later.": "The cards could not be filed just now. Try again later.",
 };

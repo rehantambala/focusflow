@@ -12,7 +12,7 @@ const stub = http.createServer((q, r) => { const chunks = []; q.on("data", c => 
   const path = q.url.split("?")[0], body = (() => { try { return JSON.parse(Buffer.concat(chunks)); } catch { return {}; } })();
   const out = path === "/health" ? { ok: true, key: true, model: "stand-in" } : path === "/extract" ? { pages: [{ n: 1, text: "Entropy of an isolated system never decreases. ".repeat(20), route: "local" }], weak: [] }
     : path === "/summarise" ? SUMMARY : path === "/tag" ? { tags: (body.cards || []).map((_, i) => ({ card: i, topicId: body.topics?.[i % 3]?.id })) } : { note: "A short stand-in note.", turns: [], status: "done" };
-  r.writeHead(200, { "content-type": "application/json", "x-agent-call": JSON.stringify({ calls: 1, retries: 0, model: "stand-in" }) }); r.end(JSON.stringify(out)); }); });
+  r.writeHead(path === "/tag" && body.cards?.length > 80 ? 422 : 200, { "content-type": "application/json", "x-agent-call": JSON.stringify({ calls: 1, retries: 0, model: "stand-in" }) }); r.end(JSON.stringify(out)); }); });
 const start = (cmd, args, env) => { const p = spawn(cmd, args, { cwd: root, env: { ...process.env, ...env }, stdio: "ignore" }); children.push(p); return p; };
 const up = async (url, tries = 80) => { for (let i = 0; i < tries; i++) { try { if ((await fetch(url)).status < 600) return; } catch { /* not yet */ } await new Promise(r => setTimeout(r, 250)); } throw new Error("did not start: " + url); };
 // What is real and what is not in this run, printed with the result so that a pass is not read as more than it is.

@@ -667,19 +667,19 @@ test("deleting an account writes no account id to the log, when it succeeds and 
 });
 
 test("refiling an upload: owner only, the app's header, only unfiled cards are sent, and a failure is reported", async () => {
-  const { t, u } = sessionFor({ exam: "GATE" }), other = sessionFor(), id = hex(), real = globalThis.fetch, find = Deck.findOne; let sent, fail = false, saves = 0;
+  const { t, u } = sessionFor({ exam: "GATE" }), other = sessionFor(), id = hex(), real = globalThis.fetch, find = Deck.findOne; let sent, fail = false;
   const cards = [{ _id: "c1", topic: "a", q: "1?", topicId: "gate-cs-01" }, { _id: "c2", topic: "b", q: "2?" }, { _id: "c3", topic: "c", q: "3?", topicId: "jee-math-01" }];
   cards.id = x => cards.find(c => c._id === x);
-  Deck.findOne = f => q(f._id === id && String(f.user) === u.id ? { _id: id, cards, save: async () => { saves++; } } : null);
+  Deck.findOne = f => q(f._id === id && String(f.user) === u.id ? { _id: id, cards, save: async () => {} } : null);
   globalThis.fetch = async (url, opt) => { if (!String(url).endsWith("/tag")) return real(url, opt); sent = JSON.parse(opt.body);
     return new Response(JSON.stringify(fail ? { detail: "The topic tagger failed." } : { tags: sent.cards.map((_, i) => ({ card: i, topicId: "gate-cs-02" })) }), { status: fail ? 503 : 200, headers: { "content-type": "application/json" } }); };
   try {
     assert.equal((await call("POST", `/api/decks/${id}/refile`, { token: other.t })).status, 404);
     assert.equal((await call("POST", `/api/decks/${id}/refile`, { headers: withCookie(t) })).status, 403);
-    fail = true; const no = await call("POST", `/api/decks/${id}/refile`, { token: t }); assert.equal(no.status, 503); assert.ok(no.body.error); assert.equal(saves, 0);
-    fail = false; const ok = await call("POST", `/api/decks/${id}/refile`, { headers: withCookie(t, APP) }); assert.deepEqual(ok.body, { filed: 2 });
+    fail = true; const no = await call("POST", `/api/decks/${id}/refile`, { token: t }); assert.equal(no.status, 503); assert.ok(no.body.error); assert.equal(cards[1].topicId, undefined);
+    fail = false; const ok = await call("POST", `/api/decks/${id}/refile`, { headers: withCookie(t, APP) }); assert.deepEqual(ok.body, { filed: 2, unfiled: 0 });
     assert.deepEqual(sent.cards.map(c => c.q), ["2?", "3?"], "the card already under this syllabus is not sent"); assert.deepEqual(cards.map(c => c.topicId), ["gate-cs-01", "gate-cs-02", "gate-cs-02"]);
-    sent = null; assert.deepEqual((await call("POST", `/api/decks/${id}/refile`, { token: t })).body, { filed: 0 }); assert.equal(sent, null, "nothing left to ask about");
+    sent = null; assert.deepEqual((await call("POST", `/api/decks/${id}/refile`, { token: t })).body, { filed: 0, unfiled: 0 }); assert.equal(sent, null, "nothing left to ask about");
   } finally { globalThis.fetch = real; Deck.findOne = find; }
 });
 
@@ -688,3 +688,28 @@ test("a change of exam that changes the syllabus asks for a refile; other change
   assert.equal(await patch({ exam: "GATE" }), true); assert.equal(await patch({ exam: "GATE" }), false);
   assert.equal(await patch({ language: "Hindi" }), false); assert.equal(await patch({ exam: "NEET" }), false, "no syllabus file");
 });
+
+// A GATE learner with one upload of n unfiled cards, and a stand-in tagger that refuses more than 80, as the real one does. tags(body) says what it answers.
+async function unfiled(n, tags, run) {
+  const { t, u } = sessionFor({ exam: "GATE" }), id = hex(), real = globalThis.fetch, find = Deck.findOne, sent = [];
+  const cards = Array.from({ length: n }, (_, k) => ({ _id: `c${k}`, topic: "a", q: `${k}?` })); cards.id = x => cards.find(c => c._id === x);
+  const deck = { _id: id, cards, save: async () => {} }; Deck.findOne = f => q(f._id === id && String(f.user) === u.id ? deck : null);
+  globalThis.fetch = async (url, opt) => { if (!String(url).endsWith("/tag")) return real(url, opt); const body = JSON.parse(opt.body); sent.push(body); await new Promise(r => setTimeout(r, 50));
+    return new Response(JSON.stringify(body.cards.length > 80 ? { detail: "too many" } : tags(body)), { status: body.cards.length > 80 ? 422 : 200, headers: { "content-type": "application/json" } }); };
+  try { await run({ post: () => call("POST", `/api/decks/${id}/refile`, { token: t }), deck, sent, filed: () => cards.filter(c => c.topicId).length }); } finally { globalThis.fetch = real; Deck.findOne = find; }
+}
+const all = body => ({ tags: body.cards.map((_, card) => ({ card, topicId: "gate-cs-02" })) });
+
+test("200 cards are filed in three calls, and two requests at once make one of them", () => unfiled(200, all, async ({ post, deck, sent, filed }) => {
+  const both = await Promise.all([post(), post()]); assert.deepEqual(both.map(x => x.status).sort(), [200, 409]);
+  assert.deepEqual(both.find(x => x.status === 200).body, { filed: 200, unfiled: 0 }); assert.deepEqual(sent.map(b => b.cards.length), [80, 80, 40]); assert.deepEqual([filed(), deck.refile], [200, false]);
+}));
+
+test("when the model fails after local filing, those cards are saved, the answer says partial and the upload stays flagged", () => unfiled(100, b => ({ tags: [{ card: 0, topicId: "gate-cs-02" }], ...(!b.localOnly && { partial: true }) }), async ({ post, deck, sent, filed }) => {
+  assert.deepEqual((await post()).body, { filed: 2, unfiled: 98, partial: true }); assert.deepEqual([filed(), deck.refile], [2, true]); assert.deepEqual(sent.map(b => !!b.localOnly), [false, true]);
+}));
+
+test("with the allowance used up, cards are still filed locally and no model step is asked for", () => unfiled(100, all, async ({ post, sent }) => {
+  const find = AgentCall.find; AgentCall.find = () => ({ select: () => ({ lean: async () => [{ ok: true, calls: 1000 }] }) });
+  try { assert.deepEqual((await post()).body, { filed: 100, unfiled: 0 }); assert.deepEqual(sent.map(b => b.localOnly), [true, true]); } finally { AgentCall.find = find; }
+}));

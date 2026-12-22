@@ -850,8 +850,11 @@ export default {
 "Many notes were saved in the last hour. Try again later.": "గత ఒక గంటలో చాలా గమనికలు సేవ్ చేయబడ్డాయి. దయచేసి తర్వాత మళ్లీ ప్రయత్నించండి.",
 "File cards under the syllabus": "కార్డులను సిలబస్ కింద చేర్చండి",
 "Filing upload {n} of {total}": "{total}లో {n}వ అప్‌లోడ్‌ను చేరుస్తున్నాం",
-"{n} card filed under the syllabus.": "{n} కార్డును సిలబస్ కింద చేర్చాం.",
-"{n} cards filed under the syllabus.": "{n} కార్డులను సిలబస్ కింద చేర్చాం.",
 "No further cards could be filed.": "మరే కార్డునూ చేర్చలేకపోయాం.",
+"{n} of {m} cards filed.": "{m} కార్డులలో {n} చేర్చాం.",
+"{n} upload could not be filed.": "{n} అప్‌లోడ్‌ను చేర్చలేకపోయాం.",
+"{n} uploads could not be filed.": "{n} అప్‌లోడ్‌లను చేర్చలేకపోయాం.",
+"Today’s allowance for the study agents is used up, so filing stopped.": "స్టడీ ఏజెంట్ల నేటి పరిమితి పూర్తయింది, కాబట్టి చేర్చడం ఆగింది.",
+"This upload is already being filed.": "ఈ అప్‌లోడ్‌ను ఇప్పటికే చేరుస్తున్నాం.",
 "The cards could not be filed just now. Try again later.": "కార్డులను ఇప్పుడు చేర్చలేకపోయాం. తర్వాత మళ్లీ ప్రయత్నించండి.",
 };

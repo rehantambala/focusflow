@@ -442,6 +442,11 @@ class BothFrameworks(unittest.TestCase):
         r = self.tag(sure)
         self.assertEqual((r.status_code, r.json(), len(FakeGemini.paths), json.loads(r.headers["x-agent-call"])["calls"]), (200, {"tags": sure}, 0, 0))
 
+    def test_no_model_client_is_made_for_local_filing(self):
+        import service
+        with mock.patch.object(service, "GeminiClient", side_effect=AssertionError("the model was called")):
+            self.assertEqual(self.tag([{"card": i, "topicId": "u1"} for i in range(3)]).status_code, 200)
+
     def test_only_unsure_cards_go_to_the_model_and_it_cannot_change_the_others(self):
         r = self.tag([{"card": 0, "topicId": "u1"}], [json.dumps({"tags": [{"card": 0, "topicId": "u2"}, {"card": 1, "topicId": "u2"}, {"card": 2, "topicId": "unmapped"}]})])
         self.assertEqual((r.json(), len(FakeGemini.paths)), ({"tags": [{"card": 0, "topicId": "u1"}, {"card": 1, "topicId": "u2"}]}, 1))

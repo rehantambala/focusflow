@@ -33,7 +33,7 @@ async function main() {
   if (deck?.status !== "ready") return;
   row("the summary, its sections and the cards are kept", !!deck.summary?.trim() && deck.outline?.length > 0 && deck.cards.every(c => c.q && c.topic), `${deck.outline?.length || 0} sections, topics: ${[...new Set(deck.cards.map(c => c.topic))].join(", ")}`);
 
-  await seenIndexes(id, deck); await otherAccount(id, deck); await refile(id); await deletedDeck(); await cookieAndRooms();
+  await seenIndexes(id, deck); await otherAccount(id, deck); await refile(id); await refileLarge(); await deletedDeck(); await cookieAndRooms();
 
   const today = must(await api("/today"), "today"), before = must(await api("/plan"), "plan");
   row("today has cards due and a plan day", today.due.length > 0 && today.day?.tasks?.length > 0, `${today.due.length} due, ${today.day?.tasks?.length || 0} tasks`);
@@ -108,6 +108,15 @@ async function refile(id) {
   await decks.updateOne({ _id: new ObjectId(id) }, { $unset: { "cards.$[].topicId": 1 } });
   const theirs = second ? (await api(`/decks/${id}/refile`, { method: "POST", as: second.token })).s : null, mine = await api(`/decks/${id}/refile`, { method: "POST" }), now = await filed();
   row("an older upload is filed under the syllabus", theirs === 404 && mine.s === 200 && mine.d.filed > 0 && now === mine.d.filed, `another account ${theirs}, ${mine.d?.filed} filed, ${now} stored`);
+}
+// More cards than the tagger takes at once: every one is accounted for, and what is reported as filed is what is stored.
+async function refileLarge() {
+  if (!db) return row("an upload of 200 cards is filed in batches", false, "needs MONGO_URL");
+  const _id = new ObjectId(), cards = Array.from({ length: 200 }, (_, k) => ({ _id: new ObjectId(), topic: "Entropy", q: `Large card ${k}?`, a: "An answer." }));
+  await db.collection("decks").insertOne({ _id, user: uid, title: "QA large", status: "ready", cards, mcqs: [] });
+  const res = await api(`/decks/${_id}/refile`, { method: "POST" }), stored = (await db.collection("decks").findOne({ _id })).cards.filter(c => c.topicId).length;
+  row("an upload of 200 cards is filed in batches", res.s === 200 && res.d.filed + res.d.unfiled === 200 && res.d.filed === stored && stored > 80, `${res.s}, ${res.d?.filed} filed, ${stored} stored`);
+  await db.collection("decks").deleteOne({ _id });
 }
 // The session cookie, sign-out and study rooms against the real database. Sign-out is done on the second account, which then signs in again for its deletion.
 async function cookieAndRooms() {

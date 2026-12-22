@@ -78,7 +78,7 @@ const User = mongoose.model("User", new mongoose.Schema({ email: { type: String,
   emailVerified: { type: Boolean, default: false }, tokenVersion: { type: Number, default: 0 }, // emailVerified: set only when Google has confirmed the address
   name: String, examDate: Date, exam: String, selfRatings: Array, planSettings: Object, language: { type: String, default: "English" }, plan: Object, timezone: String, rolloverHour: Number, stopHour: Number, reflections: [{ text: String, at: { type: Date, default: Date.now } }] }));
 const Deck = mongoose.model("Deck", new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
-  outline: Array, mcqs: Array, status: String, pausedUntil: Date, pausedBy: String, pausedModels: [String], fileKey: String, coverage: Object, progress: Object, failure: Object, ext: String, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, everyPage: Boolean, agreed: Boolean, ask: Object, solver: Object, tree: Array, prequestions: Array,
+  outline: Array, mcqs: Array, status: String, refile: Boolean, /* cards are still to be filed under the syllabus */ pausedUntil: Date, pausedBy: String, pausedModels: [String], fileKey: String, coverage: Object, progress: Object, failure: Object, ext: String, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, everyPage: Boolean, agreed: Boolean, ask: Object, solver: Object, tree: Array, prequestions: Array,
   cards: [{ topic: String, q: String, a: String, topicId: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
     due: { type: Date, default: Date.now }, recheck: Date, memory: Object, src: Object, lastReview: String }] }));
 // The text of one uploaded file, page by page, with the route each page took: "local" (read from the file), "model" or "failed".
@@ -253,15 +253,14 @@ const starterPlan = (me, decks) => {
 // Files each new card under a unit of the learner's syllabus. The agents service does this itself and asks the model only about the cards
 // it is not sure of, in one call at most. An id the file does not have is ignored, and a card left
 // without one is "unmapped". The upload does not depend on it.
-// strict: the caller is told of a failure; an upload carries on without it.
-async function tagCards(me, cards, meta, strict = false) {
+async function tagCards(me, cards, meta) {
   const id = filingFor(me); if (!id || !cards?.length) return cards;
   const units = loadSyllabus(id).units, known = new Set(units.map(u => u.id));
   try {
     const out = await agents("/tag", { topics: units.map(u => ({ id: u.id, title: u.title, topics: u.topics })), cards: cards.map(c => ({ topic: c.topic, q: c.q })) }, meta);
     const tags = new Map((out?.tags || []).filter(t => known.has(t.topicId)).map(t => [t.card, t.topicId]));
     return cards.map((c, i) => (tags.has(i) ? { ...c, topicId: tags.get(i) } : c));
-  } catch (e) { fault("cards not filed under topics:", e, "warn"); if (strict) throw e; return cards; }
+  } catch (e) { fault("cards not filed under topics:", e, "warn"); return cards; }
 }
 // Only one GATE paper has a syllabus file so far (Computer Science).
 const SYLLABUS_FOR = { JEE: "jee_main.2027", GATE: "gate_cs.2027" };
@@ -801,20 +800,36 @@ async function removeAnswers(user, deck, { apply = true, legacy = true } = {}) {
 app.delete("/api/decks/:id", guard, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
   const d = await Deck.findOneAndDelete({ _id: q.params.id, user: q.uid }); if (!d) return r.sendStatus(404);
   await removeDeck(d); r.json({ deleted: true }); });
-// Files the cards of an upload made before its syllabus was chosen. Cards already under a unit of it are not sent again. The agents
-// service files what it can on this machine and asks the model only about the rest, within the day's allowance.
+// Files the cards of an upload made before its syllabus was chosen, in batches of what the tagger takes, each saved before the next. The agents service
+// files what it can on this machine and asks the model about the rest. After a failed or refused model step, the other batches are filed locally only (no allowance used).
+const TAG_BATCH = createRequire(import.meta.url)("../shared/limits.json").tagBatch, refiling = new Set(); // refiling: uploads this process is filing now
+async function refileDeck(uid, d) {
+  const me = await User.findById(uid), id = filingFor(me); if (!id) return { filed: 0, unfiled: 0 };
+  const units = loadSyllabus(id).units, known = new Set(units.map(u => u.id)), rest = d.cards.filter(c => !known.has(c.topicId));
+  d.refile = rest.length > 0; await d.save();
+  const topics = units.map(u => ({ id: u.id, title: u.title, topics: u.topics }));
+  let filed = 0, localOnly = false, exhausted = false, failure = null;
+  for (const batch of groups(rest, TAG_BATCH)) {
+    const ask = () => agents("/tag", { topics, cards: batch.map(c => ({ topic: c.topic, q: c.q })), ...(localOnly && { localOnly }) }, { uid, deck: String(d._id), free: localOnly });
+    let out;
+    try { out = await ask().catch(e => { if (localOnly) throw e; fault("cards not filed under topics:", e, "warn"); failure = e; exhausted = e instanceof LimitError; localOnly = true; return ask(); }); }
+    catch (e) { fault("cards not filed under topics:", e, "warn"); failure = e; break; }
+    if (out.partial) { localOnly = true; exhausted ||= !!out.exhausted; }
+    const found = (out.tags || []).filter(t => known.has(t.topicId) && batch[t.card]);
+    for (const t of found) d.cards.id(batch[t.card]._id).topicId = t.topicId;
+    filed += found.length; if (found.length) await d.save();
+  }
+  const unfiled = rest.length - filed; if (d.refile && !unfiled) { d.refile = false; await d.save(); }
+  if (failure && !filed && !exhausted) throw failure;
+  return { filed, unfiled, ...(unfiled && { partial: true }), ...(unfiled && exhausted && { exhausted }) };
+}
 app.post("/api/decks/:id/refile", guard, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
   const d = await Deck.findOne({ _id: q.params.id, user: q.uid, status: "ready" }); if (!d) return r.sendStatus(404);
-  const me = await User.findById(q.uid), id = filingFor(me), units = new Set(id ? loadSyllabus(id).units.map(u => u.id) : []);
-  const rest = id ? d.cards.filter(c => !units.has(c.topicId)).map(c => ({ _id: c._id, topic: c.topic, q: c.q })) : [];
-  if (!rest.length) return r.json({ filed: 0 });
-  let tagged;
-  try { tagged = await tagCards(me, rest, { uid: q.uid, deck: String(d._id) }, true); }
-  catch (e) { return r.status(503).json({ error: e instanceof UserError ? e.message : "The cards could not be filed just now. Try again later." }); }
-  const found = tagged.filter(c => units.has(c.topicId));
-  for (const c of found) d.cards.id(c._id).topicId = c.topicId;
-  if (found.length) await d.save();
-  r.json({ filed: found.length }); });
+  const deck = String(d._id); if (refiling.has(deck)) return r.status(409).json({ error: "This upload is already being filed." });
+  refiling.add(deck);
+  try { r.json(await refileDeck(q.uid, d)); }
+  catch (e) { r.status(503).json({ error: e instanceof UserError ? e.message : "The cards could not be filed just now. Try again later." }); }
+  finally { refiling.delete(deck); } });
 // The pages of one upload that were not read, and what reading only those would cost in model calls. Nothing is sent until the learner confirms.
 app.get("/api/decks/:id/gaps", guard, async (q, r) => { if (!oid(q.params.id) || !(await Deck.findOne({ _id: q.params.id, user: q.uid }).select("_id").lean())) return r.sendStatus(404);
   const m = await Material.findOne({ user: q.uid, deck: q.params.id }).lean(); r.json(gapCost(m?.pages || [], m?.unit || "page")); });

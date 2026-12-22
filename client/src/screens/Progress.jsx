@@ -13,7 +13,8 @@ const pc = (c, n) => `${Math.round(c / n * 100)}%`;
 function Refile({ onFiled }) {
   const [s, set] = useState({}); useEffect(() => subscribe(set), []);
   return (<div style={{ marginTop: 14 }}><button type="button" className="lk" disabled={s.running} onClick={() => refileAll().then(n => n && onFiled())}>{s.running ? t("Filing upload {n} of {total}", { n: Math.min(s.done + 1, s.total), total: s.total }) : t("File cards under the syllabus")}</button>
-    <p className="small" role="status">{s.error || (s.running || s.filed == null ? "" : s.filed ? tn(s.filed, "{n} card filed under the syllabus.", "{n} cards filed under the syllabus.") : t("No further cards could be filed."))}</p></div>);
+    <p className="small" role="status">{s.running || s.filed == null ? "" : [s.error, s.of ? t("{n} of {m} cards filed.", { n: s.filed, m: s.of }) : s.failed || s.error ? "" : t("No further cards could be filed."),
+      s.failed ? tn(s.failed, "{n} upload could not be filed.", "{n} uploads could not be filed.") : "", s.exhausted ? t("Today’s allowance for the study agents is used up, so filing stopped.") : ""].filter(Boolean).join(" ")}</p></div>);
 }
 // Columns run from the oldest week that holds an answer (at least four columns) to the last seven days, so the table has no run of empty weeks.
 function Progress() {

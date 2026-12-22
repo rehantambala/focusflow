@@ -850,8 +850,11 @@ export default {
 "Many notes were saved in the last hour. Try again later.": "पिछले एक घंटे में कई टिप्पणियाँ सहेजी गईं। कृपया बाद में पुनः प्रयास करें।",
 "File cards under the syllabus": "कार्ड पाठ्यक्रम के अंतर्गत रखें",
 "Filing upload {n} of {total}": "अपलोड {n} / {total} रखा जा रहा है",
-"{n} card filed under the syllabus.": "{n} कार्ड पाठ्यक्रम के अंतर्गत रखा गया।",
-"{n} cards filed under the syllabus.": "{n} कार्ड पाठ्यक्रम के अंतर्गत रखे गए।",
 "No further cards could be filed.": "और कोई कार्ड नहीं रखा जा सका।",
+"{n} of {m} cards filed.": "{m} में से {n} कार्ड रखे गए।",
+"{n} upload could not be filed.": "{n} अपलोड नहीं रखा जा सका।",
+"{n} uploads could not be filed.": "{n} अपलोड नहीं रखे जा सके।",
+"Today’s allowance for the study agents is used up, so filing stopped.": "अध्ययन एजेंटों की आज की सीमा पूरी हो चुकी है, इसलिए कार्ड रखना रुक गया।",
+"This upload is already being filed.": "यह अपलोड पहले से रखा जा रहा है।",
 "The cards could not be filed just now. Try again later.": "कार्ड अभी नहीं रखे जा सके। बाद में फिर कोशिश करें।",
 };
