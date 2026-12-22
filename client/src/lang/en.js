@@ -851,4 +851,5 @@ export default {
 "Study agents are not set up correctly. This is not a problem with your file. Your file is kept.": "Study agents are not set up correctly. This is not a problem with your file. Your file is kept.",
 "The study agents are not set up correctly.": "The study agents are not set up correctly.",
 "the study agents are not set up correctly": "the study agents are not set up correctly",
+"Check again": "Check again",
 };

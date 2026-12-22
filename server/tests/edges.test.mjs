@@ -29,6 +29,7 @@ before(async () => {
       return reply({ unit: "page", pages: only.map(n => ({ n, text: `Page ${n}. ` + NOTES, route: "local" })), routes: { local: only.length }, failed: 0 }); }
     if (mode === "daily" && u.pathname !== "/extract") return new Response(JSON.stringify({ detail: "Gemini's daily allowance is used up." }), { status: 429, headers: { "x-agent-limit": "gemini-day", "x-agent-call": JSON.stringify({ calls: 1, limit: "gemini-day", spent: ["main", "spare"] }) } });
     if (mode === "timeout") throw Object.assign(new Error("slow"), { name: "TimeoutError" });
+    if (mode === "badkey") return new Response(JSON.stringify({ detail: "It could not finish." }), { status: 502, headers: { "x-agent-call": JSON.stringify({ calls: 1, setup: true, attempts: [{ seconds: 0.2, outcome: "400", model: "main" }] }) } });
     if (/^\d+$/.test(mode)) return new Response(JSON.stringify({ detail: "It could not finish." }), { status: +mode, headers: { "x-agent-call": JSON.stringify({ calls: 1, attempts: [{ seconds: 12.3, outcome: mode, model: "main" }] }) } });
     if (hold) await hold;
     if (u.pathname === "/summarise") return reply(summary(JSON.parse(o.body).text));
@@ -128,6 +129,15 @@ test("a refused key or token is shown as a setup problem, and an unexplained fai
   const sent = (await call(who, "GET", "/decks")).d;
   assert.doesNotMatch(JSON.stringify(sent), /HTTP|gemini|"main"|outcome|pausedModels/i);
   assert.deepEqual(sent.find(d => d.title === "old").failure, { cause: "not_configured", error: "Study agents are not set up correctly. This is not a problem with your file. Your file is kept." });
+});
+test("a key Gemini does not know is a setup problem, and the stored file is read again once it is mended", { skip }, async () => {
+  const who = await person(); let d;
+  try { mode = "badkey"; d = await upload(who, file("bad-key.txt", NOTES + "bad key")); } finally { mode = "ok"; }
+  assert.equal(d.failure.cause, "not_configured"); assert.ok(d.fileKey);
+  const sent = (await call(who, "GET", "/decks")).d;
+  assert.doesNotMatch(JSON.stringify(sent), /HTTP|"main"|gemini|outcome|API_KEY/i); assert.equal(sent[0].failure.cause, "not_configured");
+  assert.equal((await call(who, "POST", `/decks/${d._id}/retry`, {})).s, 202); const again = await done(d._id);
+  assert.equal(again.status, "ready"); assert.equal(again.fileKey, d.fileKey); assert.equal(await app.Deck.countDocuments({ user: who.u._id }), 1);
 });
 test("at most two jobs a person, and a limit for everyone together", { skip }, async () => {
   const a = await person(), b = await person(), c = await person(); let free; hold = new Promise(r => (free = r));

@@ -124,6 +124,7 @@ class Job:
         self.cut = 0                             # answers that Gemini ended at the output limit, so their text may stop short
         self.attempts, self._open = [], None     # each finished attempt, and the (start, model) of the one being waited for
         self.usage = []                          # the token counts of each answer: numbers only
+        self.setup = False                       # Gemini refused the key, so asking again cannot help until it is changed
         self.limit = None                        # "gemini-day" or "gemini-rate" once a limit has stopped this job
         self.spent = []                          # the models whose per-day quota is gone, when that stopped it
         self.over = None                         # the error that ended it
@@ -146,7 +147,7 @@ class Job:
         self.end(TimeoutError())
 
     def report(self) -> dict:
-        return {"calls": self.calls, "retries": self.retries, "fallback": self.fallback, "model": self.model, **({"limit": self.limit} if self.limit else {}), **({"spent": self.spent} if self.spent else {}), **({"cut": self.cut} if self.cut else {}), **({"usage": self.usage[-20:]} if self.usage else {})}
+        return {"calls": self.calls, "retries": self.retries, "fallback": self.fallback, "model": self.model, **({"limit": self.limit} if self.limit else {}), **({"spent": self.spent} if self.spent else {}), **({"cut": self.cut} if self.cut else {}), **({"usage": self.usage[-20:]} if self.usage else {}), **({"setup": True} if self.setup else {})}
 
     def status(self) -> dict:
         if self.attempt:
@@ -177,6 +178,12 @@ def retry_after(e: errors.APIError) -> float:
 def backoff(failed_attempts: int) -> float:
     top = max(1, _number("GEMINI_RETRY_BASE_MS", 4000)) / 1000 * GROWTH[min(failed_attempts, len(GROWTH)) - 1]
     return top * (0.75 + random.random() / 4)
+
+
+def refused_key(e: BaseException | None) -> bool:
+    """True when Gemini refused the key: 401, 403, or the 400 it sends for a key it does not know."""
+    code = getattr(e, "code", None)
+    return code in (401, 403) or (code == 400 and "API_KEY_INVALID" in f"{e} {getattr(e, 'details', '')}")
 
 
 DAILY = re.compile(r"per ?day|perday|daily", re.I)

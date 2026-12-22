@@ -851,4 +851,5 @@ export default {
 "Study agents are not set up correctly. This is not a problem with your file. Your file is kept.": "अध्ययन एजेंट सही ढंग से स्थापित नहीं हैं। यह आपकी फ़ाइल की समस्या नहीं है। आपकी फ़ाइल सुरक्षित है।",
 "The study agents are not set up correctly.": "अध्ययन एजेंट सही ढंग से स्थापित नहीं हैं।",
 "the study agents are not set up correctly": "अध्ययन एजेंट सही ढंग से स्थापित नहीं हैं",
+"Check again": "फिर से जाँचें",
 };

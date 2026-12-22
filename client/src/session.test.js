@@ -1,4 +1,4 @@
-import assert from "node:assert/strict"; import { progressLine, groupLines, routesLine, PAUSED_LINE, resetLine, allowanceLine, fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, verdictFlag, letter, ERROR_TYPES, mistakeLine, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine, retryLine, failureLine, tooBig, readingLine, coverageLine, sourceLine, answered, judge, answerText } from "./session.js";
+import assert from "node:assert/strict"; import { progressLine, groupLines, routesLine, PAUSED_LINE, resetLine, allowanceLine, fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, verdictFlag, letter, ERROR_TYPES, mistakeLine, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine, retryLine, failureLine, retryLabel, stoppedBySetup, tooBig, readingLine, coverageLine, sourceLine, answered, judge, answerText } from "./session.js";
 assert.deepEqual([1, 2, 3].map(l => mark(l, true)), [1, 2, 3]); assert.deepEqual([1, 2, 3].map(l => mark(l, false)), [0, -2, -6]);
 assert.deepEqual(GRADES.map(g => g.grade), [0, 1, 2, 3]); assert.deepEqual(GRADES.map(g => g.label), ["Again", "Hard", "Good", "Easy"]); assert.deepEqual([0, 1, 2, 3].map(recalled), [false, true, true, true]);
 const log = [{ topic: "A", level: 3, right: true }, { topic: "A", level: 3, right: false }, { topic: "B", level: 1, right: false }, { topic: "B", level: 2, right: true }];
@@ -96,3 +96,7 @@ assert.equal(workingLine({ startedAt: began, now: { group: 3, groups: 9 } }, beg
 assert.equal(nextTryLine("2026-12-20T13:30:00Z", "Asia/Kolkata", Date.parse("2026-12-20T05:00:00Z")), "The next try is at 19:00 today."); assert.equal(nextTryLine(null), "");
 assert.equal(gapsLine({ pages: [4, 8, 11] }), "Pages not read: 4, 8, 11."); assert.equal(gapsLine({ pages: [] }), "");
 assert.equal(gapCostLine({ total: 3 }), "Reading these again needs about 3 model calls. Nothing is sent until you confirm.");
+// A setup failure can be checked again on the stored file or text; other failures keep their own offer.
+assert.equal(retryLabel({ status: "failed", ext: "pdf", failure: { cause: "not_configured" } }), "Check again"); assert.equal(retryLabel({ status: "failed", failure: { cause: "not_configured" } }), "Check again");
+assert.equal(retryLabel({ status: "failed", ext: "pdf", failure: { cause: "busy" } }), "Try again"); assert.equal(retryLabel({ status: "failed", failure: { cause: "unknown" } }), ""); assert.equal(retryLabel({ status: "ready" }), "");
+assert.equal(stoppedBySetup({ progress: { failed: [{ error: "The study agents are not set up correctly." }] } }), true); assert.equal(stoppedBySetup({ failure: { cause: "busy" } }), false);

@@ -80,6 +80,13 @@ export function failureLine(f) {
   return f?.error ? said(f.error) : t("This upload did not finish.");
 }
 
+// The words on the button that reads a file again, or "" when there is none. A setup failure is retried once the setup is mended, on the stored file.
+export const stoppedBySetup = d => d?.failure?.cause === "not_configured" || !!d?.progress?.failed?.some(f => f.error === "The study agents are not set up correctly.");
+export function retryLabel(d, due = false) {
+  if (d.status === "failed" && d.failure?.cause === "not_configured") return t("Check again");
+  return (d.status === "failed" && (d.ext || d.failure?.cause === "busy")) || due ? t("Try again") : "";
+}
+
 // Seconds since a moment by the wall clock, so a paper left open while the computer sleeps has still used that time.
 export const elapsedSince = (began, now = Date.now()) => Math.max(0, (now - began) / 1000);
 

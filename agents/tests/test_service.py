@@ -204,6 +204,24 @@ class Alone(unittest.TestCase):
             self.assertEqual(p.stdout.strip().splitlines()[-1], "80")
 
 
+class RefusedKey(unittest.TestCase):
+    def test_a_refused_key_is_marked_for_the_api_and_another_400_is_not(self):
+        r = run(PROD, SETUP + """
+from google.genai import errors
+class Reply: headers = {}
+def refused(code, reason):
+    def boom(m, job=None):
+        raise errors.APIError(code, {"error": {"code": code, "message": "stub", "status": "STUB", "details": [{"reason": reason}]}}, Reply())
+    return boom
+out = []
+for code, reason in ((400, "API_KEY_INVALID"), (401, "x"), (403, "x"), (400, "INVALID_ARGUMENT")):
+    service.crew_run = refused(code, reason)
+    res = c.post('/summarise', json={"text": "x" * 300}, headers={'x-agents-token': 'test-agents-token-12345'})
+    out.append([res.status_code, json.loads(res.headers["x-agent-call"]).get("setup", False), reason in res.text])
+print(json.dumps(out))""")
+        self.assertEqual(r, [[502, True, False], [502, True, False], [502, True, False], [502, False, False]])
+
+
 class Development(unittest.TestCase):
     def test_without_a_token_local_use_works_and_the_pages_are_on(self):
         r = run({}, SETUP + """

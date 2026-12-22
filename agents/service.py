@@ -129,6 +129,7 @@ def as_json(raw: str):
 def failed(what: str, e: Exception, job: retry.Job):
     """The reason goes to this service's log (with the key removed); the caller gets a message that names no internals."""
     print(f"{what} failed: {type(e).__name__}: {safety.scrub(e, KEY(), TOKEN())}", file=sys.stderr)
+    job.setup = retry.refused_key(e) or retry.refused_key(job.over)   # job.over: the error as Gemini sent it, where a framework wrapped it
     if job.limit == "gemini-day":   # no model has any of its daily quota left: the API pauses the job until it resets
         return HTTPException(429, "Gemini's daily allowance is used up. Reviews, your plan and tests already made still work.", headers={**cost(job), "x-agent-limit": "gemini-day"})
     if getattr(e, "code", None) == 429 or "RESOURCE_EXHAUSTED" in str(e):   # refused for now, after the retries and the fallback

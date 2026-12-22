@@ -253,7 +253,7 @@ const agents = async (path, body, { uid, retrying, deck, progress, raw, free } =
     if (r.status === 401) { console.warn("The agents service refused the request. Check that AGENTS_TOKEN is the same in the API and the agents service."); throw new ConfigError(); }
     if (r.status === 429 && r.headers.get("x-agent-limit") === "gemini-day") throw new LimitError("Gemini's daily allowance is used up. Reviews, your plan and tests already made still work.", "gemini", new Date(dayBounds(Date.now(), GEMINI_ZONE).reset), costOf().spent);
     if (!r.ok) { const d = (await r.json().catch(() => ({}))).detail;
-      if (refusedKey(costOf().attempts?.at(-1)?.outcome)) throw new ConfigError();
+      if (costOf().setup || refusedKey(costOf().attempts?.at(-1)?.outcome)) throw new ConfigError();
       const Kind = r.status === 429 || r.status >= 500 ? ServiceError : typeof d === "string" && /^\/(extract|read-pages)/.test(path) ? FileError : UserError;
       throw new Kind(typeof d === "string" ? d : "Something went wrong on the server. Try again."); }
     try { return (output = await r.json()); } catch (e) { throw lose(e); }

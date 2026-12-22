@@ -851,4 +851,5 @@ export default {
 "Study agents are not set up correctly. This is not a problem with your file. Your file is kept.": "స్టడీ ఏజెంట్లు సరిగ్గా అమర్చబడలేదు. ఇది మీ ఫైల్‌లోని సమస్య కాదు. మీ ఫైల్ భద్రంగా ఉంది.",
 "The study agents are not set up correctly.": "స్టడీ ఏజెంట్లు సరిగ్గా అమర్చబడలేదు.",
 "the study agents are not set up correctly": "స్టడీ ఏజెంట్లు సరిగ్గా అమర్చబడలేదు",
+"Check again": "మళ్లీ తనిఖీ చేయండి",
 };
