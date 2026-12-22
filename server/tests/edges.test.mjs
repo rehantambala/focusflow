@@ -30,6 +30,7 @@ before(async () => {
     if (mode === "daily" && u.pathname !== "/extract") return new Response(JSON.stringify({ detail: "Gemini's daily allowance is used up." }), { status: 429, headers: { "x-agent-limit": "gemini-day", "x-agent-call": JSON.stringify({ calls: 1, limit: "gemini-day", spent: ["main", "spare"] }) } });
     if (mode === "timeout") throw Object.assign(new Error("slow"), { name: "TimeoutError" });
     if (mode === "badkey") return new Response(JSON.stringify({ detail: "It could not finish." }), { status: 502, headers: { "x-agent-call": JSON.stringify({ calls: 1, setup: true, attempts: [{ seconds: 0.2, outcome: "400", model: "main" }] }) } });
+    if (mode === "empty") return new Response(JSON.stringify({ detail: "It could not finish." }), { status: 502, headers: { "x-agent-call": JSON.stringify({ calls: 2, attempts: [{ seconds: 1, outcome: "empty", model: "main" }, { seconds: 1, outcome: "empty", model: "main" }] }) } });
     if (/^\d+$/.test(mode)) return new Response(JSON.stringify({ detail: "It could not finish." }), { status: +mode, headers: { "x-agent-call": JSON.stringify({ calls: 1, attempts: [{ seconds: 12.3, outcome: mode, model: "main" }] }) } });
     if (hold) await hold;
     if (u.pathname === "/summarise") return reply(summary(JSON.parse(o.body).text));
@@ -104,7 +105,7 @@ test("a job stuck in processing times out and can be tried again", { skip }, asy
 test("a service failure does not blame the file, keeps it, and can be tried again", { skip }, async () => {
   const NO_ANSWER = "The study agents did not answer in time. Your file is kept. Try again in a few minutes.", who = await person(); let d;
   try {
-    for (const [m, outcome] of [["429", "429"], ["502", "502"], ["503", "503"], ["504", "504"], ["timeout", "timeout"], ["down", "no connection"]]) {
+    for (const [m, outcome] of [["429", "429"], ["502", "502"], ["503", "503"], ["504", "504"], ["timeout", "timeout"], ["down", "no connection"], ["empty", "empty"]]) {
       mode = m; d = await upload(who, file(`service-${m}.txt`, NOTES + "service " + m));
       assert.equal(d.status, "failed"); assert.equal(d.failure.cause, "busy", m); assert.equal(d.failure.error, NO_ANSWER); assert.equal(d.failure.last.outcome, outcome); assert.ok(d.fileKey);
     }

@@ -1,13 +1,14 @@
 """Retries for Gemini calls, shared by both agent frameworks.
 
 429, 500, 503 and 504 mean that the model is busy. The same model is asked again after growing waits with jitter (about 4, 12 and 30 seconds), at most three
-times, waiting at least as long as Retry-After asks and never more than 60 seconds in all. Then one attempt is made on the fallback model, for which the job keeps
+times, waiting at least as long as Retry-After asks and never more than 60 seconds in all; a second 503 ends the attempts on that model at once.
+Then one attempt is made on the fallback model, for which the job keeps
 the time of a whole call. A call that times out is not repeated at the same size: the job ends, and the API sends the text again in halves.
 Every other error is raised at once.
 Gemini's quotas are per model. A 429 that names a per-day quota is not retried on that model: the rest of the work moves to the fallback model,
 which then has the attempts to itself, and the spent model is not asked again before midnight Pacific time, by this job or a later one.
 Only when both are spent is the job stopped for the day. A job that has failed is over: a framework that asks again gets the same error, not another call.
-An answer with no text is asked for once more, the same call with the same settings; a second empty one ends the job as a setup problem.
+An answer with no text is asked for once more, the same call with the same settings; a second empty one ends the job, recorded as "empty".
 A 400 from the fallback model that names the thinking setting is asked once more without that setting. No other error is treated so.
 Each job records which limit stopped it, if any: "gemini-day" (the daily quotas of both models) or "gemini-rate" (Gemini refused for now).
 
@@ -26,6 +27,7 @@ from google.genai import errors, types
 
 RETRY_CODES = frozenset({429, 500, 503, 504})
 ATTEMPT_LIMIT = 4    # the first attempt and three retries
+UNAVAILABLE_LIMIT = 2    # 503 answers from the main model before the fallback is tried
 GROWTH = (1, 3, 7.5)  # the waits before the second, third and fourth attempt, as multiples of the first
 TOTAL_WAIT = 60.0    # the most seconds one job waits for a busy model, in all
 RESERVE = 20.0       # seconds of the job kept back for the fallback attempt, where the job does not say how long one call may take
@@ -62,10 +64,11 @@ class EmptyAnswer(Exception):
     """Gemini answered twice with no text."""
 
 
-def _empty(out, asked: str, again: bool) -> bool:
+def _empty(out, asked: str, again: bool, job) -> bool:
     """True when the answer has no text and the call is to be made once more. Raises when it was already made again."""
     if not isinstance(out, types.GenerateContentResponse) or out.text:
         return False
+    job.attempts[-1]["outcome"] = "empty"
     reason = getattr((out.candidates or [None])[0], "finish_reason", None)
     said = f"Gemini returned no text on {asked} ({getattr(reason, 'name', reason) or 'no reason given'})"
     if again:
@@ -127,7 +130,7 @@ def settle(completed: bool):
 
 
 def outcome_of(e: BaseException | None) -> str:
-    """How one attempt ended: an HTTP status, "timeout", "no connection" or "error"."""
+    """How one attempt ended: an HTTP status, "timeout", "no connection" or "error". An answer with no text is marked "empty" afterwards."""
     if e is None:
         return "200"
     kinds = {c.__name__ for c in type(e).__mro__}     # by name: the SDK has moved between httpx and httpx2, whose classes are not related
@@ -146,6 +149,7 @@ class Job:
         self.call, self.waited = call, 0.0       # the longest one call may take, and the seconds spent waiting for a busy model so far
         self.calls, self.retries, self.fallback, self.model = 0, 0, False, None
         self.attempt, self.stopped = 0, False    # attempt: the number being waited for or made again, 0 on a first try
+        self.unavailable = 0                     # 503 answers to the call being made
         self.page, self.of = 0, 0                # pages read so far, while a file is being read
         self.cut = 0                             # answers that Gemini ended at the output limit, so their text may stop short
         self.attempts, self._open = [], None     # each finished attempt, and the (start, model) of the one being waited for
@@ -224,6 +228,7 @@ def _first(model: str, job: Job) -> str:
     """The model to begin with: the fallback where the main model has no quota left today."""
     if job.over:
         raise job.over
+    job.unavailable = 0
     if not spent(model):
         return model
     if spent(FALLBACK()):
@@ -260,7 +265,9 @@ def _after_failure(e: errors.APIError, n: int, asked: str, model: str, job: Job,
         hold(wait_asked)              # the whole queue waits, not only this request
     wait = max(backoff(n), wait_asked)
     late = job.waited + wait > TOTAL_WAIT or (job.deadline is not None and time.monotonic() + wait + (job.call or RESERVE) > job.deadline)
-    if n >= max_attempts() or late:
+    job.unavailable += e.code == 503
+    enough = job.unavailable >= UNAVAILABLE_LIMIT and asked != other and not spent(other)     # a fallback that stands alone keeps its attempts
+    if n >= max_attempts() or late or enough:
         if asked == other or spent(other):
             raise e
         job.retries, job.attempt, job.fallback = job.retries + 1, n + 1, True
@@ -303,7 +310,7 @@ def run(send, model: str, job: Job | None = None, plain=None):
                 out = send(asked)
                 ok = True
                 _answered(out, job)
-                if not _empty(out, asked, again):
+                if not _empty(out, asked, again, job):
                     return out
                 again, n = True, n - 1     # not one of the attempts at a busy model
                 continue
@@ -338,7 +345,7 @@ async def arun(send, model: str, job: Job | None = None, plain=None):
                 out = await send(asked)
                 ok = True
                 _answered(out, job)
-                if not _empty(out, asked, again):
+                if not _empty(out, asked, again, job):
                     return out
                 again, n = True, n - 1     # not one of the attempts at a busy model
                 continue

@@ -120,12 +120,14 @@ class Thinking(unittest.TestCase):
         self.assertEqual(self.sent[0], self.sent[1])
         self.assertEqual(self.asked[0], self.asked[1])
 
-    def test_two_empty_answers_are_a_setup_problem(self):
+    def test_two_empty_answers_are_not_a_setup_problem(self):
         for path, stage, kw in (self.PATHS[0], self.PATHS[3]):
             self.sent, self.texts = [], ["", "", json.dumps(ANSWERS[stage])]
             r = self.api.post(path, **kw)
             self.assertEqual((r.status_code, len(self.sent)), (502, 2), f"{path}: {r.text}")
-            self.assertTrue(json.loads(r.headers["x-agent-call"])["setup"], path)
+            call = json.loads(r.headers["x-agent-call"])
+            self.assertNotIn("setup", call, path)
+            self.assertEqual([a["outcome"] for a in call["attempts"]], ["empty", "empty"], path)
 
 if __name__ == "__main__":
     unittest.main()

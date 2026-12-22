@@ -48,6 +48,7 @@ assert.equal(retryLine({ attempt: 3, of: 8 }), "The model is busy: retrying, att
 assert.equal(tooBig({ size: 50 * 1048576 }), ""); assert.match(tooBig({ size: 50 * 1048576 + 1 }), /larger than 50 MB/);
 // A failed file: only one that cannot be read, or is empty, is blamed.
 assert.equal(failureLine({ cause: "busy", error: "anything" }), "The study agents did not answer in time. Your file is kept. Try again in a few minutes.");
+assert.equal(stoppedBySetup({ status: "failed", failure: { cause: "busy", last: { outcome: "empty" } } }), false);
 assert.equal(failureLine({ cause: "not_configured", error: "anything" }), "Study agents are not set up correctly. This is not a problem with your file. Your file is kept.");
 assert.match(failureLine({ cause: "file_problem", error: "That PDF is damaged." }), /^This file could not be processed\. Remove it/);
 assert.equal(failureLine({ cause: "unknown", error: "A message of its own." }), "A message of its own."); assert.equal(failureLine(undefined), "This upload did not finish.");

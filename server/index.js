@@ -104,7 +104,7 @@ const Score = mongoose.model("Score", new mongoose.Schema({ user: mongoose.Types
   correct: Number, wrong: Number, unattempted: Number, seconds: Number, planned: { type: Boolean, default: false }, at: { type: Date, default: Date.now } }));
 // What each job sent to the agents cost: model calls, retries, and whether the fallback model was used.
 const agentCallSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, job: String, route: String, ok: Boolean, chars: Number, calls: Number, retries: Number, fallback: Boolean, model: String, ms: Number, status: Number, limit: String, cut: Number, // cut: answers that stopped at the output limit
-  attempts: { type: [{ _id: false, seconds: Number, outcome: String, model: String }], default: undefined }, // one for each attempt: how long it waited, its HTTP status or "timeout", and the model asked
+  attempts: { type: [{ _id: false, seconds: Number, outcome: String, model: String }], default: undefined }, // one for each attempt: how long it waited, its HTTP status, "timeout" or "empty", and the model asked
   hash: String, deck: String, cached: Boolean, output: Object, at: { type: Date, default: Date.now } });
 agentCallSchema.index({ at: 1 }, { expireAfterSeconds: 90 * 86400 }); // kept for 90 days
 const AgentCall = mongoose.model("AgentCall", agentCallSchema); // hash and output: the same material is not sent to the model twice; deck: what each upload cost
@@ -181,7 +181,7 @@ class ConfigError extends ServiceError { constructor() { super(NOT_CONFIGURED); 
 const NO_ANSWER = "The study agents did not answer in time. Your file is kept. Try again in a few minutes.";
 const refusedKey = outcome => outcome === "401" || outcome === "403";
 // What kind of failure the learner is told of. The HTTP status and the model stay on this side.
-const busyOutcome = outcome => /^(429|5\d\d|timeout|no connection)$/.test(outcome || "");
+const busyOutcome = outcome => /^(429|5\d\d|timeout|no connection|empty)$/.test(outcome || "");
 const classOf = e => (e instanceof ConfigError ? "not_configured" : e instanceof ServiceError && busyOutcome(e.last?.outcome) ? "busy" : e instanceof FileError ? "file_problem" : "unknown");
 // A stored upload as the browser gets it: no attempt record and no model names. Records written before the classes are given theirs here.
 const OLD_CAUSES = { service: "busy", file: "file_problem", other: "unknown", fault: "unknown" };
@@ -537,7 +537,7 @@ function groupReason(e) {
   const how = e instanceof ServiceError ? e.last?.outcome : null;
   if (how === "timeout") return "The model took too long to answer.";
   if (how === "429") return "The model refused the request for now.";
-  if (/^5\d\d$/.test(how || "")) return "The model was not available.";
+  if (/^(5\d\d|empty)$/.test(how || "")) return "The model was not available.";
   if (how === "no connection") return "The study agents could not be reached.";
   return "The answer could not be turned into notes and questions.";
 }
@@ -546,7 +546,7 @@ function pageReason(e) {
   if (e instanceof ConfigError) return "the study agents are not set up correctly";
   const how = e instanceof ServiceError ? e.last?.outcome : null;
   return how === "timeout" ? "the model took too long to answer" : how === "429" ? "the model refused the request for now" : how === "no connection" ? "the study agents could not be reached"
-    : /^5\d\d$/.test(how || "") ? "the model was not available" : "the model could not read it";
+    : /^(5\d\d|empty)$/.test(how || "") ? "the model was not available" : "the model could not read it";
 }
 // The cards of a file written again in part: a card that is already there keeps its id and review dates, as reviewed up to now.
 async function studied(deck, cards) {

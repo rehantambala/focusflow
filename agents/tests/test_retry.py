@@ -63,25 +63,38 @@ class Policy(unittest.TestCase):
         retry._spent.clear()
         self.addCleanup(retry._spent.clear)
 
-    def test_503_503_200_succeeds(self):
-        send, asked = stub(error(503), error(503), "ok")
+    def test_503_500_200_succeeds_on_the_main_model(self):
+        send, asked = stub(error(503), error(500), "ok")
         job = retry.Job()
         self.assertEqual(retry.run(send, "main", job), "ok")
         self.assertEqual(asked, ["main"] * 3)
         self.assertEqual(job.report(), {"calls": 3, "retries": 2, "fallback": False, "model": "main"})
         self.assertEqual(job.status(), {"status": "running"})
 
-    def test_four_503s_then_the_fallback(self):
+    def test_two_503s_then_the_fallback(self):
         with mock.patch.dict(os.environ, {"FOCUSFLOW_MAX_ATTEMPTS": "4"}):
-            send, asked = stub(*[error(503)] * 4, "ok")
+            send, asked = stub(error(503), error(503), "ok", error(503), "ok")
             job = retry.Job()
             self.assertEqual(retry.run(send, "main", job), "ok")
-        self.assertEqual(asked, ["main"] * 4 + [SPARE])
-        self.assertEqual(job.report(), {"calls": 5, "retries": 4, "fallback": True, "model": SPARE})
+            self.assertEqual(asked, ["main", "main", SPARE])
+            self.assertEqual(job.report(), {"calls": 3, "retries": 2, "fallback": True, "model": SPARE})
+            self.assertEqual(retry.run(send, "main", job), "ok")     # each call counts its own 503s
+        self.assertEqual(asked[3:], ["main", "main"])
+
+    def test_the_fallback_is_asked_once_after_two_503s(self):
+        send, asked = stub(*[error(503)] * 3)
+        self.assertRaises(errors.APIError, retry.run, send, "main", retry.Job())
+        self.assertEqual(asked, ["main", "main", SPARE])
+
+    def test_a_fallback_that_stands_alone_keeps_its_attempts(self):
+        retry.spend("main")
+        send, asked = stub(error(503), error(503), error(503), "ok")
+        self.assertEqual(retry.run(send, "main"), "ok")
+        self.assertEqual(asked, [SPARE] * 4)
 
     def test_at_most_eight_attempts_and_one_fallback(self):
         with mock.patch.dict(os.environ, {"FOCUSFLOW_MAX_ATTEMPTS": "50", "FOCUSFLOW_FALLBACK_MODEL": "spare"}):
-            send, asked = stub(*[error(503)] * 9)
+            send, asked = stub(*[error(500)] * 9)
             self.assertRaises(errors.APIError, retry.run, send, "main", retry.Job())
         self.assertEqual(asked, ["main"] * 4 + ["spare"])
 
@@ -214,7 +227,7 @@ class Policy(unittest.TestCase):
                 self.assertTrue(all(top * .75 <= w <= top for w in seen) and len(seen) > 1, n)
 
     def test_a_busy_model_is_waited_for_at_most_a_minute_then_the_fallback_has_a_whole_call(self):
-        for code in (503, 429):
+        for code in (500, 429):
             waits, clock = [], [1000.0]
             def sleep(w):
                 waits.extend([w] if w else []); clock[0] += w
@@ -242,7 +255,7 @@ class Policy(unittest.TestCase):
     def test_status_shows_the_attempt_being_waited_for(self):
         job, seen = retry.Job(), []
         with mock.patch.object(retry.time, "sleep", lambda _: seen.append(job.status())):
-            send, _ = stub(error(503), error(503), "ok")
+            send, _ = stub(error(503), error(500), "ok")
             retry.run(send, "main", job)
         self.assertEqual(seen, [{"status": "retrying", "attempt": 2, "of": 4}, {"status": "retrying", "attempt": 3, "of": 4}])
 
@@ -327,9 +340,9 @@ class BothFrameworks(unittest.TestCase):
                 await client.close()
         return asyncio.run(go())
 
-    def test_503_503_200(self):
+    def test_503_500_200(self):
         for name, call in (("crewai", self.crew), ("autogen", self.autogen)):
-            FakeGemini.script, FakeGemini.paths, job = [503, 503], [], retry.Job()
+            FakeGemini.script, FakeGemini.paths, job = [503, 500], [], retry.Job()
             self.assertIn("Final Answer", call(job), name)
             self.assertEqual((len(FakeGemini.paths), job.calls, job.fallback), (3, 3, False), name)
 
@@ -346,9 +359,9 @@ class BothFrameworks(unittest.TestCase):
     def test_the_fallback_model_is_the_one_asked(self):
         with mock.patch.dict(os.environ, {"FOCUSFLOW_MAX_ATTEMPTS": "4"}):
             for name, call in (("crewai", self.crew), ("autogen", self.autogen)):
-                FakeGemini.script, FakeGemini.paths, job = [503] * 4, [], retry.Job()
+                FakeGemini.script, FakeGemini.paths, job = [503] * 2, [], retry.Job()
                 call(job)
-                self.assertEqual(len(FakeGemini.paths), 5, name)
+                self.assertEqual(len(FakeGemini.paths), 3, name)
                 self.assertIn(SPARE, FakeGemini.paths[-1], name)
                 self.assertTrue(job.fallback, name)
 
@@ -372,7 +385,7 @@ class BothFrameworks(unittest.TestCase):
         FakeGemini.script = [503] * 20
         with mock.patch.object(service, "TOKEN", lambda: ""):
             self.assertEqual(TestClient(service.app).post("/summarise", json={"text": "x" * 300}).status_code, 502)
-        self.assertEqual(len(FakeGemini.paths), 5)
+        self.assertEqual(len(FakeGemini.paths), 3)
 
     def test_an_80_second_answer_is_used_and_a_120_second_one_is_a_timeout_of_its_own(self):
         """Times are a fortieth of the real ones: the limit for this call is taken as 90 seconds, here 2.25."""
