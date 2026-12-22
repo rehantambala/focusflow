@@ -1,3 +1,4 @@
+import { refileAll } from "../refile.js";
 import { useEffect, useState } from "react";
 import { api, session } from "../api.js";
 import { said, t, tn } from "../i18n.js";
@@ -35,7 +36,7 @@ function Plan() {
   }, [keyNow]);
   if (s.loading) return <Load>{t("Loading the timetable…")}</Load>; if (s.error) return <Failed title={t("Plan")} s={s} />;
   const p = local || s.data, today = todayStr(), n = daysLeft(u?.examDate);
-  async function build() { setBusy(true); setErr(""); try { await api("/plan/rebuild", { method: "POST", json: {} }); setLocal(await api("/plan")); } catch (e) { setErr(e.message); } setBusy(false); }
+  async function build() { setBusy(true); setErr(""); try { if ((await api("/plan/rebuild", { method: "POST", json: {} })).refile) refileAll(); setLocal(await api("/plan")); } catch (e) { setErr(e.message); } setBusy(false); }
   if (!p) return (<><Title>{t("Plan")}</Title><div style={{ marginTop: 24 }}><Empty title={t("Your plan is not built yet.")} text={t("The plan is worked backwards from your deadline, over your syllabus or the topics in your material. Choose these in Settings, or build it now with what is saved.")}
     actions={<><div className="tk-wrap" style={{ flex: "1 1 280px" }}><Ticket busy={busy} onClick={build}>{busy ? t("Building…") : t("Build my plan")}</Ticket></div><a className="lk" href="#app/settings">{t("Open Settings")}</a>{noMaterial && <a className="lk" href="#app/materials">{t("Add study material")}</a>}</>} /></div>{err && <div style={{ marginTop: 16 }}><Fail m={err} /></div>}</>);
   const week = weekOf(today), by = Object.fromEntries((p.days || []).map(d => [d.date, d])), chosen = sel || (by[today] ? today : week.find(d => by[d]?.tasks?.length) || week[0]), cur = by[chosen];

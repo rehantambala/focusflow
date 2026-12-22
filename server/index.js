@@ -253,17 +253,20 @@ const starterPlan = (me, decks) => {
 // Files each new card under a unit of the learner's syllabus. The agents service does this itself and asks the model only about the cards
 // it is not sure of, in one call at most. An id the file does not have is ignored, and a card left
 // without one is "unmapped". The upload does not depend on it.
-async function tagCards(me, cards, meta) {
-  const id = me.planSettings?.syllabus || SYLLABUS_FOR[me.exam]; if (!SYLLABUS_IDS.includes(id) || !cards?.length) return cards;
+// strict: the caller is told of a failure; an upload carries on without it.
+async function tagCards(me, cards, meta, strict = false) {
+  const id = filingFor(me); if (!id || !cards?.length) return cards;
   const units = loadSyllabus(id).units, known = new Set(units.map(u => u.id));
   try {
     const out = await agents("/tag", { topics: units.map(u => ({ id: u.id, title: u.title, topics: u.topics })), cards: cards.map(c => ({ topic: c.topic, q: c.q })) }, meta);
     const tags = new Map((out?.tags || []).filter(t => known.has(t.topicId)).map(t => [t.card, t.topicId]));
     return cards.map((c, i) => (tags.has(i) ? { ...c, topicId: tags.get(i) } : c));
-  } catch (e) { fault("cards not filed under topics:", e, "warn"); return cards; }
+  } catch (e) { fault("cards not filed under topics:", e, "warn"); if (strict) throw e; return cards; }
 }
 // Only one GATE paper has a syllabus file so far (Computer Science).
 const SYLLABUS_FOR = { JEE: "jee_main.2027", GATE: "gate_cs.2027" };
+// The syllabus file that cards are filed under, if there is one. A change of it is answered with refile: true, and the client files the older uploads.
+const filingFor = me => { const id = me?.planSettings?.syllabus || SYLLABUS_FOR[me?.exam]; return SYLLABUS_IDS.includes(id) ? id : null; };
 const materialTopics = decks => [...new Set(decks.flatMap(d => d.cards.map(c => c.topic)))].filter(Boolean).map(t => ({ id: t, name: t, weight: null }));
 // What the stored answers say (analyst.js), under the units of one syllabus where the cards are tagged.
 async function analysisFor(me, syllabus) {
@@ -351,11 +354,11 @@ app.patch("/api/me", guard, async (q, r) => { const { examDate, exam, language, 
   if (timezone !== undefined && !(typeof timezone === "string" && timezone.length <= 60 && validZone(timezone))) return r.status(400).json({ error: "That time zone could not be read." });
   if (rolloverHour !== undefined && !(Number.isInteger(rolloverHour) && rolloverHour >= 0 && rolloverHour <= 12)) return r.status(400).json({ error: "Choose a start of the study day between 00:00 and 12:00." });
   if (stopHour !== undefined && !(Number.isInteger(stopHour) && stopHour >= 19 && stopHour <= 23)) return r.status(400).json({ error: "Choose a stop time between 19:00 and 23:00." });
-  const before = d ? await User.findById(q.uid).select("examDate plan.source").lean() : null, changed = !!d && (!before?.examDate || +before.examDate !== +d);
+  const before = d || exam ? await User.findById(q.uid).select("examDate exam planSettings plan.source").lean() : null, changed = !!d && (!before?.examDate || +before.examDate !== +d), was = filingFor(before);
   const set = { ...(d && { examDate: d }), ...(exam && { exam }), ...(language && { language }), ...(timezone && { timezone }), ...(rolloverHour !== undefined && { rolloverHour }), ...(stopHour !== undefined && { stopHour }) };
   const u = await User.findByIdAndUpdate(q.uid, set, { returnDocument: "after" }); if (!u) return r.sendStatus(401);
   const planReset = changed && !!before?.examDate && before.plan?.source !== undefined && (await refreshStarter(q.uid, { force: true })); if (changed && !planReset) await refreshStarter(q.uid);
-  r.json({ ...issue(r, u, q.st), planReset }); }); // planReset: the exam date moved, so the timetable was rebuilt for the new date
+  r.json({ ...issue(r, u, q.st), planReset, refile: !!exam && !!filingFor(u) && filingFor(u) !== was }); }); // planReset: the exam date moved, so the timetable was rebuilt for the new date
 // Removes everything held for the account: decks, the uploaded files, results, every recorded answer, and the account. Open connections are closed.
 // A password account must give its password. An account without one (Google) must have signed in within the last ten minutes.
 // Everything kept about one person, as one file. Password hashes, file store keys and working notes are left out.
@@ -424,7 +427,7 @@ const jobFor = (q, deck) => {
   };
   return { emit, meta: { uid: q.uid, deck: deck.id, retrying: n => emit("retrying", n) } };
 };
-const tagging = me => SYLLABUS_IDS.includes(me.planSettings?.syllabus || SYLLABUS_FOR[me.exam]);
+const tagging = me => !!filingFor(me);
 const live = new Map(); // upload id -> what its job is doing now, for a screen opened part-way through
 const running = new Set(), MAX_JOBS_ALL = whole(process.env.MAX_UPLOAD_JOBS, 1, 1000, 8), STUCK_MS = 20 * 60e3;
 const FULL = { error: "Many files are being read at the moment. Try again in a few minutes." };
@@ -798,6 +801,20 @@ async function removeAnswers(user, deck, { apply = true, legacy = true } = {}) {
 app.delete("/api/decks/:id", guard, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
   const d = await Deck.findOneAndDelete({ _id: q.params.id, user: q.uid }); if (!d) return r.sendStatus(404);
   await removeDeck(d); r.json({ deleted: true }); });
+// Files the cards of an upload made before its syllabus was chosen. Cards already under a unit of it are not sent again. The agents
+// service files what it can on this machine and asks the model only about the rest, within the day's allowance.
+app.post("/api/decks/:id/refile", guard, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
+  const d = await Deck.findOne({ _id: q.params.id, user: q.uid, status: "ready" }); if (!d) return r.sendStatus(404);
+  const me = await User.findById(q.uid), id = filingFor(me), units = new Set(id ? loadSyllabus(id).units.map(u => u.id) : []);
+  const rest = id ? d.cards.filter(c => !units.has(c.topicId)).map(c => ({ _id: c._id, topic: c.topic, q: c.q })) : [];
+  if (!rest.length) return r.json({ filed: 0 });
+  let tagged;
+  try { tagged = await tagCards(me, rest, { uid: q.uid, deck: String(d._id) }, true); }
+  catch (e) { return r.status(503).json({ error: e instanceof UserError ? e.message : "The cards could not be filed just now. Try again later." }); }
+  const found = tagged.filter(c => units.has(c.topicId));
+  for (const c of found) d.cards.id(c._id).topicId = c.topicId;
+  if (found.length) await d.save();
+  r.json({ filed: found.length }); });
 // The pages of one upload that were not read, and what reading only those would cost in model calls. Nothing is sent until the learner confirms.
 app.get("/api/decks/:id/gaps", guard, async (q, r) => { if (!oid(q.params.id) || !(await Deck.findOne({ _id: q.params.id, user: q.uid }).select("_id").lean())) return r.sendStatus(404);
   const m = await Material.findOne({ user: q.uid, deck: q.params.id }).lean(); r.json(gapCost(m?.pages || [], m?.unit || "page")); });
@@ -922,7 +939,7 @@ app.post("/api/plan/rebuild", guard, rebuildLimit, async (q, r) => { const { wit
   if (hoursPerDay !== undefined && !number(hoursPerDay, 0.5, 16)) return r.status(400).json({ error: "Give between half an hour and 16 hours a day." });
   if (hoursPerTopic !== undefined && !number(hoursPerTopic, 0.5, 50)) return r.status(400).json({ error: "Give between half an hour and 50 hours a topic." });
   const ratings = ratingList(selfRatings); if (ratings === false) return r.status(400).json(BAD_RATING);
-  const me = await User.findById(q.uid);
+  const me = await User.findById(q.uid), was = filingFor(me);
   try {
     let deadline = null;
     if (within !== undefined) { const x = resolveDeadline({ within }, new Date()); deadline = { at: x.at.toISOString(), hourly: x.hourly }; }
@@ -932,7 +949,7 @@ app.post("/api/plan/rebuild", guard, rebuildLimit, async (q, r) => { const { wit
     me.planSettings = { syllabus, hoursPerDay, hoursPerTopic, deadline, within: within ?? null, at: at ?? null };
     const next = await replan(me, { syllabus, hoursPerDay, hoursPerTopic, deadline, studied: me.plan?.source === "planner" ? me.plan.input?.studied : [] });
     if (!next.feasibility.topics) return r.status(400).json({ error: "Add some study material first, so the plan has topics to schedule." });
-    me.plan = next; await me.save(); r.json({ days: next.days, feasibility: next.feasibility });
+    me.plan = next; await me.save(); r.json({ days: next.days, feasibility: next.feasibility, refile: !!filingFor(me) && filingFor(me) !== was });
   } catch (e) { if (e instanceof PlannerError) return r.status(400).json({ error: e.message }); throw e; } });
 // What Settings shows: the saved choices, the syllabuses there are, and our default estimates.
 app.get("/api/plan/settings", guard, async (q, r) => { const me = await User.findById(q.uid), s = me.planSettings || {};

@@ -848,4 +848,10 @@ export default {
 "A code is made for the room. Share it only with people you want to study with. The label is only a name; it is not the code.": "कक्ष के लिए एक कोड बनाया जाता है। इसे केवल उन लोगों के साथ साझा करें जिनके साथ आप पढ़ना चाहते हैं। लेबल केवल एक नाम है; वह कोड नहीं है।",
 "Many reports were sent in the last hour. Try again later.": "पिछले एक घंटे में कई रिपोर्ट भेजी गईं। कृपया बाद में पुनः प्रयास करें।",
 "Many notes were saved in the last hour. Try again later.": "पिछले एक घंटे में कई टिप्पणियाँ सहेजी गईं। कृपया बाद में पुनः प्रयास करें।",
+"File cards under the syllabus": "कार्ड पाठ्यक्रम के अंतर्गत रखें",
+"Filing upload {n} of {total}": "अपलोड {n} / {total} रखा जा रहा है",
+"{n} card filed under the syllabus.": "{n} कार्ड पाठ्यक्रम के अंतर्गत रखा गया।",
+"{n} cards filed under the syllabus.": "{n} कार्ड पाठ्यक्रम के अंतर्गत रखे गए।",
+"No further cards could be filed.": "और कोई कार्ड नहीं रखा जा सका।",
+"The cards could not be filed just now. Try again later.": "कार्ड अभी नहीं रखे जा सके। बाद में फिर कोशिश करें।",
 };

@@ -848,4 +848,10 @@ export default {
 "A code is made for the room. Share it only with people you want to study with. The label is only a name; it is not the code.": "గది కోసం ఒక కోడ్ సృష్టించబడుతుంది. మీరు కలిసి చదవాలనుకునే వారితో మాత్రమే దీన్ని పంచుకోండి. లేబుల్ కేవలం ఒక పేరు; అది కోడ్ కాదు.",
 "Many reports were sent in the last hour. Try again later.": "గత ఒక గంటలో చాలా నివేదికలు పంపబడ్డాయి. దయచేసి తర్వాత మళ్లీ ప్రయత్నించండి.",
 "Many notes were saved in the last hour. Try again later.": "గత ఒక గంటలో చాలా గమనికలు సేవ్ చేయబడ్డాయి. దయచేసి తర్వాత మళ్లీ ప్రయత్నించండి.",
+"File cards under the syllabus": "కార్డులను సిలబస్ కింద చేర్చండి",
+"Filing upload {n} of {total}": "{total}లో {n}వ అప్‌లోడ్‌ను చేరుస్తున్నాం",
+"{n} card filed under the syllabus.": "{n} కార్డును సిలబస్ కింద చేర్చాం.",
+"{n} cards filed under the syllabus.": "{n} కార్డులను సిలబస్ కింద చేర్చాం.",
+"No further cards could be filed.": "మరే కార్డునూ చేర్చలేకపోయాం.",
+"The cards could not be filed just now. Try again later.": "కార్డులను ఇప్పుడు చేర్చలేకపోయాం. తర్వాత మళ్లీ ప్రయత్నించండి.",
 };

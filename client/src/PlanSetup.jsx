@@ -1,3 +1,4 @@
+import { refileAll } from "./refile.js";
 import { said, t } from "./i18n.js";
 import { useState } from "react";
 import { api, session } from "./api.js"; import { useAsync } from "./hooks.js"; import { Fail } from "./parts.jsx"; import { Skeleton, Ticket } from "./ui.jsx";
@@ -38,7 +39,9 @@ function Form({ saved, onBuilt }) {
   const set = k => v => setForm(f => ({ ...f, [k]: v?.target ? v.target.value : v }));
   async function rate(id, v) { const before = ratings; setErr(""); setRatings({ ...ratings, [id]: v }); try { await api("/plan/ratings", { method: "PUT", json: { ratings: { [id]: v } } }); } catch (e) { setRatings(before); setErr(e.message); } }
   async function build() { setErr(""); setMsg(""); setBusy(true);
-    try { const d = await api("/plan/rebuild", { method: "POST", json: rebuildBody(form) }); setReport(d.feasibility); setMsg(t("Your plan is built.")); onBuilt?.(d); } catch (e) { setErr(e.message); }
+    try { const d = await api("/plan/rebuild", { method: "POST", json: rebuildBody(form) }); setReport(d.feasibility); setMsg(t("Your plan is built.")); onBuilt?.(d);
+      // Once older cards are filed, the plan is built again so that it counts them.
+      if (d.refile) refileAll().then(n => n && api("/plan/rebuild", { method: "POST", json: rebuildBody(form) }).then(x => onBuilt?.(x))).catch(() => {}); } catch (e) { setErr(e.message); }
     setBusy(false); }
   const choose = (cur, opts, on, label) => <div className="ops" role="group" aria-label={label}>{opts.map(([v, l]) => <button type="button" key={v} className="op" aria-pressed={cur === v} onClick={() => on(v)}><span className="t">{l}</span></button>)}</div>;
   return (<div className="stack" style={{ "--g": "18px" }}>

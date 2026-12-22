@@ -848,4 +848,10 @@ export default {
 "A code is made for the room. Share it only with people you want to study with. The label is only a name; it is not the code.": "A code is made for the room. Share it only with people you want to study with. The label is only a name; it is not the code.",
 "Many reports were sent in the last hour. Try again later.": "Many reports were sent in the last hour. Try again later.",
 "Many notes were saved in the last hour. Try again later.": "Many notes were saved in the last hour. Try again later.",
+"File cards under the syllabus": "File cards under the syllabus",
+"Filing upload {n} of {total}": "Filing upload {n} of {total}",
+"{n} card filed under the syllabus.": "{n} card filed under the syllabus.",
+"{n} cards filed under the syllabus.": "{n} cards filed under the syllabus.",
+"No further cards could be filed.": "No further cards could be filed.",
+"The cards could not be filed just now. Try again later.": "The cards could not be filed just now. Try again later.",
 };

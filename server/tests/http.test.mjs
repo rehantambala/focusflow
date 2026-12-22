@@ -665,3 +665,26 @@ test("deleting an account writes no account id to the log, when it succeeds and 
   assert.ok(said.some(line => /stored files not removed/.test(line)) && said.some(line => /checkpoints not removed/.test(line)), "both failures were logged");
   assert.deepEqual(said.filter(line => line.includes(u.id)), []);
 });
+
+test("refiling an upload: owner only, the app's header, only unfiled cards are sent, and a failure is reported", async () => {
+  const { t, u } = sessionFor({ exam: "GATE" }), other = sessionFor(), id = hex(), real = globalThis.fetch, find = Deck.findOne; let sent, fail = false, saves = 0;
+  const cards = [{ _id: "c1", topic: "a", q: "1?", topicId: "gate-cs-01" }, { _id: "c2", topic: "b", q: "2?" }, { _id: "c3", topic: "c", q: "3?", topicId: "jee-math-01" }];
+  cards.id = x => cards.find(c => c._id === x);
+  Deck.findOne = f => q(f._id === id && String(f.user) === u.id ? { _id: id, cards, save: async () => { saves++; } } : null);
+  globalThis.fetch = async (url, opt) => { if (!String(url).endsWith("/tag")) return real(url, opt); sent = JSON.parse(opt.body);
+    return new Response(JSON.stringify(fail ? { detail: "The topic tagger failed." } : { tags: sent.cards.map((_, i) => ({ card: i, topicId: "gate-cs-02" })) }), { status: fail ? 503 : 200, headers: { "content-type": "application/json" } }); };
+  try {
+    assert.equal((await call("POST", `/api/decks/${id}/refile`, { token: other.t })).status, 404);
+    assert.equal((await call("POST", `/api/decks/${id}/refile`, { headers: withCookie(t) })).status, 403);
+    fail = true; const no = await call("POST", `/api/decks/${id}/refile`, { token: t }); assert.equal(no.status, 503); assert.ok(no.body.error); assert.equal(saves, 0);
+    fail = false; const ok = await call("POST", `/api/decks/${id}/refile`, { headers: withCookie(t, APP) }); assert.deepEqual(ok.body, { filed: 2 });
+    assert.deepEqual(sent.cards.map(c => c.q), ["2?", "3?"], "the card already under this syllabus is not sent"); assert.deepEqual(cards.map(c => c.topicId), ["gate-cs-01", "gate-cs-02", "gate-cs-02"]);
+    sent = null; assert.deepEqual((await call("POST", `/api/decks/${id}/refile`, { token: t })).body, { filed: 0 }); assert.equal(sent, null, "nothing left to ask about");
+  } finally { globalThis.fetch = real; Deck.findOne = find; }
+});
+
+test("a change of exam that changes the syllabus asks for a refile; other changes do not", async () => {
+  const { t } = sessionFor({ exam: "University semester" }), patch = async json => (await call("PATCH", "/api/me", { token: t, json })).body.refile;
+  assert.equal(await patch({ exam: "GATE" }), true); assert.equal(await patch({ exam: "GATE" }), false);
+  assert.equal(await patch({ language: "Hindi" }), false); assert.equal(await patch({ exam: "NEET" }), false, "no syllabus file");
+});
