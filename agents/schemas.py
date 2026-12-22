@@ -2,6 +2,8 @@
 The output caps include the model's own thinking, so they are set well above the size of an answer."""
 
 CAPS = {"summariser": 8192, "quiz": 12288, "study": 20480, "note": 2048, "tagger": 6144, "reading": 32768, "digest": 16384, "solver": 8192}
+# How much the model may think at each stage (thinking_level; MINIMAL is the lowest the SDK offers, and it has no "off" for this model family).
+THINKING = {"study": "MINIMAL", "solver": "MINIMAL", "tagger": "MINIMAL", "reading": "MINIMAL"}
 TEXT, WHOLE, NUMBER, TRUTH = {"type": "STRING"}, {"type": "INTEGER"}, {"type": "NUMBER"}, {"type": "BOOLEAN"}
 
 
