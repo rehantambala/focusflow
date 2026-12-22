@@ -683,6 +683,31 @@ test("refiling an upload: owner only, the app's header, only unfiled cards are s
   } finally { globalThis.fetch = real; Deck.findOne = find; }
 });
 
+// An upload of 200 cards by a GATE learner, with a stand-in tagger that refuses more than 80. fails(n) makes the nth call throw.
+async function bigUpload(fails, run) {
+  const real = globalThis.fetch, sent = [], reply = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+  const cards = Array.from({ length: 200 }, (_, k) => ({ topic: "Sets", q: `${k}?`, a: "b" }));
+  globalThis.fetch = async (url, o) => {
+    if (String(url).includes("/summarise")) return reply({ summary: "s", outline: [], mcqs: [], cards, covered: 300, total: 300 });
+    if (!String(url).endsWith("/tag")) return real(url, o);
+    const body = JSON.parse(o.body); sent.push(body.cards.length); if (fails(sent.length)) throw new Error("stand-in failure");
+    return body.cards.length > 80 ? reply({ detail: "too many" }, 422) : reply(all(body));
+  };
+  try {
+    const { t } = sessionFor({ exam: "GATE" }); decks = []; const fd = new FormData(); fd.append("file", new Blob(["x".repeat(300)]), "n.txt");
+    assert.equal((await call("POST", "/api/upload", { token: t, body: fd })).status, 202); await new Promise(r => setTimeout(r, 500));
+    run(decks[0], sent);
+  } finally { globalThis.fetch = real; }
+}
+
+test("an upload of 200 cards is filed in three calls", () => bigUpload(() => false, (d, sent) => {
+  assert.deepEqual(sent, [80, 80, 40]); assert.deepEqual([d.status, d.cards.filter(c => c.topicId).length, d.refile], ["ready", 200, false]);
+}));
+
+test("a batch that fails keeps the earlier ones, flags the upload for a refile and does not fail it", () => bigUpload(n => n === 2, (d, sent) => {
+  assert.deepEqual(sent, [80, 80]); assert.deepEqual([d.status, d.cards.filter(c => c.topicId).length, d.refile], ["ready", 80, true]); assert.ok(d.cards[79].topicId);
+}));
+
 test("a change of exam that changes the syllabus asks for a refile; other changes do not", async () => {
   const { t } = sessionFor({ exam: "University semester" }), patch = async json => (await call("PATCH", "/api/me", { token: t, json })).body.refile;
   assert.equal(await patch({ exam: "GATE" }), true); assert.equal(await patch({ exam: "GATE" }), false);

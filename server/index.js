@@ -250,17 +250,24 @@ const starterPlan = (me, decks) => {
   return { source: "starter", weakTopics: [], days };
 };
 // The planner (planner.js) works from a syllabus where there is one for the exam, else from the topics of the learner's own material.
-// Files each new card under a unit of the learner's syllabus. The agents service does this itself and asks the model only about the cards
-// it is not sure of, in one call at most. An id the file does not have is ignored, and a card left
-// without one is "unmapped". The upload does not depend on it.
-async function tagCards(me, cards, meta) {
-  const id = filingFor(me); if (!id || !cards?.length) return cards;
-  const units = loadSyllabus(id).units, known = new Set(units.map(u => u.id));
-  try {
-    const out = await agents("/tag", { topics: units.map(u => ({ id: u.id, title: u.title, topics: u.topics })), cards: cards.map(c => ({ topic: c.topic, q: c.q })) }, meta);
-    const tags = new Map((out?.tags || []).filter(t => known.has(t.topicId)).map(t => [t.card, t.topicId]));
-    return cards.map((c, i) => (tags.has(i) ? { ...c, topicId: tags.get(i) } : c));
-  } catch (e) { fault("cards not filed under topics:", e, "warn"); return cards; }
+// Files each new card under a unit of the learner's syllabus, in batches of what the tagger takes, each saved before the next. The agents service files
+// what it can on this machine and asks the model only about the cards it is not sure of, in one call a batch at most. An id the file does not have is
+// ignored, and a card left without one is "unmapped". The upload does not depend on it: a failed batch leaves the upload flagged for a refile.
+const TAG_BATCH = createRequire(import.meta.url)("../shared/limits.json").tagBatch;
+async function tagCards(me, deck, meta) {
+  const id = filingFor(me); if (!id || !deck.cards?.length) return;
+  const units = loadSyllabus(id).units, known = new Set(units.map(u => u.id)), topics = units.map(u => ({ id: u.id, title: u.title, topics: u.topics }));
+  let failed = false, localOnly = false;
+  deck.refile = true; // stays so if the process stops between two batches
+  for (const batch of groups(deck.cards, TAG_BATCH)) {
+    try {
+      const out = await agents("/tag", { topics, cards: batch.map(c => ({ topic: c.topic, q: c.q })), ...(localOnly && { localOnly }) }, { ...meta, free: localOnly });
+      for (const t of out?.tags || []) if (known.has(t.topicId) && batch[t.card]) batch[t.card].topicId = t.topicId;
+      if (out?.partial) failed = localOnly = true; // the model step failed: the other batches are filed on this machine only
+    } catch (e) { fault("cards not filed under topics:", e, "warn"); failed = true; break; }
+    await deck.save();
+  }
+  deck.refile = failed; await deck.save();
 }
 // Only one GATE paper has a syllabus file so far (Computer Science).
 const SYLLABUS_FOR = { JEE: "jee_main.2027", GATE: "gate_cs.2027" };
@@ -536,6 +543,11 @@ async function studyFile(me, deck, read, job) {
       progress: { done: done.length, of: s.groups.length, ...(failed.length && { failed }), ...(failure && { error: failure }) } });
     const raw = done.flatMap(o => o.mcqs || []); return { raw, checkKey: sha(`check\n${JSON.stringify(raw)}`), pages, source };
   };
+  // The same with the second check's answers, as the upload is to be kept.
+  const settle = async s => {
+    const { raw, checkKey, pages, source } = await compose(s), held = raw.length && (await ChunkNote.findOne({ user: me._id, hash: checkKey }).lean()), check = held ? JSON.parse(held.notes) : null;
+    if (check?.mcqs) Object.assign(deck, { mcqs: withSources(check.mcqs, pages, source), solver: check.solver });
+  };
   const showSoFar = async (s, failure) => { await compose(s, failure); await deck.save(); };
 
   // Whether the groups held from an earlier run are still cut from this text, in this language and for this exam.
@@ -595,10 +607,9 @@ async function studyFile(me, deck, read, job) {
       const check = await agents("/check", { mcqs: raw }, job.meta).catch(e => { if (e instanceof LimitError) throw e; fault("second check:", e, "warn"); return null; });
       if (check?.mcqs) await remember(checkKey, check);
     },
-    async tag(s) { job.emit("tagging"); await compose(s); return { tags: (await tagCards(me, deck.cards, job.meta)).map(c => c.topicId || null) }; },
+    async tag(s) { job.emit("tagging"); await settle(s); await tagCards(me, deck, job.meta); return { tags: deck.cards.map(c => c.topicId || null) }; },
     async save(s) {
-      const { raw, checkKey, pages, source } = await compose(s), held = raw.length && (await ChunkNote.findOne({ user: me._id, hash: checkKey }).lean()), check = held ? JSON.parse(held.notes) : null;
-      if (check?.mcqs) Object.assign(deck, { mcqs: withSources(check.mcqs, pages, source), solver: check.solver });
+      await settle(s);
       deck.cards = deck.cards.map((c, i) => (s.tags?.[i] ? { ...(c.toObject?.() || c), topicId: s.tags[i] } : c)); await deck.save();
     },
   }, checkpoints());
@@ -802,7 +813,7 @@ app.delete("/api/decks/:id", guard, async (q, r) => { if (!oid(q.params.id)) ret
   await removeDeck(d); r.json({ deleted: true }); });
 // Files the cards of an upload made before its syllabus was chosen, in batches of what the tagger takes, each saved before the next. The agents service
 // files what it can on this machine and asks the model about the rest. After a failed or refused model step, the other batches are filed locally only (no allowance used).
-const TAG_BATCH = createRequire(import.meta.url)("../shared/limits.json").tagBatch, refiling = new Set(); // refiling: uploads this process is filing now
+const refiling = new Set(); // refiling: uploads this process is filing now
 async function refileDeck(uid, d) {
   const me = await User.findById(uid), id = filingFor(me); if (!id) return { filed: 0, unfiled: 0 };
   const units = loadSyllabus(id).units, known = new Set(units.map(u => u.id)), rest = d.cards.filter(c => !known.has(c.topicId));
