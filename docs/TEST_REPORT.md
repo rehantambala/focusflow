@@ -1,6 +1,6 @@
 # Test report
 
-Written by `npm run verify` on 2026-12-22 (UTC), at commit `d2aea24` with uncommitted changes. No model was called.
+Written by `npm run verify` on 2026-12-22 (UTC), at commit `3afbc30` with uncommitted changes. No model was called.
 
 | Check | Result | Detail |
 |---|---|---|
@@ -11,7 +11,7 @@ Written by `npm run verify` on 2026-12-22 (UTC), at commit `d2aea24` with uncomm
 | agents tests | pass | 134 run |
 | journey (stand-in agents) | pass | 30 steps passed, 0 failed |
 | client build | pass | vite |
-| bundle budget | pass | first script 117/125 kB, style sheet 14/17 kB, formatted text 127/140 kB, landing motion 48/100 kB |
+| bundle budget | pass | first script 116/125 kB, style sheet 14/17 kB, formatted text 127/140 kB, landing motion 48/100 kB |
 | accessibility (axe, 2 themes) | pass | 14 of 14 screens without serious or critical findings |
 
 9 of 9 passed. What these checks do not cover is listed in `docs/STATUS.md`.
