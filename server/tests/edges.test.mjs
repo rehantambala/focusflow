@@ -105,15 +105,29 @@ test("a service failure does not blame the file, keeps it, and can be tried agai
   try {
     for (const [m, outcome] of [["429", "429"], ["502", "502"], ["503", "503"], ["504", "504"], ["timeout", "timeout"], ["down", "no connection"]]) {
       mode = m; d = await upload(who, file(`service-${m}.txt`, NOTES + "service " + m));
-      assert.equal(d.status, "failed"); assert.equal(d.failure.cause, "service", m); assert.equal(d.failure.error, NO_ANSWER); assert.equal(d.failure.last.outcome, outcome); assert.ok(d.fileKey);
+      assert.equal(d.status, "failed"); assert.equal(d.failure.cause, "busy", m); assert.equal(d.failure.error, NO_ANSWER); assert.equal(d.failure.last.outcome, outcome); assert.ok(d.fileKey);
     }
-    const shown = (await call(who, "GET", "/decks")).d.find(x => x.title === "service-503.txt"); assert.deepEqual(shown.failure.last, { seconds: 12.3, outcome: "503", model: "main" });
+    const shown = (await call(who, "GET", "/decks")).d.find(x => x.title === "service-503.txt"); assert.deepEqual(shown.failure, { cause: "busy", error: NO_ANSWER });
+    assert.doesNotMatch(JSON.stringify((await call(who, "GET", "/decks")).d), /HTTP|"main"|gemini|outcome/i);
     const row = await app.AgentCall.findOne({ deck: shown._id }).lean(); assert.deepEqual(row.attempts, [{ seconds: 12.3, outcome: "503", model: "main" }]);
     mode = "503"; const fd = new FormData(); fd.append("text", NOTES + "pasted"); const pasted = await upload(who, fd); // pasted text has no stored file, but its text is kept
     mode = "ok";
     for (const x of [d, pasted]) { assert.equal((await call(who, "POST", `/decks/${x._id}/retry`, {})).s, 202); const again = await done(x._id); assert.equal(again.status, "ready"); assert.equal(again.failure, undefined); }
   } finally { mode = "ok"; }
-  assert.equal((await upload(who, file("empty.txt", "Too short."))).failure.cause, "file");
+  assert.equal((await upload(who, file("empty.txt", "Too short."))).failure.cause, "file_problem");
+});
+test("a refused key or token is shown as a setup problem, and an unexplained failure as unknown", { skip }, async () => {
+  const who = await person();
+  try {
+    for (const [m, cause] of [["401", "not_configured"], ["403", "not_configured"], ["400", "unknown"]]) {
+      mode = m; const d = await upload(who, file(`setup-${m}.txt`, NOTES + "setup " + m));
+      assert.equal(d.status, "failed"); assert.equal(d.failure.cause, cause, m); assert.equal(d.failure.last?.outcome, cause === "unknown" ? undefined : m);
+    }
+  } finally { mode = "ok"; }
+  await app.Deck.create({ user: who.u._id, title: "old", status: "failed", pausedModels: ["gemini-x"], failure: { cause: "service", error: "HTTP 401", last: { seconds: 0, outcome: "401", model: "gemini-x" } } });
+  const sent = (await call(who, "GET", "/decks")).d;
+  assert.doesNotMatch(JSON.stringify(sent), /HTTP|gemini|"main"|outcome|pausedModels/i);
+  assert.deepEqual(sent.find(d => d.title === "old").failure, { cause: "not_configured", error: "Study agents are not set up correctly. This is not a problem with your file. Your file is kept." });
 });
 test("at most two jobs a person, and a limit for everyone together", { skip }, async () => {
   const a = await person(), b = await person(), c = await person(); let free; hold = new Promise(r => (free = r));

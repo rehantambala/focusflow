@@ -1,4 +1,4 @@
-import assert from "node:assert/strict"; import { progressLine, groupLines, routesLine, PAUSED_LINE, resetLine, allowanceLine, fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, verdictFlag, letter, ERROR_TYPES, mistakeLine, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine, retryLine, failureLine, attemptLine, tooBig, readingLine, coverageLine, sourceLine, answered, judge, answerText } from "./session.js";
+import assert from "node:assert/strict"; import { progressLine, groupLines, routesLine, PAUSED_LINE, resetLine, allowanceLine, fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, whyToday, verdictFlag, letter, ERROR_TYPES, mistakeLine, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine, retryLine, failureLine, tooBig, readingLine, coverageLine, sourceLine, answered, judge, answerText } from "./session.js";
 assert.deepEqual([1, 2, 3].map(l => mark(l, true)), [1, 2, 3]); assert.deepEqual([1, 2, 3].map(l => mark(l, false)), [0, -2, -6]);
 assert.deepEqual(GRADES.map(g => g.grade), [0, 1, 2, 3]); assert.deepEqual(GRADES.map(g => g.label), ["Again", "Hard", "Good", "Easy"]); assert.deepEqual([0, 1, 2, 3].map(recalled), [false, true, true, true]);
 const log = [{ topic: "A", level: 3, right: true }, { topic: "A", level: 3, right: false }, { topic: "B", level: 1, right: false }, { topic: "B", level: 2, right: true }];
@@ -47,11 +47,10 @@ assert.equal(confidenceLine({ days: 7, answers: 3, stated: 3, certainMisses: 0, 
 assert.equal(retryLine({ attempt: 3, of: 8 }), "The model is busy: retrying, attempt 3 of 8."); assert.equal(retryLine({ queued: 2 }), "Queued, 2 ahead."); assert.equal(retryLine({ queued: 0 }), "Queued, next in line.");
 assert.equal(tooBig({ size: 50 * 1048576 }), ""); assert.match(tooBig({ size: 50 * 1048576 + 1 }), /larger than 50 MB/);
 // A failed file: only one that cannot be read, or is empty, is blamed.
-assert.equal(failureLine({ cause: "service", error: "anything" }), "The study agents did not answer in time. Your file is kept. Try again in a few minutes.");
-assert.match(failureLine({ cause: "file", error: "That PDF is damaged." }), /^This file could not be processed\. Remove it/);
-assert.equal(failureLine({ cause: "other", error: "A message of its own." }), "A message of its own."); assert.equal(failureLine(undefined), "This upload did not finish.");
-assert.equal(attemptLine({ seconds: 12.4, outcome: "503", model: "main" }), "Last attempt: HTTP 503 after 12 s (main)."); assert.equal(attemptLine({ seconds: 90, outcome: "timeout", model: "main" }), "Last attempt: timed out after 90 s (main).");
-assert.equal(attemptLine({ seconds: 0, outcome: "no connection" }), "Last attempt: no answer after 0 s (agents service)."); assert.equal(attemptLine(undefined), "");
+assert.equal(failureLine({ cause: "busy", error: "anything" }), "The study agents did not answer in time. Your file is kept. Try again in a few minutes.");
+assert.equal(failureLine({ cause: "not_configured", error: "anything" }), "Study agents are not set up correctly. This is not a problem with your file. Your file is kept.");
+assert.match(failureLine({ cause: "file_problem", error: "That PDF is damaged." }), /^This file could not be processed\. Remove it/);
+assert.equal(failureLine({ cause: "unknown", error: "A message of its own." }), "A message of its own."); assert.equal(failureLine(undefined), "This upload did not finish.");
 assert.equal(readingLine({ page: 40, of: 180 }), "Reading page 40 of 180."); assert.equal(readingLine(null), "");
 assert.equal(coverageLine({ unit: "page", covered: 39, total: 200, routes: { failed: 1 } }), "Read 39 of 200 pages. 1 could not be read. Try again reads only those.");
 assert.equal(coverageLine({ unit: "page", covered: 4, total: 6, routes: { failed: 2 }, reasons: [{ n: 2, why: "took longer than 30 seconds" }] }), "Read 4 of 6 pages. 2 could not be read (page 2: took longer than 30 seconds, and others). Try again reads only those.");

@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { io } from "socket.io-client";
 import { api, session } from "../api.js";
-import { list, said, t, tn } from "../i18n.js";
+import { said, t, tn } from "../i18n.js";
 import { useAsync } from "../hooks.js";
 import { Dialog, Fail } from "../parts.jsx";
 import { Flag, Stamp, Ticket } from "../ui.jsx";
-import { PAUSED_LINE, progressLine, groupLines, routesLine, allowanceLine, resetLine, UPLOAD, coverageLine, readingLine, tooBig, retryLine, failureLine, attemptLine, deckState, STATE_FLAG, NOTHING_READ, workingLine, nextTryLine } from "../session.js";
+import { PAUSED_LINE, progressLine, groupLines, routesLine, allowanceLine, resetLine, UPLOAD, coverageLine, readingLine, tooBig, retryLine, failureLine, deckState, STATE_FLAG, NOTHING_READ, workingLine, nextTryLine } from "../session.js";
 import { Title, Load, Chapters, Gaps } from "../shellkit.jsx";
 
 /* ---------- Materials ---------- */
@@ -39,12 +39,10 @@ function Materials() {
         decks.data.map(d => { const state = deckState(d), ready = state === "ready" || state === "gaps", failed = d.status === "failed", waiting = d.status === "choose", paused = d.status === "paused", due = paused && (!d.pausedUntil || new Date(d.pausedUntil) <= new Date());
           return (<div key={d._id} className="mrow"><div style={{ minWidth: 0 }}><div className="N">{d.title}</div>
             <div className="small">{ready ? `${tn(d.cards?.length || 0, "{n} card", "{n} cards")}, ${tn(d.mcqs?.length || 0, "{n} question", "{n} questions")}` : failed ? failureLine(d.failure) : paused ? `${t(PAUSED_LINE)} ${due ? t("The reset has passed; it will start again shortly.") : nextTryLine(d.pausedUntil, zone)}` : waiting ? t("Waiting for your choice") : state === "attention" ? t(NOTHING_READ) : `${t("Being prepared")}. ${workingLine(d, clock)}`}</div>
-            {paused && d.pausedModels?.length > 0 && <div className="small">{t("Gemini's quota for today is used up for {models}.", { models: list(d.pausedModels) })}</div>}
-            {failed && attemptLine(d.failure?.last) && <div className="small">{attemptLine(d.failure.last)}</div>}
             {coverageLine(d.coverage) && <div className="small">{coverageLine(d.coverage)}</div>}{routesLine(d.coverage) && <div className="small">{routesLine(d.coverage)}</div>}{progressLine(d.progress) && <div className="small">{progressLine(d.progress)}</div>}{groupLines(d.progress, d.coverage?.unit).map(l => <div key={l} className="small">{l}</div>)}
             {d.solver?.dropped > 0 && <div className="small">{tn(d.solver.dropped, "{n} question was removed after a second check disagreed with the answer.", "{n} questions were removed after a second check disagreed with the answer.")}</div>}
             {waiting && d.chapters?.length > 0 && <Chapters deck={d} onSent={() => { setErr(""); setStage(0); setTick(x => x + 1); }} onError={setErr} />}
-            {(failed && (d.ext || d.failure?.cause === "service") || due) && <button type="button" className="lk" onClick={async () => { try { await api(`/decks/${d._id}/retry`, { method: "POST", json: {} }); setErr(""); setStage(0); setTick(x => x + 1); } catch (x) { setErr(x.message); } }}>{t("Try again")}</button>}{state === "gaps" && d.coverage?.routes?.failed > 0 && gapsFor !== d._id && <button type="button" className="lk" onClick={() => setGapsFor(d._id)}>{t("Read the pages that failed again")}</button>}{gapsFor === d._id && <Gaps deck={d} onCancel={() => setGapsFor(null)} onError={setErr} onSent={() => { setErr(""); setGapsFor(null); setStage(0); setTick(x => x + 1); }} />}{state === "gaps" && !(d.coverage?.routes?.failed > 0) && d.progress?.error && d.progress.done < d.progress.of && <button type="button" className="lk" onClick={async () => { try { await api(`/decks/${d._id}/retry`, { method: "POST", json: {} }); setErr(""); setStage(0); setTick(x => x + 1); } catch (x) { setErr(x.message); } }}>{t("Write the remaining parts")}</button>}{" "}
+            {(failed && d.failure?.cause !== "not_configured" && (d.ext || d.failure?.cause === "busy") || due) && <button type="button" className="lk" onClick={async () => { try { await api(`/decks/${d._id}/retry`, { method: "POST", json: {} }); setErr(""); setStage(0); setTick(x => x + 1); } catch (x) { setErr(x.message); } }}>{t("Try again")}</button>}{state === "gaps" && d.coverage?.routes?.failed > 0 && gapsFor !== d._id && <button type="button" className="lk" onClick={() => setGapsFor(d._id)}>{t("Read the pages that failed again")}</button>}{gapsFor === d._id && <Gaps deck={d} onCancel={() => setGapsFor(null)} onError={setErr} onSent={() => { setErr(""); setGapsFor(null); setStage(0); setTick(x => x + 1); }} />}{state === "gaps" && !(d.coverage?.routes?.failed > 0) && d.progress?.error && d.progress.done < d.progress.of && <button type="button" className="lk" onClick={async () => { try { await api(`/decks/${d._id}/retry`, { method: "POST", json: {} }); setErr(""); setStage(0); setTick(x => x + 1); } catch (x) { setErr(x.message); } }}>{t("Write the remaining parts")}</button>}{" "}
             <button type="button" className="lk" onClick={() => setDel(d)}>{t("Delete uploaded file")}</button></div>
             <Flag tone={state === "ready" ? "teal" : state === "attention" ? "err" : "amber"}>{t(STATE_FLAG[state])}</Flag></div>); })}</div></section></div>
     <Dialog open={!!del} title={t("Delete this uploaded file?")} confirm={t("Delete uploaded file")} cancel={t("Keep file")} danger busy={busy} onConfirm={remove} onCancel={() => setDel(null)}>

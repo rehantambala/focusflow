@@ -27,9 +27,10 @@ The process with the highest priority runs first. Low priority processes may sta
 Context switching
 When the processor changes from one process to another, the kernel saves the registers and program counter of the first in its process control block and loads those of the second. This time is overhead, because no user process makes progress during it.
 `;
-// How the last attempt ended, from the record kept with the failed file.
-const reason = f => { if (!f) return "no outcome was recorded: restart the API and the agents service, which may be running older code";
-  const a = f.last, how = a && (/^\d+$/.test(a.outcome) ? `HTTP ${a.outcome}` : a.outcome === "timeout" ? "timed out" : a.outcome);
+// How the last attempt ended, from the upload's call records: the list of uploads does not send that to a browser.
+const lastAttempt = async id => (await api(`/decks/${id}/calls`).catch(() => null))?.findLast?.(r => r.attempts?.length)?.attempts.at(-1);
+const reason = (f, a) => { if (!f) return "no outcome was recorded: restart the API and the agents service, which may be running older code";
+  const how = a && (/^\d+$/.test(a.outcome) ? `HTTP ${a.outcome}` : a.outcome === "timeout" ? "timed out" : a.outcome);
   return f.error + (a ? ` Last attempt: ${how} after ${a.seconds} s (${a.model || "agents service"}).` : ""); };
 let token = "", failed = 0;
 const password = randomBytes(12).toString("base64url"), email = `qa-smoke-${Date.now()}@example.com`;
@@ -78,7 +79,7 @@ async function main() {
   const began = Date.now(), seconds = () => ((Date.now() - began) / 1000).toFixed(1), { id } = await api("/upload", { method: "POST", form });
   say(true, "file uploaded", `${TEXT.length} characters`);
   let deck; do { await new Promise(r => setTimeout(r, 1000)); deck = (await api("/decks")).find(d => d._id === id); } while (working(deck) && (Date.now() - began) / 1000 < WAIT_S);
-  const took = seconds(), why = { failed: reason(deck?.failure), paused: `today's allowance is used up until ${deck?.pausedUntil}`, stored: `not finished after ${WAIT_S} seconds`, ready: short(deck) || working(deck) ? `${deck.progress?.done} of ${deck.progress?.of} groups written` : "" }[deck?.status] || "";
+  const took = seconds(), why = { failed: deck?.status === "failed" && reason(deck.failure, await lastAttempt(id)), paused: `today's allowance is used up until ${deck?.pausedUntil}`, stored: `not finished after ${WAIT_S} seconds`, ready: short(deck) || working(deck) ? `${deck.progress?.done} of ${deck.progress?.of} groups written` : "" }[deck?.status] || "";
   say(deck?.status === "ready" && !short(deck) && !working(deck), "ready", deck?.status === "ready" && !short(deck) && !working(deck) ? `${took} s` : `status ${deck?.status}: ${why}`);
   if (deck?.status === "ready") {
     say(!!deck.summary?.trim(), "summary present", `${deck.summary?.trim().length || 0} characters, ${deck.outline?.length || 0} sections`);

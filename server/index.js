@@ -175,6 +175,21 @@ class UserError extends Error {}
 class FileError extends UserError {}
 // The agents service or the model did not answer (a timeout, 429 or 5xx). last: how the last attempt ended.
 class ServiceError extends UserError { last = null; }
+// The setup is wrong (a refused Gemini key, or AGENTS_TOKEN differing between the two services): trying again cannot help.
+const NOT_CONFIGURED = "Study agents are not set up correctly. This is not a problem with your file. Your file is kept.";
+class ConfigError extends ServiceError { constructor() { super(NOT_CONFIGURED); } }
+const NO_ANSWER = "The study agents did not answer in time. Your file is kept. Try again in a few minutes.";
+const refusedKey = outcome => outcome === "401" || outcome === "403";
+// What kind of failure the learner is told of. The HTTP status and the model stay on this side.
+const busyOutcome = outcome => /^(429|5\d\d|timeout|no connection)$/.test(outcome || "");
+const classOf = e => (e instanceof ConfigError ? "not_configured" : e instanceof ServiceError && busyOutcome(e.last?.outcome) ? "busy" : e instanceof FileError ? "file_problem" : "unknown");
+// A stored upload as the browser gets it: no attempt record and no model names. Records written before the classes are given theirs here.
+const OLD_CAUSES = { service: "busy", file: "file_problem", other: "unknown", fault: "unknown" };
+const publicDeck = deck => {
+  const d = { ...(deck.toObject?.() || deck) }; delete d.pausedModels; if (!d.failure) return d;
+  const { last, cause, error } = d.failure, is = refusedKey(last?.outcome) ? "not_configured" : OLD_CAUSES[cause] || cause;
+  return { ...d, failure: { cause: is, error: is === "not_configured" ? NOT_CONFIGURED : error } };
+};
 // A job stopped by a daily allowance: ours (AGENTS_DAILY_CALLS) or Gemini's. The file is kept and read again after resetAt.
 class LimitError extends UserError { constructor(message, by, resetAt, models) { super(message); Object.assign(this, { by, resetAt, models }); } } // models: those whose daily quota is gone, when the limit is Gemini's
 // What is logged about a fault: its kind, its code and the route, and nothing else. An error's message or fields can hold what the learner sent (an email address in a
@@ -218,7 +233,7 @@ const agents = async (path, body, { uid, retrying, deck, progress, raw, free } =
   const costOf = () => { try { return JSON.parse(r?.headers.get("x-agent-call") || "{}"); } catch { return {}; } }; // without the figures, if they cannot be read
   // The agents report each attempt on the model. When a failure comes with no report, the request to the agents service is the one attempt.
   const attemptsOf = cost => (cost.attempts?.length ? cost.attempts : output ? undefined : [{ seconds: Math.round((Date.now() - began) / 100) / 10, outcome: lost || String(r.status) }]);
-  const lose = e => { lost = e.name === "TimeoutError" ? "timeout" : "no connection"; return new ServiceError(lost === "timeout" ? "The agents service took too long to answer. Try again." : "The agents service could not be reached. Start it, then check AGENTS_URL."); };
+  const lose = e => { lost = e.name === "TimeoutError" ? "timeout" : "no connection"; console.warn(`agents ${path.split("?")[0]}: ${lost}. Check that the agents service is running at AGENTS_URL.`); return new ServiceError(NO_ANSWER); };
   const record = () => { if (free) return; const cost = costOf(), attempts = attemptsOf(cost);
     // partial: the model call failed and only what was done without it came back, so it is neither counted as completed nor reused
     return AgentCall.create({ user: uid, job, route: path, ok: !!output && !output.partial, ...(typeof body?.text === "string" && { chars: body.text.length }), calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ...(cost.cut && { cut: cost.cut }), ...(attempts && { attempts }), ms: Date.now() - began, hash, deck, cached: false, status: r?.status, ...((r?.headers.get("x-agent-limit") || cost.limit) && { limit: r.headers.get("x-agent-limit") || cost.limit }), output: raw ? undefined : output }).catch(e => fault("agent call not recorded:", e)); };
@@ -226,11 +241,12 @@ const agents = async (path, body, { uid, retrying, deck, progress, raw, free } =
     try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": raw ? "application/octet-stream" : "application/json", "x-job-id": job, ...agentHeaders() }, body: raw || JSON.stringify(body), signal: AbortSignal.timeout(path.startsWith("/extract") ? READ_MS : path === "/summarise" ? WRITE_MS : 180000) }); }
     catch (e) { throw lose(e); }
     finally { stop?.(); }
-    if (r.status === 401) throw new UserError("The agents service refused the request. Check that AGENTS_TOKEN is the same in the API and the agents service.");
+    if (r.status === 401) { console.warn("The agents service refused the request. Check that AGENTS_TOKEN is the same in the API and the agents service."); throw new ConfigError(); }
     if (r.status === 429 && r.headers.get("x-agent-limit") === "gemini-day") throw new LimitError("Gemini's daily allowance is used up. Reviews, your plan and tests already made still work.", "gemini", new Date(dayBounds(Date.now(), GEMINI_ZONE).reset), costOf().spent);
-    if (!r.ok) { const d = (await r.json().catch(() => ({}))).detail; 
+    if (!r.ok) { const d = (await r.json().catch(() => ({}))).detail;
+      if (refusedKey(costOf().attempts?.at(-1)?.outcome)) throw new ConfigError();
       const Kind = r.status === 429 || r.status >= 500 ? ServiceError : typeof d === "string" && /^\/(extract|read-pages)/.test(path) ? FileError : UserError;
-      throw new Kind(typeof d === "string" ? d : `The agents service refused the request (${r.status}).`); }
+      throw new Kind(typeof d === "string" ? d : "Something went wrong on the server. Try again."); }
     try { return (output = await r.json()); } catch (e) { throw lose(e); }
   } catch (e) { if (e instanceof ServiceError) e.last = attemptsOf(costOf()).at(-1); throw e; }
   finally { record(); } };
@@ -372,7 +388,7 @@ const reportLimit = limiter(60 * 60e3, 30, "Many reports were sent in the last h
 const rebuildLimit = limiter(60 * 60e3, 30, "The plan was rebuilt many times in the last hour. Try again later.", byUser); // no model call: the timetable is built in code, so this only bounds the work
 const exportLimit = limiter(60 * 60e3, 10, "The data was downloaded many times in the last hour. Try again later.", byUser);
 app.get("/api/me/export", guard, exportLimit, async (q, r) => {
-  const own = M => M.find({ user: q.uid }).select("-__v -user -fileKey -fileHash").lean();
+  const own = M => M.find({ user: q.uid }).select("-__v -user -fileKey -fileHash -failure.last -pausedModels").lean();
   const [account, materials, texts, attempts, scores, results, reports] = await Promise.all([
     User.findById(q.uid).select("-_id -hash -__v -tokenVersion -googleId").lean(), own(Deck), own(Material), own(Attempt), own(Score), own(Result), own(Report)]);
   r.set("content-disposition", 'attachment; filename="focusflow-data.json"').json({ exportedAt: new Date().toISOString(), account, materials, extractedText: texts, attempts, scores, results, reports }); });
@@ -498,7 +514,9 @@ async function readWeakPages(me, deck, pages, buffer, job) {
 const timedOut = e => e instanceof ServiceError && e.last?.outcome === "timeout";
 
 // Why one group of a long file has no notes, from how the last attempt on the model ended.
+const NOT_SET_UP = "The study agents are not set up correctly.";
 function groupReason(e) {
+  if (e instanceof ConfigError) return NOT_SET_UP;
   const how = e instanceof ServiceError ? e.last?.outcome : null;
   if (how === "timeout") return "The model took too long to answer.";
   if (how === "429") return "The model refused the request for now.";
@@ -508,6 +526,7 @@ function groupReason(e) {
 }
 // The same for a page the model was to read, as the end of "could not be read: ...".
 function pageReason(e) {
+  if (e instanceof ConfigError) return "the study agents are not set up correctly";
   const how = e instanceof ServiceError ? e.last?.outcome : null;
   return how === "timeout" ? "the model took too long to answer" : how === "429" ? "the model refused the request for now" : how === "no connection" ? "the study agents could not be reached"
     : /^5\d\d$/.test(how || "") ? "the model was not available" : "the model could not read it";
@@ -590,7 +609,7 @@ async function studyFile(me, deck, read, job) {
       await open(s); const g = s.groups[i], many = s.groups.length > 1, put = more => ({ groups: s.groups.map((x, k) => (k === i ? { ...x, ...more } : x)) }); let out;
       job.emit("group", { group: i + 1, groups: s.groups.length });
       try { out = await agents("/summarise", { text: textOf(g), ...askFor(g.cards) }, job.meta); } catch (e) {
-        if (!(e instanceof UserError) || e instanceof LimitError) throw e; // a spent allowance would refuse the later groups as well: stop here and go on from this group
+        if (!(e instanceof UserError) || e instanceof LimitError || (e instanceof ConfigError && !s.groups.some(x => x.done))) throw e; // a spent allowance or a wrong setup would refuse the later groups as well
         fault(`group ${i + 1} of ${s.groups.length} not written:`, e, "warn"); last = e; const cuts = halved.get(g.base) || 0;
         if (timedOut(e) && cuts < 2 && g.chars >= SMALLEST) { // asked again at the same size it would time out again
           const middle = middleOf(cutUp()[g.base].text, g.start, g.end), halves = [groupOf(g.base, g.start, middle, LIMITS.cardsPerCall), groupOf(g.base, middle, g.end, LIMITS.cardsPerCall)];
@@ -663,12 +682,11 @@ async function resumePaused(uid) {
     runJob(deck, job, release, () => readAgain(me, deck, job)).catch(e => fault("resume:", e));
   }
 }
-const NO_ANSWER = "The study agents did not answer in time. Your file is kept. Try again in a few minutes.";
-// Why a file failed is kept with it (failure): "service", "file", "other" (a message of its own) or "fault" (unexpected).
+// Why a file failed is kept with it (failure): its class, the sentence for the learner, and how the last attempt ended (never sent to the browser).
 async function failDeck(deck, job, e) {
-  const cause = e instanceof ServiceError ? "service" : e instanceof FileError ? "file" : e instanceof UserError ? "other" : "fault";
-  const error = cause === "service" ? NO_ANSWER : shown(e, "This upload did not finish. Try again in a few minutes."), failure = { cause, error, ...(e.last && { last: e.last }) };
-  if (cause === "service") fault(`upload ${deck.id} not finished (${cause})`, e, "warn");
+  const cause = classOf(e);
+  const error = cause === "not_configured" ? NOT_CONFIGURED : cause === "busy" ? NO_ANSWER : shown(e instanceof ServiceError ? new Error() : e, "This upload did not finish. Try again in a few minutes."), failure = { cause, error, ...(e.last && { last: e.last }) };
+  if (e instanceof ServiceError) console.warn(`upload ${deck.id} not finished (${cause}): ${e.last ? `${e.last.outcome} after ${e.last.seconds} s (${e.last.model || "agents service"})` : "no attempt recorded"}`);
   Object.assign(deck, { status: "failed", failure }); await deck.save().catch(() => Deck.updateOne({ _id: deck._id }, { $set: { status: "failed", failure } }).catch(() => {})); // if even this fails, housekeeping() marks it at the next start
   job.emit("failed", { error, cause });
 }
@@ -852,7 +870,7 @@ app.get("/api/decks/:id/steps", guard, async (q, r) => { if (!oid(q.params.id) |
   r.json((await timeline(checkpoints(), q.params.id)) || { steps: [], groups: [], stopped: null }); });
 app.get("/api/decks", guard, async (q, r) => { await resumePaused(q.uid).catch(e => fault("resume:", e)); // a visit to Materials after the reset starts paused files again
   const decks = await Deck.find({ user: q.uid }).select("-cards.a -fileKey -fileHash").sort("-_id");
-  r.json(decks.map(d => { const now = live.get(String(d._id)); return now ? { ...(d.toObject?.() || d), now: { ...now, began: undefined, seconds: Math.round((Date.now() - now.began) / 1000) } } : d; })); });
+  r.json(decks.map(publicDeck).map(d => { const now = live.get(String(d._id)); return now ? { ...d, now: { ...now, began: undefined, seconds: Math.round((Date.now() - now.began) / 1000) } } : d; })); });
 // What is left of today's allowance for the study agents, from the same count the limit uses.
 app.get("/api/allowance", guard, async (q, r) => { const a = await allowance(q.uid); r.json({ left: a.left, total: a.total, used: a.used, tried: a.tried, cut: a.cut, resetAt: a.resetAt }); });
 

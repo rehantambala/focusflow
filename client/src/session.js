@@ -74,13 +74,10 @@ export const retryLine = e => (e.queued != null ? (e.queued > 0 ? t("Queued, {n}
 
 // Why an upload failed. Only a file that cannot be read, or is empty, is blamed; uploads from before the cause was recorded say only that they did not finish.
 export function failureLine(f) {
-  if (f?.cause === "service") return t("The study agents did not answer in time. Your file is kept. Try again in a few minutes.");
-  if (f?.cause === "file") return t("This file could not be processed. Remove it and try a smaller or clearer file.");
+  if (f?.cause === "not_configured") return t("Study agents are not set up correctly. This is not a problem with your file. Your file is kept.");
+  if (f?.cause === "busy") return t("The study agents did not answer in time. Your file is kept. Try again in a few minutes.");
+  if (f?.cause === "file_problem") return t("This file could not be processed. Remove it and try a smaller or clearer file.");
   return f?.error ? said(f.error) : t("This upload did not finish.");
-}
-export function attemptLine(a) {
-  if (!a?.outcome) return ""; const v = { n: Math.round(a.seconds || 0), model: a.model || t("agents service"), status: a.outcome };
-  return /^\d+$/.test(a.outcome) ? t("Last attempt: HTTP {status} after {n} s ({model}).", v) : a.outcome === "timeout" ? t("Last attempt: timed out after {n} s ({model}).", v) : t("Last attempt: no answer after {n} s ({model}).", v);
 }
 
 // Seconds since a moment by the wall clock, so a paper left open while the computer sleeps has still used that time.
@@ -137,7 +134,7 @@ export function coverageLine(c) {
   return parts.join(" ");
 }
 // A long file is written in groups; while some are not yet written, say so and what to do.
-export const progressLine = p => (p && p.done < p.of ? `${t("{done} of {of} groups done.", { done: p.done, of: p.of })} ${p.error ? `${said(p.error)} ${t("Try again writes only the remaining groups.")}` : p.failed?.length ? t("Try again writes only the remaining groups.") : t("The rest are being written.")}` : "");
+export const progressLine = p => (p && p.done < p.of ? `${t("{done} of {of} groups done.", { done: p.done, of: p.of })} ${p.error ? `${said(p.error)} ${t("Try again writes only the remaining groups.")}` : p.failed?.length ? (p.failed.every(f => f.error === "The study agents are not set up correctly.") ? "" : t("Try again writes only the remaining groups.")) : t("The rest are being written.")}` : "");
 // Each group that failed, with the pages it holds and its own reason.
 export const groupLines = (p, unit) => (p && p.done < p.of ? p.failed || [] : []).map(f => (unit === "page" ? t("Group {n}, pages {from} to {to}: {why}", { n: f.group, from: f.from, to: f.to, why: said(f.error) }) : t("Group {n}: {why}", { n: f.group, why: said(f.error) })));
 // How the pages of one upload were read: from the file's text, its layout, local OCR, or by the model.

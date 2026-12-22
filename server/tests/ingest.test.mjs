@@ -129,7 +129,7 @@ test("when every group fails the file is kept, with a reason for each, and can b
   otherPerson(t);
   const pages = textPages(100).map(p => ({ ...p, text: p.text + " All fail." })), firsts = groupChunks(chunkPages(pages)).map(g => g.from);
   outcomes = Object.fromEntries(firsts.map(n => [n, "503"])); let deck = await run("all-fail.pdf", pages);
-  assert.equal(deck.status, "failed"); assert.equal(deck.failure.cause, "service"); assert.equal(deck.progress.done, 0); assert.equal(deck.progress.failed.length, 3); assert.ok(deck.fileKey && materials.some(m => m.deck === deck.id));
+  assert.equal(deck.status, "failed"); assert.equal(deck.failure.cause, "busy"); assert.equal(deck.progress.done, 0); assert.equal(deck.progress.failed.length, 3); assert.ok(deck.fileKey && materials.some(m => m.deck === deck.id));
   outcomes = {}; calls = []; const r = await real(`${base}/decks/${deck.id}/retry`, { method: "POST", headers: { authorization: "Bearer " + token } }); assert.equal(r.status, 202);
   for (let i = 0; i < 100 && deck.progress?.done !== 3; i++) await new Promise(res => setTimeout(res, 30)); assert.equal(deck.status, "ready"); assert.deepEqual(deck.progress, { done: 3, of: 3 });
 });
