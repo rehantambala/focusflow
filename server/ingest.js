@@ -126,9 +126,6 @@ export function estimateCalls(pages, { unit = "page", tagging = true, tagBatch =
   return { reading, groups: parts, total: reading + parts + 1 + (tagging ? batches : 0) };
 }
 
-// The figure kept beside each chapter a learner can choose, from the total of an estimate made for its pages alone. It is never below zero.
-export const chapterCalls = total => Math.max(0, total - 3);
-
 // The text of one part of a group that was cut in half: from start to end, beginning with the mark of the page it starts in.
 const MARK = /\[[A-Z][a-z]+ (\d+)\]\n/g, marksIn = text => [...text.matchAll(MARK)];
 export function pieceOf(text, start = 0, end = text.length) {
