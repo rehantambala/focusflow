@@ -6,7 +6,19 @@ errors, and saves a screenshot of each under OUT.
 import json, os, sys
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from render_screens import BASE, OUT, fixtures, user
+from render_screens import BASE, OUT, fixtures, user as _user
+
+LANGUAGE = os.getenv("LANGUAGE", "English")  # English, Hindi or Telugu
+FILE = {"Hindi": "hi", "Telugu": "te"}.get(LANGUAGE)
+FAULT = "Something went wrong on the server. Try again."  # the key; the screen shows the language's own string for it
+user = lambda: _user(lang=LANGUAGE)
+
+
+def own(key):
+    if not FILE: return key
+    for line in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../client/src/lang", FILE + ".js"), encoding="utf-8"):
+        if line.startswith(json.dumps(key) + ":"): return json.loads(line.split(":", 1)[1].strip().rstrip(","))
+    raise SystemExit(f"no {LANGUAGE} string for {key!r}")
 
 APP = ["today", "length", "practice", "plan", "materials", "learn", "progress", "rooms", "settings", "help", "session?new=1&minutes=25&mode=both", "test"]
 CHECK = """() => { const vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && !e.closest('dialog:not([open]), .vh, .skip'); };
@@ -31,7 +43,7 @@ def empty(route, req):
     return fixtures(route, req)
 
 
-def broken(route, req): route.fulfill(status=500, json={"error": "Something went wrong on the server. Try again."})
+def broken(route, req): route.fulfill(status=500, json={"error": FAULT})
 
 
 found = {}
@@ -53,7 +65,7 @@ with sync_playwright() as pw:
                 p.goto(BASE + path); p.wait_for_timeout(900)
                 issues = p.evaluate(CHECK) + ["page error: " + e for e in errors]
                 if len(p.inner_text("body").strip()) < 30: issues.append("the page is nearly blank")
-                if name.startswith("error-") and "went wrong" not in p.inner_text("body"): issues.append("the failure is not shown")
+                if name.startswith("error-") and own(FAULT) not in p.inner_text("body"): issues.append("the failure is not shown")
                 if name in ("error-today", "error-progress") and not p.locator("h1").count(): issues.append("a failed page has no heading")
                 for i in issues: found.setdefault(f"{name}: {i}", []).append(f"{width}{'e' if theme == 'on' else ''}")
                 p.screenshot(path=f"{OUT}/{name}-{width}-{theme}.png", full_page=True); c.close()
