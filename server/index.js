@@ -6,7 +6,7 @@ import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, List
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./security.js";
 import { MongoStore } from "./ratestore.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./evidence.js"; import { interleaveTopics } from "./order.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
-const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem } from "./ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./syllabus.js"; import { analyse, unitsByName } from "./analyst.js"; import { pipeline, runPipeline, saverFor, timeline } from "./pipeline.js";
+const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, groupChunks, chaptersOf, estimateCalls, chapterCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem } from "./ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./syllabus.js"; import { analyse, unitsByName } from "./analyst.js"; import { pipeline, runPipeline, saverFor, timeline } from "./pipeline.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
 const prod = process.env.NODE_ENV === "production", TEST = process.env.FOCUSFLOW_TEST === "1"; // TEST: tests import the app without a port or a database
@@ -604,7 +604,7 @@ async function studyFile(me, deck, read, job) {
         Object.assign(deck, { status: "confirm", ask: { calls: need.total, without: without.total, pages: pages.length } }); await deck.save(); return { stopped: "confirm" };
       }
       if (need.total > LIMITS.calls) {
-        const chapters = chaptersOf(pages, unit).map(c => ({ ...c, calls: estimateCalls(pages.filter(p => p.n >= c.from && p.n <= c.to), { unit, tagging: false }).total - 3 }));
+        const chapters = chaptersOf(pages, unit).map(c => ({ ...c, calls: chapterCalls(estimateCalls(pages.filter(p => p.n >= c.from && p.n <= c.to), { unit, tagging: false }).total) }));
         Object.assign(deck, { status: "choose", chapters }); await deck.save(); return { stopped: "choose" };
       }
       await readWeakPages(me, deck, pages, buffer, job);
