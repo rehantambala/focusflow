@@ -987,7 +987,7 @@ app.post("/api/test/submit", modelByIp, guard, planLimit, async (q, r) => { cons
 // and is given a ticket that the socket redeems within a minute. A ticket is a different kind of token from a sign-in: it has an audience, is tied to one user and one room,
 // and the sign-in check refuses it, as the ticket check refuses a sign-in. A wrong code, an unknown room and a full room all give the same answer. The code is never logged.
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", CODE_LENGTH = 10, ROOM_AUD = "focusflow-room", ROOM_TTL = 86400e3, NO_ROOM = "That room code was not recognised.";
-const known = roomCodes({ max: 2000, ttl: ROOM_TTL, occupied: code => rooms.has(code) }); // kept for an hour at least, so a room can be joined before anyone has connected
+const known = roomCodes({ max: 2000, ttl: ROOM_TTL, occupied: code => rooms.has(code) }); // an empty room's code is kept for an hour, so it can be joined before anyone connects, or again after all have left
 known.start(5 * 60e3);
 const ticketFor = (uid, room) => jwt.sign({ uid: String(uid), room }, SECRET, { algorithm: "HS256", audience: ROOM_AUD, expiresIn: 60 });
 const redeem = (s, raw) => { try { const p = jwt.verify(String(raw), SECRET, { algorithms: ["HS256"], audience: ROOM_AUD }); return p.uid === s.uid && known.has(p.room) ? p.room : null; } catch { return null; } };
@@ -1021,7 +1021,7 @@ const announce = room => io.to("room:" + room).emit("room:state", roomState(room
 // Messages and timer changes: at most this many from one connection in ten seconds.
 const BURST = 8, BURST_MS = 10_000;
 const within = s => { const now = Date.now(); s.sent = (s.sent || []).filter(t => now - t < BURST_MS); if (s.sent.length >= BURST) { s.emit("room:limit"); return false; } s.sent.push(now); return true; };
-const leave = (s, room) => { const m = rooms.get(room); if (!m) return; m.delete(s.id); if (!m.size) { rooms.delete(room); timers.delete(room); } s.leave("room:" + room); announce(room); };
+const leave = (s, room) => { const m = rooms.get(room); if (!m) return; m.delete(s.id); if (!m.size) { rooms.delete(room); timers.delete(room); known.emptied(room); } s.leave("room:" + room); announce(room); };
 const ROOM_NAME = new RegExp(`^[${CODE_CHARS}]{${CODE_LENGTH}}$`), MAX_MEMBERS = 40, MAX_ROOMS_EACH = 2, MAX_ROOMS = 2000;
 // A connection is allowed in with the sign-in cookie (a browser) or a token (a script). It lasts no longer than the sign-in does, and a room action after that is refused.
 io.use(async (s, n) => { try { const given = s.handshake.auth?.token, w = await who(typeof given === "string" && given ? given : cookie(s.handshake.headers.cookie, COOKIE)); s.uid = w.uid; s.exp = w.exp;
@@ -1034,7 +1034,7 @@ io.on("connection", s => { s.join(s.uid); const timer = setTimeout(() => s.disco
     if (members && !members.has(s.id) && members.size >= MAX_MEMBERS) return; // a limit on people in one room
     if (!s.rooms.has("room:" + room) && mine >= MAX_ROOMS_EACH) return;       // a limit on rooms one connection can hold
     if (!members) rooms.set(room, new Map());
-    rooms.get(room).set(s.id, { k: s.id.slice(0, 8), name: s.display, done: 0, total: 0 }); s.join("room:" + room); announce(room); });
+    rooms.get(room).set(s.id, { k: s.id.slice(0, 8), name: s.display, done: 0, total: 0 }); s.join("room:" + room); known.joined(room); announce(room); });
   s.on("room:leave", room => leave(s, String(room)));
   s.on("room:progress", (room, p) => { if (!alive(s)) return; room = String(room); const me = rooms.get(room)?.get(s.id); if (!me || !p || typeof p !== "object") return;
     me.done = Math.min(1000, Math.max(0, Math.floor(+p.done || 0))); me.total = Math.min(1000, Math.max(me.done, Math.floor(+p.total || 0))); announce(room); });
@@ -1063,7 +1063,7 @@ async function housekeeping() {
   } catch (e) { fault("Upload clean-up skipped:", e, "warn"); }
 }
 
-export { app, server, io, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
+export { app, server, io, known, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
 if (!TEST) {
   if (prod) { const bad = productionProblems(process.env); if (bad.length) { console.error("Production start-up refused:\n - " + bad.join("\n - ")); process.exit(1); } }
   server.listen(PORT, () => console.log("API on " + PORT));

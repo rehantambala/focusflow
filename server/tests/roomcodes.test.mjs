@@ -10,6 +10,27 @@ test("pruning drops an empty room once it is over an hour old, and keeps an occu
   clock.t = HOUR + 1; codes.prune(); assert.deepEqual([codes.has("empty"), codes.has("busy")], [false, true]);
 });
 
+test("an hour is counted from when the room emptied, not from when it was made", () => {
+  const { clock, busy, codes } = registry(); codes.add("a", ""); codes.joined("a"); busy.add("a");
+  clock.t = 3 * HOUR; busy.delete("a"); codes.emptied("a"); codes.prune(); assert.equal(codes.has("a"), true, "just emptied");
+  clock.t = 4 * HOUR; codes.prune(); assert.equal(codes.has("a"), true);
+  clock.t = 4 * HOUR + 1; codes.prune(); assert.equal(codes.has("a"), false);
+});
+
+test("a rejoin resets the timer", () => {
+  const { clock, busy, codes } = registry(); codes.add("a", "");
+  clock.t = HOUR / 2; codes.joined("a"); busy.add("a"); assert.equal(codes.get("a").emptySince, null);
+  clock.t = 2 * HOUR; busy.delete("a"); codes.emptied("a");
+  clock.t = 3 * HOUR; codes.prune(); assert.equal(codes.has("a"), true);
+  clock.t = 3 * HOUR + 1; codes.prune(); assert.equal(codes.has("a"), false);
+});
+
+test("a full registry evicts the room empty the longest, not the one made first", () => {
+  const { clock, codes } = registry(2); codes.add("first", ""); codes.add("second", "");
+  clock.t = 10; codes.emptied("first");
+  assert.equal(codes.add("next", ""), true); assert.deepEqual(["first", "second", "next"].map(codes.has), [true, false, true]);
+});
+
 test("a code expires after 24 hours, occupied or not, with or without a prune", () => {
   const { clock, busy, codes } = registry(); codes.add("a", "Maths"); codes.add("b", ""); busy.add("a"); busy.add("b");
   clock.t = 24 * HOUR; assert.equal(codes.get("a").name, "Maths");

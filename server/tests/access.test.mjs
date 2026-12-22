@@ -7,7 +7,7 @@ process.env.UPLOAD_DIR = new URL("../.test-uploads-access", import.meta.url).pat
 import crypto from "node:crypto"; import test, { before, after } from "node:test"; import assert from "node:assert/strict"; import jwt from "jsonwebtoken"; import mongoose from "mongoose"; import fs from "node:fs/promises";
 import { io as connect } from "socket.io-client";
 
-const { app, server, io, User, Deck, Material, ChunkNote, AgentCall, Report, Result, Attempt, Score } = await import("../index.js");
+const { app, server, io, known, User, Deck, Material, ChunkNote, AgentCall, Report, Result, Attempt, Score } = await import("../index.js");
 Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true });
 const SECRET = process.env.JWT_SECRET, hex = () => new mongoose.Types.ObjectId().toHexString();
 
@@ -114,6 +114,13 @@ test("only a member of a room can write to it", async () => {
   assert.deepEqual(heard, [], "a non-member's message reached the room");
   member.emit("room:message", code, "from inside"); await wait(300); assert.deepEqual(heard, ["from inside"], "a member's message is delivered");
   member.close(); outsider.close();
+});
+
+test("the registry is told when a room fills and when it empties", async () => {
+  const U = makeUser(), { code, ticket } = await makeRoom(U), s = await open(sign(U));
+  assert.equal(typeof known.get(code).emptySince, "number", "empty since it was made");
+  assert.equal(await outcome(s, ticket), "joined"); assert.equal(known.get(code).emptySince, null);
+  s.close(); await wait(300); assert.equal(typeof known.get(code).emptySince, "number", "emptied by the disconnect");
 });
 
 test("a room is made with a random code, and a name is only a label", async () => {
