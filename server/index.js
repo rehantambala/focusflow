@@ -780,17 +780,20 @@ async function removeDeck(d) {
   await forget(d._id);
   await Promise.all([Report.deleteMany({ user, deck }), Material.deleteMany({ user, deck }), ChunkNote.deleteMany({ user, deck })]).catch(e => fault("file text not removed:", e));
   await AgentCall.updateMany({ user, deck }, { $unset: { output: 1 } }).catch(e => fault("stored result not removed:", e));
-  await removeAnswers(d).catch(e => fault("answers not removed:", e));
+  await removeAnswers(user, deck).catch(e => fault("answers not removed:", e));
 }
 // The answers that came from the deck go with it (answers.js), and the totals built from them are worked out again from the answers that stay.
-async function removeAnswers(d) {
-  const user = d.user, deck = String(d._id), ids = list => mongoose.trusted({ $in: list });
+// apply: false only reports what would change. scripts/sweep_orphans.mjs runs this for decks deleted earlier.
+async function removeAnswers(user, deck, { apply = true, legacy = true } = {}) {
+  const ids = list => mongoose.trusted({ $in: list });
   const [decks, attempts, results, scores] = await Promise.all([Deck.find({ user }).select("cards.topic mcqs.topic mcqs.marks").lean(),
     Attempt.find({ user }).select("attempt topic deck qIndex right certainty kind outcome marks penalty").lean(), Result.find({ user }).select("attempt topic").lean(), Score.find({ user }).select("attempt rule").lean()]);
-  const out = answersToDrop({ deck, attempts, results, scores, decks });
+  const out = answersToDrop({ deck, attempts, results, scores, decks, legacy });
+  if (!apply) return out;
   if (out.uncorrected.length) fault("scores not corrected: a rule that is no longer known", new Error("unknown rule"), "warn");
   await Promise.all([out.attempts.length && Attempt.deleteMany({ user, _id: ids(out.attempts) }), out.results.length && Result.deleteMany({ user, _id: ids(out.results) }), out.scores.length && Score.deleteMany({ user, _id: ids(out.scores) }),
     ...out.resultSet.map(x => Result.updateOne({ _id: x._id, user }, { $set: x.set })), ...out.scoreSet.map(x => Score.updateOne({ _id: x._id, user }, { $set: x.set }))]);
+  return out;
 }
 app.delete("/api/decks/:id", guard, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
   const d = await Deck.findOneAndDelete({ _id: q.params.id, user: q.uid }); if (!d) return r.sendStatus(404);
@@ -1063,7 +1066,7 @@ async function housekeeping() {
   } catch (e) { fault("Upload clean-up skipped:", e, "warn"); }
 }
 
-export { app, server, io, known, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
+export { app, server, io, known, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeAnswers, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
 if (!TEST) {
   if (prod) { const bad = productionProblems(process.env); if (bad.length) { console.error("Production start-up refused:\n - " + bad.join("\n - ")); process.exit(1); } }
   server.listen(PORT, () => console.log("API on " + PORT));

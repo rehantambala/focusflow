@@ -43,3 +43,9 @@ test("a score with no answers left is removed, an untouched paper is left alone,
   const odd = answersToDrop({ deck: A, attempts: [at(1), at(2, { deck: B })], results: [], scores: [{ _id: "s9", attempt: "p1", rule: "RETIRED" }], decks });
   assert.deepEqual(odd.uncorrected, ["s9"]);
 });
+
+test("the sweep takes every deleted deck at once and leaves rows that carry no deck id", () => {
+  const attempts = [at(1), at(2, { deck: "ccc", attempt: "p2" }), at(3, { deck: undefined, topic: "Heart comparison" }), at(4, { deck: B, topic: "Enthalpy" })];
+  const out = answersToDrop({ deck: [A, "ccc"], attempts, results: [{ _id: "r1", attempt: "", topic: "Heart comparison" }], scores: [], decks, legacy: false });
+  assert.deepEqual([out.attempts, out.results], [[1, 2], []]);
+});

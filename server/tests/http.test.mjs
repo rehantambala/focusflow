@@ -629,3 +629,39 @@ test("notes, reports and plan rebuilds are limited per user", async () => {
   const rebuilds = []; for (let i = 0; i < 31; i++) rebuilds.push((await call("POST", "/api/plan/rebuild", { token: a.t, json: { hoursPerDay: 99 } })).status);
   assert.equal(rebuilds[30], 429); assert.equal(rebuilds[0], 400);
 });
+
+test("deleting one user's upload leaves another user's answers, results and scores untouched", async () => {
+  const A = sessionFor(), B = sessionFor(), mine = hex(), other = hex(), saved = [Deck.findOneAndDelete, Attempt.find, Attempt.deleteMany, Result.find, Result.deleteMany, Result.updateOne, Score.find, Score.deleteMany, Score.updateOne];
+  const { saverFor } = await import("../pipeline.js"), proto = Object.getPrototypeOf(saverFor(mongoose.connection)), realThread = proto.deleteThread; proto.deleteThread = async () => {};
+  decks = [{ _id: mine, user: A.u.id, status: "ready" }, { _id: other, user: B.u.id, status: "ready", cards: [{ topic: "Kept" }] }];
+  // Both users have the same attempt id and topic, and B even names A's deck: only the user in each filter keeps them apart.
+  const rows = o => [A, B].map(x => ({ _id: `${x.u.id}-${o.kind || "row"}`, user: x.u.id, attempt: "p1", topic: "Entropy", ...o }));
+  const store = { attempt: rows({ kind: "mixed", deck: mine, outcome: "correct", marks: 4 }), result: rows({}), score: rows({ rule: "GATE" }) }, before = JSON.stringify(Object.values(store).map(l => l[1]));
+  const match = f => x => (f.user === undefined || String(x.user) === String(f.user)) && (!f._id || [f._id.$in || f._id].flat().includes(x._id));
+  Deck.findOneAndDelete = f => { const d = decks.find(x => x._id === f._id && x.user === String(f.user)); decks = decks.filter(x => x !== d); return q(d ?? null); };
+  for (const [name, M] of [["attempt", Attempt], ["result", Result], ["score", Score]]) {
+    M.find = f => q(store[name].filter(match(f))); M.deleteMany = async f => { store[name] = store[name].filter(x => !match(f)(x)); };
+    M.updateOne = async (f, u) => { for (const x of store[name].filter(match(f))) Object.assign(x, u.$set); };
+  }
+  try {
+    assert.equal((await call("DELETE", `/api/decks/${mine}`, { token: B.t })).status, 404, "another user's upload");
+    assert.equal((await call("DELETE", `/api/decks/${mine}`, { token: A.t })).status, 200);
+    assert.deepEqual(Object.values(store).map(l => l.length), [1, 1, 1], "A's rows are gone");
+    assert.equal(JSON.stringify(Object.values(store).map(l => l[0])), before, "B's rows are as they were");
+  } finally { [Deck.findOneAndDelete, Attempt.find, Attempt.deleteMany, Result.find, Result.deleteMany, Result.updateOne, Score.find, Score.deleteMany, Score.updateOne] = saved; proto.deleteThread = realThread; }
+});
+
+test("deleting an account writes no account id to the log, when it succeeds and when a step fails", async () => {
+  const { t, u } = sessionFor(); decks = [{ _id: hex(), user: u.id, fileKey: `${u.id}/a.pdf`, status: "ready" }]; reset();
+  const { saverFor } = await import("../pipeline.js"), proto = Object.getPrototypeOf(saverFor(mongoose.connection)), realThread = proto.deleteThread;
+  const was = { ...storage }, names = ["log", "info", "warn", "error", "debug"], real = names.map(n => console[n]), said = []; let refuse = true;
+  proto.deleteThread = async () => { throw new Error(`thread of ${u.id} not removed`); };
+  storage.client = { send: async () => { if (refuse) throw new Error(`AccessDenied for ${u.id}/`); return {}; } }; storage.bucket = "b";
+  names.forEach(n => { console[n] = (...a) => said.push(a.map(String).join(" ")); });
+  try {
+    assert.equal((await call("DELETE", "/api/me", { token: t })).status, 502);
+    refuse = false; assert.equal((await call("DELETE", "/api/me", { token: t })).status, 200);
+  } finally { names.forEach((n, k) => { console[n] = real[k]; }); Object.assign(storage, was); proto.deleteThread = realThread; }
+  assert.ok(said.some(line => /stored files not removed/.test(line)) && said.some(line => /checkpoints not removed/.test(line)), "both failures were logged");
+  assert.deepEqual(said.filter(line => line.includes(u.id)), []);
+});
