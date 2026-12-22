@@ -978,7 +978,8 @@ app.post("/api/test/submit", modelByIp, guard, planLimit, async (q, r) => { cons
     const next = await replan(me, planInput(me));
     next.weakTopics = weak; next.note = await studyNote(me, weak, n => io.to(String(q.uid)).emit("job", { kind: "plan", stage: "retrying", ...n }));
     me.plan = next; await me.save(); if (attempt) await Score.updateOne({ user: me._id, attempt }, { $set: { planned: true } });
-    r.json({ ...me.plan, score: stored === "stored" ? { ...total, line: marked.rule.line } : null });
+    const shownMarks = Object.fromEntries(["marks", "penalty", "net"].map(k => [k, Math.round(total[k] * 1e4) / 1e4])); // thirds are kept exact in storage and shortened only for the screen
+    r.json({ ...me.plan, score: stored === "stored" ? { ...total, ...shownMarks, line: marked.rule.line } : null });
   } catch (e) { r.status(e instanceof UserError ? 502 : 500).json({ error: shown(e, "The test could not be saved or the plan could not be rebuilt. Try again.") }); }
   finally { release(); } });
 

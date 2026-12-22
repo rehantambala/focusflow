@@ -12,6 +12,36 @@
 
 export const TYPES = ["mcq", "msq", "nat"];
 
+// Exam patterns as data. `wrong` is what a wrong answer adds, so it is negative or zero. null means not published or UNVERIFIED.
+// `partial` says whether partial credit is given. University semester and Other have no fixed profile: the student supplies the scheme later.
+const section = (subject, type, count, correct, wrong, compulsory, more = {}) => ({ subject, type, count, correct, wrong, compulsory, ...more });
+const source = url => ({ url, retrieved: "2026-12-22" });
+export const PROFILES = {
+  JEE_MAIN: {
+    body: "NTA", year: 2027, mode: "CBT", durationMin: 180, totalMarks: 300, partial: false, verified: true,
+    sections: ["Mathematics", "Physics", "Chemistry"].flatMap(s => [section(s, "mcq", 20, 4, -1, null), section(s, "nat", 5, 4, -1, null)]),
+    source: source("https://cdnbbsr.s3waas.gov.in/s3f8e59f4b2fe7c5705bf878bbd494ccdf/uploads/2026/10/202610241890224107.pdf"), // para 2.4
+    dates: ["2027-01-20/2027-01-24", "2027-01-28", "2027-04-02/2027-04-07"],
+  },
+  // The CS paper: 65 questions. A section's `wrong` is for a wrong multiple-choice answer; multiple-select and numerical answers lose nothing.
+  GATE: {
+    body: "IIT Madras", year: 2027, mode: "CBT", durationMin: 180, totalMarks: 100, questions: 65, partial: false, verified: true,
+    sections: [section("General Aptitude", null, 5, 1, -1 / 3, null, { marks: 5 }), section("General Aptitude", null, 5, 2, -2 / 3, null, { marks: 10 }),
+      section("Engineering Mathematics", null, null, null, null, null, { marks: 13 }), section("Computer Science", null, null, null, null, null, { marks: 72 })],
+    source: source("https://gate2027.iitm.ac.in/static/doc/IB/GATE2027-IB.pdf"), // sections 7.2.1 and 7.3
+  },
+  // The 2026 pattern: there is no 2027 bulletin.
+  NEET: {
+    body: "NTA", year: 2027, mode: "pen and paper", durationMin: 180, totalMarks: 720, partial: false, verified: false,
+    sections: [["Physics", 45], ["Chemistry", 45], ["Biology", 90]].map(([s, n]) => section(s, "mcq", n, 4, -1, true)),
+    source: source("https://cdnbbsr.s3waas.gov.in/s37bc1ec1d9c3426357e69acd5bf320061/uploads/2026/02/202602081576322299.pdf"), // chapter 4
+  },
+  // The pattern changes every year and is not yet published.
+  JEE_ADVANCED: { body: "IIT Delhi", year: 2027, mode: null, durationMin: null, totalMarks: null, sections: null, partial: null, source: null, verified: false, dates: ["2027-05-23"] },
+};
+const [jee] = PROFILES.JEE_MAIN.sections, [neet] = PROFILES.NEET.sections, [ga1, ga2] = PROFILES.GATE.sections;
+const flat = s => { const p = { flat: -s.wrong }; return { marks: { flat: s.correct }, penalty: { mcq: p, msq: p, nat: p } }; }; // a type the paper does not set follows mcq, so that the scorer is total
+
 export const RULES = {
   generic: {
     id: "generic", label: "Certainty marking",
@@ -21,22 +51,20 @@ export const RULES = {
   JEE_MAIN: {
     id: "JEE_MAIN", label: "JEE Main",
     line: "Marking: JEE Main. +4 for a correct answer, -1 for a wrong multiple-choice or numerical answer, 0 if unattempted.",
-    marks: { flat: 4 },
-    penalty: { mcq: { flat: 1 }, msq: { flat: 1 }, nat: { flat: 1 } }, // msq is not a JEE Main type; it follows mcq here so that the scorer is total
+    ...flat(jee),
   },
   // Marking and length only, taken from the 2026 pattern. No NEET syllabus file is shipped: there is no official 2027 document to take it from.
   NEET: {
     id: "NEET", label: "NEET",
     line: "Marking: NEET, provisional. +4 for a correct answer, -1 for an incorrect one, 0 if unanswered; the full paper has 180 questions. 2026 pattern; the 2027 bulletin has not been published.",
-    marks: { flat: 4 },
-    penalty: { mcq: { flat: 1 }, msq: { flat: 1 }, nat: { flat: 1 } }, // NEET sets mcq only; the other two follow it so that the scorer is total
-    questions: 180, provisional: true, note: "2026 pattern; the 2027 bulletin has not been published",
+    ...flat(neet),
+    questions: PROFILES.NEET.sections.reduce((n, s) => n + s.count, 0), provisional: true, note: "2026 pattern; the 2027 bulletin has not been published",
   },
   GATE: {
     id: "GATE", label: "GATE",
     line: "Marking: GATE. 1 or 2 marks a question; a wrong multiple-choice answer costs one third of its marks; no penalty for multiple-select or numerical questions; no partial credit.",
-    marks: { fromQuestion: [1, 2], fallback: 1 },
-    penalty: { mcq: { fractionOfMarks: 1 / 3 }, msq: { flat: 0 }, nat: { flat: 0 } },
+    marks: { fromQuestion: [ga1.correct, ga2.correct], fallback: ga1.correct },
+    penalty: { mcq: { fractionOfMarks: -ga1.wrong / ga1.correct }, msq: { flat: 0 }, nat: { flat: 0 } },
   },
 };
 
@@ -45,7 +73,9 @@ const RULE_OF_EXAM = { GATE: "GATE", JEE: "JEE_MAIN", NEET: "NEET" };
 export const ruleIdFor = exam => (typeof exam === "string" && Object.hasOwn(RULE_OF_EXAM, exam) ? RULE_OF_EXAM[exam] : "generic");
 export const ruleFor = exam => RULES[ruleIdFor(exam)];
 
-const round = (n, places = 4) => Math.round(n * 10 ** places) / 10 ** places;
+// Every amount is a whole number of thirds. Adding thirds as integers and dividing once leaves no floating error.
+const thirds = n => Math.round(n * 3);
+export const exactSum = values => values.reduce((s, n) => s + thirds(n), 0) / 3;
 const isBlank = r => r === null || r === undefined || r === "" || (Array.isArray(r) && r.length === 0) || (typeof r === "number" && Number.isNaN(r));
 const typeOf = q => (TYPES.includes(q?.type) ? q.type : "mcq");
 
@@ -94,16 +124,16 @@ export function scoreQuestion(rule, q, response, { certainty = 0 } = {}) {
     const cost = 0 - rule.certainty.wrong[level]; return { outcome: "wrong", marks: 0, penalty: cost, net: 0 - cost };
   }
   const marks = marksFor(rule, q);
-  if (right) return { outcome: "correct", marks, penalty: 0, net: round(marks) };
-  const penalty = round(penaltyFor(rule, type, marks));
-  return { outcome: "wrong", marks: 0, penalty, net: round(0 - penalty) };
+  if (right) return { outcome: "correct", marks, penalty: 0, net: marks };
+  const penalty = thirds(penaltyFor(rule, type, marks)) / 3;
+  return { outcome: "wrong", marks: 0, penalty, net: 0 - penalty };
 }
 
 // A paper: items are { q, response, certainty }. Returns every question's result and the totals.
 export function scoreTest(rule, items) {
   const questions = items.map(it => ({ ...scoreQuestion(rule, it.q, it.response, { certainty: it.certainty }), type: typeOf(it.q) }));
-  const sum = k => round(questions.reduce((s, x) => s + x[k], 0));
-  const maxMarks = rule.certainty ? questions.length * 3 : round(items.reduce((s, it) => s + marksFor(rule, it.q), 0));
+  const sum = k => exactSum(questions.map(x => x[k]));
+  const maxMarks = rule.certainty ? questions.length * 3 : exactSum(items.map(it => marksFor(rule, it.q)));
   return {
     rule: rule.id, questions, marks: sum("marks"), penalty: sum("penalty"), net: sum("net"), maxMarks,
     correct: questions.filter(x => x.outcome === "correct").length, wrong: questions.filter(x => x.outcome === "wrong").length, unattempted: questions.filter(x => x.outcome === "unattempted").length,

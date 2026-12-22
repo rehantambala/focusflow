@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { RULES, ruleFor, ruleIdFor, scoreQuestion, scoreTest, isCorrect, marksFor } from "../exams.js";
+import { PROFILES, RULES, ruleFor, ruleIdFor, scoreQuestion, scoreTest, isCorrect, marksFor } from "../exams.js";
 
 const mcq = (answer = 1, extra = {}) => ({ type: "mcq", answer, ...extra });
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-4, `${a} is not ${b}`);
@@ -121,3 +121,21 @@ test("NEET is marked +4, -1, 0 over 180 questions and says it is provisional", (
   assert.deepEqual([one(1), one(2), one(null)], [4, -1, 0]);
 });
 
+
+test("wrong answers cost exactly what the profile says, in thirds", () => {
+  const net = (rule, q, response) => scoreQuestion(rule, q, response).net;
+  assert.equal(net(RULES.JEE_MAIN, { type: "nat", answer: 5 }, 6), -1);
+  assert.equal(net(RULES.GATE, mcq(0, { marks: 2 }), 1), -2 / 3);
+  assert.equal(net(RULES.GATE, { type: "msq", answer: [0, 1], marks: 2 }, [0]), 0);
+  assert.equal(net(RULES.GATE, { type: "nat", answer: 5, marks: 2 }, 6), 0);
+  assert.equal(net(RULES.NEET, mcq(0), 1), -1);
+  const wrong = marks => ({ q: mcq(0, { marks }), response: 1 }), t = scoreTest(RULES.GATE, [...Array(3).fill(wrong(1)), ...Array(3).fill(wrong(2))]);
+  assert.deepEqual([t.penalty, t.net], [3, -3]);
+});
+
+test("each profile's sections add up to its paper", () => {
+  const total = (p, f) => p.sections.reduce((n, s) => n + f(s), 0);
+  for (const p of [PROFILES.JEE_MAIN, PROFILES.NEET]) assert.equal(total(p, s => s.count * s.correct), p.totalMarks);
+  assert.equal(total(PROFILES.GATE, s => s.marks), PROFILES.GATE.totalMarks);
+  assert.equal(PROFILES.NEET.verified, false); assert.equal(PROFILES.JEE_ADVANCED.sections, null);
+});

@@ -1,9 +1,9 @@
 // What deleting one deck takes with it: the answers that came from it, and the totals built from them. No database, clock or model.
 // A new answer carries the id of its deck. An older one carries none, and goes when its topic is in no deck that remains.
-import { RULES, marksFor } from "./exams.js";
+import { RULES, marksFor, exactSum } from "./exams.js";
 import { plain } from "./security.js";
 
-const round = n => Math.round(n * 1e4) / 1e4, sum = (rows, k) => round(rows.reduce((s, x) => s + (Number(x[k]) || 0), 0));
+const sum = (rows, k) => exactSum(rows.map(x => Number(x[k]) || 0));
 
 // deck: the id of the deck that was deleted. decks: those that remain, with their topics (and the marks of their questions).
 // attempts, results, scores: all of one person's rows. Returns the _id of each row to remove, and the new figures of each row to keep.
@@ -27,8 +27,8 @@ export function answersToDrop({ deck, attempts, results, scores, decks }) {
     if (!rows.length) { out.scores.push(s._id); continue; }
     const rule = RULES[s.rule]; if (!rule) { out.uncorrected.push(s._id); continue; }
     const marks = sum(rows.filter(x => x.outcome === "correct"), "marks"), penalty = sum(rows, "penalty");
-    out.scoreSet.push({ _id: s._id, set: { marks, penalty, net: round(marks - penalty), correct: rows.filter(x => x.outcome === "correct").length, wrong: rows.filter(x => x.outcome === "wrong").length,
-      unattempted: rows.filter(x => x.outcome === "unattempted").length, maxMarks: rule.certainty ? rows.length * 3 : round(rows.reduce((n, x) => n + marksFor(rule, mcq(x)), 0)) } });
+    out.scoreSet.push({ _id: s._id, set: { marks, penalty, net: exactSum([marks, -penalty]), correct: rows.filter(x => x.outcome === "correct").length, wrong: rows.filter(x => x.outcome === "wrong").length,
+      unattempted: rows.filter(x => x.outcome === "unattempted").length, maxMarks: rule.certainty ? rows.length * 3 : exactSum(rows.map(x => marksFor(rule, mcq(x)))) } });
   }
   return out;
 }
