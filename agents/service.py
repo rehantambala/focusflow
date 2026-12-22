@@ -1,6 +1,7 @@
 """FocusFlow agents. CrewAI: Summariser -> Quiz agent. Short notes are single calls. Topic tags are made here (tagger.py), with one call for the cards it is not sure of. Model: Gemini."""
 import asyncio, time, json, os, re, sys, tempfile
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")   # project-root .env; real environment variables win
@@ -70,27 +71,29 @@ QUEUE = ModelQueue()
 
 # The interactive pages (/docs, /openapi.json) list every route and field, so they are off in production.
 MODEL_FOUND: bool | None = None
+GEMINI: str | None = None     # what the start-up check found; None until it has run
+STARTED_AT = datetime.now(timezone.utc).isoformat(timespec="seconds")   # an old time here means an old process is still answering
 
 async def check_model() -> None:
-    """Asks once, at start-up, whether the configured model exists. It costs nothing, and a wrong name is said here rather than at the first upload."""
-    global MODEL_FOUND
-    try:
-        client = gemini.make_client()
-        try:
-            await client.aio.models.get(model=MODEL)
-            MODEL_FOUND = True
-        finally:
-            await client.aio.aclose()
-    except Exception as e:
-        MODEL_FOUND = False if getattr(e, "code", None) == 404 else None
-        print(f"The configured model {MODEL} " + ("was not found. Check FOCUSFLOW_MODEL." if MODEL_FOUND is False else f"could not be checked ({type(e).__name__})."), file=sys.stderr)
+    """Asks once, at start-up, whether the key is accepted and the configured model exists. A problem is said here rather than at the first upload."""
+    global MODEL_FOUND, GEMINI
+    GEMINI, status = await asyncio.to_thread(gemini.key_state)
+    MODEL_FOUND = {200: True, 404: False}.get(status)
+    if GEMINI == "rejected":
+        print(f"Gemini key rejected ({status}). Check the key in .env and restart.", file=sys.stderr, flush=True)
+    elif GEMINI == "missing":
+        print("Gemini key missing. Set GEMINI_API_KEY in .env and restart.", file=sys.stderr, flush=True)
+    elif MODEL_FOUND is False:
+        print(f"The configured model {MODEL} was not found. Check FOCUSFLOW_MODEL.", file=sys.stderr)
+    elif GEMINI == "unreachable":
+        print("The Gemini key could not be checked" + (f" (HTTP {status})." if status else "."), file=sys.stderr)
 
 @asynccontextmanager
 async def lifespan(_app):
-    task = asyncio.create_task(check_model()) if KEY() and not gemini.BASE() and not gemini.EXPRESS() else None
+    await check_model()
+    if PROD and GEMINI in ("rejected", "missing"):
+        os._exit(3)   # raising here would bury the one line above under a traceback
     yield
-    if task:
-        task.cancel()
 
 app = FastAPI(title="FocusFlow agents", lifespan=lifespan, **({"docs_url": None, "redoc_url": None, "openapi_url": None} if PROD else {}))
 
@@ -591,4 +594,4 @@ def job_status(job_id: str):
 @app.get("/health")
 def health(x_agents_token: str | None = Header(default=None)):
     """Anyone may ask whether the service is up. Which model and whether a key is set go only to a caller that holds the token."""
-    return {"ok": True, **({"model": MODEL, "key": bool(KEY()), "token": bool(TOKEN()), **({} if MODEL_FOUND is None else {"modelFound": MODEL_FOUND})} if authorised(x_agents_token) else {})}
+    return {"ok": True, **({"model": MODEL, "key": bool(KEY()), "token": bool(TOKEN()), "gemini": GEMINI or ("unreachable" if KEY() else "missing"), "startedAt": STARTED_AT, **({} if MODEL_FOUND is None else {"modelFound": MODEL_FOUND})} if authorised(x_agents_token) else {})}

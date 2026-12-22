@@ -11,6 +11,7 @@ Settings (environment):
 Retries and the fallback model are in retry.py.
 """
 import os
+import requests   # installed with google-genai
 from google import genai
 from google.genai import types
 from autogen_core.models import (AssistantMessage, ChatCompletionClient, CreateResult, ModelInfo, RequestUsage, SystemMessage, UserMessage)
@@ -47,6 +48,22 @@ def make_client() -> genai.Client:
     if not KEY():
         raise RuntimeError("GEMINI_API_KEY is not set. Put it in the .env file at the project root.")
     return genai.Client(api_key=KEY(), vertexai=EXPRESS() and not BASE(), http_options=http_options())
+
+
+def key_state() -> tuple[str, int | None]:
+    """One GET on the configured model, which costs nothing: ("ok" | "rejected" | "missing" | "unreachable", HTTP status).
+    The key goes in a header, never in the URL, and neither it nor an error's own words leave this function."""
+    if not KEY():
+        return "missing", None
+    if EXPRESS() and not BASE():   # an Express key is not known to be able to ask for a model, so it is not judged
+        return "unreachable", None
+    try:
+        r = requests.get(f"{BASE() or 'https://generativelanguage.googleapis.com'}/v1beta/models/{MODEL}", headers={"x-goog-api-key": KEY()}, timeout=5, allow_redirects=False)
+    except Exception:
+        return "unreachable", None
+    if r.status_code in (401, 403) or (r.status_code == 400 and "API_KEY_INVALID" in r.text):   # Gemini answers 400 to a key it does not know
+        return "rejected", r.status_code
+    return ("ok" if r.status_code in (200, 404) else "unreachable"), r.status_code   # 404: the key was accepted, the model was not found
 
 
 def limited(config, max_tokens=None, schema=None):

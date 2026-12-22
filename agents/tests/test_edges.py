@@ -167,13 +167,9 @@ print(json.dumps([r.status_code, r.json()["detail"]]))
     def test_the_configured_model_name_is_checked_at_start_up(self):
         r = run(PROD, SETUP + """
 import gemini
-class NotFound(Exception): code = 404
-class Models:
-    async def get(self, model): raise NotFound()
-class Aio:
-    models = Models()
-    async def aclose(self): pass
-gemini.make_client = lambda: type("C", (), {"aio": Aio()})()
+gemini.KEY = lambda: "stand-in"
+gemini.EXPRESS = lambda: False
+gemini.requests.get = lambda *a, **k: type("R", (), {"status_code": 404, "text": ""})()
 asyncio.run(service.check_model())
 print(json.dumps(c.get("/health", headers={"x-agents-token": "test-agents-token-12345"}).json()["modelFound"]))
 """)

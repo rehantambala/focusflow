@@ -26,6 +26,7 @@ def fake(m, job=None):
     obeyed = {"summary": "s", "outline": [], "secret": os.environ["GEMINI_API_KEY"], "cards": [{"topic": "T", "q": "Q", "a": "A", "secret": "x"}], "mcqs": []}
     return safety.clean_material(obeyed)
 service.crew_run = fake
+service.gemini.key_state = lambda: ("ok", 200)
 with TestClient(service.app) as c:
     head = {"x-agents-token": "test-agents-token-12345"}
     got = c.post("/extract?ext=pdf", content=pdf, headers=head)

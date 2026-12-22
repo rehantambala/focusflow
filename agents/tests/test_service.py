@@ -44,7 +44,7 @@ class Production(unittest.TestCase):
         r = run(PROD, SETUP + """print(json.dumps([c.get('/health').json(), c.get('/health', headers={'x-agents-token': 'wrong'}).json(), c.get('/health', headers={'x-agents-token': 'test-agents-token-12345'}).json()]))""")
         self.assertEqual(r[0], {"ok": True})
         self.assertEqual(r[1], {"ok": True})
-        self.assertEqual(set(r[2]), {"ok", "model", "key", "token"})
+        self.assertEqual(set(r[2]), {"ok", "model", "key", "token", "gemini", "startedAt"})
 
     def test_the_token_is_required_on_both_routes(self):
         r = run(PROD, SETUP + """
@@ -144,13 +144,63 @@ print(json.dumps({"status": res.status_code, "body": res.text}))""")
         self.assertIn("agents service log", r["body"])
 
 
+SECRET = "AIza-not-a-real-key-0123456789"
+# Starts the service with a stand-in for the one GET. answer: an HTTP status, or "down" for no connection.
+START = """
+import os, dotenv
+dotenv.load_dotenv = lambda *a, **k: None
+import gemini
+asked = []
+def get(url, headers, **kw):
+    asked.append((url, headers, kw["timeout"]))
+    if ANSWER == "down": raise OSError("no route; key " + headers["x-goog-api-key"])
+    return type("R", (), {"status_code": ANSWER, "text": "key " + headers["x-goog-api-key"]})()
+gemini.requests.get = get
+import service
+from fastapi.testclient import TestClient
+with TestClient(service.app) as c:
+    body = c.get("/health").json()
+print(json.dumps({"health": body, "urls": [a[0] for a in asked], "sent": [a[1] == {"x-goog-api-key": gemini.KEY()} and a[2] == 5 for a in asked]}))
+"""
+
+
+class StartUpKeyCheck(unittest.TestCase):
+    def start(self, answer, env=None, ok=True):
+        base = {"GEMINI_API_KEY": SECRET, "GOOGLE_API_KEY": "", "GEMINI_API_BASE": "", "GEMINI_VERTEX_EXPRESS": "", **(env or {})}
+        return run(base, f"ANSWER = {answer!r}\n" + START, expect_ok=ok)
+
+    def test_each_state_is_reported_and_the_key_is_never_shown(self):
+        cases = [(200, {}, "ok", ""), (401, {}, "rejected", "Gemini key rejected (401). Check the key in .env and restart."),
+                 (403, {}, "rejected", "Gemini key rejected (403). Check the key in .env and restart."),
+                 (200, {"GEMINI_API_KEY": ""}, "missing", "Gemini key missing. Set GEMINI_API_KEY in .env and restart."),
+                 ("down", {}, "unreachable", "The Gemini key could not be checked.")]
+        for answer, env, state, line in cases:
+            with self.subTest(state=state, answer=answer):
+                p = self.start(answer, env, ok=False)
+                self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+                r = json.loads(p.stdout.strip().splitlines()[-1])
+                self.assertEqual(r["health"]["gemini"], state)
+                self.assertRegex(r["health"]["startedAt"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$")
+                said = [x for x in p.stderr.splitlines() if "Gemini" in x]
+                self.assertEqual(said, [line] if line else [])
+                self.assertNotIn(SECRET, p.stdout + p.stderr)
+                self.assertTrue(all(r["sent"]) and not any(SECRET in u for u in r["urls"]))
+
+    def test_production_does_not_start_with_a_rejected_key(self):
+        p = self.start(401, PROD, ok=False)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual([x for x in p.stderr.splitlines() if "Gemini" in x], ["Gemini key rejected (401). Check the key in .env and restart."])
+        self.assertEqual(p.stdout, "")
+        self.assertNotIn(SECRET, p.stderr)
+
+
 class Development(unittest.TestCase):
     def test_without_a_token_local_use_works_and_the_pages_are_on(self):
         r = run({}, SETUP + """
 print(json.dumps({"docs": c.get('/docs').status_code, "health": sorted(c.get('/health').json()),
                   "call": c.post('/summarise', json={"text": "x" * 300}).status_code}))""")
         self.assertEqual(r["docs"], 200)
-        self.assertEqual(r["health"], ["key", "model", "ok", "token"])
+        self.assertEqual(r["health"], ["gemini", "key", "model", "ok", "startedAt", "token"])
         self.assertEqual(r["call"], 200)
 
     def test_with_a_token_it_is_still_required(self):
