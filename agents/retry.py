@@ -7,6 +7,8 @@ Every other error is raised at once.
 Gemini's quotas are per model. A 429 that names a per-day quota is not retried on that model: the rest of the work moves to the fallback model,
 which then has the attempts to itself, and the spent model is not asked again before midnight Pacific time, by this job or a later one.
 Only when both are spent is the job stopped for the day. A job that has failed is over: a framework that asks again gets the same error, not another call.
+An answer with no text is asked for once more, the same call with the same settings; a second empty one ends the job as a setup problem.
+A 400 from the fallback model that names the thinking setting is asked once more without that setting. No other error is treated so.
 Each job records which limit stopped it, if any: "gemini-day" (the daily quotas of both models) or "gemini-rate" (Gemini refused for now).
 
 Settings (environment):
@@ -20,7 +22,7 @@ import asyncio, os, random, re, sys, threading, time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from email.utils import parsedate_to_datetime
-from google.genai import errors
+from google.genai import errors, types
 
 RETRY_CODES = frozenset({429, 500, 503, 504})
 ATTEMPT_LIMIT = 4    # the first attempt and three retries
@@ -54,6 +56,30 @@ class DailyQuota(Exception):
     def __init__(self, models: list[str]):
         super().__init__("the per-day quota is used up for " + " and ".join(models))
         self.models = models
+
+
+class EmptyAnswer(Exception):
+    """Gemini answered twice with no text."""
+
+
+def _empty(out, asked: str, again: bool) -> bool:
+    """True when the answer has no text and the call is to be made once more. Raises when it was already made again."""
+    if not isinstance(out, types.GenerateContentResponse) or out.text:
+        return False
+    reason = getattr((out.candidates or [None])[0], "finish_reason", None)
+    said = f"Gemini returned no text on {asked} ({getattr(reason, 'name', reason) or 'no reason given'})"
+    if again:
+        raise EmptyAnswer(said + ", twice.")
+    print(said + ": asking once more", file=sys.stderr)
+    return True
+
+
+THINKING_NAMED = re.compile(r"thinking[ _]?(level|config)", re.I)
+
+
+def _refused_thinking(e: errors.APIError, asked: str, model: str) -> bool:
+    """True for a 400 from the fallback model that names the thinking setting."""
+    return e.code == 400 and asked != model and bool(THINKING_NAMED.search(f"{e} {getattr(e, 'details', '')}"))
 
 
 def _number(name: str, default: int) -> int:
@@ -264,20 +290,29 @@ def _answered(out, job: Job):
     return out
 
 
-def run(send, model: str, job: Job | None = None):
-    """send(model) makes one call."""
+def run(send, model: str, job: Job | None = None, plain=None):
+    """send(model) makes one call. plain(model) makes the same call without the thinking setting."""
     job = job or Job()
     try:
         asked, n, last = _first(model, job), 0, False
+        again = False      # an empty answer has been asked for again
         while True:
             n, ok = n + 1, False
             job.begin(asked)
             try:
                 out = send(asked)
                 ok = True
-                return _answered(out, job)
+                _answered(out, job)
+                if not _empty(out, asked, again):
+                    return out
+                again, n = True, n - 1     # not one of the attempts at a busy model
+                continue
             except errors.APIError as e:
                 job.end(e)
+                if plain and _refused_thinking(e, asked, model):
+                    print(f"Gemini 400 on {asked}: it refused the thinking setting; asking once without it", file=sys.stderr)
+                    send, plain, n, job.retries = plain, None, n - 1, job.retries + 1
+                    continue
                 wait, asked, n, last = _after_failure(e, n, asked, model, job, last)
             except BaseException as e:
                 job.end(e)
@@ -290,20 +325,29 @@ def run(send, model: str, job: Job | None = None):
         raise
 
 
-async def arun(send, model: str, job: Job | None = None):
+async def arun(send, model: str, job: Job | None = None, plain=None):
     """The same for a coroutine: await send(model) makes one call."""
     job = job or Job()
     try:
         asked, n, last = _first(model, job), 0, False
+        again = False      # an empty answer has been asked for again
         while True:
             n, ok = n + 1, False
             job.begin(asked)
             try:
                 out = await send(asked)
                 ok = True
-                return _answered(out, job)
+                _answered(out, job)
+                if not _empty(out, asked, again):
+                    return out
+                again, n = True, n - 1     # not one of the attempts at a busy model
+                continue
             except errors.APIError as e:
                 job.end(e)
+                if plain and _refused_thinking(e, asked, model):
+                    print(f"Gemini 400 on {asked}: it refused the thinking setting; asking once without it", file=sys.stderr)
+                    send, plain, n, job.retries = plain, None, n - 1, job.retries + 1
+                    continue
                 wait, asked, n, last = _after_failure(e, n, asked, model, job, last)
             except BaseException as e:
                 job.end(e)

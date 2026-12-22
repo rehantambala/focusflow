@@ -129,7 +129,7 @@ def as_json(raw: str):
 def failed(what: str, e: Exception, job: retry.Job):
     """The reason goes to this service's log (with the key removed); the caller gets a message that names no internals."""
     print(f"{what} failed: {type(e).__name__}: {safety.scrub(e, KEY(), TOKEN())}", file=sys.stderr)
-    job.setup = retry.refused_key(e) or retry.refused_key(job.over)   # job.over: the error as Gemini sent it, where a framework wrapped it
+    job.setup = retry.refused_key(e) or retry.refused_key(job.over) or isinstance(job.over, retry.EmptyAnswer)   # job.over: the error as it was raised, where a framework wrapped it
     if job.limit == "gemini-day":   # no model has any of its daily quota left: the API pauses the job until it resets
         return HTTPException(429, "Gemini's daily allowance is used up. Reviews, your plan and tests already made still work.", headers={**cost(job), "x-agent-limit": "gemini-day"})
     if getattr(e, "code", None) == 429 or "RESOURCE_EXHAUSTED" in str(e):   # refused for now, after the retries and the fallback
@@ -435,9 +435,10 @@ async def read_pages(request: Request, response: Response, ext: str, pages: str 
                         document = types.Part.from_bytes(data=f.read(), mime_type=MIME[ext])
                 else:
                     document = sent = await client.aio.files.upload(file=path, config={"mime_type": MIME[ext]})
-                config = gemini.limited(types.GenerateContentConfig(), CAPS["reading"], PAGES, THINKING["reading"])
-                r = await asyncio.wait_for(retry.arun(lambda m: client.aio.models.generate_content(model=m, contents=[document, READING], config=config),
-                                                      MODEL, job), JOB_SECONDS)
+                def ask(level):
+                    config = gemini.limited(types.GenerateContentConfig(), CAPS["reading"], PAGES, level)
+                    return lambda m: client.aio.models.generate_content(model=m, contents=[document, READING], config=config)
+                r = await asyncio.wait_for(retry.arun(ask(THINKING["reading"]), MODEL, job, plain=ask(None)), JOB_SECONDS)
             found = {}
             for row in as_json(r.text).get("pages", []):
                 k = row.get("page") if isinstance(row, dict) else None

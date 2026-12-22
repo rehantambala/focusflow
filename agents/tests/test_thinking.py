@@ -5,7 +5,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fastapi.testclient import TestClient
-from google.genai import models, files, types
+from google.genai import errors, models, files, types
 import fixtures
 import retry
 import service
@@ -14,6 +14,7 @@ STUDY = {"summary": "S", "outline": [], "tree": [], "prequestions": [], "cards":
          "mcqs": [{"type": "mcq", "topic": "T", "q": "Q?", "options": ["a", "b", "c", "d"], "answer": 0, "explanation": "E"}]}
 ANSWERS = {"study": STUDY, "solver": {"answers": [{"id": 0, "options": [0], "value": 0}]}, "tagger": {"tags": []}, "reading": {"pages": [{"page": 1, "text": "words"}]}}
 MCQ = STUDY["mcqs"][0]
+BUSY, REFUSED = (503, "busy"), (400, "Thinking level MINIMAL is not supported for this model.")
 
 
 def answer(text):
@@ -22,13 +23,17 @@ def answer(text):
 
 class Thinking(unittest.TestCase):
     def setUp(self):
-        self.sent, self.texts = [], []     # the settings of each request, and the answers still to be given
-        env = mock.patch.dict(os.environ, {"GEMINI_API_KEY": "stand-in", "GEMINI_VERTEX_EXPRESS": "", "GEMINI_API_BASE": "http://127.0.0.1:9", "AGENTS_TOKEN": ""})
+        self.sent, self.texts, self.asked, self.errors = [], [], [], []     # the settings and model of each request, the answers still to be given, and the errors to send first
+        env = mock.patch.dict(os.environ, {"GEMINI_API_KEY": "stand-in", "GEMINI_VERTEX_EXPRESS": "", "GEMINI_API_BASE": "http://127.0.0.1:9", "AGENTS_TOKEN": "",
+                                           "FOCUSFLOW_MODEL": "", "FOCUSFLOW_FALLBACK_MODEL": "spare", "FOCUSFLOW_MAX_ATTEMPTS": "1"})
         env.start(); self.addCleanup(env.stop)
         retry._spent.clear()
 
         def send(_self, *, model, contents, config=None):
-            self.sent.append(config)
+            self.sent.append(config); self.asked.append(model)
+            if self.errors:
+                code, message = self.errors.pop(0)
+                raise errors.APIError(code, {"error": {"message": message}})
             return answer(self.texts.pop(0))
 
         async def asend(_self, *, model, contents, config=None):
@@ -76,11 +81,51 @@ class Thinking(unittest.TestCase):
             service.crew_run(service.Material(text="x" * 300))
         self.assertEqual(agent.call_args.kwargs["max_iter"], 1)
 
-    def test_an_empty_answer_is_not_asked_for_again(self):
-        self.texts = ["", json.dumps(STUDY)]
-        r = self.api.post("/summarise", json={"text": "x" * 300})
-        self.assertEqual((r.status_code, len(self.sent)), (502, 1), r.text)
+    PATHS = (("/summarise", "study", {"json": {"text": "x" * 300, "check": False}}), ("/check", "solver", {"json": {"mcqs": [MCQ]}}),
+             ("/tag", "tagger", {"json": {"topics": [{"id": "u1", "title": "Optics", "topics": ["Lenses"]}], "cards": [{"card": 0, "topic": "Lenses", "q": "Q"}]}}),
+             ("/read-pages?ext=pdf&pages=1", "reading", {"content": fixtures.text_pdf(["words on a page"])}))
 
+    def fail(self, path, stage, kw, *first):
+        self.sent, self.asked, self.errors, self.texts = [], [], list(first), [json.dumps(ANSWERS[stage])]
+        retry._spent.clear()
+        return self.api.post(path, **kw)
+
+    def levels(self):
+        return [c.thinking_config and c.thinking_config.thinking_level for c in self.sent]
+
+    def test_the_fallback_request_keeps_the_thinking_limit(self):
+        for path, stage, kw in self.PATHS:
+            r = self.fail(path, stage, kw, BUSY)
+            self.assertEqual((r.status_code, self.asked), (200, [service.MODEL, "spare"]), f"{path}: {r.text}")
+            self.assertEqual(self.levels(), [types.ThinkingLevel.MINIMAL] * 2, path)
+
+    def test_a_fallback_that_refuses_the_thinking_limit_is_asked_once_without_it(self):
+        for path, stage, kw in self.PATHS:
+            r = self.fail(path, stage, kw, BUSY, REFUSED)
+            self.assertEqual((r.status_code, self.asked), (200, [service.MODEL, "spare", "spare"]), f"{path}: {r.text}")
+            self.assertEqual(self.levels(), [types.ThinkingLevel.MINIMAL] * 2 + [None], path)
+            self.assertEqual(self.sent[2].max_output_tokens, service.CAPS[stage], path)
+
+    def test_no_other_error_is_retried_without_it(self):
+        path, stage, kw = self.PATHS[3]
+        for errors_sent, asked in (((BUSY, (400, "Invalid page range.")), 2), ((BUSY, (503, REFUSED[1])), 2),
+                                   ((REFUSED,), 1), ((BUSY, REFUSED, REFUSED), 3)):     # the third: from the main model; the last: only once
+            r = self.fail(path, stage, kw, *errors_sent)
+            self.assertEqual((r.status_code, len(self.sent)), (502, asked), f"{errors_sent}: {r.text}")
+
+    def test_an_empty_answer_is_asked_for_once_more(self):
+        self.texts = ["", json.dumps(STUDY)]
+        r = self.api.post("/summarise", json={"text": "x" * 300, "check": False})
+        self.assertEqual((r.status_code, len(self.sent)), (200, 2), r.text)
+        self.assertEqual(self.sent[0], self.sent[1])
+        self.assertEqual(self.asked[0], self.asked[1])
+
+    def test_two_empty_answers_are_a_setup_problem(self):
+        for path, stage, kw in (self.PATHS[0], self.PATHS[3]):
+            self.sent, self.texts = [], ["", "", json.dumps(ANSWERS[stage])]
+            r = self.api.post(path, **kw)
+            self.assertEqual((r.status_code, len(self.sent)), (502, 2), f"{path}: {r.text}")
+            self.assertTrue(json.loads(r.headers["x-agent-call"])["setup"], path)
 
 if __name__ == "__main__":
     unittest.main()

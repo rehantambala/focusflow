@@ -85,7 +85,8 @@ def crew_llm(job=None, max_tokens=None, schema=None, thinking=None):
     def once(*, model, config=None, **kw):
         if answered:
             raise RuntimeError("The model's answer was empty; a second pass is not made.")
-        out = retry.run(lambda m: send(model=m, config=limited(config, max_tokens, schema, thinking), **kw), model, job)
+        ask = lambda level: lambda m: send(model=m, config=limited(config, max_tokens, schema, level), **kw)
+        out = retry.run(ask(thinking), model, job, plain=ask(None) if thinking else None)
         answered.append(True)
         return out
 
@@ -121,8 +122,10 @@ class GeminiClient(ChatCompletionClient):
 
     async def create(self, messages, *, tools=[], tool_choice="auto", json_output=None, extra_create_args={}, cancellation_token=None) -> CreateResult:
         system, contents = self._contents(messages)
-        config = limited(types.GenerateContentConfig(system_instruction=system), self._max_tokens, self._schema, self._thinking)
-        r = await retry.arun(lambda m: self._c.aio.models.generate_content(model=m, contents=contents, config=config), self._model, self._job)
+        def ask(level):
+            config = limited(types.GenerateContentConfig(system_instruction=system), self._max_tokens, self._schema, level)
+            return lambda m: self._c.aio.models.generate_content(model=m, contents=contents, config=config)
+        r = await retry.arun(ask(self._thinking), self._model, self._job, plain=ask(None) if self._thinking else None)
         text = r.text or ""
         if not text:
             raise RuntimeError(f"Gemini returned no text ({getattr(r.candidates[0], 'finish_reason', 'unknown') if r.candidates else 'no candidates'}).")
