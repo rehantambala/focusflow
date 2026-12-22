@@ -1,0 +1,41 @@
+import test, { after } from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import { fileURLToPath } from "node:url";
+import { createServer } from "vite"; import { createElement as h } from "react"; import { renderToStaticMarkup } from "react-dom/server";
+import { GROUNDS, PALETTE, contrast } from "./tokens.js";
+// The motion kit rendered to markup, with motion allowed and with motion reduced.
+let reduced = false; const classes = new Set(), root = { dataset: {}, classList: { toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)) } };
+globalThis.history ||= {}; globalThis.location ||= { hash: "" }; globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+globalThis.matchMedia = q => ({ matches: /reduced-motion/.test(q) && reduced }); globalThis.document = { documentElement: root };
+const vite = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true }, appType: "custom", logLevel: "error" });
+after(() => vite.close());
+const { Ticket, StubButton, WipeChoice, GrowBar, Stagger, CountUp, KIT_STEP, KIT_MAX } = await vite.ssrLoadModule("/src/shellkit.jsx"), { syncFx } = await vite.ssrLoadModule("/src/fx.js");
+const { Ask } = await vite.ssrLoadModule("/src/Practice.jsx");
+const show = (el, still = false) => { reduced = still; const warn = console.error; console.error = () => {}; try { return renderToStaticMarkup(el); } finally { console.error = warn; } }; // React warns that layout effects do not run here
+const none = () => {}, css = fs.readFileSync(new URL("./style.css", import.meta.url), "utf8");
+const choice = p => h(WipeChoice, { label: "Pick one", options: [{ id: "a", label: "First", mark: "A" }, { id: "b", label: "Second", note: "Note" }], value: "b", onChange: none, ...p });
+const rows = n => h(Stagger, { as: "ul", className: "work" }, Array.from({ length: n }, (_, i) => h("li", { key: i, style: { color: "inherit" } }, `row ${i}`)));
+const KIT = { Ticket: h(Ticket, { stub: "Why", "aria-label": "Card" }, "Body"), StubButton: h(StubButton, null, "Begin"), WipeChoice: choice(), GrowBar: h(GrowBar, { v: 40, label: "Read" }), Stagger: rows(3), CountUp: h(CountUp, { n: 40 }) };
+
+test("each piece of the kit renders its content", () => {
+  const ticket = show(KIT.Ticket); assert.match(ticket, /class="sess"/); assert.match(ticket, /class="sess-main">Body</); assert.match(ticket, /class="sess-why">Why</); assert.doesNotMatch(show(h(Ticket, null, "Body")), /sess-why/);
+  assert.match(show(KIT.StubButton), /<button[^>]*class="tk[^>]*>.*Begin.*class="st"/); assert.match(show(h(StubButton, { href: "#app/plan" }, "Open")), /<a class="tk[^>]*href="#app\/plan"/);
+  const c = show(KIT.WipeChoice), id = c.match(/<h2[^>]*id="([^"]+)"/)[1]; assert.ok(c.includes(`aria-labelledby="${id}"`)); assert.deepEqual(c.match(/aria-pressed="\w+"/g), ['aria-pressed="false"', 'aria-pressed="true"']);
+  assert.match(show(KIT.GrowBar), /aria-valuenow="40".*width:40%.*pr-x/); assert.match(show(h(GrowBar, { v: 140, label: "Read" })), /width:100%/); assert.match(show(KIT.CountUp), />40</);
+});
+test("a stagger waits 40 ms between items and stops at the tenth", () => {
+  assert.equal(KIT_STEP, 40); assert.equal(KIT_MAX, 10); const wait = [...show(rows(14)).matchAll(/ff-rise [^"]*? (\d+)ms/g)].map(m => +m[1]);
+  assert.deepEqual(wait, [0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 360, 360, 360, 360]); });
+test("reduced motion shows the same content and the final values", () => {
+  assert.match(show(KIT.CountUp, true), />40</); assert.match(show(KIT.GrowBar, true), /width:40%/);
+  const plain = s => s.replace(/;?animation:[^;"]*/g, "").replace(/ style=""/g, ""); for (const [k, el] of Object.entries(KIT)) assert.equal(show(el, true), plain(show(el)), k);
+});
+test("no animation, and no animation class, is present under reduced motion", () => {
+  for (const [k, el] of Object.entries(KIT)) assert.doesNotMatch(show(el, true), /animation|class="[^"]*\b(fx|q-in|pop|stamped|stamp|ink)\b/, k);
+  reduced = false; syncFx(); assert.ok(classes.has("fx")); reduced = true; syncFx(); assert.ok(!classes.has("fx"));
+  for (const line of css.split("\n").filter(l => /\.pr .*animation:pr-/.test(l))) assert.match(line, /^html\.fx /); // the wipe is in the style sheet, under the same switch
+});
+test("a locked step dims its options and never its heading", () => {
+  const ask = show(h(Ask, { item: { type: "mcq", topic: "T", q: "Q", options: ["w", "x"], answer: 0 }, pick: null, level: 0, onPick: none, onLevel: none, onCheck: none }));
+  for (const html of [show(choice({ disabled: true })), ask]) { assert.match(html, /<button[^>]*class="op" disabled=""/); for (const tag of html.match(/<(aside|h2|p|div)\b[^>]*>/g)) assert.doesNotMatch(tag, /opacity|aria-disabled/); }
+  for (const [, sel] of css.matchAll(/^([^{}@\n]*(?:\.pr|\.sure|\.lab)\b[^{}\n]*)\{[^}]*\bopacity:\s*0?\./gm)) assert.match(sel, /\.op:disabled$/, sel);
+  for (const [accent, panel] of [[GROUNDS.cream.accent, PALETTE.light], [GROUNDS.evening.accent, GROUNDS.evening.surface]]) assert.ok(contrast(accent, panel) >= 4.5);
+});

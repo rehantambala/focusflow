@@ -18,11 +18,12 @@ export const Rich = ({ text, parts }) => text.split(/\{(\w+)\}/).map((x, i) => <
 export const Stamp = ({ tone = "", children, ...p }) => <span className={`stamp ${tone}`.trim()} {...p}>{children}</span>;
 // The stamp at the end of a review: it comes down, presses two pixels into the page and settles.
 export const InkStamp = ({ children }) => <div className="ink"><span>{children}</span></div>;
-// A number that counts up when it appears. It fills the span before the first paint, so there is no flash; with reduced motion it shows the final value at once.
-export function Count({ n, format }) {
+// A number that counts up when it appears. The final value is in the markup, and the count starts before the first paint, so there is no flash;
+// with reduced motion the final value simply stands.
+export function Count({ n, format = v => String(Math.round(v)) }) {
   const ref = useRef();
   useLayoutEffect(() => countUp(ref.current, n, { format }), [n]);
-  return <span ref={ref} className="cnt" />;
+  return <span ref={ref} className="cnt">{format(Number.isFinite(Number(n)) ? Number(n) : 0)}</span>;
 }
 // The tier in use, kept up to date when the setting here or on the device changes.
 export function useTier() {

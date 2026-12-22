@@ -1,13 +1,13 @@
 # Test report
 
-Written by `npm run verify` on 2026-12-22 (UTC), at commit `e265736` with uncommitted changes. No model was called.
+Written by `npm run verify` on 2026-12-22 (UTC), at commit `2aacfaa` with uncommitted changes. No model was called.
 
 | Check | Result | Detail |
 |---|---|---|
 | server lint | pass | no errors |
 | server tests | pass | 300 passed, 0 failed, 0 skipped |
 | client lint | pass | no errors |
-| client tests | pass | 80 passed, 0 failed, 0 skipped |
+| client tests | pass | 85 passed, 0 failed, 0 skipped |
 | agents tests | pass | 161 run |
 | journey (stand-in agents) | pass | 32 steps passed, 0 failed |
 | client build | pass | vite |

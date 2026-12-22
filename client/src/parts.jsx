@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react"; import { DUR, EASE }
 import { t } from "./i18n.js"; import { kindOf, CERTAINTY, letter, signed, mark } from "./session.js";
 import Md from "./Md.jsx";
 export const Fail = ({ m, retry }) => (<div role="alert" className="note error"><strong>{t("Problem")}:</strong> {m}{retry && <> <button type="button" className="lk" onClick={retry}>{t("Try again")}</button></>}</div>);
-export const Bar = ({ v, label }) => (<div className="bar" role="progressbar" aria-label={label} aria-valuenow={Math.round(v)} aria-valuemin="0" aria-valuemax="100"><i style={{ width: `${v}%` }} /></div>);
+export const Bar = ({ v, label, fill }) => (<div className="bar" role="progressbar" aria-label={label} aria-valuenow={Math.round(v)} aria-valuemin="0" aria-valuemax="100"><i style={{ width: `${v}%`, ...fill }} /></div>);
 // One block per question, so progress can be counted at a glance: done, current, to come.
 export const Strip = ({ n, total, label }) => (<div className="strip" role="img" aria-label={label}>{Array.from({ length: total }, (_, i) => <i key={i} className={i < n ? "d" : i === n ? "n" : ""} />)}</div>);
 // The flashcard. A change of `side` turns it over; a light follows the pointer; with `onSwipe`, a finger or a pen can take it to the right (1) or the
