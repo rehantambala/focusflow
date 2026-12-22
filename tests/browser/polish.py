@@ -6,7 +6,7 @@ errors, and saves a screenshot of each under OUT.
 import json, os, sys
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from render_screens import BASE, OUT, fixtures, user as _user
+from render_screens import BASE, OUT, PRACTICE, check_answer, fixtures, user as _user
 
 LANGUAGE = os.getenv("LANGUAGE", "English")  # English, Hindi or Telugu
 FILE = {"Hindi": "hi", "Telugu": "te"}.get(LANGUAGE)
@@ -54,15 +54,19 @@ with sync_playwright() as pw:
         for theme in ("off", "on"):
             screens = [("landing", "", None, fixtures), ("privacy", "#privacy", None, fixtures), ("setup", "", new, fixtures)]
             screens += [(h.split("?")[0], "#app/" + h, user(), fixtures) for h in APP]
+            screens += [(n, "#app/session", user(), fixtures) for n in ("practice-answer", "practice-ready", "practice-wrong", "practice-right")]
             screens += [("empty-" + h, "#app/" + h, user(), empty) for h in ("today", "materials", "learn", "progress")]
             screens += [("error-" + h, "#app/" + h, user(), broken) for h in ("today", "materials", "progress")]
             for name, path, who, api in screens:
                 c = browser.new_context(viewport={"width": width, "height": 800}, reduced_motion="reduce", has_touch=width < 500)
-                c.add_init_script(f"localStorage.setItem('ff.evening','{theme}');" + (f"localStorage.setItem('ff.user',{json.dumps(json.dumps(who))});" if who else ""))
+                c.add_init_script(f"localStorage.setItem('ff.evening','{theme}');" + (f"localStorage.setItem('ff.user',{json.dumps(json.dumps(who))});" if who else "") + (PRACTICE if name.startswith("practice-") else ""))
                 c.route("**/api/**", api if who else (lambda r: r.fulfill(status=401, json={"error": "Sign in to continue."})))
                 c.route("**/socket.io/**", lambda r: r.abort()); c.route("https://accounts.google.com/**", lambda r: r.abort())
                 p = c.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)[:120]))
                 p.goto(BASE + path); p.wait_for_timeout(900)
+                if name == "practice-ready": p.locator(".pr section .op").nth(1).click(); p.locator(".sure .op").nth(1).click()
+                if name in ("practice-wrong", "practice-right"): check_answer(p, 1 if name == "practice-wrong" else 0)
+                if name == "practice-wrong": p.locator(".reasons .op").first.click()
                 issues = p.evaluate(CHECK) + ["page error: " + e for e in errors]
                 if len(p.inner_text("body").strip()) < 30: issues.append("the page is nearly blank")
                 if name.startswith("error-") and own(FAULT) not in p.inner_text("body"): issues.append("the failure is not shown")

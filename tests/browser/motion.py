@@ -7,7 +7,7 @@ speed, and it records no long tasks or layout shifts. It also checks what must s
 import json, os, pathlib, shutil, subprocess, sys
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from render_screens import BASE, fixtures, user
+from render_screens import BASE, check_answer, fixtures, user
 
 OUT = pathlib.Path(os.getenv("OUT", pathlib.Path(__file__).parents[2] / ".claude/plan/motion")); OUT.mkdir(parents=True, exist_ok=True)
 ENGINES = os.getenv("ENGINES", "chromium webkit").split()
@@ -59,7 +59,7 @@ def stamp(p, w):
     for _ in range(12):
         if p.locator(".ink").count(): break
         if p.locator("button.op").count():
-            p.locator("button.op").first.click(); p.locator(".cert .rl button").nth(1).click(); p.wait_for_timeout(150); p.locator("section button.tk").last.click()
+            check_answer(p, 0); p.wait_for_timeout(150); p.locator("section button.tk").last.click()
         else: p.locator(".cert .rl button").first.click(); p.locator(".grades button").nth(2).wait_for(); p.locator(".grades button").nth(2).click()
         p.wait_for_timeout(450)
     check(p.locator(".ink").count() == 1, f"stamp {w}: the review did not finish"); p.wait_for_timeout(700)

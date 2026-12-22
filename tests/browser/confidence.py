@@ -1,7 +1,7 @@
-"""Browser check: the confidence question can be skipped on a flashcard and on a practice question.
+"""Browser check: the confidence question can be skipped on a flashcard; a practice question needs it before Check.
 
-A skipped card is posted to /review with certainty 0 and still shows its answer; a skipped question still shows its explanation
-and scores 0 marks. Answering with a level is unchanged.
+A skipped card is posted to /review with certainty 0 and still shows its answer. A practice question stays locked until both steps are
+done, and both can be changed until then.
 
     python3 tests/browser/confidence.py          # ENGINE, BASE and CHROME as in render_screens.py
 """
@@ -33,9 +33,10 @@ with sync_playwright() as pw:
         if p.get_by_role("button", name="Guessing").count(): p.get_by_role("button", name="Guessing").first.click(); p.wait_for_timeout(250); p.get_by_role("button", name="Good").first.click(); p.wait_for_timeout(350)
         else: p.locator("button.tk").last.click(); p.wait_for_timeout(300)
     if p.locator(".op").count():
-        p.locator(".op").nth(0).click(); p.get_by_role("button", name="Skip this").click(); p.wait_for_timeout(300)
-        check(p.get_by_text("No certainty stated").count() > 0, "a skipped question shows its explanation and says no certainty was stated")
-        check(p.get_by_text("0 marks").count() > 0, "a skipped question scores 0 marks")
+        ticket = p.locator(".sure .tk"); check(ticket.is_disabled(), "Check is locked at first"); p.locator(".op").nth(0).click(); check(ticket.is_disabled(), "Check is locked without a certainty")
+        p.keyboard.press("3"); p.locator(".op").nth(1).click(); p.keyboard.press("1"); check(ticket.is_enabled(), "Check opens when both are set"); ticket.click(); p.wait_for_timeout(300)
+        check(p.locator(".vb").inner_text().lower() == "guessing, and incorrect", "the last answer and certainty chosen are the ones checked")
+        check(p.get_by_text("0 marks").count() > 0, "a wrong guess scores 0 marks")
     else: check(False, "a practice question was reached")
     check(not errors, f"no page errors ({errors[:1]})")
     b.close()

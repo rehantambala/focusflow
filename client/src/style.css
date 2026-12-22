@@ -710,3 +710,47 @@ html.fx .story[data-live] .hole[data-on="1"]::after{animation:ff-chad var(--d-sl
   .story-in{grid-template-columns:minmax(0,1fr);gap:20px}.stage{font-size:min(1.95vh,4.6vw);gap:.5em}
   .story[data-live] .story-in{display:block}.story[data-live] .stage-hold{position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none}.story[data-live] .story-in{position:relative}
   .story[data-live] .stage{height:58vh;height:58svh;z-index:1}.story[data-live] .steps{padding:62vh 0 12vh}.story[data-live] .steps li{min-height:40vh}}
+
+/* ---------- Practice: one screen to answer, one for the result (Practice.jsx). Each movement marks one change of state; all are under html.fx, so reduced motion removes them. ---------- */
+.pr .step{margin:26px 0 8px}
+.sure{position:relative;background:var(--surface,var(--light));padding:26px 24px 24px;display:grid;gap:12px}
+.sure::before{content:"";position:absolute;inset:0 0 auto;height:4px;background:var(--line,var(--ink))}
+.pr .op{position:relative;isolation:isolate}
+.pr .op::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--hl);transform:scaleX(0);transform-origin:0 50%}
+.pr .op[aria-pressed="true"]::before{transform:none}
+.pr .op[aria-pressed="true"] :is(.l,.t){color:var(--on-hl)}
+.pr .op .t::before{content:none}
+.pr .op .t .small{display:block;font-weight:400}
+.pr .op:disabled{opacity:.5;cursor:not-allowed}.pr .op:disabled .t{text-decoration:none}
+.pr .tk.lock{-webkit-mask:none;mask:none;opacity:1;background:none;color:var(--ink);border:3px dashed var(--line,var(--ink));padding:8px 0 8px 18px}
+.tk.lock .small{display:block;font-family:var(--f-body);font-stretch:100%;font-weight:400;letter-spacing:0;text-transform:none}
+.tk.lock .st{border-color:var(--line,var(--ink))}.tk.lock .st svg path{stroke:var(--line,var(--ink))}
+.pr-foot{display:flex;flex-wrap:wrap;gap:0 40px;margin-top:36px;border-top:3px dashed var(--line,var(--ink))}
+.vb{position:relative;display:flex;justify-content:space-between;margin-top:26px;color:#FBFAF4;font-size:clamp(1.25rem,2.4vw,2rem);line-height:1.15}
+.vb.ok{background:#1D5F61}.vb.no{background:#B92C0E}
+.vb:focus-visible{outline-color:#FBFAF4;outline-offset:-8px}
+.vb>span:first-child{padding:20px;min-width:0}
+.vb .st{display:grid;place-items:center;flex:none;width:64px;border-left:2px dashed #FBFAF4}.vb .st svg{width:26px;height:26px}
+.res .sub{margin-top:18px}
+.key{margin-top:22px;padding:16px 20px;background:var(--surface,var(--light))}
+.key .k{display:flex;gap:14px;align-items:baseline;font-size:1.25rem;font-weight:700}.key .k .N{font-size:2.125rem;line-height:1.1;color:var(--accent)}
+.score{margin-top:22px;font-size:2.75rem;line-height:1.1}.pop{display:inline-block;transform-origin:0 50%}
+.pr-why{position:relative;padding-left:28px}
+.pr-why::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--line,var(--ink))}
+.pr-why>.tk{margin-top:28px;max-width:440px}.reasons{margin-top:26px}.reasons .ops{margin:8px 0}.reasons .op{min-height:52px;font-size:1.125rem}
+.res .strip i.n{position:relative}.res .strip i.n::after{content:"";position:absolute;inset:0;background:#1D5F61;transform-origin:0 50%}
+@keyframes pr-x{from{transform:scaleX(0)}}@keyframes pr-y{from{transform:scaleY(0)}}
+@keyframes pr-wake{from{opacity:.5;transform:translateX(14px)}}
+@keyframes pr-band{from{transform:translateX(-64px);clip-path:inset(0 100% 0 0)}to{transform:none;clip-path:inset(0)}}
+@keyframes pr-chads{from{opacity:1;transform:scale(.3)}to{opacity:0;transform:translateY(40px) scale(1.15)}}
+html.fx .pr section>.ops .op{animation-name:ff-rise}html.fx .sure[data-on] .op{animation-name:pr-wake}html.fx .pr section>.ops .op,html.fx .sure[data-on] .op{animation-duration:var(--d-base);animation-timing-function:var(--e-out);animation-fill-mode:backwards;animation-delay:calc(var(--i,0)*var(--step))} /* the options are dealt in order; step 2 wakes when an answer is chosen */
+html.fx .pr .op[aria-pressed="true"]::before{animation:pr-x .22s var(--e-out)} /* the choice is taken */
+html.fx .pr .op[aria-pressed="true"] .l{animation:ff-pop .22s var(--e-out)}
+html.fx .sure[data-on]::before{transform-origin:0 50%;animation:pr-x var(--d-slow) var(--e-inOut)}
+html.fx .sure .tk:not(.lock){animation:ff-sweep var(--d-base) var(--e-out)} /* the ticket is printed once both steps are done */
+html.fx .vb{animation:pr-band .28s var(--e-out)}html.fx .vb .stamped{animation-delay:.2s}
+html.fx .vb.ok::after{content:"";position:absolute;inset:-14px 0;pointer-events:none;animation:pr-chads .48s var(--e-out) .2s both; /* a right answer punches the ticket */
+  background:radial-gradient(circle at 8% 90%,#FEB914 5px,transparent 6px),radial-gradient(circle at 27% 70%,#F6D470 4px,transparent 5px),radial-gradient(circle at 46% 94%,#B21236 5px,transparent 6px),radial-gradient(circle at 68% 74%,#FEB914 6px,transparent 7px),radial-gradient(circle at 90% 92%,#F6D470 5px,transparent 6px)}
+html.fx .res .pop{animation:ff-pop .28s var(--e-spring) .28s}
+html.fx .res .strip i.n::after{animation:pr-x .45s var(--e-inOut)}
+html.fx .pr-why::before{transform-origin:50% 0;animation:pr-y .45s var(--e-out)}html.fx .pr-why>*{animation:ff-rise .3s var(--e-out) backwards}

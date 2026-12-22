@@ -48,6 +48,10 @@ DECKS = [DECK(1, "Operating Systems Unit 3.pdf"), DECK(2, "Computer Networks not
 SESSION = {"recall": [{"deck": "d1", "id": f"c{i}", "q": q, "a": a, "topic": t} for i, (q, a, t) in enumerate([("State the four necessary conditions for deadlock.", "Mutual exclusion, hold and wait, no pre-emption, circular wait.", "Deadlocks"), ("What does a context switch save?", "The state of the running process, so that it can resume later.", "Process scheduling"), ("Define turnaround time.", "Completion time minus arrival time.", "Process scheduling")])],
     "mixed": [{"deck": "d1", "i": i, **mcq(q, t, 0)} for i, (q, t) in enumerate([("Which statement about round robin scheduling is correct?", "Process scheduling"), ("A system with three processes is in an unsafe state. What follows?", "Deadlocks"), ("Which allocation can cause external fragmentation?", "Memory management")])],
     "dueCount": 9, "returning": 2, "minutes": 14}
+# A practice session waiting on its first question, and the steps to its result: the second option, "Fairly sure", Check.
+PRACTICE = "localStorage.setItem('ff.session',%s);" % json.dumps(json.dumps({"attempt": "a", "queue": [m | {"kind": "mixed"} for m in SESSION["mixed"]], "n": 0, "log": []}))
+def check_answer(p, option=1):
+    p.locator(".pr section .op").nth(option).click(); p.locator(".sure .op").nth(1).click(); p.locator(".sure .tk").click(); p.locator(".vb").wait_for()
 PROGRESS = [{"topic": t, "correct": c, "total": n, "confidentWrong": w, "last": iso(T), "weeks": [{"correct": c if k == 0 else (c // 2 if k < 4 else 0), "total": n if k == 0 else (n // 2 if k < 4 else 0)} for k in range(8)]} for t, c, n, w in [("Deadlocks", 4, 12, 3), ("Memory management", 7, 10, 1), ("Process scheduling", 9, 12, 0), ("Networking layers", 5, 6, 0)]]
 CAL = [{"level": 1, "n": 6, "right": 2}, {"level": 2, "n": 9, "right": 6}, {"level": 3, "n": 11, "right": 8}]
 
@@ -120,11 +124,11 @@ def main(mode):
         p.get_by_role("button", name="Certain").first.click(); p.get_by_role("button", name="Again").first.click(); p.wait_for_timeout(400)
         shot(p, "17-session-mixed-ask")
         p.locator(".op").nth(1).click(); shot(p, "18-session-mixed-certainty")
-        p.get_by_role("button", name="Certain").first.click(); shot(p, "19-session-feedback-wrong")
+        p.get_by_role("button", name="Certain").first.click(); p.get_by_role("button", name="Check answer").click(); shot(p, "19-session-feedback-wrong")
         p.get_by_role("button", name="Misread the question").first.click(); shot(p, "20-session-errortype")
-        p.get_by_role("button", name="Save and continue").first.click() if p.get_by_role("button", name="Save and continue").count() else p.locator("button.tk").last.click()
+        p.locator("button.tk").last.click()
         for _ in range(2):
-            p.wait_for_timeout(300); p.locator(".op").nth(0).click(); p.get_by_role("button", name="Fairly sure").first.click(); p.wait_for_timeout(200); p.locator("button.tk").last.click()
+            p.wait_for_timeout(300); check_answer(p, 0); p.locator("button.tk").last.click()
         p.wait_for_timeout(600); shot(p, "21-session-complete")
         # test
         go(p, "#app/test"); p.wait_for_timeout(500); shot(p, "22-test-ask")

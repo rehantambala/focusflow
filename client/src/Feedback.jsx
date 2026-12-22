@@ -4,10 +4,10 @@ import { answerText, judge, kindOf, ERROR_TYPES, letter, verdictFlag } from "./s
 import Md from "./Md.jsx"; import Source from "./Source.jsx";
 import { api } from "./api.js";
 
-// Shown after a locked-in answer, in practice and in the mock test. It states the verdict with the certainty, gives the answer and the reason,
+// Shown after a locked-in answer in the mock test (practice has its own screens, Practice.jsx). It states the verdict with the certainty, gives the answer and the reason,
 // and offers three things the learner may use or skip: an error type, a comparison of two methods, and one sentence about what they assumed.
 // A question that is wrong or unclear can be reported. Two reports leave it out of new tests.
-function ReportQuestion({ item }) {
+export function ReportQuestion({ item }) {
   const [open, setOpen] = useState(false), [reason, setReason] = useState(""), [said, setSaid] = useState("");
   async function send(e) { e.preventDefault(); if (!reason.trim()) return;
     try { const out = await api("/report", { method: "POST", json: { deck: item.deck, i: item.i, reason } });

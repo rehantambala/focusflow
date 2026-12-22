@@ -42,6 +42,10 @@ Older work also uses `tap` (120 ms), `max` (700 ms, the day and evening wipe and
 4. **Flashcards.** The card turns over in 280 ms. A light follows the pointer. A finger or a pen can swipe it, right for Good and left for Again; past 45% of its width it resists. A mouse cannot drag it, so that text can be selected.
 5. **Stamp.** "Session complete" comes down, presses 2 px and settles, in 280 ms.
 
+## Practice questions
+
+CSS only, under `html.fx`. A choice is wiped in amber (0.22 s), and step 2 wakes when an answer is chosen. The Check ticket is printed when both steps are done. On the result the verdict slides in (0.28 s) and its mark is stamped, the score pops once, the progress segment fills (0.45 s) and the explanation rises (0.3 s). A right answer also drops punched paper from the ticket (0.48 s). These exact times were set by the owner for this screen, except the last.
+
 ## Measurements (2026-12-16)
 
 From `tests/browser/motion.py`: one run on the owner's computer, against a local build with no network delay, so LCP on a real connection is UNVERIFIED. INP was not measured. Chromium was slowed four times; WebKit cannot be slowed and ran at full speed. The hero row includes loading the page.

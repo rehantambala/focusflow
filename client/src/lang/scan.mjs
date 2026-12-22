@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module"; import { STEPS } from "../story.js";
 const require = createRequire(import.meta.url), espree = require("espree"), estraverse = require("estraverse");
-export const SCREENS = ["Landing.jsx", "Story.jsx", "Shell.jsx", "Test.jsx", "Heatmap.jsx", "PlanSetup.jsx", "parts.jsx", "session.js", "Session.jsx", "Feedback.jsx", "Source.jsx",
+export const SCREENS = ["Landing.jsx", "Story.jsx", "Shell.jsx", "Test.jsx", "Heatmap.jsx", "PlanSetup.jsx", "parts.jsx", "session.js", "Session.jsx", "Practice.jsx", "Feedback.jsx", "Source.jsx",
   "Quote.jsx", "Guard.jsx", "Privacy.jsx", "App.jsx", "ui.jsx", "ui/DatePicker.jsx", "ui/ThemeToggle.jsx", "planform.js", "heat.js", "testdraft.js", "dates.js", "api.js", "i18n.js"];
 const ATTRS = new Set(["aria-label", "placeholder", "title", "alt", "label", "aria-description", "aria-roledescription"]);
 const SKIP_CALLS = new Set(["t", "require", "api", "fetch", "matchMedia", "querySelector", "querySelectorAll", "getElementById", "emit", "on", "off",

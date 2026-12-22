@@ -32,10 +32,9 @@ def session(p):
     p.goto(BASE + "#app/session?new=1&minutes=25&mode=both"); p.wait_for_timeout(500)
     p.get_by_role("button", name="Fairly sure").first.click(); p.get_by_role("button", name="Good").first.click(); p.get_by_role("button", name="Guessing").first.click(); p.get_by_role("button", name="Again").first.click()
     p.get_by_role("button", name="Certain").first.click(); p.get_by_role("button", name="Again").first.click(); p.wait_for_timeout(400)
-    p.locator(".op").nth(1).click(); p.get_by_role("button", name="Certain").first.click()
-    p.get_by_role("button", name="Save and continue").first.click() if p.get_by_role("button", name="Save and continue").count() else p.locator("button.tk").last.click()
+    p.locator(".op").nth(1).click(); p.get_by_role("button", name="Certain").first.click(); p.get_by_role("button", name="Check answer").click(); p.locator("button.tk").last.click()
     for _ in range(2):
-        p.wait_for_timeout(300); p.locator(".op").nth(0).click(); p.get_by_role("button", name="Fairly sure").first.click(); p.wait_for_timeout(200); p.locator("button.tk").last.click()
+        p.wait_for_timeout(300); rs.check_answer(p, 0); p.locator("button.tk").last.click()
     p.wait_for_timeout(800)
 
 def mock_test(p):
