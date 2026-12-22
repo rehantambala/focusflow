@@ -2,7 +2,7 @@ import dotenv from "dotenv"; import { fileURLToPath } from "url"; dotenv.config(
 import express from "express"; import "express-async-errors"; import http from "http"; import cors from "cors"; import multer from "multer";
 import { Server } from "socket.io"; import mongoose from "mongoose"; import jwt from "jsonwebtoken"; import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript } from "youtube-transcript";
-import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./fsrs.js"; import { ruleFor, scoreTest } from "./exams.js"; import { answersToDrop } from "./answers.js"; import { confidenceSummary, isLevel } from "./confidence.js";
+import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./fsrs.js"; import { ruleFor, scoreTest } from "./exams.js"; import { answersToDrop } from "./answers.js"; import { roomCodes } from "./roomcodes.js"; import { confidenceSummary, isLevel } from "./confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./security.js";
 import { MongoStore } from "./ratestore.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./evidence.js"; import { interleaveTopics } from "./order.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
@@ -986,16 +986,18 @@ app.post("/api/test/submit", modelByIp, guard, planLimit, async (q, r) => { cons
 // and is given a ticket that the socket redeems within a minute. A ticket is a different kind of token from a sign-in: it has an audience, is tied to one user and one room,
 // and the sign-in check refuses it, as the ticket check refuses a sign-in. A wrong code, an unknown room and a full room all give the same answer. The code is never logged.
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", CODE_LENGTH = 10, ROOM_AUD = "focusflow-room", ROOM_TTL = 86400e3, NO_ROOM = "That room code was not recognised.";
-const known = new Map(); // code -> { name, at }; kept for a day so a room can be joined before anyone has connected
+const known = roomCodes({ max: 2000, ttl: ROOM_TTL, occupied: code => rooms.has(code) }); // kept for an hour at least, so a room can be joined before anyone has connected
+known.start(5 * 60e3);
 const ticketFor = (uid, room) => jwt.sign({ uid: String(uid), room }, SECRET, { algorithm: "HS256", audience: ROOM_AUD, expiresIn: 60 });
 const redeem = (s, raw) => { try { const p = jwt.verify(String(raw), SECRET, { algorithms: ["HS256"], audience: ROOM_AUD }); return p.uid === s.uid && known.has(p.room) ? p.room : null; } catch { return null; } };
 const makeRoom = () => { for (;;) { const code = Array.from({ length: CODE_LENGTH }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join(""); if (!known.has(code)) return code; } };
 const roomCreateLimit = limiter(60 * 60e3, 10, "Many rooms were created in the last hour. Try again later.", byUser);
 const roomJoinLimit = [limiter(15 * 60e3, 20, WAIT, byUser), limiter(15 * 60e3, 200, WAIT, byIp)];
-app.post("/api/rooms", ...guard, roomCreateLimit, (q, r) => {
-  for (const [c, k] of known) if (Date.now() - k.at > ROOM_TTL) known.delete(c);
-  if (known.size >= MAX_ROOMS) return r.status(503).json({ error: "No more rooms can be made just now. Try again later." });
-  const code = makeRoom(), name = plain(q.body?.name, 40); known.set(code, { name, at: Date.now() }); r.json({ code, name, ticket: ticketFor(q.uid, code) }); });
+const roomCreateByIp = limiter(60 * 60e3, 100, "Many rooms were created in the last hour. Try again later.", byIp); // higher than one person's, for a shared connection
+app.post("/api/rooms", ...guard, roomCreateLimit, roomCreateByIp, (q, r) => {
+  const code = makeRoom(), name = plain(q.body?.name, 40);
+  if (!known.add(code, name)) return r.status(503).json({ error: "No more rooms can be made just now. Try again later." });
+  r.json({ code, name, ticket: ticketFor(q.uid, code) }); });
 app.post("/api/rooms/join", ...guard, ...roomJoinLimit, (q, r) => {
   const code = typeof q.body?.code === "string" ? q.body.code.trim().toUpperCase() : "", k = ROOM_NAME.test(code) ? known.get(code) : null;
   if (!k || (rooms.get(code)?.size || 0) >= MAX_MEMBERS) return r.status(404).json({ error: NO_ROOM }); r.json({ name: k.name, ticket: ticketFor(q.uid, code) }); });

@@ -151,3 +151,11 @@ test("a ticket is for one user and one minute, and is not a sign-in; a sign-in i
   assert.equal((await call("GET", "/api/decks", { token: ticket })).status, 401, "a ticket does not sign in an API call");
   await assert.rejects(open(ticket), /auth/, "a ticket does not open a connection");
 });
+
+// Last, because it uses up this address's allowance for the hour.
+test("making rooms is rate-limited per address, whatever the account", async () => {
+  let made = 0, last;
+  while (made <= 100) { const t = sign(makeUser()); for (let i = 0; i < 10; i++) { last = await call("POST", "/api/rooms", { json: {}, token: t }); if (last.status !== 200) break; made++; } if (last.status !== 200) break; }
+  assert.equal(last.status, 429); assert.ok(made > 50 && made <= 100, `${made} rooms were made`);
+  assert.equal((await call("POST", "/api/rooms", { json: {}, token: sign(makeUser()) })).status, 429, "a fresh account on the same address");
+});
