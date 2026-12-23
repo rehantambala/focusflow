@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api, session } from "../api.js";
 import { refileAll, subscribe } from "../refile.js";
 import { said, t, tn } from "../i18n.js";
@@ -38,12 +38,19 @@ const lost = mock => (<section className="pg-b" key="lost"><h2 className="lab ac
   <dl className="pg-lost rule"><div><dt>{t("Wrong answers")}</dt><dd className="N pg-big">{mock.wrong}</dd></div><div><dt>{t("Not attempted")}</dt><dd className="N pg-big">{mock.unattempted}</dd></div></dl>
   <p className="small">{t("Counted in your latest mock test.")}</p></section>);
 
-const chapters = list => (<section className="pg-a" key="chapters"><h2 className="lab acc">{t("Weakest first")}</h2>
-  <ol className="pg-list rule">{list.map((c, i) => (<li key={c.id}><div className="pg-line"><span className="pg-what"><b className="pg-name">{c.title}</b>{i < 3 && <span className="fl">{t("Revise first")}</span>}</span><span className="N pg-pc">{percent(c.accuracy)}</span></div>
-    <GrowBar v={share(c.accuracy, 1)} label={c.title} />
-    <span className="small">{t("{correct} of {answers} correct", { correct: c.correct, answers: answers(c.attempts) })}{c.confidentErrors ? `; ${tn(c.confidentErrors, "{n} confident error", "{n} confident errors")}` : ""}</span></li>))}</ol>
-  <StubButton href="#app/practice">{t("Practise the weakest chapters")}</StubButton>
-  <p className="tiny">{t("A topic is secure only after correct, independent answers on a later day.")}</p></section>);
+// The chapters shown before the learner asks for the rest.
+const WEAKEST_SHOWN = 8;
+// Rows shown on request rise in turn, by the rule in style.css; the rows already there do not move. `style` carries the screen's entrance.
+export function Weakest({ list, style }) {
+  const [open, setOpen] = useState(false), id = useId(), shown = open ? list : list.slice(0, WEAKEST_SHOWN);
+  return (<section className="pg-a" style={style}><h2 className="lab acc">{t("Weakest first")}</h2>
+    <ol className="pg-list rule" id={id}>{shown.map((c, i) => (<li key={c.id} className={i < WEAKEST_SHOWN ? undefined : "pg-new"} style={i < WEAKEST_SHOWN ? undefined : { "--n": i - WEAKEST_SHOWN }}><div className="pg-line"><span className="pg-what"><b className="pg-name">{c.title}</b>{i < 3 && <span className="fl">{t("Revise first")}</span>}</span><span className="N pg-pc">{percent(c.accuracy)}</span></div>
+      <GrowBar v={share(c.accuracy, 1)} label={c.title} />
+      <span className="small">{t("{correct} of {answers} correct", { correct: c.correct, answers: answers(c.attempts) })}{c.confidentErrors ? `; ${tn(c.confidentErrors, "{n} confident error", "{n} confident errors")}` : ""}</span></li>))}</ol>
+    {list.length > WEAKEST_SHOWN && <button type="button" className="lk" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{t(open ? "Show fewer" : "Show all {n} chapters", { n: list.length })}</button>}
+    <StubButton href="#app/practice">{t("Practise the weakest chapters")}</StubButton>
+    <p className="tiny">{t("A topic is secure only after correct, independent answers on a later day.")}</p></section>);
+}
 
 const certainty = (cal, conf) => { const top = cal[2], sure = top && top.n >= 5 ? Math.round(share(top.right, top.n)) : null, names = [t("Guessing"), t("Fairly sure"), t("Certain")];
   return (<section className="pg-b" key="sure"><h2 className="lab acc">{t("How sure you were, and how right")}</h2>
@@ -67,7 +74,7 @@ export function View({ data: [rows, cal, conf, analysis, mistakes, summary], ret
     {paper && <p className="pg-wide pg-next" key="n1">{t("Your latest mock test, in marks")}</p>}
     <p className="pg-wide pg-next" key="n2">{t("Your chapters, the weakest first")}</p><p className="pg-wide pg-next" key="n3">{t("How sure you were, and how right")}</p>
     <div className="pg-wide" key="go"><StubButton href="#app/practice">{t("Go to Practice")}</StubButton></div>{map}</Stagger>);
-  return (<Stagger className="pg" data-exam={exam?.key}>{top}{paper && hero(exam, mock)}{paper && mock && lost(mock)}{exam?.sections.length > 0 && strip(exam, analysis)}{weak.length > 0 && chapters(weak)}{certainty(cal || [], conf)}{map}</Stagger>);
+  return (<Stagger className="pg" data-exam={exam?.key}>{top}{paper && hero(exam, mock)}{paper && mock && lost(mock)}{exam?.sections.length > 0 && strip(exam, analysis)}{weak.length > 0 && <Weakest key="chapters" list={weak} />}{certainty(cal || [], conf)}{map}</Stagger>);
 }
 
 function Progress() {

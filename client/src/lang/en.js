@@ -878,4 +878,6 @@ export default {
 "General Aptitude": "General Aptitude",
 "Engineering Mathematics": "Engineering Mathematics",
 "Computer Science": "Computer Science",
+"Show all {n} chapters": "Show all {n} chapters",
+"Show fewer": "Show fewer",
 };

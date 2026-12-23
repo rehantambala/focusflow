@@ -8,7 +8,7 @@ globalThis.history ||= {}; globalThis.location ||= { hash: "" }; globalThis.loca
 globalThis.matchMedia = q => ({ matches: /reduced-motion/.test(q) && reduced }); globalThis.document = { documentElement: { dataset: {}, classList: { toggle() {} } } };
 const vite = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true }, appType: "custom", logLevel: "error" });
 after(() => vite.close());
-const { View } = await vite.ssrLoadModule("/src/screens/Progress.jsx"), src = fs.readFileSync(new URL("./screens/Progress.jsx", import.meta.url), "utf8");
+const { View, Weakest } = await vite.ssrLoadModule("/src/screens/Progress.jsx"), src = fs.readFileSync(new URL("./screens/Progress.jsx", import.meta.url), "utf8");
 const syllabus = id => JSON.parse(fs.readFileSync(new URL(`../../server/syllabus/${id}.2027.json`, import.meta.url), "utf8"));
 const text = html => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
 
@@ -58,6 +58,29 @@ test("chapters are weakest first and three of them say Revise first", () => {
   for (const name of Object.keys(EXAMS)) { const list = show(name).match(/<ol.*?<\/ol>/s)[0], pcs = [...list.matchAll(/pg-pc">(\d+)%/g)].map(m => +m[1]); assert.deepEqual(pcs, [...pcs].sort((a, b) => a - b)); assert.ok(pcs.length > 3);
     assert.deepEqual([...list.matchAll(/<li.*?<\/li>/gs)].map(m => /Revise first/.test(m[0])), pcs.map((_, i) => i < 3)); }
   assert.deepEqual(weakestFirst({ units: [{ id: 1, attempts: 2, accuracy: .5 }, { id: 2, attempts: 0, accuracy: null }], other: [{ id: 3, attempts: 4, accuracy: .5 }] }).map(c => c.id), [3, 1]);
+});
+// The list with its button pressed `clicks` times. A state change made while rendering is applied before the markup is returned.
+const pressed = (n, clicks = 0) => { const list = Array.from({ length: n }, (_, i) => ({ id: "c" + i, title: "Chapter " + i, attempts: 20, correct: i, confidentErrors: 0, accuracy: i / 20 })); let left = clicks;
+  const Press = () => { const el = Weakest({ list }); if (left) { left--; el.props.children.find(c => c?.type === "button").props.onClick(); } return el; };
+  store.set("ff.user", JSON.stringify({ language: "English" })); const html = renderToStaticMarkup(h(Press));
+  return { html, rows: (html.match(/<li/g) || []).length, button: html.match(/<button[^>]*>[^<]*<\/button>/)?.[0] }; };
+test("twelve chapters show eight, and the button shows the rest and hides them again", () => {
+  const closed = pressed(12), open = pressed(12, 1), again = pressed(12, 2), id = closed.html.match(/<ol[^>]* id="([^"]+)"/)[1];
+  assert.equal(closed.rows, 8); assert.match(closed.button, /type="button".*aria-expanded="false".*>Show all 12 chapters</); assert.ok(closed.button.includes(`aria-controls="${id}"`));
+  assert.equal(open.rows, 12); assert.match(open.button, /aria-expanded="true".*>Show fewer</); assert.equal(again.rows, 8); assert.match(again.button, />Show all 12 chapters</);
+  assert.equal((open.html.match(/Revise first/g) || []).length, 3);
+});
+test("eight chapters or fewer have no button", () => {
+  for (const n of [5, 8]) { assert.equal(pressed(n).rows, n); assert.equal(pressed(n).button, undefined); } assert.equal(pressed(9).rows, 8); assert.ok(pressed(9).button);
+});
+test("only the rows asked for move, ten steps at most, and not under reduced motion", () => {
+  assert.doesNotMatch(pressed(12).html, /pg-new/); assert.equal((pressed(24, 1).html.match(/class="pg-new"/g) || []).length, 16);
+  const css = fs.readFileSync(new URL("./style.css", import.meta.url), "utf8"), rules = css.split("\n").filter(l => l.includes(".pg-new"));
+  assert.equal(rules.length, 1); assert.match(rules[0], /^html\.fx .*ff-rise.*min\(var\(--n\),9\) \* 40ms/);
+});
+test("the Telugu name of General Aptitude, and the two new strings in all three languages", () => {
+  assert.equal(te["General Aptitude"], "జనరల్ ఆప్టిట్యూడ్");
+  for (const k of ["Show all {n} chapters", "Show fewer"]) { assert.ok(en[k] && hi[k] && te[k], k); assert.notEqual(hi[k], k); assert.notEqual(te[k], k); }
 });
 test("the empty state says what will appear and invents nothing", () => {
   for (const name of Object.keys(EXAMS)) { const html = show(name, { mock: null, rows: [] }), words = text(html); assert.match(words, /No practice evidence yet\..*Your chapters, the weakest first.*How sure you were, and how right.*Go to Practice/); assert.match(html, /ff-rise/);

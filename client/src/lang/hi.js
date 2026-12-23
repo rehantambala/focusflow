@@ -878,4 +878,6 @@ export default {
 "General Aptitude": "सामान्य अभिक्षमता",
 "Engineering Mathematics": "इंजीनियरी गणित",
 "Computer Science": "कंप्यूटर विज्ञान",
+"Show all {n} chapters": "सभी {n} अध्याय दिखाएँ",
+"Show fewer": "कम दिखाएँ",
 };

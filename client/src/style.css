@@ -782,5 +782,6 @@ html:not([data-theme="evening"]) .pg[data-exam="JEE_MAIN"] .sess{background:#FBF
 html:not([data-theme="evening"]) .pg[data-exam="JEE_MAIN"] .sess-why{border-color:#7C1820}
 html:not([data-theme="evening"]) .pg[data-exam="GATE"] .sess{background:#0F3A3C;--accent:#FEB914}
 html.fx .page[data-route="progress"] .pg .h1,html.fx .page[data-route="progress"] .pg .heat .cell{animation:none} /* one entrance: the blocks rise in turn */
+html.fx .pg-list li.pg-new{animation:ff-rise var(--d-base) var(--e-out) backwards;animation-delay:calc(min(var(--n),9) * 40ms)} /* rows asked for: 40 ms apart, at most ten steps */
 @media (max-width:860px){.pg{grid-template-columns:minmax(0,1fr);gap:30px}.pg-a,.pg-b{grid-column:1}
   .pg-strip{flex-direction:column;gap:16px}.pg-strip li{flex:none}.pg[data-exam="GATE"] .pg-strip .pg-name{min-height:0}.pg-strip .bar{width:calc(var(--r)*100%);height:24px}}

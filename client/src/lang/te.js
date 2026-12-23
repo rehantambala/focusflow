@@ -875,7 +875,9 @@ export default {
 "Physics": "భౌతిక శాస్త్రం",
 "Chemistry": "రసాయన శాస్త్రం",
 "Biology": "జీవ శాస్త్రం",
-"General Aptitude": "సాధారణ అభిరుచి",
+"General Aptitude": "జనరల్ ఆప్టిట్యూడ్",
 "Engineering Mathematics": "ఇంజనీరింగ్ గణితం",
 "Computer Science": "కంప్యూటర్ సైన్స్",
+"Show all {n} chapters": "మొత్తం {n} అధ్యాయాలను చూపండి",
+"Show fewer": "తక్కువ చూపండి",
 };
