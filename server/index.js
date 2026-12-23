@@ -2,7 +2,7 @@ import dotenv from "dotenv"; import { fileURLToPath } from "url"; dotenv.config(
 import express from "express"; import "express-async-errors"; import http from "http"; import cors from "cors"; import multer from "multer";
 import { Server } from "socket.io"; import mongoose from "mongoose"; import jwt from "jsonwebtoken"; import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript } from "youtube-transcript";
-import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./fsrs.js"; import { ruleFor, scoreTest } from "./exams.js"; import { answersToDrop } from "./answers.js"; import { roomCodes } from "./roomcodes.js"; import { confidenceSummary, isLevel } from "./confidence.js";
+import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./fsrs.js"; import { PROFILES, RULES, ruleFor, ruleIdFor, scoreTest } from "./exams.js"; import { answersToDrop } from "./answers.js"; import { roomCodes } from "./roomcodes.js"; import { confidenceSummary, isLevel } from "./confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./security.js";
 import { MongoStore } from "./ratestore.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./evidence.js"; import { interleaveTopics } from "./order.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
@@ -963,6 +963,15 @@ app.get("/api/progress", guard, async (q, r) => { const rows = await Result.find
     o.correct += x.correct; o.total += x.total; o.confidentWrong += x.confidentWrong || 0; if (!o.last || x.at > o.last) o.last = x.at;
     const w = Math.floor((now - +x.at) / (7 * 864e5)); if (w >= 0 && w < 8) { o.weeks[w].correct += x.correct; o.weeks[w].total += x.total; } }); // weeks[0] is the last seven days
   r.json(Object.values(by).sort((a, b) => a.topic.localeCompare(b.topic))); });
+
+// The saved exam as its profile gives it, and the marks of the learner's latest mock test. An exam with no profile has no totals and no sections.
+// A profile may list a subject once for each question type; here each subject appears once, with its marks added up (null where the profile does not give them).
+const examSummary = exam => { const key = ruleIdFor(exam), p = Object.hasOwn(PROFILES, key) ? PROFILES[key] : null, by = new Map();
+  for (const x of p?.sections || []) { const own = x.marks ?? (x.count != null && x.correct != null ? x.count * x.correct : null), sum = by.has(x.subject) ? by.get(x.subject) : 0; by.set(x.subject, own == null || sum == null ? null : sum + own); }
+  return { key, name: p ? RULES[key].label : exam || "", totalMarks: p?.totalMarks ?? null, durationMinutes: p?.durationMin ?? null, sections: [...by].map(([name, marks]) => ({ name, marks })) }; };
+app.get("/api/progress/exam", guard, async (q, r) => {
+  const [me, last] = await Promise.all([User.findById(q.uid).select("exam").lean(), Score.findOne({ user: q.uid }).sort({ at: -1 }).select("at net maxMarks correct wrong unattempted").lean()]);
+  r.json({ exam: examSummary(me?.exam), latestMock: last ? { takenAt: new Date(last.at).toISOString(), netMarks: Math.round(last.net * 1e4) / 1e4, maxMarks: last.maxMarks, correct: last.correct, wrong: last.wrong, unattempted: last.unattempted } : null }); });
 
 // How sure the learner said they were, over the last seven days, from stored attempts only.
 app.get("/api/confidence", guard, async (q, r) => r.json(confidenceSummary(await Attempt.find({ user: q.uid, at: mongoose.trusted({ $gt: new Date(Date.now() - 7 * 864e5) }) }).select("certainty right at").lean())));
