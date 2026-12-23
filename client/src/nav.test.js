@@ -58,3 +58,13 @@ test("the page movement in the style sheet uses tokens, 16 px at most, and only 
   for (const [, sel] of block.replace(/@keyframes [\w-]+\{(?:[^{}]*\{[^{}]*\})*\}/g, "").matchAll(/([^{}]+)\{/g)) for (const one of sel.trim().split(/,(?=html)/)) assert.match(one, /^(html\.fx[:[]|html\[data-nav(=still)?\]::view-transition-group\(root\)|\.page:focus)/, one);
   for (const [el, name] of [[".top", "ff-top"], [".dock", "ff-dock"], ["dialog.sheet", "ff-sheet"]]) assert.ok(block.includes(` ${el}{view-transition-name:${name}}`), el);
 });
+test("only a swap between main pages arrives without the page's entrance", () => {
+  delete document.startViewTransition; const go = (a, b) => { hist.state = null; let during; pageChanged(a, b, () => { during = rootEl.dataset.settled; }); assert.equal(during, rootEl.dataset.settled, "it is set before the page is drawn"); return rootEl.dataset.settled; };
+  assert.equal(go("today", "plan"), "1"); assert.equal(go("plan", "progress"), "1"); assert.equal(go("progress", "length"), undefined); assert.equal(go("length", "test"), undefined); assert.equal(go("test", "today"), undefined);
+  go("today", "plan"); transition(() => {}, "swap"); assert.equal(rootEl.dataset.settled, undefined, "signing in and out keep the entrance");
+});
+test("the style sheet holds the entrances back on a settled page, and only those", () => {
+  const css = fs.readFileSync(new URL("./style.css", import.meta.url), "utf8"), lines = css.split("\n").filter(l => l.includes("data-settled]"));
+  for (const name of ["ff-wipe var(--d-slow)", "ff-rise var(--d-slow)", "ff-day var(--d-slow)", "ff-rise var(--d-base)"]) assert.ok(lines.some(l => l.startsWith("html.fx:where(:not([data-settled])) ") && l.includes(`animation:${name}`)), name);
+  assert.ok(lines.some(l => l.startsWith('html[data-settled] .page [style*="ff-rise"]{animation:none!important}'))); assert.equal(lines.length, 5);
+});

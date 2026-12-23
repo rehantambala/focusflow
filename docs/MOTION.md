@@ -18,7 +18,7 @@ The look of this motion is **unjudged**: it has been measured and checked for fa
 
 Older work also uses `tap` (120 ms), `max` (700 ms, the day and evening wipe and the rings) and the easing `nav`, which nothing uses since the page movement was calmed. New work does not add to them.
 
-Movement between pages uses `fast` for the page that leaves, `base` for the page that arrives and the easing `out`: a fade, with 16 px of travel only where the depth changes. The header and the tab bar keep still. `docs/OPERATIONS.md` has the rules.
+Movement between pages uses `fast` for the page that leaves, `base` for the page that arrives and the easing `out`: a fade, with 16 px of travel only where the depth changes; a move between two main pages also leaves out the page's own entrance (`ff-wipe`, `ff-rise`, `ff-day`), which stays for forward, back, the first load and signing in. The header and the tab bar keep still. `docs/OPERATIONS.md` has the rules.
 
 ## How much motion a visit gets: `motionTier()`
 

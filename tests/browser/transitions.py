@@ -27,6 +27,17 @@ AT = """t => { window.__vt.forEach(a => { a.currentTime = t; }); const cs = n =>
   return { ox: x(vt + '-old(root)'), nx: x(vt + '-new(root)'), oo: o(vt + '-old(root)'), no: o(vt + '-new(root)'), top: cs(vt + '-group(ff-top)').transform, dock: cs(vt + '-group(ff-dock)').transform,
     behind: cs(vt).backgroundColor, ground: getComputedStyle(document.querySelector('.app,.land')).backgroundColor, over: document.documentElement.scrollWidth - innerWidth }; }"""
 DIR = "document.documentElement.dataset.nav"
+# Names of the animations that start in the page, kept from the first moment of the document.
+WATCH = "window.__started = []; document.addEventListener('animationstart', e => { if (e.target.closest?.('.page,.land')) window.__started.push(e.animationName); }, true);"
+ENTRANCES = {"ff-wipe", "ff-rise", "ff-day"}
+# Goes to a page and follows its title and content, frame by frame, for 1.2 s: any transform or clip, and any change of place once drawn.
+FOLLOW = """async h => { window.__started = []; const at = new Map(), moved = new Set(); let frames = 0; const ready = document.querySelector('main').firstElementChild; location.hash = h;
+  while (document.querySelector('main').firstElementChild === ready) await new Promise(r => requestAnimationFrame(r));
+  for (const t0 = performance.now(); performance.now() - t0 < 1200; frames++) {
+    for (const e of document.querySelectorAll('main .h1, main section > *, main aside > *, main .pg > *, main .stack > *, main .ops > *, main .kp li, main .wk-day')) { const s = getComputedStyle(e), r = e.getBoundingClientRect(), k = r.left + scrollX + ',' + (e.matches('.h1') ? r.top + scrollY : 0), n = e.tagName + '.' + e.className;
+      if (e.matches('.note,.stamp')) continue; if (s.transform !== 'none') moved.add(n + ' transform ' + s.transform); if (s.clipPath !== 'none' && e.matches('.h1')) moved.add(n + ' clip'); if (at.has(e) && at.get(e) !== k) moved.add(n + ' moved ' + at.get(e) + ' to ' + k); at.set(e, k); }
+    await new Promise(r => requestAnimationFrame(r)); }
+  return { frames, seen: at.size, title: [...at.keys()].some(e => e.matches('.h1')), moved: [...moved].slice(0, 4), started: [...new Set(window.__started)] }; }"""
 FAST, BASE_MS = 180, 280  # --d-fast and --d-base
 
 def main(mode):
@@ -41,7 +52,7 @@ def main(mode):
         def page(reduced=False):
             c = b.new_context(viewport={"width": W, "height": H}, is_mobile=(mode == "phone" and ENGINE != "firefox"), has_touch=(mode == "phone"), timezone_id="Asia/Kolkata", reduced_motion="reduce" if reduced else "no-preference")
             c.add_init_script(f"if(!localStorage.getItem('ff.user')){{localStorage.setItem('ff.user',{json.dumps(json.dumps(user()))});localStorage.setItem('ff.evening','off');}}")
-            c.route("**/api/**", fixtures); c.route("**/socket.io/**", lambda r: r.abort()); c.route("https://accounts.google.com/**", lambda r: r.abort())
+            c.add_init_script(WATCH); c.route("**/api/**", fixtures); c.route("**/socket.io/**", lambda r: r.abort()); c.route("https://accounts.google.com/**", lambda r: r.abort())
             p = c.new_page(); errs = []; p.on("pageerror", lambda e: errs.append(str(e))); p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "socket.io" not in m.text and errs.append(m.text[:200]))
             return c, p, errs
         link = lambda p, name: (p.locator(".dock a" if mode == "phone" else "header.top nav a").filter(has_text=name).first)
@@ -90,6 +101,14 @@ def main(mode):
         check(own if seen[0] != "none" else True, f"a menu sheet that is still closing has its own picture, so the header is not drawn over it (display {seen[0]}, own picture {own})"); finish(p, 500)
         p.evaluate("location.hash = '#app/today'"); p.evaluate(FIND); finish(p)
 
+        # after a swap the title and the content stand still; bars still grow. Into and out of something, the page makes its own entrance.
+        for name in ("plan", "progress", "materials", "learn", "practice", "rooms", "settings", "help", "today"):
+            r = p.evaluate(FOLLOW, f"#app/{name}")
+            check(r["title"] and r["seen"] > 2 and r["frames"] > 5 and not r["moved"] and not ENTRANCES & set(r["started"]), f"swap to {name}: the title and content have no transform and do not move ({r['seen']} parts, {r['frames']} frames) {r['moved']} {r['started']}")
+            if name == "progress": check("pr-x" in r["started"], "swap to progress: the bars still grow")
+        for what, h in (("forward to the length choice", "length"), ("back to Today", "today")):
+            r = p.evaluate(FOLLOW, f"#app/{h}"); check({"ff-wipe", "ff-rise"} <= set(r["started"]), f"{what}: the page's entrance is kept {r['started']}")
+
         # the whole movement takes well under a second, unpaused
         t = p.evaluate("""async () => { const t0 = performance.now(); location.hash = '#app/plan'; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); await new Promise(r => { const f = () => document.documentElement.dataset.nav ? requestAnimationFrame(f) : r(); requestAnimationFrame(f); }); return performance.now() - t0; }""")
         check(t < 600, f"an unpaused movement finishes in {t:.0f} ms")
@@ -111,13 +130,15 @@ def main(mode):
         check(p.evaluate("window.__vt.every(a => a.effect.getTiming().duration === 180)"), "with reduced motion the fade lasts 180 ms")
         p.evaluate("window.__vt.forEach(a => a.finish())"); p.wait_for_timeout(300); c.close()
 
-        # signing out, then signing in: a swap each time
-        c, p, errs = page(); p.goto(BASE + "#app/today"); p.wait_for_timeout(900)
+        # the first load keeps the entrance; then signing out and signing in: a swap each time, and the entrance is kept there too
+        c, p, errs = page(); p.goto(BASE + "#app/today"); p.wait_for_timeout(1500)
+        first = p.evaluate("window.__started"); check({"ff-wipe", "ff-rise"} <= set(first), f"first load: the page's entrance is kept {sorted(set(first))}"); p.evaluate(FOLLOW, "#app/plan")
         p.get_by_role("button", name="Menu").first.click(); p.wait_for_timeout(400)
         movement(p, "Signing out", "swap", lambda: p.locator("dialog.sheet").get_by_role("button", name="Sign out").click()); finish(p, 400)
         check(p.locator(".land").count() == 1 and p.evaluate("location.hash") == "", "after signing out the start page shows and the address has no hash")
         p.locator("#em").fill("qa-nav@example.com"); p.locator("form.signin input[type=password]").fill("a long passphrase 1")
-        movement(p, "Signing in", "swap", lambda: p.locator("form.signin button[type=submit]").click()); finish(p, 400)
+        p.evaluate("window.__started = []"); movement(p, "Signing in", "swap", lambda: p.locator("form.signin button[type=submit]").click()); finish(p, 1300)
+        check("ff-wipe" in p.evaluate("window.__started"), f"signing in: the page's entrance is kept {sorted(set(p.evaluate('window.__started')))}")
         check(p.locator(".land").count() == 0 or p.locator("form.signin").count() == 0, "after signing in the start page has gone")
         check(not errs, f"no console errors on signing out and in {errs[:2]}"); c.close()
 

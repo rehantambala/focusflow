@@ -17,9 +17,10 @@ let latest = 0;
 // Each page has its own ground. The new one is put behind both pictures (--nav-ground), so that nothing pale shows through while they fade.
 function showGround(root) { const page = document.querySelector(".app,.land"); if (page) root.style.setProperty("--nav-ground", getComputedStyle(page).backgroundColor); }
 // Runs `update` (a state change) with the movement for `dir`: forward, back or swap. `update` is applied synchronously inside the transition,
-// so the new picture is the finished page. The result is the transition, or undefined where there is none.
-export function transition(update, dir = "swap") {
-  const root = document.documentElement, still = isStill(), apply = () => flushSync(update);
+// so the new picture is the finished page. `settled` marks the new page (html[data-settled] in style.css) as one that arrives without its own
+// entrance; the mark stays until the next change, because a page may still be loading its content. The result is the transition, or undefined where there is none.
+export function transition(update, dir = "swap", settled = false) {
+  const root = document.documentElement, still = isStill(), apply = () => { if (settled) root.dataset.settled = "1"; else delete root.dataset.settled; flushSync(update); };
   if (typeof document.startViewTransition !== "function" || document.visibilityState === "hidden") { apply(); if (!still) fadeIn(); return undefined; }
   const id = ++latest; root.dataset.nav = still ? "still" : dir;
   const t = document.startViewTransition(() => { apply(); showGround(root); }), clear = () => { if (latest === id) { delete root.dataset.nav; root.style.removeProperty("--nav-ground"); } };
@@ -52,5 +53,6 @@ export function pageChanged(from, to, apply) {
   if (traversal) cur = state; else { cur += 1; history.replaceState({ ...(history.state || {}), ff: cur }, ""); }
   const y = traversal ? seen.get(cur) ?? 0 : 0;
   if (from === to) { apply(); return; }
-  transition(() => { apply(); scrollTo_(y); document.getElementById("main")?.focus({ preventScroll: true }); }, direction(from, to));
+  const dir = direction(from, to);
+  transition(() => { apply(); scrollTo_(y); document.getElementById("main")?.focus({ preventScroll: true }); }, dir, dir === "swap" && level(to) === 0);
 }

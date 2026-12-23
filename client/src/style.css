@@ -347,11 +347,12 @@ html[data-motion="reduce"]{--d-tap:0ms;--d-fast:0ms;--d-base:0ms;--d-slow:0ms;--
 .tabs>a:is(:hover,:focus-visible,:active) .lb::after{clip-path:inset(0 0 0 0)}
 .tabs>a[aria-current="page"] .lb::after{display:none}
 
-/* ---------- (a) Entrances: the title is wiped in, then the content rises in turn. Not on study screens, and only while html.fx is set. ---------- */
+/* ---------- (a) Entrances: the title is wiped in, then the content rises in turn. Not on study screens, and only while html.fx is set.
+   A move between two main pages is a fade and nothing more: nav.js sets data-settled, and these rules, the days of the plan and the key points in Learn stand aside. ---------- */
 @keyframes ff-wipe{from{clip-path:inset(-8% 100% -8% -2%)}to{clip-path:inset(-8% -2% -8% -2%)}}
 @keyframes ff-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-html.fx .page:not([data-route="session"]):not([data-route="test"]) .h1{animation:ff-wipe var(--d-slow) var(--e-out) backwards}
-html.fx .page:not([data-route="session"]):not([data-route="test"]) :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:not(.h1){animation:ff-rise var(--d-slow) var(--e-out) backwards;animation-delay:calc(90ms + var(--i,0) * var(--step))}
+html.fx:where(:not([data-settled])) .page:not([data-route="session"]):not([data-route="test"]) .h1{animation:ff-wipe var(--d-slow) var(--e-out) backwards}
+html.fx:where(:not([data-settled])) .page:not([data-route="session"]):not([data-route="test"]) :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:not(.h1){animation:ff-rise var(--d-slow) var(--e-out) backwards;animation-delay:calc(90ms + var(--i,0) * var(--step))}
 .page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(2){--i:1}
 .page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(3){--i:2}
 .page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(4){--i:3}
@@ -359,6 +360,8 @@ html.fx .page:not([data-route="session"]):not([data-route="test"]) :is(.cols>sec
 .page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(6){--i:5}
 .page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(7){--i:6}
 .page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(n+8){--i:7}
+
+html[data-settled] .page [style*="ff-rise"]{animation:none!important} /* Stagger (shellkit.jsx) writes its entrance on the element */
 
 /* Reduced motion is static, with one short fade. Endless movements wait while the tab is hidden. */
 @keyframes ff-fade{from{opacity:0}to{opacity:1}}
@@ -438,13 +441,13 @@ p[role="status"] .stamp{margin-left:10px;vertical-align:middle;color:var(--accen
 .sec-b{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--d-base) var(--e-out),visibility 0s linear var(--d-base)}
 .sec[data-open="true"] .sec-b{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows var(--d-base) var(--e-out),visibility 0s}
 .sec-i{min-height:0;overflow:hidden}
-html.fx .sec[data-open="true"] .kp li{animation:ff-rise var(--d-base) var(--e-out) backwards;animation-delay:calc(var(--d-fast) / 2 + var(--i,0) * var(--step))}
+html.fx:where(:not([data-settled])) .sec[data-open="true"] .kp li{animation:ff-rise var(--d-base) var(--e-out) backwards;animation-delay:calc(var(--d-fast) / 2 + var(--i,0) * var(--step))}
 
 /* ---------- (i) Heatmap: the squares appear in a ripple that starts at the weakest topic. Plan: the days slide in; a day that changed shows its earlier length. ---------- */
 @keyframes ff-cell{from{opacity:0;transform:scale(.55)}to{opacity:1;transform:none}}
 @keyframes ff-day{from{opacity:0;transform:translateX(-22px)}to{opacity:1;transform:none}}
 html.fx .heat .cell{animation:ff-cell var(--d-base) var(--e-out) backwards;animation-delay:calc(min(var(--r,0),8) * var(--step) + 60ms)}
-html.fx .wk-day{animation:ff-day var(--d-slow) var(--e-out) backwards;animation-delay:calc(var(--k,0) * var(--step))}
+html.fx:where(:not([data-settled])) .wk-day{animation:ff-day var(--d-slow) var(--e-out) backwards;animation-delay:calc(var(--k,0) * var(--step))}
 .wk-day:nth-child(2){--k:1}.wk-day:nth-child(3){--k:2}.wk-day:nth-child(4){--k:3}.wk-day:nth-child(5){--k:4}.wk-day:nth-child(6){--k:5}.wk-day:nth-child(7){--k:6}
 .rebuilt{margin-top:8px;max-width:560px}
 .was{margin:12px 14px 0;font-family:var(--f-barlow);font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:1rem}
