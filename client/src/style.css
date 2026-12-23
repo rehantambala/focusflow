@@ -761,3 +761,26 @@ html.fx .pr-why>*{animation:ff-rise .3s var(--e-out) backwards}
 html.fx .sure[data-on] .op{animation:pr-wake var(--d-base) var(--e-out) backwards;animation-delay:calc(var(--i,0)*var(--step))} /* 1: step 2 is open */
 html.fx .sure .tk:not(.lock){animation:pr-wake var(--d-base) var(--e-out)} /* 2: Check is ready */
 html.fx .vb .stamped{animation-delay:.2s} /* 3: the mark says right or wrong */
+
+/* ---------- Progress (screens/Progress.jsx): the layout follows what the exam provides, and each exam has its own ground and card. ---------- */
+.pg{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:44px 56px;align-items:start}
+.pg>*{min-width:0}.pg-wide{grid-column:1/-1}.pg-a{grid-column:1}.pg-b{grid-column:2}
+.pg p{margin:0}.pg>section>*+*{margin-top:12px}.pg .sess{margin-top:0}
+.pg-exam{font-size:clamp(1.5rem,3vw,2.5rem);line-height:1.1;color:var(--accent);margin:14px 0 0}
+.pg .pg-rule{max-width:44rem;margin-top:10px}.pg .pg-sum{font-size:1.375rem;letter-spacing:.06em;margin-top:12px}
+.pg-big{font-size:3.5rem;line-height:1}.pg-name{font-size:1.0625rem;overflow-wrap:anywhere}
+.pg .bar i{background:var(--accent)}
+.pg-strip{display:flex;gap:6px;margin:0;padding:0;list-style:none}
+.pg-strip li{flex:var(--w) 1 0;min-width:0;display:flex;flex-direction:column;gap:6px}
+.pg-strip .bar{height:40px}.pg[data-exam="GATE"] .pg-strip .pg-name{display:flex;align-items:flex-end;min-height:3em}
+.pg-none{min-height:40px;display:flex;align-items:center;padding:4px 8px;border:2px dashed var(--line,var(--ink))}
+.pg-lost{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:0;padding-top:12px}.pg-lost dd{margin:4px 0 0}
+.pg-list{margin:0;padding:0;list-style:none}.pg-list li{display:grid;gap:6px;padding:12px 0;border-bottom:2px solid var(--line,var(--ink))}
+.pg-line{display:flex;align-items:center;justify-content:space-between;gap:12px}.pg-what{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-width:0}.pg-pc{font-size:1.75rem;line-height:1}
+.pg .pg-next{padding:14px 18px;border:2px dashed var(--line,var(--ink));font-size:1.125rem}
+html:not([data-theme="evening"]) .pg[data-exam="JEE_MAIN"] .sess{background:#FBFAF4;color:#7C1820;--ink:#7C1820;--accent:#B21236}
+html:not([data-theme="evening"]) .pg[data-exam="JEE_MAIN"] .sess-why{border-color:#7C1820}
+html:not([data-theme="evening"]) .pg[data-exam="GATE"] .sess{background:#0F3A3C;--accent:#FEB914}
+html.fx .page[data-route="progress"] .pg .h1,html.fx .page[data-route="progress"] .pg .heat .cell{animation:none} /* one entrance: the blocks rise in turn */
+@media (max-width:860px){.pg{grid-template-columns:minmax(0,1fr);gap:30px}.pg-a,.pg-b{grid-column:1}
+  .pg-strip{flex-direction:column;gap:16px}.pg-strip li{flex:none}.pg[data-exam="GATE"] .pg-strip .pg-name{min-height:0}.pg-strip .bar{width:calc(var(--r)*100%);height:24px}}

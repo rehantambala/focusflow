@@ -55,6 +55,14 @@ def check_answer(p, option=1):
 PROGRESS = [{"topic": t, "correct": c, "total": n, "confidentWrong": w, "last": iso(T), "weeks": [{"correct": c if k == 0 else (c // 2 if k < 4 else 0), "total": n if k == 0 else (n // 2 if k < 4 else 0)} for k in range(8)]} for t, c, n, w in [("Deadlocks", 4, 12, 3), ("Memory management", 7, 10, 1), ("Process scheduling", 9, 12, 0), ("Networking layers", 5, 6, 0)]]
 CAL = [{"level": 1, "n": 6, "right": 2}, {"level": 2, "n": 9, "right": 6}, {"level": 3, "n": 11, "right": 8}]
 
+# GET /progress/exam for each exam; EXAM in the environment chooses one (default GATE).
+paper = lambda key, name, total, sections, mock: {"exam": {"key": key, "name": name, "totalMarks": total, "durationMinutes": 180 if total else None, "sections": [{"name": n, "marks": m} for n, m in sections]},
+    "latestMock": mock and dict(zip(("netMarks", "maxMarks", "correct", "wrong", "unattempted"), mock), takenAt=iso(T) + "T06:00:00.000Z")}
+EXAM_SUMMARY = {"JEE": paper("JEE_MAIN", "JEE Main", 300, [("Mathematics", 100), ("Physics", 100), ("Chemistry", 100)], (21, 40, 6, 3, 1)),
+    "NEET": paper("NEET", "NEET", 720, [("Physics", 180), ("Chemistry", 180), ("Biology", 360)], None),
+    "GATE": paper("GATE", "GATE", 100, [("General Aptitude", 15), ("Engineering Mathematics", 13), ("Computer Science", 72)], (5.3333, 10, 6, 2, 2)),
+    "University": paper("generic", "University semester", None, [], (9, 30, 5, 3, 2))}
+
 def user(exam_in=40, lang="English"): return {"name": "Rehan", "email": "student@example.com", "exam": "GATE", "language": lang, "timezone": NOON, "examDate": iso(T + dt.timedelta(days=exam_in))}
 
 def fixtures(route, req):
@@ -70,6 +78,7 @@ def fixtures(route, req):
         "units": [{"id": f"u{i}", "subject": "cs", "title": t, "attempts": n, "correct": c, "confidentErrors": 1 if c < n else 0, "accuracy": c / n if n else None} for i, (t, n, c) in enumerate([("Operating System", 6, 1), ("Computer Networks", 4, 2), ("Databases", 6, 4), ("Theory of Computation", 5, 5), ("Compiler Design", 0, 0)])]})
     if u in ("/plan/rebuild", "/plan/day", "/test/submit"): return j(PLAN)
     if u == "/progress": return j(PROGRESS)
+    if u == "/progress/exam": return j(EXAM_SUMMARY[os.getenv("EXAM", "GATE")])
     if u == "/calibration": return j(CAL)
     if u == "/confidence": return j({"days": 7, "stated": 12, "answers": 14, "certainMisses": 1, "sureMisses": 2})
     if u == "/mistakes": return j([{"topic": "Operating System", "mistakes": {"misread": 2, "slip": 1}}])
