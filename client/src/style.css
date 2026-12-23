@@ -322,6 +322,11 @@ html[data-theme="evening"] dialog.sheet .ops a[aria-current="page"]{background:v
 @media (prefers-reduced-motion:reduce){html:not([data-motion="on"]){--d-tap:0ms;--d-fast:0ms;--d-base:0ms;--d-slow:0ms;--d-max:0ms;--step:0ms}}
 html[data-motion="reduce"]{--d-tap:0ms;--d-fast:0ms;--d-base:0ms;--d-slow:0ms;--d-max:0ms;--step:0ms}
 
+/* ---------- Feedback tokens: press, hover, focus and the async button. The spring is computed; its parameters are in docs/UI_DIRECTION.md. ---------- */
+:root{--dur-press:100ms;--dur-hover:160ms;--dur-state:240ms;--dur-enter:400ms;--ease-out:cubic-bezier(0.22,1,0.36,1);--ease-spring:var(--ease-out)}
+@supports (transition-timing-function:linear(0,1)){:root{--ease-spring:linear(0,.066 5%,.215 10%,.429 16%,.629 22%,.79 28%,.92 35%,.995 42%,1.032 50%,1.038 56.6%,1.026 70%,1.015 78%,1.007 86%,1.002 93%,1)}}
+/* ---------- end of feedback tokens ---------- */
+
 /* ---------- (b) Section tabs: a marker slides to the current tab; the wavy underline draws itself on hover, focus and press ---------- */
 .tabs{position:relative;--wave:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6' viewBox='0 0 12 6'%3E%3Cpath d='M0 3Q3 0 6 3T12 3' fill='none' stroke='%23000' stroke-width='1.6'/%3E%3C/svg%3E")}
 .rl>.ind{position:absolute;left:0;top:0;width:1px;height:1px;min-height:0;padding:0;z-index:0;background:var(--hl);transform-origin:0 0;opacity:0;pointer-events:none;
@@ -785,3 +790,32 @@ html.fx .page[data-route="progress"] .pg .h1,html.fx .page[data-route="progress"
 html.fx .pg-list li.pg-new{animation:ff-rise var(--d-base) var(--e-out) backwards;animation-delay:calc(min(var(--n),9) * 40ms)} /* rows asked for: 40 ms apart, at most ten steps */
 @media (max-width:860px){.pg{grid-template-columns:minmax(0,1fr);gap:30px}.pg-a,.pg-b{grid-column:1}
   .pg-strip{flex-direction:column;gap:16px}.pg-strip li{flex:none}.pg[data-exam="GATE"] .pg-strip .pg-name{min-height:0}.pg-strip .bar{width:calc(var(--r)*100%);height:24px}}
+
+/* ---------- (m) Press, hover and focus, the same everywhere. Movement and timing need html.fx, so reduced motion keeps the colour change alone, at once. The lift uses `translate`
+   and the press `transform`, so each keeps its own time. Hover needs a device that can hover. Disabled and busy controls do not answer. ---------- */
+html.fx :is(.tk,.in,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.theme-toggle,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a,input[type="checkbox"]){transition:transform var(--dur-enter) var(--ease-spring),translate var(--dur-hover) var(--ease-out),background-color var(--dur-hover) var(--ease-out),color var(--dur-hover) var(--ease-out),border-color var(--dur-hover) var(--ease-out)}
+html.fx :is(.tk,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.theme-toggle,.dp-open,.dp-pop button,input[type="checkbox"]):not([disabled],[aria-disabled="true"],[aria-busy="true"]):active{transform:scale(.97);transition-duration:var(--dur-press);transition-timing-function:var(--ease-out)}
+html.fx :is(a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a):not([disabled],[aria-disabled="true"],[aria-busy="true"]):active{transform:scale(.985);transition-duration:var(--dur-press);transition-timing-function:var(--ease-out)}
+@media (hover:hover){
+  .tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{filter:none;background-color:color-mix(in srgb,var(--action) 82%,var(--oxblood))}
+  .danger.tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{background-color:color-mix(in srgb,var(--error) 82%,var(--oxblood))}
+  .tk-stub .tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{background-color:var(--action)}
+  :is(.lk,.brand,.rl>a,.rl>button,.rate button,.theme-toggle,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a):not([disabled],[aria-disabled="true"],[aria-busy="true"]):not([aria-pressed="true"],[aria-current="page"],td[aria-selected="true"]>*):hover{background-color:color-mix(in srgb,currentColor 10%,transparent)}
+  .skip:hover{background-color:var(--amber)}
+  .in:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{border-color:var(--accent)}
+  html.fx :is(.wk-pick,.op.big):not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{translate:0 -2px}}
+/* Older hover underlines are not behind a hover query: without a pointer that hovers, a tap must not leave them on. */
+@media (hover:none){:is(.op:hover .t,.rl>*:hover .lb,dialog.sheet .ops a:hover){text-decoration:none}.tabs>a:hover:not(:focus-visible,:active) .lb::after{clip-path:inset(0 100% 0 0)}}
+:is(.in,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.theme-toggle,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a,input[type="checkbox"]):focus-visible,label.pick:focus-within{outline:2px solid var(--ring,var(--ink,currentColor));outline-offset:2px}
+.tk:focus-visible{outline:2px solid var(--on-action);outline-offset:-4px} /* inside the edge: the mask that cuts the notches would hide a ring outside it */
+html:not(.fx) :is(.tk,.tk .st,.tk .st svg),.tk[aria-busy="true"],.tk[aria-busy="true"] .st{transform:none!important}
+
+/* AsyncButton (shellkit.jsx): the arrow becomes a spinner, then a tick drawn once; a failure shakes once. */
+@keyframes as-spin{to{transform:rotate(1turn)}}
+@keyframes as-tick{from{stroke-dashoffset:1}}
+@keyframes as-shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.tk-async .as-tick path{stroke-dasharray:1}
+.tk-async[aria-busy="true"]{cursor:progress}.tk-async[aria-busy="true"] .st svg{animation:none}
+html.fx .tk-async[aria-busy="true"] .st svg{animation:as-spin calc(var(--dur-enter)*2) var(--ease-out) infinite}
+html.fx .tk-async .as-tick path{animation:as-tick var(--dur-state) var(--ease-out) backwards}
+html.fx .tk-async[data-state="error"]{animation:as-shake var(--dur-state) var(--ease-out)}

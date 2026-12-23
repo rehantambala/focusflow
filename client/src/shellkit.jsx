@@ -1,9 +1,9 @@
-import { Children, cloneElement, isValidElement, useId, useState } from "react";
+import { Children, cloneElement, isValidElement, useEffect, useId, useRef, useState } from "react";
 import { api } from "./api.js";
 import { t } from "./i18n.js";
 import { useAsync } from "./hooks.js";
 import { Bar, Fail } from "./parts.jsx";
-import { Count as CountUp, Skeleton, Ticket as TicketButton, sz, useTier } from "./ui.jsx";
+import { Arrow, Count as CountUp, Skeleton, Ticket as TicketButton, sz, useTier } from "./ui.jsx";
 import { gapsLine, gapCostLine } from "./session.js";
 
 const Title = ({ children, m = 44, x = 120, style }) => <h1 className="H h1" style={{ ...sz(m, x), ...style }}>{children}</h1>;
@@ -54,5 +54,26 @@ function Stagger({ as: As = "div", children, style, ...p }) {
   return <As {...p} style={still ? style : { animation: "none", ...style }}>{Children.toArray(children).map((c, i) => (isValidElement(c) ? cloneElement(c, { style: { ...c.props.style, ...enter("ff-rise", Math.min(i, KIT_MAX - 1) * KIT_STEP) } }) : c))}</As>;
 }
 
-export { TicketCard, StubButton, WipeChoice, GrowBar, Stagger, CountUp };
+// A ticket button for work that takes time. `onClick` returns a promise. While it runs the width is held and the arrow is a spinner; then a tick, or one shake
+// and `error` as an alert. All words come from the caller. It is not `disabled` while busy, so keyboard focus stays on it; a second press does nothing.
+const AS_DONE = 1200; // ms the tick stays before the button is ready again
+const AS_ICON = { busy: <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2 A7 7 0 1 1 2 9" fill="none" strokeWidth="2.4" strokeLinecap="round" /></svg>,
+  success: <svg className="as-tick" width="18" height="18" viewBox="0 0 14 14" aria-hidden="true"><path pathLength="1" d="M2 7.5 L5.5 11 L12 3" fill="none" strokeWidth="2" /></svg> };
+function AsyncButton({ onClick, children, busyLabel, doneLabel, error, className = "", style, ...p }) {
+  const [state, setState] = useState("idle"), [width, setWidth] = useState(), still = useTier() === "reduced", live = useRef(true), timer = useRef();
+  useEffect(() => { live.current = true; return () => { live.current = false; clearTimeout(timer.current); }; }, []);
+  const label = { busy: busyLabel, success: doneLabel }[state] ?? children;
+  async function go(e) {
+    if (state === "busy" || state === "success") return;
+    setWidth(e.currentTarget.offsetWidth); setState("busy"); let next = "success";
+    try { await onClick(e); } catch { next = "error"; }
+    if (!live.current) return;
+    setWidth(undefined); setState(next); if (next === "success") timer.current = setTimeout(() => setState("idle"), AS_DONE);
+  }
+  return (<div className="tk-wrap"><button type="button" {...p} className={`tk tk-async ${className}`.trim()} data-state={state} aria-busy={state === "busy" || undefined} onClick={go} style={width ? { ...style, width } : style}>
+    <span>{label}</span><span className="st">{(!still && AS_ICON[state]) || <Arrow />}</span></button>
+    <span className="sr" role="status">{state === "success" ? doneLabel : ""}</span><div role="alert" className="small">{state === "error" ? error : ""}</div></div>);
+}
+
+export { AsyncButton, TicketCard, StubButton, WipeChoice, GrowBar, Stagger, CountUp };
 export { Title, Empty, Failed, Load, KIND, Chapters, Gaps };
