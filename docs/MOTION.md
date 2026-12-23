@@ -16,7 +16,9 @@ The look of this motion is **unjudged**: it has been measured and checked for fa
 | Duration | `slow` | 480 ms | the landing page only, in new work |
 | Stagger | `STEP` | 55 ms | between neighbours, less when the list is long |
 
-Older work also uses `tap` (120 ms), `max` (700 ms, the day and evening wipe and the rings) and `nav` (movement between pages, 540 to 600 ms). New work does not add to them.
+Older work also uses `tap` (120 ms), `max` (700 ms, the day and evening wipe and the rings) and the easing `nav`, which nothing uses since the page movement was calmed. New work does not add to them.
+
+Movement between pages uses `fast` for the page that leaves, `base` for the page that arrives and the easing `out`: a fade, with 16 px of travel only where the depth changes. The header and the tab bar keep still. `docs/OPERATIONS.md` has the rules.
 
 ## How much motion a visit gets: `motionTier()`
 

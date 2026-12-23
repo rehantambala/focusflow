@@ -9,9 +9,9 @@ export default function App() {
   useEveningPage();
   useEffect(() => { const on = ["hashchange", "ff-language"]; on.forEach(e => addEventListener(e, bump)); return () => on.forEach(e => removeEventListener(e, bump)); }, []);
   useEffect(() => { document.title = u ? "FocusFlow" : t("FocusFlow: a study coach for Indian exams"); });
-  // Signing in or finishing set-up moves forward; signing out moves back. The address is cleared without adding a history entry.
-  const done = () => transition(bump, session.user() ? "forward" : "back");
-  const signOut = () => { leaveRoom(); closeRooms(); session.end(); history.replaceState(null, "", location.pathname + location.search); transition(bump, "back"); };
+  // Signing in, finishing set-up and signing out have no direction: one page fades into the other. The address is cleared without adding a history entry.
+  const done = () => transition(bump, "swap");
+  const signOut = () => { leaveRoom(); closeRooms(); session.end(); history.replaceState(null, "", location.pathname + location.search); transition(bump, "swap"); };
   if (location.hash === "#privacy") return <Privacy />;
   if (!u) return <Landing onDone={done} />;
   if (!u.examDate) return <Setup onDone={done} />;

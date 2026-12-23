@@ -156,7 +156,7 @@ function Practice() {
 
 export default function Shell({ onSignOut }) {
   const [r, setR] = useState(parse()), [over, setOver] = useState(null), at = useRef(r);
-  // A change of address moves between pages with a forward or back movement (see nav.js); the browser's own scroll restoring is replaced by nav.js, which knows when the new page is in place.
+  // A change of address moves between pages with a short fade, and a direction where the depth changes (see nav.js); the browser's own scroll restoring is replaced by nav.js, which knows when the new page is in place.
   useEffect(() => { if (!location.hash.startsWith("#app")) history.replaceState(null, "", "#app/today"); stamp(); manualScroll(true); at.current = parse(); setR(at.current);
     const h = () => { if (!location.hash.startsWith("#app")) return; const to = parse(), from = at.current; at.current = to; pageChanged(from, to, () => setR(to)); };
     addEventListener("hashchange", h); return () => { removeEventListener("hashchange", h); manualScroll(false); }; }, []);

@@ -1,18 +1,12 @@
-// Movement between pages. Going forward, the new page slides in from the right over the old one, which drifts left and dims.
-// Going back, the page you are leaving slides away to the right and the earlier page settles into place from the left.
-// The browser's View Transitions API draws it from pictures of the whole screen, so the colour of each page, the header and the
-// tab bar all move together and the scroll position never matters. Where that API is missing the new page slides in on its own.
-import { flushSync } from "react-dom";
+// Movement between pages, drawn by the browser's View Transitions API. The old page fades out and the new one fades in. Going into something
+// started from a main page (a length choice, a test, a session) also moves them 16 px to the left, and coming out moves them to the right.
+// The header and the phone's tab bar are named in style.css, so they stay where they are. Where the API is missing the new page fades in on its own.
+import { flushSync } from "react-dom"; import { EASE } from "./motion.js";
 
-// Left to right in the order of the navigation. A page further right than the one you are on is "forward".
-const RANK = { today: 0, plan: 1, progress: 2, materials: 3, learn: 4, practice: 5, rooms: 6, settings: 7, help: 8 };
-// Pages that belong to something started from a main page. Going in is forward and coming out is back.
+// How deep a page is. The main pages are all at 0, so moving among them has no direction, whatever their order in the navigation.
 const DEPTH = { length: 1, test: 1, session: 2 };
-const level = r => DEPTH[r] ?? 0, rank = r => RANK[r] ?? 0;
-export function direction(from, to) {
-  if (level(from) !== level(to)) return level(to) > level(from) ? "forward" : "back";
-  return rank(to) >= rank(from) ? "forward" : "back";
-}
+const level = r => DEPTH[r] ?? 0;
+export function direction(from, to) { const d = level(to) - level(from); return d > 0 ? "forward" : d < 0 ? "back" : "swap"; }
 
 // True when motion should be removed: the system asks for it, or the learner chose it in Settings (Motion on overrides the system).
 export function isStill() {
@@ -20,22 +14,20 @@ export function isStill() {
 }
 
 let latest = 0;
-// Runs `update` (a state change) with the movement for `dir`. `update` is applied synchronously inside the transition, so the new
-// picture is the finished page. The result is the transition, or undefined where there is none.
-export function transition(update, dir = "forward") {
+// Each page has its own ground. The new one is put behind both pictures (--nav-ground), so that nothing pale shows through while they fade.
+function showGround(root) { const page = document.querySelector(".app,.land"); if (page) root.style.setProperty("--nav-ground", getComputedStyle(page).backgroundColor); }
+// Runs `update` (a state change) with the movement for `dir`: forward, back or swap. `update` is applied synchronously inside the transition,
+// so the new picture is the finished page. The result is the transition, or undefined where there is none.
+export function transition(update, dir = "swap") {
   const root = document.documentElement, still = isStill(), apply = () => flushSync(update);
-  if (typeof document.startViewTransition !== "function" || document.visibilityState === "hidden") { apply(); if (!still) slideIn(dir); return undefined; }
+  if (typeof document.startViewTransition !== "function" || document.visibilityState === "hidden") { apply(); if (!still) fadeIn(); return undefined; }
   const id = ++latest; root.dataset.nav = still ? "still" : dir;
-  const t = document.startViewTransition(apply), clear = () => { if (latest === id) delete root.dataset.nav; };
+  const t = document.startViewTransition(() => { apply(); showGround(root); }), clear = () => { if (latest === id) { delete root.dataset.nav; root.style.removeProperty("--nav-ground"); } };
   t.ready.catch(() => {}); t.updateCallbackDone.catch(() => {}); t.finished.then(clear, clear);
   return t;
 }
-// The fallback for browsers without View Transitions: the main area eases in from the side it would have come from.
-function slideIn(dir) {
-  const el = document.querySelector("main"); if (!el || !el.animate) return;
-  const x = (dir === "back" ? -1 : 1) * Math.min(160, Math.max(48, innerWidth * .08));
-  el.animate([{ opacity: 0, transform: `translateX(${x}px)` }, { opacity: 1, transform: "none" }], { duration: 420, easing: "cubic-bezier(.2,.7,.2,1)" });
-}
+// The fallback for browsers without View Transitions: the main area fades in. The time is --d-base (nav.test.js keeps the two in step).
+function fadeIn() { document.querySelector("main")?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 280, easing: EASE.out }); }
 
 // ---- Where each history entry was scrolled to, so Back returns to the same place ----
 let cur = Number.isInteger(history.state?.ff) ? history.state.ff : 0; const seen = new Map();

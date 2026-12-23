@@ -1,4 +1,5 @@
-"""Checks the movement between pages in a real Chrome: forward and back, with reduced motion, and the scroll position on return.
+"""Checks the movement between pages in a real Chrome: swap, forward and back, the header and tab bar staying still, signing in and out,
+reduced motion, a browser without View Transitions, and the scroll position on return.
 
 The animations are paused part-way and measured, and screenshots are taken of those frames, so the direction is checked from what
 the browser draws, not from the code that asks for it. Uses the same fixtures as render_screens.py.
@@ -21,9 +22,12 @@ FIND = """async () => {
   }
   return null;
 }"""
-AT = """t => { window.__vt.forEach(a => { a.currentTime = t; }); const cs = n => getComputedStyle(document.documentElement, n);
-  const x = n => { const m = cs(n).transform; if (!m || m === 'none') return 0; return new DOMMatrix(m).m41; };
-  return { old: x('::view-transition-old(root)'), nw: x('::view-transition-new(root)'), oldFilter: cs('::view-transition-old(root)').filter, newFilter: cs('::view-transition-new(root)').filter, over: document.documentElement.scrollWidth - innerWidth }; }"""
+AT = """t => { window.__vt.forEach(a => { a.currentTime = t; }); const cs = n => getComputedStyle(document.documentElement, n), vt = '::view-transition';
+  const x = n => { const m = cs(n).transform; return !m || m === 'none' ? 0 : new DOMMatrix(m).m41; }, o = n => +cs(n).opacity;
+  return { ox: x(vt + '-old(root)'), nx: x(vt + '-new(root)'), oo: o(vt + '-old(root)'), no: o(vt + '-new(root)'), top: cs(vt + '-group(ff-top)').transform, dock: cs(vt + '-group(ff-dock)').transform,
+    behind: cs(vt).backgroundColor, ground: getComputedStyle(document.querySelector('.app,.land')).backgroundColor, over: document.documentElement.scrollWidth - innerWidth }; }"""
+DIR = "document.documentElement.dataset.nav"
+FAST, BASE_MS = 180, 280  # --d-fast and --d-base
 
 def main(mode):
     W, H = (390, 844) if mode == "phone" else (1440, 900)
@@ -37,7 +41,7 @@ def main(mode):
         def page(reduced=False):
             c = b.new_context(viewport={"width": W, "height": H}, is_mobile=(mode == "phone" and ENGINE != "firefox"), has_touch=(mode == "phone"), timezone_id="Asia/Kolkata", reduced_motion="reduce" if reduced else "no-preference")
             c.add_init_script(f"if(!localStorage.getItem('ff.user')){{localStorage.setItem('ff.user',{json.dumps(json.dumps(user()))});localStorage.setItem('ff.evening','off');}}")
-            c.route("**/api/**", fixtures); c.route("**/socket.io/**", lambda r: r.abort())
+            c.route("**/api/**", fixtures); c.route("**/socket.io/**", lambda r: r.abort()); c.route("https://accounts.google.com/**", lambda r: r.abort())
             p = c.new_page(); errs = []; p.on("pageerror", lambda e: errs.append(str(e))); p.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and "socket.io" not in m.text and errs.append(m.text[:200]))
             return c, p, errs
         link = lambda p, name: (p.locator(".dock a" if mode == "phone" else "header.top nav a").filter(has_text=name).first)
@@ -46,39 +50,49 @@ def main(mode):
         check(p.evaluate("typeof document.startViewTransition") == "function", "this Chrome supports the View Transitions API")
         check(p.evaluate("history.scrollRestoration") == "manual", "the page restores scroll itself (history.scrollRestoration is manual)")
 
-        # forward: Today -> Plan
-        link(p, "Plan").click(); found = p.evaluate(FIND)
-        check(found is not None and any("view-transition-new(root) ff-fwd-in" in f for f in found or []) and any("view-transition-old(root) ff-fwd-out" in f for f in found or []), f"forward uses the forward animations: {found}")
-        check(p.evaluate("document.documentElement.dataset.nav") == "forward", "the direction is 'forward' while it runs")
-        f0 = p.evaluate(AT, 0); fm = p.evaluate(AT, 240); p.screenshot(path=f"{OUT}/{mode}-nav-forward-mid.png"); fe = p.evaluate(AT, 600)
-        check(abs(f0["nw"] - W) < 2 and f0["old"] == 0, f"forward, start: new page is one screen to the right ({f0['nw']:.0f}px), old page in place")
-        check(0 < fm["nw"] < W and fm["old"] < 0, f"forward, middle: new page is arriving from the right ({fm['nw']:.0f}px) while the old drifts left ({fm['old']:.0f}px)")
-        check(abs(fe["nw"]) < 1 and fe["old"] < 0 and "brightness" in fe["oldFilter"], f"forward, end: new page in place, old page dimmed ({fe['old']:.0f}px, {fe['oldFilter']})")
-        check(max(f0["over"], fm["over"], fe["over"]) <= 0, "no sideways scrollbar appears during the movement")
-        p.evaluate("window.__vt.forEach(a => a.finish())"); p.wait_for_timeout(300)
-        check(p.evaluate("document.documentElement.dataset.nav") is None, "the direction is removed when the movement ends")
+        def finish(p, wait=300): p.evaluate("window.__vt.forEach(a => a.finish())"); p.wait_for_timeout(wait)
+        def movement(p, what, want, act):
+            """Runs `act`, holds the movement and checks its direction, names, distances and opacities."""
+            act(); found = p.evaluate(FIND) or []; sign = {"forward": -1, "back": 1, "swap": 0}[want]
+            names = {"forward": ("ff-nav-out-l", "ff-nav-in-r"), "back": ("ff-nav-out-r", "ff-nav-in-l"), "swap": ("ff-nav-off", "ff-fade")}[want]
+            check(p.evaluate(DIR) == want and f"::view-transition-old(root) {names[0]}" in found and f"::view-transition-new(root) {names[1]}" in found, f"{what}: the direction is '{want}' and it uses {names[0]} and {names[1]}")
+            s0, mid, late, end = [p.evaluate(AT, t) for t in (0, 60, FAST, BASE_MS)]; p.evaluate(AT, 60); p.screenshot(path=f"{OUT}/{mode}-nav-{want}-mid.png")
+            check(s0["oo"] == 1 and s0["ox"] == 0 and s0["no"] == 0 and s0["nx"] == -16 * sign, f"{what}, start: the old page is in place, the new one is clear and {s0['nx']:.0f}px away")
+            check(0 < mid["oo"] < 1 and 0 < mid["no"] < 1 and (mid["ox"] * sign > 0 and mid["nx"] * -sign > 0 if sign else mid["ox"] == mid["nx"] == 0), f"{what}, middle: old {mid['ox']:.1f}px, new {mid['nx']:.1f}px, both part-way through the fade")
+            check(late["oo"] == 0 and late["ox"] == 16 * sign and late["no"] < 1, f"{what}: the old page has gone at {FAST} ms ({late['ox']:.0f}px), before the new one is complete")
+            check(end["no"] == 1 and end["nx"] == 0, f"{what}, end: the new page is in place at {BASE_MS} ms")
+            check(max(x["over"] for x in (s0, mid, end)) <= 0 and mid["behind"] == mid["ground"], f"{what}: no sideways scrollbar, and the new ground is behind the fade ({mid['behind']})")
+            return found, s0, mid
+        def still_frame(what, found, s0, mid):
+            part = "dock" if mode == "phone" else "top"
+            check(s0["top"] == mid["top"] and s0[part] == mid[part] and s0[part] not in ("", "none") and not any("group(ff-" in f for f in found), f"{what}: the header{' and tab bar stay' if mode == 'phone' else ' stays'} still")
+
+        # swap: Today -> Plan and back again; the order of the tabs does not matter
+        m = movement(p, "Today to Plan", "swap", lambda: link(p, "Plan").click()); still_frame("Today to Plan", *m); finish(p)
+        check(p.evaluate(DIR) is None and p.evaluate("document.documentElement.style.getPropertyValue('--nav-ground')") == "", "the direction and the ground are removed when the movement ends")
         check(p.evaluate("location.hash") == "#app/plan" and p.evaluate("document.activeElement && document.activeElement.id") == "main", "the address is #app/plan and focus moved to the main area")
+        m = movement(p, "Plan to Today", "swap", lambda: link(p, "Today").click()); still_frame("Plan to Today", *m); finish(p)
 
-        # back: Plan -> Today (a tab to the left)
-        link(p, "Today").click(); found = p.evaluate(FIND)
-        check(found is not None and any("view-transition-old(root) ff-back-out" in f for f in found or []) and any("view-transition-new(root) ff-back-in" in f for f in found or []), f"back uses the back animations: {found}")
-        check(p.evaluate("document.documentElement.dataset.nav") == "back", "the direction is 'back' while it runs")
-        b0 = p.evaluate(AT, 0); bm = p.evaluate(AT, 240); p.screenshot(path=f"{OUT}/{mode}-nav-back-mid.png"); be = p.evaluate(AT, 540)
-        check(b0["old"] == 0 and b0["nw"] < 0, f"back, start: the page being left is in place, the earlier page is behind it and shifted left ({b0['nw']:.0f}px)")
-        check(bm["old"] > 0 and bm["nw"] < 0, f"back, middle: the page being left is sliding away to the right ({bm['old']:.0f}px)")
-        check(abs(be["old"] - W) < 2 and abs(be["nw"]) < 1, f"back, end: the page being left is one screen to the right, the earlier page is in place")
-        p.evaluate("window.__vt.forEach(a => a.finish())"); p.wait_for_timeout(300)
+        # forward into a length choice and a session; the browser's Back button comes out, and its Forward button goes in again
+        m = movement(p, "Today to the length choice", "forward", lambda: p.get_by_role("link", name="Change length").first.click()); still_frame("Today to the length choice", *m); finish(p)
+        m = movement(p, "The browser's Back button", "back", lambda: p.evaluate("history.back()")); still_frame("The browser's Back button", *m); finish(p)
+        check(p.evaluate("location.hash") == "#app/today", "Back returned to Today")
+        movement(p, "The browser's Forward button", "forward", lambda: p.evaluate("history.forward()")); finish(p)
+        movement(p, "The length choice to a session", "forward", lambda: p.evaluate("location.hash = '#app/session?new=1&minutes=25&mode=both'")); finish(p)
+        check(p.evaluate("document.activeElement && document.activeElement.id") == "main" or p.locator("main").evaluate("m => m.contains(document.activeElement)"), "focus is in the main area of the session")
+        movement(p, "A session to Today", "back", lambda: p.evaluate("location.hash = '#app/today'")); finish(p)
 
-        # the browser's Back button after a forward step is a back movement; going forward again is forward
-        link(p, "Progress").click(); p.evaluate(FIND); p.evaluate("window.__vt.forEach(a => a.finish())"); p.wait_for_timeout(300)
-        p.go_back(); found = p.evaluate(FIND); check(p.evaluate("document.documentElement.dataset.nav") == "back", "the browser's Back button after going to a tab on the right moves back")
-        p.evaluate("window.__vt.forEach(a => a.finish())"); p.wait_for_timeout(300); check(p.evaluate("location.hash") == "#app/today", "Back returned to Today")
-        p.go_forward(); p.evaluate(FIND); check(p.evaluate("document.documentElement.dataset.nav") == "forward", "the browser's Forward button moves forward")
-        p.evaluate("window.__vt.forEach(a => a.finish())"); p.wait_for_timeout(300)
+        # a page opened from the menu: the closing sheet stays above the header
+        p.get_by_role("button", name="Menu").first.click(); p.wait_for_timeout(400)
+        seen = []  # Chromium keeps a closing sheet on the screen for its own movement; WebKit takes it away at once
+        movement(p, "The menu to Settings", "swap", lambda: seen.append(p.evaluate("async () => { const d = document.querySelector('dialog.sheet'); [...d.querySelectorAll('a')].find(a => a.textContent === 'Settings').click(); await null; return getComputedStyle(d).display; }")))
+        own = p.evaluate("document.getAnimations().some(a => (a.effect.pseudoElement || '').includes('(ff-sheet)'))")
+        check(own if seen[0] != "none" else True, f"a menu sheet that is still closing has its own picture, so the header is not drawn over it (display {seen[0]}, own picture {own})"); finish(p, 500)
+        p.evaluate("location.hash = '#app/today'"); p.evaluate(FIND); finish(p)
 
         # the whole movement takes well under a second, unpaused
-        t = p.evaluate("""async () => { const t0 = performance.now(); location.hash = '#app/plan'; await new Promise(r => { const f = () => document.documentElement.dataset.nav ? requestAnimationFrame(f) : r(); requestAnimationFrame(f); }); return performance.now() - t0; }""")
-        check(t < 900, f"an unpaused forward movement finishes in {t:.0f} ms")
+        t = p.evaluate("""async () => { const t0 = performance.now(); location.hash = '#app/plan'; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); await new Promise(r => { const f = () => document.documentElement.dataset.nav ? requestAnimationFrame(f) : r(); requestAnimationFrame(f); }); return performance.now() - t0; }""")
+        check(t < 600, f"an unpaused movement finishes in {t:.0f} ms")
 
         # scroll position: scroll down the Plan, leave, and come back with Back
         p.wait_for_timeout(500); p.evaluate("window.scrollTo({ top: 400, behavior: 'instant' })"); p.wait_for_timeout(100); y0 = p.evaluate("scrollY")
@@ -93,15 +107,25 @@ def main(mode):
         # reduced motion: only a short fade, no sliding
         c, p, errs = page(reduced=True); p.goto(BASE + "#app/today"); p.wait_for_timeout(900); link(p, "Plan").click(); found = p.evaluate(FIND)
         check(p.evaluate("document.documentElement.dataset.nav") == "still", "with reduced motion the direction is 'still'")
-        check(found is not None and not any("ff-fwd" in f or "ff-back" in f for f in found), f"with reduced motion no sliding animation runs: {found}")
+        check(found is not None and not any("ff-nav" in f or "(ff-" in f for f in found), f"with reduced motion only the whole screen fades: {found}")
+        check(p.evaluate("window.__vt.every(a => a.effect.getTiming().duration === 180)"), "with reduced motion the fade lasts 180 ms")
         p.evaluate("window.__vt.forEach(a => a.finish())"); p.wait_for_timeout(300); c.close()
 
-        # signing out moves back
+        # signing out, then signing in: a swap each time
         c, p, errs = page(); p.goto(BASE + "#app/today"); p.wait_for_timeout(900)
-        p.get_by_role("button", name="Menu").first.click(); p.wait_for_timeout(300); p.locator("dialog.sheet").get_by_role("button", name="Sign out").click(); found = p.evaluate(FIND)
-        check(p.evaluate("document.documentElement.dataset.nav") == "back", "signing out moves back")
-        p.evaluate("window.__vt.forEach(a => a.finish())"); p.wait_for_timeout(400); check(p.locator(".land").count() == 1 and p.evaluate("location.hash") == "", "after signing out the start page shows and the address has no hash")
-        check(not errs, f"no console errors on sign-out {errs[:2]}"); c.close()
+        p.get_by_role("button", name="Menu").first.click(); p.wait_for_timeout(400)
+        movement(p, "Signing out", "swap", lambda: p.locator("dialog.sheet").get_by_role("button", name="Sign out").click()); finish(p, 400)
+        check(p.locator(".land").count() == 1 and p.evaluate("location.hash") == "", "after signing out the start page shows and the address has no hash")
+        p.locator("#em").fill("qa-nav@example.com"); p.locator("form.signin input[type=password]").fill("a long passphrase 1")
+        movement(p, "Signing in", "swap", lambda: p.locator("form.signin button[type=submit]").click()); finish(p, 400)
+        check(p.locator(".land").count() == 0 or p.locator("form.signin").count() == 0, "after signing in the start page has gone")
+        check(not errs, f"no console errors on signing out and in {errs[:2]}"); c.close()
+
+        # a browser without View Transitions: the main area fades in, and nothing slides
+        c, p, errs = page(); p.add_init_script("delete Document.prototype.startViewTransition"); p.goto(BASE + "#app/today"); p.wait_for_timeout(900)
+        fade = p.evaluate("""async () => { location.hash = '#app/length'; for (let i = 0; i < 60; i++) { const a = document.querySelector('main').getAnimations()[0]; if (a) return [a.effect.getTiming().duration, a.effect.getKeyframes().map(k => [k.opacity, k.transform ?? null])]; await new Promise(r => requestAnimationFrame(r)); } return null; }""")
+        check(fade == [BASE_MS, [["0", None], ["1", None]]] and p.evaluate(DIR) is None, f"without View Transitions the main area only fades in: {fade}")
+        check(p.evaluate("document.activeElement.id") == "main" and not errs, "and focus still moves to the main area"); c.close()
         b.close()
     print("\n".join(notes)); print("\nAll movement checks passed." if not bad else f"\n{len(bad)} check(s) FAILED.")
     sys.exit(1 if bad else 0)

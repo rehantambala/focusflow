@@ -29,7 +29,7 @@ The API never sets an ACL, never makes a presigned link and reads every file its
 - Check once from outside: an unsigned request for a known object key returns 403.
 
 ## Movement between pages
-Going forward (to a page further right in the navigation, or into a session, a length choice or a mock test) the new page slides in from the right over the old one, which drifts left and dims. Going back (to a page further left, or out of those) the page you are leaving slides away to the right and the earlier page settles into place from the left. Signing in moves forward and signing out moves back. The browser's Back and Forward buttons follow the same rules and return each page to where it was scrolled. With reduced motion (the system setting, or Settings, Motion) only a short fade is used. It uses the browser's View Transitions API (`client/src/nav.js`); where that is missing the new page eases in from the matching side without the old page leaving.
+The page you are leaving fades out in 180 ms and the new one fades in over 280 ms. Going into something started from a main page (a length choice, a mock test, a session) both also move 16 px to the left; coming out they move 16 px to the right. Moving among the main pages, signing in and signing out have no direction and only fade. The header and the phone's tab bar stay where they are. The browser's Back and Forward buttons follow the same rules and return each page to where it was scrolled, and focus moves to the main area. With reduced motion (the system setting, or Settings, Motion) the whole screen fades in 180 ms and nothing moves. It uses the browser's View Transitions API (`client/src/nav.js`); where that is missing the main area of the new page fades in.
 
 
 ## Notes

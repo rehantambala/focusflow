@@ -281,23 +281,28 @@ label.pick:focus-within{outline:3px solid currentColor;outline-offset:3px}
 @media (max-width:420px){.rl .nu{font-size:2.25rem}.cal .N{font-size:2rem}}
 
 /* ---------- Movement between pages (see nav.js) ----------
-   The direction is set on <html> only while a transition runs: forward, back, or still (reduced motion: a short fade). */
+   data-nav is on <html> only while a transition runs: forward, back or swap, or still (reduced motion: one short fade of the whole screen). */
 .page:focus,.page:focus-visible{outline:none}
-:root{--travel:24%;--nav-ease:cubic-bezier(.32,.72,0,1)}
 html[data-nav]::view-transition-group(root){animation:none}
-html[data-nav=forward]::view-transition-old(root),html[data-nav=forward]::view-transition-new(root),html[data-nav=back]::view-transition-old(root),html[data-nav=back]::view-transition-new(root){mix-blend-mode:normal;animation-duration:600ms;animation-timing-function:var(--nav-ease);animation-fill-mode:both}
-/* forward: the new page arrives over the old one from the right; the old one drifts left and dims */
-html[data-nav=forward]::view-transition-old(root){animation-name:ff-fwd-out;z-index:1}
-html[data-nav=forward]::view-transition-new(root){animation-name:ff-fwd-in;z-index:2;box-shadow:-34px 0 70px -18px rgba(40,6,12,.42)}
-@keyframes ff-fwd-out{from{transform:none;filter:none}to{transform:translateX(calc(var(--travel) * -1));filter:brightness(.82)}}
-@keyframes ff-fwd-in{from{transform:translateX(100%)}to{transform:none}}
-/* back: the page being left slides away to the right; the earlier page settles into place from the left */
-html[data-nav=back]::view-transition-old(root){animation-name:ff-back-out;z-index:2;animation-duration:540ms;box-shadow:-34px 0 70px -18px rgba(40,6,12,.42)}
-html[data-nav=back]::view-transition-new(root){animation-name:ff-back-in;z-index:1}
-@keyframes ff-back-out{from{transform:none}to{transform:translateX(100%)}}
-@keyframes ff-back-in{from{transform:translateX(calc(var(--travel) * -1));filter:brightness(.82)}to{transform:none;filter:none}}
 html[data-nav=still]::view-transition-group(root){animation-duration:180ms}
-@media (max-width:760px){:root{--travel:30%}}
+/* The header, the phone's tab bar and the menu sheet are named only during a page change, so the day and evening circle still covers them. They keep their place and only fade between their two states. */
+html.fx:is([data-nav=forward],[data-nav=back],[data-nav=swap]) .top{view-transition-name:ff-top}
+html.fx:is([data-nav=forward],[data-nav=back],[data-nav=swap]) .dock{view-transition-name:ff-dock}
+html.fx:is([data-nav=forward],[data-nav=back],[data-nav=swap]) dialog.sheet{view-transition-name:ff-sheet}
+html.fx:is([data-nav=forward],[data-nav=back],[data-nav=swap])::view-transition-group(ff-top),html.fx:is([data-nav=forward],[data-nav=back],[data-nav=swap])::view-transition-group(ff-dock),html.fx:is([data-nav=forward],[data-nav=back],[data-nav=swap])::view-transition-group(ff-sheet){animation:none;animation-duration:var(--d-base)}
+html.fx:is([data-nav=forward],[data-nav=back],[data-nav=swap])::view-transition{background:var(--nav-ground)}
+html.fx:is([data-nav=forward],[data-nav=back],[data-nav=swap])::view-transition-old(root){mix-blend-mode:normal;animation:ff-nav-off var(--d-fast) var(--e-out) both}
+html.fx:is([data-nav=forward],[data-nav=back],[data-nav=swap])::view-transition-new(root){mix-blend-mode:normal;animation:ff-fade var(--d-base) var(--e-out) both}
+html.fx[data-nav=forward]::view-transition-old(root){animation-name:ff-nav-out-l}
+html.fx[data-nav=forward]::view-transition-new(root){animation-name:ff-nav-in-r}
+html.fx[data-nav=back]::view-transition-old(root){animation-name:ff-nav-out-r}
+html.fx[data-nav=back]::view-transition-new(root){animation-name:ff-nav-in-l}
+@keyframes ff-nav-off{to{opacity:0}}
+@keyframes ff-nav-out-l{to{opacity:0;transform:translateX(-16px)}}
+@keyframes ff-nav-in-r{from{opacity:0;transform:translateX(16px)}}
+@keyframes ff-nav-out-r{to{opacity:0;transform:translateX(16px)}}
+@keyframes ff-nav-in-l{from{opacity:0;transform:translateX(-16px)}}
+/* ---------- end of movement between pages ---------- */
 
 /* Evening: two raised surfaces on a warm ground, quiet rules, a gold focus ring, a soft glow behind the title and a faint grain. Day grounds are untouched. */
 html[data-theme="evening"] .bar i{background:var(--accent)}
