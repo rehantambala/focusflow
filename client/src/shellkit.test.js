@@ -11,6 +11,8 @@ const { TicketCard, StubButton, WipeChoice, GrowBar, Stagger, CountUp, KIT_STEP,
 const { Ask } = await vite.ssrLoadModule("/src/Practice.jsx");
 const show = (el, still = false) => { reduced = still; const warn = console.error; console.error = () => {}; try { return renderToStaticMarkup(el); } finally { console.error = warn; } }; // React warns that layout effects do not run here
 const none = () => {}, css = fs.readFileSync(new URL("./style.css", import.meta.url), "utf8");
+const HOVER = /@media \(hover:hover\)\{((?:[^{}]*\{[^{}]*\})*)\}/g; // a hover block and the rules in it
+const buttonRules = (text, state) => [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => [m[1].replace(/\/\*[^]*?\*\//g, "").trim(), m[2]]).filter(([s]) => /\.tk\b/.test(s) && s.includes(`:${state}`));
 const choice = p => h(WipeChoice, { label: "Pick one", options: [{ id: "a", label: "First", mark: "A" }, { id: "b", label: "Second", note: "Note" }], value: "b", onChange: none, ...p });
 const rows = n => h(Stagger, { as: "ul", className: "work" }, Array.from({ length: n }, (_, i) => h("li", { key: i, style: { color: "inherit" } }, `row ${i}`)));
 const KIT = { TicketCard: h(TicketCard, { stub: "Why", "aria-label": "Card" }, "Body"), StubButton: h(StubButton, null, "Begin"), WipeChoice: choice(), GrowBar: h(GrowBar, { v: 40, label: "Read" }), Stagger: rows(3), CountUp: h(CountUp, { n: 40 }) };
@@ -25,12 +27,21 @@ test("the button's hover and focus are in the style sheet, not in script", () =>
   const src = fs.readFileSync(new URL("./shellkit.jsx", import.meta.url), "utf8"), wrap = StubButton({ children: "Begin" });
   assert.deepEqual(Object.keys(wrap.props).sort(), ["children", "className"]); assert.deepEqual(Object.keys(wrap.props.children.props), ["children"]);
   assert.doesNotMatch(src, /onPointer(Enter|Leave)|onMouse|onFocus|onBlur/); assert.doesNotMatch(show(KIT.StubButton), /style=/);
-  assert.match(css, /^\.tk-stub \.tk[^{]*:is\(:hover,:focus-visible\)\{--action:var\(--hl\);--on-action:var\(--on-hl\)\}$/m); assert.match(css, /^\.tk:is\(:hover,:focus-visible\) \.st svg\{transform:translateX\(4px\)\}$/m);
+  for (const state of ["hover", "focus-visible"]) { const on = buttonRules(css, state); assert.ok(on.some(([s, d]) => s.startsWith(".tk-stub .tk") && d === "--action:var(--hl);--on-action:var(--on-hl)"), state); assert.ok(on.some(([s, d]) => s.endsWith(" .st svg") && d === "transform:translateX(4px)"), state); }
 });
 test("reduced motion removes the arrow shift and keeps the amber", () => {
   const still = css.split("\n").filter(l => /\.tk-stub .*\.st svg\{transform:none\}/.test(l)); assert.equal(still.length, 2);
   assert.match(still[0], /^@media \(prefers-reduced-motion:reduce\)\{html:not\(\[data-motion="on"\]\) /); assert.match(still[1], /^html\[data-motion="reduce"\] /);
-  for (const l of still) { assert.doesNotMatch(l, /--action/); assert.ok(css.indexOf(l) > css.indexOf(".tk:is(:hover,:focus-visible) .st svg")); }
+  for (const l of still) { assert.doesNotMatch(l, /--action/); assert.ok(css.indexOf(l) > css.lastIndexOf(":focus-visible .st svg{transform:translateX(4px)}")); }
+});
+test("disabled and busy buttons are excluded from the hover and focus rules", () => {
+  for (const state of ["hover", "focus-visible"]) for (const [sel, body] of buttonRules(css, state)) if (!/^outline:/.test(body)) assert.ok(sel.includes(`.tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):${state}`), sel); // the focus outline stays on every button
+  assert.match(css, /^\.tk\[disabled\],\.tk\[aria-disabled="true"\]\{[^}]*cursor:not-allowed/m);
+});
+test("button hover rules sit inside the hover media query and focus rules do not", () => {
+  const blocks = [...css.matchAll(HOVER)].map(m => m[1]).join(""), outside = css.replace(HOVER, "");
+  assert.equal(buttonRules(blocks, "hover").length, 3); assert.deepEqual(buttonRules(outside, "hover"), []);
+  assert.equal(buttonRules(outside, "focus-visible").length, 3); assert.deepEqual(buttonRules(blocks, "focus-visible"), []);
 });
 test("a stagger waits 40 ms between items and stops at the tenth", () => {
   assert.equal(KIT_STEP, 40); assert.equal(KIT_MAX, 10); const wait = [...show(rows(14)).matchAll(/ff-rise [^"]*? (\d+)ms/g)].map(m => +m[1]);

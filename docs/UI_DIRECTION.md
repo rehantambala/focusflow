@@ -38,4 +38,4 @@ Devanagari and Telugu fall back to Noto Sans in all three. **No label is smaller
 3. **Reduced motion: the same content, no movement.** Final values are shown at once, and no animation or `html.fx` class is present. Nothing may be readable only after a movement.
 4. **Dim the options, never the heading.** When a step is locked, its options are disabled and dimmed. Its heading and the line that says how to unlock it keep full strength, at 4.5:1 or better. Never put `opacity` on their container.
 5. Colour is never the only sign. A choice also has `aria-pressed`, and a verdict also has words and a mark.
-6. Hover and focus states live in CSS, never in script.
+6. Hover and focus states live in CSS, never in script. Hover rules for buttons sit inside `@media (hover:hover)`, so a tap leaves no colour behind; `:focus-visible` rules stay outside it. A disabled or busy button is excluded from both.

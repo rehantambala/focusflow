@@ -52,7 +52,8 @@ a.lk{cursor:pointer}
 .tk .st{display:flex;align-items:center;justify-content:center;width:64px;align-self:stretch;border-left:2px dashed var(--on-action);flex:none}
 .tk .st svg path{stroke:var(--on-action)}
 .tk:focus-visible{outline:3px solid var(--on-action);outline-offset:-8px}
-.tk:hover{filter:brightness(.93)}.tk:active{transform:translateY(1px)}
+@media (hover:hover){.tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{filter:brightness(.93)}}
+.tk:active{transform:translateY(1px)}
 .tk[disabled],.tk[aria-disabled="true"]{opacity:.5;cursor:not-allowed;filter:none;transform:none}
 .tk.danger{background:#B92C0E;color:#FBFAF4}.tk.danger .st{border-color:#FBFAF4}.tk.danger .st svg path{stroke:#FBFAF4}
 .tk-wrap{max-width:440px}
@@ -361,9 +362,12 @@ html.fx .land-q blockquote{transform:perspective(1100px) rotateX(calc(var(--py,0
 /* ---------- (c) Ticket button: the stub tears a little under a press, the arrow nudges on hover and focus, a stamp confirms ---------- */
 .tk .st{transition:transform var(--d-fast) var(--e-spring);transform-origin:50% 100%}
 .tk .st svg{transition:transform var(--d-fast) var(--e-out)}
-.tk:is(:hover,:focus-visible) .st svg{transform:translateX(4px)}
+/* A disabled or busy button does not answer to hover or focus. Hover rules need a device that can hover, so a tap leaves nothing behind. */
+@media (hover:hover){.tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover .st svg{transform:translateX(4px)}}
+.tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):focus-visible .st svg{transform:translateX(4px)}
 /* StubButton (shellkit.jsx): amber on hover and focus, with the 4 px arrow slide above. Reduced motion keeps the amber and holds the arrow still. */
-.tk-stub .tk:not([disabled],[aria-disabled="true"]):is(:hover,:focus-visible){--action:var(--hl);--on-action:var(--on-hl)}
+@media (hover:hover){.tk-stub .tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{--action:var(--hl);--on-action:var(--on-hl)}}
+.tk-stub .tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):focus-visible{--action:var(--hl);--on-action:var(--on-hl)}
 @media (prefers-reduced-motion:reduce){html:not([data-motion="on"]) .tk-stub .tk .st svg{transform:none}}
 html[data-motion="reduce"] .tk-stub .tk .st svg{transform:none}
 .tk:not([disabled],[aria-disabled="true"]):active{transform:translateY(1px)}
