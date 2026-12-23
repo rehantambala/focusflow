@@ -33,7 +33,7 @@ async function main() {
   if (deck?.status !== "ready") return;
   row("the summary, its sections and the cards are kept", !!deck.summary?.trim() && deck.outline?.length > 0 && deck.cards.every(c => c.q && c.topic), `${deck.outline?.length || 0} sections, topics: ${[...new Set(deck.cards.map(c => c.topic))].join(", ")}`);
 
-  await seenIndexes(id, deck); await otherAccount(id, deck); await refile(id); await refileLarge(); await deletedDeck(); await cookieAndRooms();
+  await seenIndexes(id, deck); await otherAccount(id, deck); await refile(id); await refileLarge(); await deletedDeck(); await examSummary(); await cookieAndRooms();
 
   const today = must(await api("/today"), "today"), before = must(await api("/plan"), "plan");
   row("today has cards due and a plan day", today.due.length > 0 && today.day?.tasks?.length > 0, `${today.due.length} due, ${today.day?.tasks?.length || 0} tasks`);
@@ -84,6 +84,21 @@ async function deletedDeck() {
     && res.every(r => !["QA Alpha", "QA Orphan"].includes(r.topic)) && res.some(r => r.topic === "QA Beta") && after && after.correct === before.correct - 1 && after.maxMarks === before.maxMarks / 2 && after.net === before.net / 2,
     `submit ${sent.s}, delete ${del.s}, score ${before?.correct}/${before?.maxMarks} to ${after?.correct}/${after?.maxMarks}`);
   row("deleting a deck leaves the owner's other decks and another account's answers untouched", (await theirs()) === theirsBefore && (await db.collection("decks").countDocuments({ _id: y })) === 1 && (await db.collection("decks").countDocuments({ _id: z })) === 1);
+}
+// The exam summary on an account of its own: the latest mock test is shown only while the exam it was taken under is the saved one. No topic has three answers, so no model is called.
+async function examSummary() {
+  const pw = randomBytes(12).toString("base64url"), reg = await api("/auth/register", { method: "POST", json: { email: `qa-c-${Date.now()}@example.com`, password: pw, name: "QA Exam" }, as: "" });
+  if (reg.s !== 200) return row("an account for the exam summary is created", false, `status ${reg.s}`);
+  const as = reg.d.token, examDate = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), read = () => api("/progress/exam", { as }), choose = async exam => must(await api("/me", { method: "PATCH", json: { exam, examDate }, as }), "exam");
+  try {
+    await choose("JEE"); const none = await read(), out = await api("/progress/exam", { as: "" });
+    row("the exam summary has no mock test at first, and needs a sign-in", none.s === 200 && none.d.exam.key === "JEE_MAIN" && none.d.latestMock === null && out.s === 401, `signed in ${none.s}, signed out ${out.s}`);
+    const answers = [{ topic: "QA One", right: true, chosen: 0 }, { topic: "QA One", right: true, chosen: 1 }, { topic: "QA Two", right: false, chosen: 2 }, { topic: "QA Two", right: false }].map(a => ({ ...a, level: 2, type: "mcq", kind: "mixed" }));
+    const topics = [{ topic: "QA One", correct: 2, total: 2 }, { topic: "QA Two", correct: 0, total: 2 }], sent = must(await api("/test/submit", { method: "POST", json: { attempt: "qa-exam", topics, answers }, as }), "mock test").score, one = await read(), m = one.d?.latestMock;
+    row("the exam summary shows the mock test just taken", one.s === 200 && !!m && Math.abs(Date.now() - Date.parse(m.takenAt)) < 60e3 && m.netMarks === sent.net && m.maxMarks === sent.maxMarks && [m.correct, m.wrong, m.unattempted].join() === "2,1,1", `${m?.netMarks} of ${m?.maxMarks}`);
+    await choose("NEET"); const moved = await read(); await choose("JEE"); const back = await read();
+    row("another exam hides that mock test, and the first exam shows it again", moved.s === 200 && moved.d.exam.key === "NEET" && moved.d.latestMock === null && back.d?.latestMock?.takenAt === m?.takenAt && !!m);
+  } finally { const r = await api("/me", { method: "DELETE", json: { password: pw }, as }); row("delete the exam summary account through the app", r.s === 200, `status ${r.s}`); }
 }
 // A second account must not read, delete or change the first account's material.
 async function otherAccount(id, deck) {

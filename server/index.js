@@ -964,13 +964,13 @@ app.get("/api/progress", guard, async (q, r) => { const rows = await Result.find
     const w = Math.floor((now - +x.at) / (7 * 864e5)); if (w >= 0 && w < 8) { o.weeks[w].correct += x.correct; o.weeks[w].total += x.total; } }); // weeks[0] is the last seven days
   r.json(Object.values(by).sort((a, b) => a.topic.localeCompare(b.topic))); });
 
-// The saved exam as its profile gives it, and the marks of the learner's latest mock test. An exam with no profile has no totals and no sections.
+// The saved exam as its profile gives it, and the marks of the latest mock test taken under that exam. An exam with no profile has no totals and no sections.
 // A profile may list a subject once for each question type; here each subject appears once, with its marks added up (null where the profile does not give them).
 const examSummary = exam => { const key = ruleIdFor(exam), p = Object.hasOwn(PROFILES, key) ? PROFILES[key] : null, by = new Map();
   for (const x of p?.sections || []) { const own = x.marks ?? (x.count != null && x.correct != null ? x.count * x.correct : null), sum = by.has(x.subject) ? by.get(x.subject) : 0; by.set(x.subject, own == null || sum == null ? null : sum + own); }
   return { key, name: p ? RULES[key].label : exam || "", totalMarks: p?.totalMarks ?? null, durationMinutes: p?.durationMin ?? null, sections: [...by].map(([name, marks]) => ({ name, marks })) }; };
 app.get("/api/progress/exam", guard, async (q, r) => {
-  const [me, last] = await Promise.all([User.findById(q.uid).select("exam").lean(), Score.findOne({ user: q.uid }).sort({ at: -1 }).select("at net maxMarks correct wrong unattempted").lean()]);
+  const me = await User.findById(q.uid).select("exam").lean(), last = await Score.findOne({ user: q.uid, exam: me?.exam ?? null }).sort({ at: -1 }).select("at net maxMarks correct wrong unattempted").lean();
   r.json({ exam: examSummary(me?.exam), latestMock: last ? { takenAt: new Date(last.at).toISOString(), netMarks: Math.round(last.net * 1e4) / 1e4, maxMarks: last.maxMarks, correct: last.correct, wrong: last.wrong, unattempted: last.unattempted } : null }); });
 
 // How sure the learner said they were, over the last seven days, from stored attempts only.

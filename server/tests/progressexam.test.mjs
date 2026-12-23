@@ -14,7 +14,7 @@ before(async () => {
   const app = await import("../index.js"), { User, Score } = app; ({ io, server, issue } = app);
   const mongoose = (await import("mongoose")).default; Object.defineProperty(mongoose.connection, "readyState", { get: () => 1 });
   User.findById = id => query([users.get(String(id))].filter(Boolean));
-  Score.findOne = f => { assert.deepEqual(Object.keys(f), ["user"]); return query(scores.filter(s => s.user === String(f.user))); };
+  Score.findOne = f => { assert.deepEqual(Object.keys(f), ["user", "exam"]); return query(scores.filter(s => s.user === String(f.user) && (s.exam ?? null) === f.exam)); };
   for (const M of [User, Score]) for (const k of ["create", "insertMany", "updateOne", "updateMany", "deleteOne", "deleteMany", "findByIdAndUpdate", "findOneAndUpdate"]) M[k] = async () => { writes.push(k); };
   await new Promise(r => server.listen(0, "127.0.0.1", r)); base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -36,7 +36,13 @@ test("the latest mock test and the exam's profile are returned, in exactly the a
 test("a second account never sees the first account's marks, whatever it sends", async () => {
   person(A, "JEE"); person(B, "NEET"); scores = [mock(A, "20", 33)];
   for (const path of [PATH, `${PATH}?user=${A}&uid=${A}&id=${A}`]) { const { s, d } = await get(B, { path }); assert.equal(s, 200); assert.equal(d.exam.key, "NEET"); assert.equal(d.latestMock, null); }
-  scores.push(mock(B, "11", 5)); assert.equal((await get(B)).d.latestMock.netMarks, 5); assert.equal((await get(A)).d.latestMock.netMarks, 33);
+  scores.push(mock(B, "11", 5, { rule: "NEET", exam: "NEET" })); assert.equal((await get(B)).d.latestMock.netMarks, 5); assert.equal((await get(A)).d.latestMock.netMarks, 33);
+});
+test("only a mock test taken under the current exam is shown, also when a newer one belongs to another exam", async () => {
+  person(A, "JEE"); scores = [mock(A, "10", 12), mock(A, "12", 14), mock(A, "20", 40, { rule: "GATE", exam: "GATE" })]; const net = async () => (await get(A)).d.latestMock?.netMarks ?? null;
+  assert.equal(await net(), 14); person(A, "GATE"); assert.equal(await net(), 40);
+  for (const exam of ["NEET", "University semester", "Other", undefined]) { person(A, exam); assert.equal(await net(), null, exam); } // University and Other share a marking rule, not their results
+  scores.push(mock(A, "21", 3, { rule: "generic", exam: "University semester" })); person(A, "Other"); assert.equal(await net(), null); person(A, "University semester"); assert.equal(await net(), 3);
 });
 test("each paper's sections add up to its total", async () => {
   for (const [exam, key] of [["JEE", "JEE_MAIN"], ["NEET", "NEET"], ["GATE", "GATE"]]) { person(C, exam); const { exam: e } = (await get(C)).d;
