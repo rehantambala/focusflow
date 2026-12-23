@@ -362,6 +362,10 @@ html.fx .land-q blockquote{transform:perspective(1100px) rotateX(calc(var(--py,0
 .tk .st{transition:transform var(--d-fast) var(--e-spring);transform-origin:50% 100%}
 .tk .st svg{transition:transform var(--d-fast) var(--e-out)}
 .tk:is(:hover,:focus-visible) .st svg{transform:translateX(4px)}
+/* StubButton (shellkit.jsx): amber on hover and focus, with the 4 px arrow slide above. Reduced motion keeps the amber and holds the arrow still. */
+.tk-stub .tk:not([disabled],[aria-disabled="true"]):is(:hover,:focus-visible){--action:var(--hl);--on-action:var(--on-hl)}
+@media (prefers-reduced-motion:reduce){html:not([data-motion="on"]) .tk-stub .tk .st svg{transform:none}}
+html[data-motion="reduce"] .tk-stub .tk .st svg{transform:none}
 .tk:not([disabled],[aria-disabled="true"]):active{transform:translateY(1px)}
 .tk:not([disabled],[aria-disabled="true"]):active .st{transform:translateX(3px) rotate(2.2deg)}
 .tk[aria-busy="true"] .st svg{transition:none}

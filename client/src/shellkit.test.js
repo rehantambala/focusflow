@@ -7,19 +7,30 @@ globalThis.history ||= {}; globalThis.location ||= { hash: "" }; globalThis.loca
 globalThis.matchMedia = q => ({ matches: /reduced-motion/.test(q) && reduced }); globalThis.document = { documentElement: root };
 const vite = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true }, appType: "custom", logLevel: "error" });
 after(() => vite.close());
-const { Ticket, StubButton, WipeChoice, GrowBar, Stagger, CountUp, KIT_STEP, KIT_MAX } = await vite.ssrLoadModule("/src/shellkit.jsx"), { syncFx } = await vite.ssrLoadModule("/src/fx.js");
+const { TicketCard, StubButton, WipeChoice, GrowBar, Stagger, CountUp, KIT_STEP, KIT_MAX } = await vite.ssrLoadModule("/src/shellkit.jsx"), { syncFx } = await vite.ssrLoadModule("/src/fx.js");
 const { Ask } = await vite.ssrLoadModule("/src/Practice.jsx");
 const show = (el, still = false) => { reduced = still; const warn = console.error; console.error = () => {}; try { return renderToStaticMarkup(el); } finally { console.error = warn; } }; // React warns that layout effects do not run here
 const none = () => {}, css = fs.readFileSync(new URL("./style.css", import.meta.url), "utf8");
 const choice = p => h(WipeChoice, { label: "Pick one", options: [{ id: "a", label: "First", mark: "A" }, { id: "b", label: "Second", note: "Note" }], value: "b", onChange: none, ...p });
 const rows = n => h(Stagger, { as: "ul", className: "work" }, Array.from({ length: n }, (_, i) => h("li", { key: i, style: { color: "inherit" } }, `row ${i}`)));
-const KIT = { Ticket: h(Ticket, { stub: "Why", "aria-label": "Card" }, "Body"), StubButton: h(StubButton, null, "Begin"), WipeChoice: choice(), GrowBar: h(GrowBar, { v: 40, label: "Read" }), Stagger: rows(3), CountUp: h(CountUp, { n: 40 }) };
+const KIT = { TicketCard: h(TicketCard, { stub: "Why", "aria-label": "Card" }, "Body"), StubButton: h(StubButton, null, "Begin"), WipeChoice: choice(), GrowBar: h(GrowBar, { v: 40, label: "Read" }), Stagger: rows(3), CountUp: h(CountUp, { n: 40 }) };
 
 test("each piece of the kit renders its content", () => {
-  const ticket = show(KIT.Ticket); assert.match(ticket, /class="sess"/); assert.match(ticket, /class="sess-main">Body</); assert.match(ticket, /class="sess-why">Why</); assert.doesNotMatch(show(h(Ticket, null, "Body")), /sess-why/);
+  const ticket = show(KIT.TicketCard); assert.match(ticket, /class="sess"/); assert.match(ticket, /class="sess-main">Body</); assert.match(ticket, /class="sess-why">Why</); assert.doesNotMatch(show(h(TicketCard, null, "Body")), /sess-why/);
   assert.match(show(KIT.StubButton), /<button[^>]*class="tk[^>]*>.*Begin.*class="st"/); assert.match(show(h(StubButton, { href: "#app/plan" }, "Open")), /<a class="tk[^>]*href="#app\/plan"/);
   const c = show(KIT.WipeChoice), id = c.match(/<h2[^>]*id="([^"]+)"/)[1]; assert.ok(c.includes(`aria-labelledby="${id}"`)); assert.deepEqual(c.match(/aria-pressed="\w+"/g), ['aria-pressed="false"', 'aria-pressed="true"']);
   assert.match(show(KIT.GrowBar), /aria-valuenow="40".*width:40%.*pr-x/); assert.match(show(h(GrowBar, { v: 140, label: "Read" })), /width:100%/); assert.match(show(KIT.CountUp), />40</);
+});
+test("the button's hover and focus are in the style sheet, not in script", () => {
+  const src = fs.readFileSync(new URL("./shellkit.jsx", import.meta.url), "utf8"), wrap = StubButton({ children: "Begin" });
+  assert.deepEqual(Object.keys(wrap.props).sort(), ["children", "className"]); assert.deepEqual(Object.keys(wrap.props.children.props), ["children"]);
+  assert.doesNotMatch(src, /onPointer(Enter|Leave)|onMouse|onFocus|onBlur/); assert.doesNotMatch(show(KIT.StubButton), /style=/);
+  assert.match(css, /^\.tk-stub \.tk[^{]*:is\(:hover,:focus-visible\)\{--action:var\(--hl\);--on-action:var\(--on-hl\)\}$/m); assert.match(css, /^\.tk:is\(:hover,:focus-visible\) \.st svg\{transform:translateX\(4px\)\}$/m);
+});
+test("reduced motion removes the arrow shift and keeps the amber", () => {
+  const still = css.split("\n").filter(l => /\.tk-stub .*\.st svg\{transform:none\}/.test(l)); assert.equal(still.length, 2);
+  assert.match(still[0], /^@media \(prefers-reduced-motion:reduce\)\{html:not\(\[data-motion="on"\]\) /); assert.match(still[1], /^html\[data-motion="reduce"\] /);
+  for (const l of still) { assert.doesNotMatch(l, /--action/); assert.ok(css.indexOf(l) > css.indexOf(".tk:is(:hover,:focus-visible) .st svg")); }
 });
 test("a stagger waits 40 ms between items and stops at the tenth", () => {
   assert.equal(KIT_STEP, 40); assert.equal(KIT_MAX, 10); const wait = [...show(rows(14)).matchAll(/ff-rise [^"]*? (\d+)ms/g)].map(m => +m[1]);

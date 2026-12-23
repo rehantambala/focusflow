@@ -37,13 +37,9 @@ export const KIT_STEP = 40, KIT_MAX = 10; // ms between neighbours; from the ten
 // One entrance from style.css, or nothing at all when motion is reduced.
 const useEnter = () => { const still = useTier() === "reduced"; return (name, delay = 0) => (still ? {} : { animation: `${name} var(--d-base) var(--e-out) ${delay}ms backwards` }); };
 // The ticket card: the body, a dotted divider with its two notches, and the stub. The ticket button in ui.jsx is a different thing.
-const Ticket = ({ stub, children, style, ...p }) => (<section {...p} className="sess" style={stub ? style : { gridTemplateColumns: "minmax(0,1fr)", ...style }}><div className="sess-main">{children}</div>{stub && <div className="sess-why">{stub}</div>}</section>);
-// The ticket button, amber under a mouse or keyboard focus. The wrapper changes the button's own two colour tokens; the arrow slides by the rules for .tk.
-function StubButton(p) {
-  const [hot, setHot] = useState(false), on = hot && !p.disabled && !p.busy;
-  return (<div className="tk-wrap" style={on ? { "--action": "var(--hl)", "--on-action": "var(--on-hl)" } : undefined} onPointerEnter={e => setHot(e.pointerType === "mouse")} onPointerLeave={() => setHot(false)}
-    onFocus={e => setHot(e.target.matches(":focus-visible"))} onBlur={() => setHot(false)}><TicketButton {...p} /></div>);
-}
+const TicketCard = ({ stub, children, style, ...p }) => (<section {...p} className="sess" style={stub ? style : { gridTemplateColumns: "minmax(0,1fr)", ...style }}><div className="sess-main">{children}</div>{stub && <div className="sess-why">{stub}</div>}</section>);
+// The ticket button, amber under the pointer or keyboard focus. Both states are in style.css, under .tk-stub.
+const StubButton = p => <div className="tk-wrap tk-stub"><TicketButton {...p} /></div>;
 // One choice from a list. The chosen row is wiped in amber from the left. `disabled` dims the options and never the heading, which says what to do.
 function WipeChoice({ label, options, value, onChange, disabled }) {
   const id = useId();
@@ -58,5 +54,5 @@ function Stagger({ as: As = "div", children, style, ...p }) {
   return <As {...p} style={still ? style : { animation: "none", ...style }}>{Children.toArray(children).map((c, i) => (isValidElement(c) ? cloneElement(c, { style: { ...c.props.style, ...enter("ff-rise", Math.min(i, KIT_MAX - 1) * KIT_STEP) } }) : c))}</As>;
 }
 
-export { Ticket, StubButton, WipeChoice, GrowBar, Stagger, CountUp };
+export { TicketCard, StubButton, WipeChoice, GrowBar, Stagger, CountUp };
 export { Title, Empty, Failed, Load, KIND, Chapters, Gaps };
