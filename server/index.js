@@ -1022,6 +1022,12 @@ app.get("/api/progress", guard, async (q, r) => { const rows = await Result.find
     const w = Math.floor((now - +x.at) / (7 * 864e5)); if (w >= 0 && w < 8) { o.weeks[w].correct += x.correct; o.weeks[w].total += x.total; } }); // weeks[0] is the last seven days
   r.json(Object.values(by).sort((a, b) => a.topic.localeCompare(b.topic))); });
 
+// The last eight sessions or papers with questions, oldest first, and the certainty marks of this week's answers.
+app.get("/api/progress/sessions", guard, async (q, r) => {
+  const me = await User.findById(q.uid).select("timezone rolloverHour").lean(); if (!me) return r.sendStatus(401);
+  const [sessions, week] = await Promise.all([lastQuizzes(q.uid, 8), Attempt.find({ user: q.uid, kind: "mixed", at: mongoose.trusted({ $gte: weekStart(Date.now(), me) }) }).select("right certainty").lean()]), said = week.filter(a => a.certainty > 0), { right, wrong } = RULES.generic.certainty;
+  r.json({ sessions: sessions.reverse(), week: { questions: said.length, marks: said.reduce((s, a) => s + (a.right ? right : wrong)[a.certainty], 0) } }); });
+
 // The saved exam as its profile gives it, and the marks of the latest mock test taken under that exam. An exam with no profile has no totals and no sections.
 // A profile may list a subject once for each question type; here each subject appears once, with its marks added up (null where the profile does not give them).
 const examSummary = exam => { const key = ruleIdFor(exam), p = Object.hasOwn(PROFILES, key) ? PROFILES[key] : null, by = new Map();
