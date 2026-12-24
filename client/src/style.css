@@ -354,14 +354,14 @@ html[data-motion="reduce"]{--d-tap:0ms;--d-fast:0ms;--d-base:0ms;--d-slow:0ms;--
 @keyframes ff-wipe{from{clip-path:inset(-8% 100% -8% -2%)}to{clip-path:inset(-8% -2% -8% -2%)}}
 @keyframes ff-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 html.fx:where(:not([data-settled])) .page:not([data-route="session"]):not([data-route="test"]) .h1{animation:ff-wipe var(--d-slow) var(--e-out) backwards}
-html.fx:where(:not([data-settled])) .page:not([data-route="session"]):not([data-route="test"]) :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:not(.h1){animation:ff-rise var(--d-slow) var(--e-out) backwards;animation-delay:calc(90ms + var(--i,0) * var(--step))}
-.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(2){--i:1}
-.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(3){--i:2}
-.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(4){--i:3}
-.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(5){--i:4}
-.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(6){--i:5}
-.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(7){--i:6}
-.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops)>:nth-child(n+8){--i:7}
+html.fx:where(:not([data-settled])) .page:not([data-route="session"]):not([data-route="test"]) :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops,.hb)>:not(.h1){animation:ff-rise var(--d-slow) var(--e-out) backwards;animation-delay:calc(90ms + var(--i,0) * var(--step))}
+.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops,.hb)>:nth-child(2){--i:1}
+.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops,.hb)>:nth-child(3){--i:2}
+.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops,.hb)>:nth-child(4){--i:3}
+.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops,.hb)>:nth-child(5){--i:4}
+.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops,.hb)>:nth-child(6){--i:5}
+.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops,.hb)>:nth-child(7){--i:6}
+.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops,.hb)>:nth-child(n+8){--i:7}
 
 html[data-settled] .page [style*="ff-rise"]{animation:none!important} /* Stagger (shellkit.jsx) writes its entrance on the element */
 
@@ -888,22 +888,61 @@ html.fx .pg-list li.pg-new{animation:ff-rise var(--d-base) var(--e-out) backward
 @media (max-width:860px){.pg{grid-template-columns:minmax(0,1fr);gap:30px}.pg-a,.pg-b{grid-column:1}
   .pg-strip{flex-direction:column;gap:16px}.pg-strip li{flex:none}.pg[data-exam="GATE"] .pg-strip .pg-name{min-height:0}.pg-strip .bar{width:calc(var(--r)*100%);height:24px}}
 
+/* ---------- The screens in the road style (ui/screen.jsx): a coloured band with the title across it, then the content. Values: design/concept.html ---------- */
+.hero,.hb{--cd:var(--surface,var(--ground));--sf:var(--soft,var(--light));--ln:var(--line,var(--ink));--sh:var(--shadow,var(--ink))}
+.page:has(>.hero){max-width:none;padding:0}
+.hero{position:relative;overflow:hidden;padding:30px 28px 58px;background:var(--light);color:var(--oxblood)}
+.hero[data-hero="amber"]{background:var(--amber)}.hero[data-hero="crimson"]{background:var(--crimson);color:var(--cream)}.hero[data-hero="teal"]{background:var(--teal);color:var(--cream)}
+.hero::after{content:"";position:absolute;inset:auto 0 -1px;height:22px;background:radial-gradient(circle at 11px 22px,var(--ground) 10px,transparent 11px) 0 0/22px 22px repeat-x}
+.hero-in{position:relative;z-index:1;max-width:1100px;margin:0 auto}
+.hero-t{margin:.24em 0 0;font-family:var(--f-archivo);font-stretch:62%;font-weight:900;font-size:min(250px,calc((min(100vw,1156px) - 64px)/var(--n)));line-height:.82;letter-spacing:-.01em;text-transform:uppercase;white-space:nowrap;color:var(--cream);-webkit-text-stroke:.03em var(--oxblood);paint-order:stroke fill;transform:scaleY(1.3);transform-origin:0 100%}
+.hero-t b{display:inline-block;font-weight:inherit;transform-origin:50% 100%}
+html .hero:not([data-hero="amber"],[data-hero="crimson"],[data-hero="teal"]) .hero-t{color:var(--amber)}
+.app[data-script="indic"] .hero .hero-t{font-size:min(6rem,calc((100vw - 56px)/var(--n)*.78));line-height:1.35;letter-spacing:0;white-space:normal;transform:none}.app[data-script="indic"] .hero-t b{display:inline}
+.hero-s{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin-top:28px}.hero-n{font-weight:600}
+.chip{display:inline-flex;align-items:center;gap:10px;min-height:38px;padding:4px 16px;background:var(--oxblood);color:var(--cream);font-family:var(--f-archivo);font-stretch:125%;font-weight:800;font-size:.875rem;letter-spacing:.03em;text-transform:uppercase}
+.chip b{font-stretch:62%;font-size:1.875rem;line-height:1}.chip[data-tone="amber"]{background:var(--amber);color:var(--oxblood)}.chip[data-tone="cream"]{background:var(--cream);color:var(--oxblood)}
+html[data-theme="evening"] .hero:not([data-hero="amber"]) .chip:not([data-tone="amber"]){background:var(--cream);color:var(--oxblood)}
+.hb{max-width:1156px;margin:0 auto;padding:36px 28px 72px;font-size:1.0625rem}.hb>*{margin-bottom:34px}.hb>:last-child{margin-bottom:0}.hb .sr{margin:-1px}
+.box,.stats>div,.ne{border:2px solid var(--ln);background:var(--cd);box-shadow:8px 8px 0 var(--sh)}
+.box{padding:24px}.box>h2{margin-bottom:8px}.box>.row{margin-top:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:24px}
+.stats>div{display:flex;flex-direction:column-reverse;justify-content:flex-end;padding:16px 18px}
+.stats dt{font-weight:700}.stats dd{margin:0;font-family:var(--f-archivo);font-stretch:62%;font-weight:900;font-size:4.25rem;line-height:.95;color:var(--accent);overflow-wrap:anywhere}
+.go.tk{width:auto;min-height:48px;padding-left:20px;font-size:.9375rem}.go .st{width:50px;margin-left:18px}
+.go.amber{--action:var(--amber);--on-action:var(--oxblood)}.go.crimson{--action:var(--crimson);--on-action:var(--cream)}
+.chs{display:flex;flex-wrap:wrap;gap:8px 10px}
+.chp{min-height:44px;padding:0 16px;border:2px solid var(--ln,var(--ink));background:var(--ground);color:var(--ink);font-weight:700;font-size:1.0625rem}
+.chp[aria-pressed="true"]{background:var(--amber);color:var(--oxblood);border-color:var(--oxblood)}.flt .chp[aria-pressed="true"]{background:var(--oxblood);color:var(--cream)}html[data-theme="evening"] .flt .chp[aria-pressed="true"]{background:var(--amber);color:var(--oxblood)}
+.mth{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;padding:16px 18px;border:2px dashed var(--ln)}
+.mth .lab{grid-row:1/3;align-self:start;padding:2px 10px;background:var(--teal);color:var(--cream);font-size:1rem}
+.mth strong{font-family:var(--f-archivo);font-stretch:125%;font-weight:900;text-transform:uppercase;line-height:1.3}
+.nes{display:grid;gap:26px}.ne{display:flex;gap:18px;padding:16px 18px 10px;border-left:10px solid var(--crimson);box-shadow:6px 6px 0 var(--sh)}.ne[data-cleared]{border-left-color:var(--teal)}
+.ne-m{flex:1;min-width:0;overflow-wrap:anywhere}.ne h2{margin:2px 0 6px;font-family:var(--f-archivo);font-weight:800;font-size:1.3125rem;line-height:1.2}.ne p+p{margin-top:6px}
+.ne-k{font-family:var(--f-barlow);font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--accent)}.ne-s{font-weight:700}
+.ne-n{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;min-height:44px;margin-top:6px;font-weight:700}
+.ctag{padding:3px 10px;background:var(--oxblood);color:var(--cream);font-size:.875rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase}html[data-theme="evening"] .ctag{background:var(--amber);color:var(--oxblood)}
+@keyframes hero-grow{from{transform:scaleY(0)}}
+html.fx:where(:not([data-settled])) .hero-t b{animation:hero-grow var(--d-slow) var(--e-spring) calc(var(--i)*var(--step)) backwards}
+@media (max-width:860px){.hero{padding:18px 16px 48px}html[data-theme="evening"] .page .hero::before{display:none}.hb{padding:28px 16px 110px}.ne{flex-direction:column-reverse;gap:0}.stats{gap:18px}}
+@media (max-width:420px){.mth{grid-template-columns:minmax(0,1fr)}.mth .lab{grid-row:auto;justify-self:start}}
+
 /* ---------- (m) Press, hover and focus, the same everywhere. Movement and timing need html.fx, so reduced motion keeps the colour change alone, at once. The lift uses `translate`
    and the press `transform`, so each keeps its own time. Hover needs a device that can hover. Disabled and busy controls do not answer. ---------- */
-html.fx :is(.tk,.in,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a,input[type="checkbox"]){transition:transform var(--dur-enter) var(--ease-spring),translate var(--dur-hover) var(--ease-out),background-color var(--dur-hover) var(--ease-out),color var(--dur-hover) var(--ease-out),border-color var(--dur-hover) var(--ease-out)}
-html.fx :is(.tk,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,input[type="checkbox"]):not([disabled],[aria-disabled="true"],[aria-busy="true"]):active{transform:scale(.97);transition-duration:var(--dur-press);transition-timing-function:var(--ease-out)}
+html.fx :is(.tk,.in,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.chp,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a,input[type="checkbox"]){transition:transform var(--dur-enter) var(--ease-spring),translate var(--dur-hover) var(--ease-out),background-color var(--dur-hover) var(--ease-out),color var(--dur-hover) var(--ease-out),border-color var(--dur-hover) var(--ease-out)}
+html.fx :is(.tk,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.chp,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,input[type="checkbox"]):not([disabled],[aria-disabled="true"],[aria-busy="true"]):active{transform:scale(.97);transition-duration:var(--dur-press);transition-timing-function:var(--ease-out)}
 html.fx :is(a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a):not([disabled],[aria-disabled="true"],[aria-busy="true"]):active{transform:scale(.985);transition-duration:var(--dur-press);transition-timing-function:var(--ease-out)}
 @media (hover:hover){
   .tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{filter:none;background-color:color-mix(in srgb,var(--action) 82%,var(--oxblood))}
   .danger.tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{background-color:color-mix(in srgb,var(--error) 82%,var(--oxblood))}
   .tk-stub .tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{background-color:var(--action)}
-  :is(.lk,.brand,.rl>a,.rl>button,.rate button,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a):not([disabled],[aria-disabled="true"],[aria-busy="true"]):not([aria-pressed="true"],[aria-current="page"],td[aria-selected="true"]>*):hover{background-color:color-mix(in srgb,currentColor 10%,transparent)}
+  :is(.lk,.brand,.rl>a,.rl>button,.rate button,.chp,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a):not([disabled],[aria-disabled="true"],[aria-busy="true"]):not([aria-pressed="true"],[aria-current="page"],td[aria-selected="true"]>*):hover{background-color:color-mix(in srgb,currentColor 10%,transparent)}
   .skip:hover{background-color:var(--amber)}
   .in:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{border-color:var(--accent)}
   html.fx :is(.wk-pick,.op.big):not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{translate:0 -2px}}
 /* Older hover underlines are not behind a hover query: without a pointer that hovers, a tap must not leave them on. */
 @media (hover:none){:is(.op:hover .t,.rl>*:hover .lb,dialog.sheet .ops a:hover){text-decoration:none}}
-:is(.in,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a,input[type="checkbox"]):focus-visible,label.pick:focus-within{outline:2px solid var(--ring,var(--ink,currentColor));outline-offset:2px}
+:is(.in,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.chp,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a,input[type="checkbox"]):focus-visible,label.pick:focus-within{outline:2px solid var(--ring,var(--ink,currentColor));outline-offset:2px}
 .tk:focus-visible{outline:2px solid var(--on-action);outline-offset:-4px} /* inside the edge: the mask that cuts the notches would hide a ring outside it */
 html:not(.fx) :is(.tk,.tk .st,.tk .st svg),.tk[aria-busy="true"],.tk[aria-busy="true"] .st{transform:none!important}
 
