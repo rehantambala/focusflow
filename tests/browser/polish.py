@@ -21,7 +21,7 @@ def own(key):
         if line.startswith(json.dumps(key) + ":"): return json.loads(line.split(":", 1)[1].strip().rstrip(","))
     raise SystemExit(f"no {LANGUAGE} string for {key!r}")
 
-APP = ["today", "length", "practice", "plan", "materials", "learn", "progress", "rooms", "settings", "help", "notebook", "session?new=1&minutes=25&mode=both", "test"]
+APP = ["today", "length", "practice", "plan", "materials", "learn", "progress", "rooms", "settings", "help", "notebook", "red-sheet", "session?new=1&minutes=25&mode=both", "test"]
 CHECK = """() => { const vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && !e.closest('dialog:not([open]), .vh, .skip'); };
   const name = e => (e.tagName + ' ' + (e.innerText || e.getAttribute('aria-label') || e.id || '')).replace(/\\s+/g, ' ').slice(0, 40);
   const out = [];
@@ -57,8 +57,8 @@ with sync_playwright() as pw:
             screens = [("landing", "", None, fixtures), ("privacy", "#privacy", None, fixtures), ("setup", "", new, fixtures)]
             screens += [(h.split("?")[0], "#app/" + h, user(), fixtures) for h in APP]
             screens += [(n, "#app/session", user(), fixtures) for n in ("practice-answer", "practice-ready", "practice-wrong", "practice-right")]
-            screens += [("empty-" + h, "#app/" + h, user(), empty) for h in ("today", "materials", "learn", "progress", "notebook")]
-            screens += [("error-" + h, "#app/" + h, user(), broken) for h in ("today", "materials", "progress", "notebook")]
+            screens += [("empty-" + h, "#app/" + h, user(), empty) for h in ("today", "materials", "learn", "progress", "notebook", "red-sheet", "practice")]
+            screens += [("error-" + h, "#app/" + h, user(), broken) for h in ("today", "materials", "progress", "notebook", "red-sheet")]
             for name, path, who, api in screens:
                 c = browser.new_context(viewport={"width": width, "height": 800}, reduced_motion="reduce", has_touch=width < 500)
                 c.add_init_script(f"localStorage.setItem('ff.evening','{theme}');" + (f"localStorage.setItem('ff.user',{json.dumps(json.dumps(who))});" if who else "") + (PRACTICE if name.startswith("practice-") else ""))
