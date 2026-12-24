@@ -110,26 +110,63 @@ li.op,div.op{cursor:default}
 .app{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;background:var(--ground);color:var(--ink);position:relative;overflow-x:clip}
 .app .help,.app .small{color:inherit}
 .top{display:flex;align-items:center;gap:28px;padding:28px 56px 0;max-width:1440px;margin:0 auto;width:100%}
-.top .rl{width:520px;margin-left:auto}
 .top .lk{flex:none}
 .brand{display:inline-flex;align-items:center;min-height:44px;text-decoration:none;color:var(--ink)}
 .logo{display:inline-flex;align-items:center;gap:10px}
 .logo .word{font-size:1.25rem;line-height:1;white-space:nowrap}
 .logo .word .hl{margin-left:2px;padding:2px 6px}
 .logo svg{flex:none}
-.pgflag{display:none}
 .page{flex:1;width:100%;max-width:1440px;margin:0 auto;padding:30px 56px 64px}
 .cols{display:grid;grid-template-columns:minmax(0,var(--a,7fr)) minmax(0,var(--b,5fr));gap:var(--gap,64px);align-items:start}
 .scallop{height:22px;flex:none;background:radial-gradient(circle at 22px 22px,var(--scallop) 22px,transparent 23px) 0 0/44px 22px repeat-x}
+
+/* ---------- The signed-in frame: the top bar, the phone's tab bar and the road along their edge. Both bars keep the cream ground (or the evening one) on every screen. ---------- */
+.top.shell{display:block;position:sticky;top:0;z-index:20;max-width:none;padding:0;background:var(--ground);color:var(--ink)}
+.nbar{display:flex;align-items:center;gap:8px;max-width:1440px;min-height:68px;margin:0 auto;padding:4px 56px}
+.shell .brand{min-width:44px;justify-content:center}.shell .logo{gap:9px}.shell .word{font-size:.9375rem}
+.tabs{display:flex;gap:4px}.nbar .tabs{flex:1;margin-left:18px}
+.tab{position:relative;z-index:0;display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 16px;border:0;background:none;color:inherit;font-family:var(--f-barlow);font-weight:700;font-size:1.1875rem;line-height:1.15;letter-spacing:.07em;text-transform:uppercase;text-decoration:none;white-space:nowrap}
+.ic{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.tab[aria-current]{color:var(--on-hl)}
+.tab[aria-current]::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--hl);clip-path:polygon(0 0,100% 0,100% 30%,calc(100% - 7px) 50%,100% 70%,100% 100%,0 100%,0 70%,7px 50%,0 30%)}
+.dchip{flex:none;display:inline-flex;align-items:center;min-height:38px;padding:4px 12px;background:var(--ink);color:var(--ground);font-family:var(--f-archivo);font-stretch:125%;font-weight:800;font-size:.75rem;text-transform:uppercase;white-space:nowrap}
+.dchip span{display:inline-flex;align-items:center;gap:8px;white-space:pre}.dchip .ds{display:none}
+.dchip b{font-family:var(--f-barlow);font-weight:800;font-size:1.75rem;line-height:1}
+html[data-theme="evening"] .dchip{background:var(--hl);color:var(--on-hl)}
+.ib{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:46px;min-height:46px;padding:0 10px;border:2px solid var(--line,var(--ink));background:none;color:inherit;font-family:var(--f-barlow);font-weight:700;font-size:1.125rem;letter-spacing:.07em;text-transform:uppercase}
+.shell .theme-toggle{width:46px;height:46px}
+.way{position:relative;height:12px;background:var(--crimson)}
+.way::before,.way i::after{content:"";position:absolute;left:0;right:0;top:4.5px;height:3px;background:repeating-linear-gradient(90deg,var(--amber) 0 22px,transparent 22px 44px)}
+.way i{position:absolute;left:0;top:0;bottom:0;width:var(--p);overflow:hidden;background:var(--teal)}
+.way i::after{background:repeating-linear-gradient(90deg,var(--cream) 0 22px,transparent 22px 44px)}
+.way b{position:absolute;top:-14px;left:min(var(--p),100% - 3px);width:3px;height:26px;background:var(--ink)}
+.way b::before,.way b::after{content:"";position:absolute;left:3px;top:0;width:16px;height:11px;background:var(--amber);clip-path:polygon(0 0,100% 0,78% 50%,100% 100%,0 100%)}
+.way b::before{top:-2px;width:21px;height:15px;background:var(--ink)} /* the flag's outline: amber alone is lost on an amber ground */
+.way[data-end] b::before,.way[data-end] b::after{left:auto;right:3px;transform:scaleX(-1)}
+.shell:not(:has(.way)){border-bottom:3px solid var(--line,var(--ink))}
 .dock{display:none}
+html:has(.shell){scroll-padding:96px 0 24px}
+@media (max-width:1200px){.shell .word{display:none}.nbar{padding:4px 20px}.nbar .tabs{margin-left:4px}.nbar .tab{padding:0 10px}.dchip .ds{display:inline-flex}.dchip .dl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@media (min-width:761px) and (max-width:900px){.nbar .tab .ic{display:none}}
+@media (max-width:760px){
+  .nbar{min-height:60px;padding:4px 12px;gap:6px}.nbar .tabs,.top.shell .way{display:none}.top.shell .logo .word{display:inline;font-size:.75rem}.shell .logo .word .hl{padding:2px 4px}.shell .logo{gap:7px}.shell .brand{flex:1;justify-content:flex-start}.shell .logo svg{width:32px;height:32px}
+  .dchip{padding:4px 8px}.dchip b{font-size:1.5rem}.ib .lb{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .dock{display:block;position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface,var(--ground));color:var(--ink);padding-bottom:env(safe-area-inset-bottom,0px)}
+  .dock.shell:not(:has(.way)){border-bottom:0;border-top:3px solid var(--line,var(--ink))}
+  .dock-in{display:flex}.dock .tabs{flex:4;gap:0;min-width:0}.dock .tab{flex:1;min-width:0;flex-direction:column;gap:3px;min-height:60px;padding:6px 0 4px;font-size:max(12px,.8125rem);letter-spacing:.02em}.dock .tab::before{clip-path:none}
+  html:has(.shell){scroll-padding:72px 0 96px}}
+@media (max-width:420px){.top.shell .nbar:has([data-words]) .word{display:none}}
+@media (max-width:360px){.top.shell .logo .word{display:none}}
 dialog{background:#FBFAF4;color:#7C1820;border:3px solid #7C1820;border-radius:0;padding:28px;width:min(520px,calc(100% - 32px));--ink:#7C1820;--accent:#B21236;--hl:#FEB914;--on-hl:#7C1820;--action:#B21236;--on-action:#FBFAF4}
 dialog::backdrop{background:rgba(42,26,29,.7)}
 dialog h2{font-size:1.625rem;line-height:1.1;margin-bottom:12px}
 dialog .row{margin-top:20px}
-dialog.sheet{margin:0 0 0 auto;height:100%;max-height:none;width:min(420px,100%)}
-dialog.sheet .ops a{display:flex;align-items:center;min-height:56px;border-bottom:2px solid #7C1820;text-decoration:none;font-size:1.25rem;font-weight:700;padding:0 6px}
-dialog.sheet .ops a:hover{text-decoration:underline wavy #B21236 2px;text-underline-offset:6px}
-dialog.sheet .ops a[aria-current="page"]{background:linear-gradient(transparent 12%,#FEB914 12%,#FEB914 88%,transparent 88%)}
+dialog.sheet{margin:0 0 0 auto;height:100%;max-height:none;width:min(360px,88vw);padding:22px 24px;border-width:0 0 0 3px;overflow:auto}
+.sheet-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.sheet-out{margin-top:22px}
+dialog.sheet .ops{counter-reset:p}
+dialog.sheet .ops a{display:flex;align-items:center;gap:14px;min-height:56px;border-bottom:2px solid var(--line,var(--ink));text-decoration:none;font-family:var(--f-archivo);font-stretch:125%;font-weight:900;font-size:1.25rem;line-height:1.2;text-transform:uppercase;padding:4px}
+dialog.sheet .ops a::before{counter-increment:p;content:counter(p);content:counter(p) / "";flex:none;width:26px;font-family:var(--f-barlow);font-weight:800;font-size:1.75rem;color:var(--accent)}
+dialog.sheet .ops a[aria-current="page"]{background:var(--hl);color:var(--on-hl)}dialog.sheet .ops a[aria-current="page"]::before{color:inherit}
 .note{border-left:4px solid var(--line, var(--ink));padding:6px 0 6px 14px;font-size:1rem;line-height:1.45}
 .note.error{border-left-width:8px}
 .note.error strong{font-family:var(--f-archivo);font-stretch:125%;font-size:.75rem;letter-spacing:.05em;text-transform:uppercase;margin-right:6px}
@@ -232,13 +269,9 @@ html[data-motion="reduce"] .tk[aria-busy="true"] .st svg{animation:none}
 /* Phone and narrow windows */
 @media (max-width:860px){
   .top{padding:24px 20px 0;gap:14px}
-  .top .rl{display:none}
   .top .logo .word{display:none}
-  .pgflag{display:inline-block;margin-left:auto}
-  .top .menu{margin-left:auto}.pgflag+.menu{margin-left:0}
   .page{padding:18px 20px 150px}
   .cols{grid-template-columns:minmax(0,1fr);gap:28px}
-  .dock{display:block;position:fixed;left:0;right:0;bottom:0;z-index:20;padding:10px 20px calc(18px + env(safe-area-inset-bottom,0px));background:var(--ground)}
   .scallop{display:none}
   .land-q{order:2;padding:32px 20px 64px}
   .sess{grid-template-columns:minmax(0,1fr);min-height:0}
@@ -261,7 +294,6 @@ html[data-motion="reduce"] .tk[aria-busy="true"] .st svg{animation:none}
   .drop{padding:20px}
   .pw{grid-template-columns:minmax(0,1fr)}
   .qtopic{margin-top:22px}
-  dialog.sheet{width:100%}
 }
 .sm-only{display:none}
 label.pick:focus-within{outline:3px solid currentColor;outline-offset:3px}
@@ -292,12 +324,12 @@ html.fx[data-nav=back]::view-transition-new(root){animation-name:ff-nav-in-l}
 @keyframes ff-nav-in-l{from{opacity:0;transform:translateX(-16px)}}
 /* ---------- end of movement between pages ---------- */
 
-/* Evening: two raised surfaces on a warm ground, quiet rules, a gold focus ring, a soft glow behind the title and a faint grain. Day grounds are untouched. */
+/* Evening: cards on a near-black oxblood ground, quiet rules, an amber focus ring. Day grounds are untouched. */
 html[data-theme="evening"] .bar i{background:var(--accent)}
-html[data-theme="evening"] .app{isolation:isolate}
-html[data-theme="evening"] .app::before,html[data-theme="evening"] .app::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
-html[data-theme="evening"] .app::before{background:radial-gradient(ellipse 62% 46% at 24% 16%,rgb(210 56 79 / .16),transparent 70%)}
-html[data-theme="evening"] .app::after{opacity:.05;mix-blend-mode:screen;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+/* A screen with a hero: its band is darkened, with stars across it and a moon at the right. Screens name the band with data-hero. */
+html[data-theme="evening"] .page .hero{position:relative;--hero:var(--hero-soft);--star:color-mix(in srgb,var(--cream) 60%,transparent);background-color:var(--hero);color:var(--cream);background-image:radial-gradient(2px 2px at 8% 22%,var(--star) 50%,#0000 52%),radial-gradient(1.5px 1.5px at 19% 58%,var(--star) 50%,#0000 52%),radial-gradient(2px 2px at 31% 14%,var(--star) 50%,#0000 52%),radial-gradient(1.5px 1.5px at 46% 38%,var(--star) 50%,#0000 52%),radial-gradient(2px 2px at 58% 12%,var(--star) 50%,#0000 52%),radial-gradient(1.5px 1.5px at 66% 66%,var(--star) 50%,#0000 52%),radial-gradient(2px 2px at 78% 30%,var(--star) 50%,#0000 52%),radial-gradient(1.5px 1.5px at 90% 70%,var(--star) 50%,#0000 52%)}
+html[data-theme="evening"] .page .hero[data-hero="amber"]{--hero:var(--hero-amber)}html[data-theme="evening"] .page .hero[data-hero="crimson"]{--hero:var(--hero-crimson)}html[data-theme="evening"] .page .hero[data-hero="teal"]{--hero:var(--hero-teal)}
+html[data-theme="evening"] .page .hero::before{content:"";position:absolute;right:6%;top:32px;width:74px;height:74px;border-radius:50%;box-shadow:-20px 10px 0 0 var(--moon);pointer-events:none}
 html[data-theme="evening"] .sess{background:var(--surface);box-shadow:inset 0 0 0 2px var(--line);border-radius:0;color:var(--ink);--ink:inherit}
 html[data-theme="evening"] .sess-why{border-left-color:var(--line)}
 html[data-theme="evening"] .app .in{background:var(--surface);padding:0 10px}
@@ -305,10 +337,6 @@ html[data-theme="evening"] .wk-day{background:var(--surface)}
 html[data-theme="evening"] .drop{background:var(--surface)}
 html[data-theme="evening"] .hm{background:var(--surface);color:var(--ink);--ink:inherit;--accent:inherit}
 html[data-theme="evening"] dialog{background:var(--surface);color:var(--ink);border-color:var(--line);--ink:inherit;--accent:inherit;--hl:inherit;--on-hl:inherit;--action:inherit;--on-action:inherit}
-html[data-theme="evening"] dialog.sheet .ops a{border-bottom-color:var(--line)}
-html[data-theme="evening"] dialog.sheet .ops a:hover{text-decoration-color:var(--accent)}
-html[data-theme="evening"] dialog.sheet .ops a[aria-current="page"]{background:var(--hl);color:var(--on-hl)}
-
 /* ---------- Motion tokens (mirrored in fx.js). One switch removes them: the system setting, or Settings, set the durations to nothing. ---------- */
 :root{--d-tap:120ms;--d-fast:180ms;--d-base:280ms;--d-slow:480ms;--d-max:700ms;--step:55ms;
   --e-out:cubic-bezier(.2,.7,.2,1);--e-inOut:cubic-bezier(.65,0,.35,1);--e-spring:cubic-bezier(.34,1.56,.64,1);--e-nav:cubic-bezier(.32,.72,0,1)}
@@ -320,20 +348,6 @@ html[data-motion="reduce"]{--d-tap:0ms;--d-fast:0ms;--d-base:0ms;--d-slow:0ms;--
 @supports (transition-timing-function:linear(0,1)){:root{--ease-spring:linear(0,.066 5%,.215 10%,.429 16%,.629 22%,.79 28%,.92 35%,.995 42%,1.032 50%,1.038 56.6%,1.026 70%,1.015 78%,1.007 86%,1.002 93%,1)}}
 /* ---------- end of feedback tokens ---------- */
 
-/* ---------- (b) Section tabs: a marker slides to the current tab; the wavy underline draws itself on hover, focus and press ---------- */
-.tabs{position:relative;--wave:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6' viewBox='0 0 12 6'%3E%3Cpath d='M0 3Q3 0 6 3T12 3' fill='none' stroke='%23000' stroke-width='1.6'/%3E%3C/svg%3E")}
-.rl>.ind{position:absolute;left:0;top:0;width:1px;height:1px;min-height:0;padding:0;z-index:0;background:var(--hl);transform-origin:0 0;opacity:0;pointer-events:none;
-  transform:translate(calc(var(--ix,0) * 1px),calc(var(--iy,0) * 1px)) scale(var(--iw,0),var(--ih,0))}
-.rl>.ind::before{content:none}
-.tabs[data-ind="on"]>.ind{opacity:1}
-.tabs[data-ready="1"]>.ind{transition:transform var(--d-base) var(--e-spring),opacity var(--d-fast) var(--e-out)}
-.tabs>a .lb{position:relative;z-index:1}
-.tabs>[aria-current="page"] .lb{background:none}
-.tabs>*:hover .lb{text-decoration:none}
-.tabs>a .lb::after{content:"";position:absolute;left:6px;right:6px;bottom:-9px;height:6px;background:var(--accent);-webkit-mask:var(--wave) 0 0/12px 6px repeat-x;mask:var(--wave) 0 0/12px 6px repeat-x;
-  clip-path:inset(0 100% 0 0);transition:clip-path var(--d-base) var(--e-out)}
-.tabs>a:is(:hover,:focus-visible,:active) .lb::after{clip-path:inset(0 0 0 0)}
-.tabs>a[aria-current="page"] .lb::after{display:none}
 
 /* ---------- (a) Entrances: the title is wiped in, then the content rises in turn. Not on study screens, and only while html.fx is set.
    A move between two main pages is a fade and nothing more: nav.js sets data-settled, and these rules, the days of the plan and the key points in Learn stand aside. ---------- */
@@ -475,7 +489,7 @@ html.fx .page:not([data-route="session"]):not([data-route="test"]) ~ .scallop::b
    Page-level colours are --ui-*; inside a ground the ground's tokens (--ink, --hl, --accent and so on) are used. The landing page keeps its day colours. */
 :root,.land{--ui-bg:#FBFAF4;--ui-thumb:#7C1820}
 :root{color-scheme:light}
-html[data-theme="evening"]:not(:has(.land)){--ui-bg:#2A1A1D;--ui-thumb:#9C8478;color-scheme:dark}
+html[data-theme="evening"]:not(:has(.land)){--ui-bg:#1B0B0E;--ui-thumb:#9C8478;color-scheme:dark}
 html{scrollbar-color:var(--ui-thumb) var(--ui-bg);scrollbar-width:thin}
 .app :is(textarea,.sheet,.hm,dialog),dialog{scrollbar-color:var(--line,var(--ink)) transparent;scrollbar-width:thin}
 @supports not (scrollbar-color:red blue){
@@ -662,8 +676,8 @@ html.fx .ring-arc{animation:ff-ring var(--d-max) var(--e-out) both}
 main h2+p{margin-top:6px}
 
 .note .lk{display:inline-flex;align-items:center;min-height:44px}
-/* At 320 px the header needs smaller gaps, or Menu is pushed off the page. */
-@media (max-width:360px){.top{gap:8px;padding-left:14px;padding-right:14px}.top .pgflag{min-width:0;flex:0 1 auto;font-size:.75rem;padding-left:8px;padding-right:14px;white-space:normal;line-height:1.3}}
+/* At 320 px the set-up page's header needs smaller gaps, or its last button is pushed off the page. */
+@media (max-width:360px){.top{gap:8px;padding-left:14px;padding-right:14px}}
 
 /* ---------- The road to exam day (Landing.jsx, landing-motion.js). First the still page, complete by itself. Under [data-live], which only the motion file sets,
    the page is tall, the parts are held in place and the scroll moves them. Numbers and times: docs/MOTION.md ---------- */
@@ -876,20 +890,20 @@ html.fx .pg-list li.pg-new{animation:ff-rise var(--d-base) var(--e-out) backward
 
 /* ---------- (m) Press, hover and focus, the same everywhere. Movement and timing need html.fx, so reduced motion keeps the colour change alone, at once. The lift uses `translate`
    and the press `transform`, so each keeps its own time. Hover needs a device that can hover. Disabled and busy controls do not answer. ---------- */
-html.fx :is(.tk,.in,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.theme-toggle,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a,input[type="checkbox"]){transition:transform var(--dur-enter) var(--ease-spring),translate var(--dur-hover) var(--ease-out),background-color var(--dur-hover) var(--ease-out),color var(--dur-hover) var(--ease-out),border-color var(--dur-hover) var(--ease-out)}
-html.fx :is(.tk,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.theme-toggle,.dp-open,.dp-pop button,input[type="checkbox"]):not([disabled],[aria-disabled="true"],[aria-busy="true"]):active{transform:scale(.97);transition-duration:var(--dur-press);transition-timing-function:var(--ease-out)}
+html.fx :is(.tk,.in,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a,input[type="checkbox"]){transition:transform var(--dur-enter) var(--ease-spring),translate var(--dur-hover) var(--ease-out),background-color var(--dur-hover) var(--ease-out),color var(--dur-hover) var(--ease-out),border-color var(--dur-hover) var(--ease-out)}
+html.fx :is(.tk,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,input[type="checkbox"]):not([disabled],[aria-disabled="true"],[aria-busy="true"]):active{transform:scale(.97);transition-duration:var(--dur-press);transition-timing-function:var(--ease-out)}
 html.fx :is(a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a):not([disabled],[aria-disabled="true"],[aria-busy="true"]):active{transform:scale(.985);transition-duration:var(--dur-press);transition-timing-function:var(--ease-out)}
 @media (hover:hover){
   .tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{filter:none;background-color:color-mix(in srgb,var(--action) 82%,var(--oxblood))}
   .danger.tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{background-color:color-mix(in srgb,var(--error) 82%,var(--oxblood))}
   .tk-stub .tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{background-color:var(--action)}
-  :is(.lk,.brand,.rl>a,.rl>button,.rate button,.theme-toggle,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a):not([disabled],[aria-disabled="true"],[aria-busy="true"]):not([aria-pressed="true"],[aria-current="page"],td[aria-selected="true"]>*):hover{background-color:color-mix(in srgb,currentColor 10%,transparent)}
+  :is(.lk,.brand,.rl>a,.rl>button,.rate button,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a):not([disabled],[aria-disabled="true"],[aria-busy="true"]):not([aria-pressed="true"],[aria-current="page"],td[aria-selected="true"]>*):hover{background-color:color-mix(in srgb,currentColor 10%,transparent)}
   .skip:hover{background-color:var(--amber)}
   .in:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{border-color:var(--accent)}
   html.fx :is(.wk-pick,.op.big):not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{translate:0 -2px}}
 /* Older hover underlines are not behind a hover query: without a pointer that hovers, a tap must not leave them on. */
-@media (hover:none){:is(.op:hover .t,.rl>*:hover .lb,dialog.sheet .ops a:hover){text-decoration:none}.tabs>a:hover:not(:focus-visible,:active) .lb::after{clip-path:inset(0 100% 0 0)}}
-:is(.in,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.theme-toggle,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a,input[type="checkbox"]):focus-visible,label.pick:focus-within{outline:2px solid var(--ring,var(--ink,currentColor));outline-offset:2px}
+@media (hover:none){:is(.op:hover .t,.rl>*:hover .lb,dialog.sheet .ops a:hover){text-decoration:none}}
+:is(.in,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a,input[type="checkbox"]):focus-visible,label.pick:focus-within{outline:2px solid var(--ring,var(--ink,currentColor));outline-offset:2px}
 .tk:focus-visible{outline:2px solid var(--on-action);outline-offset:-4px} /* inside the edge: the mask that cuts the notches would hide a ring outside it */
 html:not(.fx) :is(.tk,.tk .st,.tk .st svg),.tk[aria-busy="true"],.tk[aria-busy="true"] .st{transform:none!important}
 

@@ -12,6 +12,7 @@ Generated from the code by `node scripts/routes.mjs`; do not edit the table by h
 | API | POST | `/api/auth/login` | public | signInByIp, signInByAccount | server/index.js:260 |
 | API | POST | `/api/auth/google` | public | signInByIp | server/index.js:266 |
 | API | POST | `/api/auth/logout` | signed in | none | server/index.js:275 |
+| API | GET | `/api/me` | signed in | perUser | server/index.js |
 | API | PATCH | `/api/me` | signed in | perUser | server/index.js:277 |
 | API | DELETE | `/api/me` | signed in | deleteLimit | server/index.js:291 |
 | API | POST | `/api/upload` | signed in | uploadLimit | server/index.js:313 |

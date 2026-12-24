@@ -24,12 +24,12 @@ export const GROUNDS = {
   amber:   { ground: "#FEB914", ink: "#7C1820", accent: "#B21236", action: "#B21236", onAction: "#FBFAF4", hl: "#FBFAF4", onHl: "#7C1820", flag: "#B21236", onFlag: "#FBFAF4", tile: "#B21236", onTile: "#FBFAF4", scallop: "#1D5F61" },
   teal:    { ground: "#1D5F61", ink: "#FBFAF4", accent: "#FEB914", action: "#B21236", onAction: "#FBFAF4", hl: "#FEB914", onHl: "#7C1820", flag: "#FBFAF4", onFlag: "#7C1820", tile: "#FBFAF4", onTile: "#7C1820", scallop: "#0F3A3C" },
   crimson: { ground: "#B21236", ink: "#FBFAF4", accent: "#FEB914", action: "#FBFAF4", onAction: "#7C1820", hl: "#FEB914", onHl: "#7C1820", flag: "#FBFAF4", onFlag: "#7C1820", tile: "#FBFAF4", onTile: "#7C1820", scallop: "#7C1820" },
-  // Evening: a deep warm brown ground with two raised surfaces, a softened cream ink, a lifted crimson-rose accent (as crimson is on cream by day), and gold kept for flags, the active tab and highlights.
-  // line (rules, brackets, borders) and ring (focus) exist only here; the day grounds fall back to their ink in style.css, so day colours are unchanged.
-  evening: { ground: "#2A1A1D", surface: "#36232A", surface2: "#442E35", ink: "#E9DDCB", accent: "#EC9BA3", action: "#D2384F", onAction: "#FFF9EF", hl: "#F0BC4E", onHl: "#2A1A1D", flag: "#F0BC4E", onFlag: "#2A1A1D", tile: "#D2384F", onTile: "#FFF9EF", scallop: "#5E444A", line: "#9C8478", ring: "#F0BC4E" },
+  // Evening: the screen concept's own set (design/concept.html). A near-black oxblood ground, cream text, and amber for accents, buttons, flags and the active tab, with oxblood on it.
+  // surface is a card and soft a quiet panel. line, shadow, shadowHot (under an amber card) and ring (focus) exist only here; the day grounds fall back to their ink in style.css.
+  evening: { ground: "#1B0B0E", surface: "#2A1418", soft: "#241014", ink: "#FBFAF4", accent: "#FEB914", action: "#FEB914", onAction: "#7C1820", hl: "#FEB914", onHl: "#7C1820", flag: "#FEB914", onFlag: "#7C1820", tile: "#FBFAF4", onTile: "#7C1820", dash: "#7C1820", scallop: "#5E444A",
+    line: "rgba(251,250,244,.72)", shadow: "rgba(251,250,244,.2)", shadowHot: "rgba(254,185,20,.38)", ring: "#FEB914",
+    heroAmber: "#8F6200", heroCrimson: "#6E0F22", heroTeal: "#103A3C", heroSoft: "#3A0E13", moon: "#FFF1C4" }, // the darkened bands behind a screen's title, and the moon on them
 };
-// The soft glow behind the page title and the faint grain are painted over the evening ground; tokens.test.js checks the worst case under both.
-export const EVENING_FX = { glow: "#D2384F", glowAlpha: .16, grainAlpha: .05 };
 // Which ground each screen sits on. Today changes with the exam date; see Shell.
 export const GROUND_OF = { today: "amber", plan: "teal", progress: "crimson", materials: "teal", rooms: "teal", learn: "cream", practice: "cream", settings: "cream", help: "cream" };
 export const TYPE = [
@@ -39,7 +39,7 @@ export const TYPE = [
   ["Body", "Source Sans 3, 400, 600 and 700", "16 to 20 px"],
 ];
 const kv = o => Object.entries(o).map(([k, v]) => `--${k.replace(/[A-Z]/g, m => "-" + m.toLowerCase())}:${v}`).join(";");
-export const groundCss = () => Object.entries(GROUNDS).map(([k, v]) => k === "evening" ? `html[data-theme="evening"] .app{${kv(v)}}` : `:is(.app,.land-m)[data-ground="${k}"]{${kv(v)}}`).join("\n");
+export const groundCss = () => Object.entries(GROUNDS).map(([k, v]) => k === "evening" ? `html[data-theme="evening"] :is(.app,.shell){${kv(v)}}` : `:is(.app,.land-m,.shell)[data-ground="${k}"]{${kv(v)}}`).join("\n");
 export function applyTokens() {
   const el = document.createElement("style"); el.id = "ff-grounds"; el.textContent = `:root{${kv(PALETTE)}}\n${groundCss()}`; document.head.append(el);
 }

@@ -741,3 +741,14 @@ test("with the allowance used up, cards are still filed locally and no model ste
   const find = AgentCall.find; AgentCall.find = () => ({ select: () => ({ lean: async () => [{ ok: true, calls: 1000 }] }) });
   try { assert.deepEqual((await post()).body, { filed: 100, unfiled: 0 }); assert.deepEqual(sent.map(b => b.localOnly), [true, true]); } finally { AgentCall.find = find; }
 }));
+
+test("the profile is the caller's own, whatever id is sent", async () => {
+  const mine = sessionFor({ planStart: "2026-12-01" }), other = sessionFor({ planStart: "2026-11-01" });
+  assert.equal((await call("GET", "/api/me")).status, 401);
+  const r = await call("GET", `/api/me?id=${other.u.id}&uid=${other.u.id}`, { token: mine.t }); assert.equal(r.status, 200); assert.equal(r.body.user.email, mine.u.email); assert.equal(r.body.user.planStart, "2026-12-01");
+});
+test("the start of the plan cannot be sent, and moves only when the last exam is over", async () => {
+  const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), start = day(-40);
+  const a = sessionFor({ planStart: start, examDate: new Date(day(20) + "T00:00:00Z") }); await call("PATCH", "/api/me", { token: a.t, json: { examDate: day(30), planStart: "2020-01-01" } }); assert.equal(a.u.planStart, start, "an exam that moves keeps the start");
+  const b = sessionFor({ planStart: start, examDate: new Date(day(-5) + "T00:00:00Z") }); await call("PATCH", "/api/me", { token: b.t, json: { examDate: day(60) } }); assert.ok(b.u.planStart >= day(-1), "the next exam starts a new road");
+});
