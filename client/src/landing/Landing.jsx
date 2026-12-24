@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, session } from "../lib/api.js"; import { locale, t } from "../lib/i18n.js"; import { todayStr } from "../lib/dates.js";
-import DatePicker from "../ui/DatePicker.jsx"; import ThemeToggle from "../ui/ThemeToggle.jsx"; import { keepButtonDrawn } from "../lib/gsi.js"; import Logo from "../ui/Logo.jsx"; import { MotionToggle, Ticket, Flag, sz } from "../ui/ui.jsx"; import { Fail } from "../ui/parts.jsx";
+import DatePicker from "../ui/DatePicker.jsx"; import ThemeToggle from "../ui/ThemeToggle.jsx"; import { keepButtonDrawn } from "../lib/gsi.js"; import Logo from "../ui/Logo.jsx"; import { MotionToggle, Ticket, Flag, sz, useTier } from "../ui/ui.jsx"; import { landing, motionTier } from "../theme/fx.js"; import { Fail } from "../ui/parts.jsx";
 
 export const EXAMS = ["University semester", "GATE", "JEE", "NEET", "Other"], LANGS = ["English", "Hindi", "Telugu"];
 export const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
@@ -27,9 +27,45 @@ const Road = () => (<div className="view" aria-hidden="true"><div className="haz
   <div className="stand">{WORDS.map(([w, s]) => <div className="wd" key={w}><div className="ext">{t(w)}</div><br /><div className="tag">{t(s)}</div></div>)}
     {["bubble", "pencil", "clock", "book", "clock", "bubble"].map((k, i) => <svg className="stk" key={i} viewBox="0 0 120 120">{DRAWN[k]}</svg>)}</div></div>);
 
+// ---- One example question. Nothing is recorded and nothing is sent. ----
+const OPTIONS = ["Zero", "9.8 m/s² downward", "9.8 m/s² upward", "Its maximum value"], RIGHT = 1, SURE = ["Guessing", "Fairly sure", "Certain"];
+const SAID = [["You were guessing, and the answer was B.", "You were guessing, and you were right."], ["You were fairly sure, and the answer was B.", "You were fairly sure, and you were right."], ["You were certain, and the answer was B.", "You were certain, and you were right."]];
+// The arrow keys move between the choices without choosing, because the second choice shows the result at once. Space or Enter chooses.
+function Choices({ id, list, at, set, off, big }) {
+  const move = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], all = [...e.currentTarget.children]; if (!d) return;
+    e.preventDefault(); all[(all.indexOf(document.activeElement) + d + all.length) % all.length].focus(); };
+  return (<div role="radiogroup" aria-labelledby={id} className={big ? "tq-o" : "tq-s"} onKeyDown={move}>{list.map((x, i) => (
+    <button type="button" role="radio" className="lk" key={x} aria-checked={at === i} tabIndex={i === Math.max(at, 0) ? 0 : -1} disabled={off} onClick={() => set(i)}><span className="ob" aria-hidden="true"><span>{big && "ABCD"[i]}</span></span>{t(x)}</button>))}</div>);
+}
+function Question({ dlg, onAccount }) {
+  const said = useRef(), [a, setA] = useState(-1), [s, setS] = useState(-1), [shown, setShown] = useState(false), done = a >= 0 && s >= 0, right = a === RIGHT;
+  useEffect(() => { if (!done) return; const id = setTimeout(() => setShown(true), motionTier() === "reduced" ? 0 : 380); return () => clearTimeout(id); }, [done]);
+  useEffect(() => { if (shown) said.current.focus({ preventScroll: true }); else if (dlg.current.open) dlg.current.querySelector("[role=radio]").focus(); }, [shown]);
+  const reset = () => { setA(-1); setS(-1); setShown(false); };
+  const trap = e => { if (e.key !== "Tab") return; const all = [...dlg.current.querySelectorAll("button:not([disabled],[tabindex='-1'])")].filter(x => !x.closest("[inert]")), [from, to] = e.shiftKey ? [all[0], all.at(-1)] : [all.at(-1), all[0]];
+    if (document.activeElement === from) { e.preventDefault(); to.focus(); } };
+  return (<dialog ref={dlg} className="tq" role="dialog" aria-modal="true" aria-labelledby="tq-l" onClose={reset} onKeyDown={trap}>
+    <button type="button" className="lk tq-x" data-on={shown || undefined} onClick={() => dlg.current.close()}>{t("Close")}</button>
+    <div className="tq-in" inert={shown ? "" : undefined}><p className="lab acc"><span id="tq-l">{t("Example question")}</span>{" · "}{t("Physics · Kinematics")}</p>
+      <h2 id="tq-q">{t("A ball is thrown straight up. At its highest point, what is its acceleration?")}</h2>
+      <Choices id="tq-q" list={OPTIONS} at={a} set={i => done || setA(i)} big />
+      <h3 className="lab" id="tq-c">{t("How sure are you?")}</h3><Choices id="tq-c" list={SURE} at={s} set={i => done || setS(i)} off={a < 0} />
+      <p>{t("Choose one answer, then say how sure you are. No account is needed.")}</p></div>
+    {shown && <div className="vd" data-right={right || undefined}><i /><div className="vd-t"><p className="lab" id="vd-k">{t(SAID[s][+right])}</p><h2 className="H" ref={said} tabIndex={-1} aria-describedby="vd-k vd-w">{right ? t("Correct.") : t("Not quite.")}</h2>
+      <p id="vd-w">{t("Why B is right. Gravity acts throughout the flight, so the acceleration stays 9.8 m/s² downward even when the speed is zero.")}</p>
+      {a === 0 && <p>{t("A common mistake is to think that zero speed means zero acceleration.")}</p>}
+      <div className="row"><Ticket onClick={() => { dlg.current.close(); onAccount(); }}>{t("Do this with your own notes")}</Ticket><button type="button" className="lk" onClick={reset}>{t("Try again")}</button></div>
+      <p className="small">{t("This is an example question. In FocusFlow, your questions come from your own notes.")}</p></div></div>}
+  </dialog>);
+}
+
 export default function Landing({ onDone }) {
   const [mode, setMode] = useState("register"), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [show, setShow] = useState(false), [f, setF] = useState({ email: "", password: "" });
-  const gid = import.meta.env.VITE_GOOGLE_CLIENT_ID, gref = useRef(), landRef = useRef();
+  const gid = import.meta.env.VITE_GOOGLE_CLIENT_ID, gref = useRef(), landRef = useRef(), dlg = useRef(), tier = useTier();
+  // The opening plays only when the motion code was there before the first paint, so the headline is never shown and then taken away.
+  // Everything is taken down when the page is left or motion is reduced.
+  useLayoutEffect(() => { let stop, left = false; if (tier === "reduced") return; const go = (m, first) => { if (m && !left) stop = m.mount(landRef.current, first); };
+    if (landing.now) go(landing.now, true); else landing.load().then(m => go(m)); return () => { left = true; stop?.(); }; }, [tier === "reduced"]);
   useEffect(() => { document.title = t("FocusFlow: a study coach for Indian exams"); }, []);
   async function finish(path, json) {
     setBusy(true); setErr("");
@@ -52,6 +88,7 @@ export default function Landing({ onDone }) {
     <div className="head"><h1 className="H">{t("Answer first.")} <span className="hi"><i aria-hidden="true" /><span>{t("Then learn why.")}</span></span></h1>
       <p>{t("A study coach for GATE, JEE, NEET and university exams")}</p><p className="live">{t("Scroll to travel to your exam day.")}</p></div>
     <div className="hint live" aria-hidden="true"><i />{t("Scroll down")}</div>
+    <div className="try tk-stub"><Ticket aria-haspopup="dialog" onClick={() => dlg.current.showModal()}>{t("Try one question")}</Ticket></div>
     <div className="days live" aria-hidden="true"><div className="n num">120</div><div className="lab">{t("days to your exam")}</div><div>{t("Example")}</div></div>
     <ol className="caps">{STEPS.map(([head, text], i) => <li className="cap" key={head}><p className="lab acc">{t("Step {n}", { n: i + 1 })}</p><h2 className="H">{t(head)}</h2><p>{t(text)}</p></li>)}</ol>
     <div className="prog live" aria-hidden="true"><i /><b /><b /><b /><b /></div>
@@ -70,7 +107,8 @@ export default function Landing({ onDone }) {
       <button type="button" className="lk" onClick={() => { setMode(reg ? "login" : "register"); setErr(""); }}>{reg ? t("Already have an account? Sign in") : t("Create account")}</button>
       <p className="small">{t("FocusFlow supports your study. It does not replace your teachers or your textbooks.")}</p>
       <div className="row"><a className="lk" href="#privacy">{t("Privacy notice (draft)")}</a><MotionToggle /></div></div>
-      <div className="end-s lab" aria-hidden="true"><span>{t("FocusFlow account")}</span></div></section></main></div>);
+      <div className="end-s lab" aria-hidden="true"><span>{t("FocusFlow account")}</span></div></section></main>
+    <Question dlg={dlg} onAccount={() => to("register")} /></div>);
 }
 
 // Step 2 of 2: the exam, its date and the language of explanations. The timetable is worked backwards from the date.
