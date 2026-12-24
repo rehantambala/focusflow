@@ -100,7 +100,7 @@ const Result = mongoose.model("Result", resultSchema);
 
 // One row per answered question: what was chosen, how sure the student was, and the error type the student confirmed.
 // The learner's own tag on a wrong answer. The last two are older tags still held in stored answers.
-const ERROR_TYPES = ["did-not-know", "misread", "slip", "guess", "misconception", "missing-knowledge"];
+const ERROR_TYPES = ["did-not-know", "misread", "slip", "guess", "formula", "misconception", "missing-knowledge"];
 const Attempt = mongoose.model("Attempt", new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, topic: String, deck: String, qIndex: Number,
   chosen: mongoose.Schema.Types.Mixed, right: Boolean, certainty: Number, errorType: String, kind: String, outcome: String, marks: Number, penalty: Number, at: { type: Date, default: Date.now } }));
 // The marks of one paper under the learner's exam rule. One document per attempt; written with an upsert, so a repeat changes nothing.
@@ -965,7 +965,11 @@ const claim = (route, uid, attempt) => { if (!attempt) return () => {}; const k 
 async function storeAttempt(uid, attempt, topics, answers, extra) { // "stored", or "duplicate" if this attempt is already there
   if (attempt && await Result.exists({ user: uid, attempt })) return "duplicate";
   try { await Result.insertMany(cleanTopics(topics).map(t => ({ ...t, user: uid, attempt }))); } catch (e) { if (attempt && dup(e)) return "duplicate"; throw e; }
-  await saveAnswers(uid, attempt, answers, extra); await noteWrong(uid, answers).catch(e => fault("notebook not updated:", e)); return "stored"; }
+  // An answer kept as it was given (POST /api/answers) stays as it is; only the learner's tag can be newer.
+  const kept = new Set((attempt ? await Attempt.find({ user: uid, attempt, kind: "mixed" }).select("deck qIndex").lean() : []).map(a => `${a.deck}:${a.qIndex}`)), list = Array.isArray(answers) ? answers : [], is = a => a && a.kind !== "recall" && kept.has(`${a.deck}:${a.i}`);
+  for (const a of cleanAnswers(list.filter(is))) if (a.errorType) await Attempt.updateOne({ user: uid, attempt, deck: a.deck, qIndex: a.qIndex, kind: "mixed" }, { $set: { errorType: a.errorType } });
+  const rest = kept.size ? list.filter(a => !is(a)) : answers;
+  await saveAnswers(uid, attempt, rest, extra); await noteWrong(uid, rest).catch(e => fault("notebook not updated:", e)); return "stored"; }
 const BUSY_ATTEMPT = { error: "That submission is already being saved." }, SUBMITTED = { error: "That paper has already been submitted.", submitted: true };
 const seconds = v => (Number.isFinite(v) && v >= 0 && v <= 86400 ? Math.floor(v) : undefined); // time spent on a paper, at most a day
 app.post("/api/results", guard, async (q, r) => { const attempt = str(q.body.attempt, 60), release = claim("results", q.uid, attempt);
@@ -973,6 +977,19 @@ app.post("/api/results", guard, async (q, r) => { const attempt = str(q.body.att
   try { if (await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers) === "duplicate") return r.json({ ok: true, duplicate: true });
     await Promise.all((Array.isArray(q.body.seen) ? q.body.seen : []).slice(0, 50).filter(x => x && oid(x.deck) && Number.isInteger(x.i) && x.i >= 0).map(x => Deck.updateOne({ _id: x.deck, user: q.uid, [`mcqs.${x.i}`]: mongoose.trusted({ $exists: true }) }, { $set: { [`mcqs.${x.i}.seenAt`]: new Date() } }).catch(() => {})));
     r.json({ ok: true }); } finally { release(); } });
+// One answer of a practice session, kept when it is given, so that a wrong one is in the notebook at once. It is marked here from the learner's own material.
+// The first answer to a question in an attempt is the one that stands: a repeat, or a second try after the explanation was read, changes nothing.
+app.post("/api/answers", guard, async (q, r) => { const attempt = str(q.body.attempt, 60), { deck, i, level } = q.body, BAD = { error: "That answer could not be read." };
+  if (!attempt || !oid(deck) || !Number.isInteger(i) || i < 0 || ![1, 2, 3].includes(level)) return r.status(400).json(BAD);
+  const m = (await Deck.findOne({ _id: deck, user: q.uid }).select("mcqs").lean())?.mcqs?.[i]; if (!m) return r.sendStatus(404);
+  const [a] = cleanAnswers([{ topic: m.topic || "Other", deck: String(deck), i, level, kind: "mixed", type: m.type || "mcq", chosen: q.body.chosen }]); if (!a || left(a.chosen) || (a.type === "mcq" && (!Number.isInteger(q.body.chosen) || a.chosen >= (m.options || []).length))) return r.status(400).json(BAD);
+  const release = claim("answer", q.uid, `${attempt}:${deck}:${i}`); if (!release) return r.status(409).json({ error: "That answer is already being saved." });
+  try {
+    const old = await Attempt.findOne({ user: q.uid, attempt, deck: a.deck, qIndex: i, kind: "mixed" }).lean(); if (old) return r.json({ right: old.right, repeat: true });
+    const right = !wrongOn(m, a.chosen); await saveAnswers(q.uid, attempt, [{ ...a, i, level, right }]);
+    if (!right) await noteWrong(q.uid, [{ ...a, i, level }]).catch(e => fault("notebook not updated:", e));
+    r.json({ right });
+  } finally { release(); } });
 app.post("/api/reflections", guard, reflectLimit, async (q, r) => { const text = plain(q.body.text, 500); if (!text) return r.status(400).json({ error: "Write a sentence first." });
   await User.findByIdAndUpdate(q.uid, { $push: { reflections: { $each: [{ text }], $slice: -50 } } }); r.json({ ok: true }); });
 app.get("/api/progress", guard, async (q, r) => { const rows = await Result.find({ user: q.uid }).lean(), by = {}, now = Date.now();
