@@ -1,28 +1,44 @@
-// The rules that decide whether the opening sequence plays, the tilt, and the words the landing motion file shows (lang.test.js does not read that file).
+// The landing page: when the opening plays, where everything is on the road, how long the opening lasts and the contrast of each pair of colours.
 import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs";
-import { KEY, LIMIT, firstTime, mayPlay, tiltFor } from "../src/landing/landing-motion.js"; import en from "../src/lang/en.js";
-const yes = { first: true, fresh: true, user: null, fx: true };
-test("the opening plays for a signed-out visitor, once, with motion allowed, and only from the first paint", () => {
-  assert.equal(mayPlay(yes), true);
-  for (const no of [{ user: { name: "A" } }, { fx: false }, { fresh: false }, { first: undefined }]) assert.equal(mayPlay({ ...yes, ...no }), false, JSON.stringify(no));
+import { CAPS, KEY, LIMIT, STICKERS, WORDS, capShown, daysLeft, firstTime, follow, mayPlay, stickerShown, tilt, wordLimit, wordShown } from "../src/landing/landing-motion.js"; import { PALETTE as P, contrast, mix } from "../src/theme/tokens.js";
+const read = f => fs.readFileSync(new URL(f, import.meta.url), "utf8"), css = read("../src/style.css"), page = read("../src/landing/Landing.jsx"), motion = read("../src/landing/landing-motion.js");
+const from = css.indexOf("/* ---------- The road to exam day"), block = css.slice(from, css.indexOf("/* ----------", from + 9));
+const yes = { first: true, top: true, user: null, fx: true };
+test("the opening plays for a signed-out visitor at the top of the page, with motion allowed, and only from the first paint", () => {
+  assert.equal(mayPlay(yes), true); for (const no of [{ user: { name: "A" } }, { fx: false }, { top: false }, { first: undefined }]) assert.equal(mayPlay({ ...yes, ...no }), false, JSON.stringify(no));
 });
-test("the session is noted under ff-intro as 1, and a second look says no", () => {
+test("the session is noted under ff-intro as 1, and a second look says no; it is asked only when the opening may play", () => {
   const m = new Map(), store = () => ({ getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) });
-  assert.equal(firstTime(store), true); assert.deepEqual([...m], [["ff-intro", "1"]]); assert.equal(KEY, "ff-intro"); assert.equal(firstTime(store), false);
+  assert.equal(firstTime(store), true); assert.deepEqual([...m], [["ff-intro", "1"]]); assert.equal(KEY, "ff-intro"); assert.equal(firstTime(store), false); assert.match(motion, /if \(mayPlay\(.*\) && firstTime\(/);
 });
 test("storage that throws, on reading it, getting or setting, means no opening and no error", () => {
-  const bad = () => { throw new Error("refused"); };
-  for (const store of [bad, () => ({ getItem: bad }), () => ({ getItem: () => null, setItem: bad })]) assert.equal(firstTime(store), false);
+  const bad = () => { throw new Error("refused"); }; for (const store of [bad, () => ({ getItem: bad }), () => ({ getItem: () => null, setItem: bad })]) assert.equal(firstTime(store), false);
 });
-test("the ticket never turns more than six degrees, and turns toward the pointer", () => {
-  assert.deepEqual(tiltFor(0, 0).map(Math.abs), [0, 0]); assert.equal(tiltFor(1, 0)[1], 6); assert.ok(tiltFor(0, 1)[0] < 0);
-  for (const [x, y] of [[1, 1], [-3, 2], [.4, -.9]]) assert.ok(Math.hypot(...tiltFor(x, y)) <= 6.0001);
+test("the road tilts from 0 to 79 degrees and narrows from 1 to 0.46 over the first 0.14", () => {
+  assert.deepEqual([tilt(0).deg, tilt(0).narrow], [0, 1]); for (const at of [.14, .5, 1]) assert.ok(tilt(at).deg === 79 && Math.abs(tilt(at).narrow - .46) < 1e-9); assert.ok(Math.abs(tilt(.07).deg - 79 * .875) < 1e-9);
 });
-test("the sequence lasts at most 6.5 seconds", () => {
-  const css = fs.readFileSync(new URL("../src/style.css", import.meta.url), "utf8"), [, run, wait] = css.match(/animation:iv-up ([\d.]+)s var\(--e-inOut\) ([\d.]+)s/);
-  assert.ok(+run + +wait <= 6.5); assert.equal(LIMIT, 6500);
+test("each word and its caption are in full view at its step, and nothing stands on the road before 0.07", () => {
+  assert.deepEqual(WORDS.map(w => w[0]), [.26, .44, .62, .82]); WORDS.forEach(([p], i) => { assert.equal(wordShown(p, p), 1); assert.equal(capShown(CAPS[i], p), 1); CAPS.forEach((c, k) => k === i || assert.equal(capShown(c, p), 0)); });
+  for (const [p] of WORDS) assert.equal(wordShown(p, .07), 0); for (const [p] of STICKERS) assert.equal(stickerShown(p, .09), 0); assert.equal(wordShown(.26, .4), 0);
 });
-test("every phrase in the landing motion file is in the language files", () => {
-  const src = fs.readFileSync(new URL("../src/landing/landing-motion.js", import.meta.url), "utf8"), keys = [...src.matchAll(/\bt\("([^"]+)"/g)].map(m => m[1]);
-  assert.ok(keys.length > 5); for (const k of [...keys, "Guessing", "Fairly sure"]) assert.ok(Object.hasOwn(en, k), k);
+test("the days fall from 120 to 0 between 0.10 and 0.88, and never rise", () => {
+  assert.deepEqual([0, .1, .88, 1].map(daysLeft), [120, 120, 0, 0]); for (let at = 0; at < 1; at += .01) assert.ok(daysLeft(at + .01) <= daysLeft(at));
+});
+test("the pursuit takes 0.14 of the way in a frame, at the same speed on any screen, and arrives exactly", () => {
+  assert.ok(Math.abs(follow(0, 1) - .14) < 1e-9); assert.ok(Math.abs(follow(follow(0, 1, 1000 / 120), 1, 1000 / 120) - .14) < 1e-9); assert.equal(follow(.5, .50005), .50005); let at = 0, n = 0; while (at !== 1 && n < 200) { at = follow(at, 1); n++; } assert.ok(n < 80, n);
+});
+test("words are at most 1.5 screens wide, 1.2 on a phone, and never over 1300 px", () => { assert.deepEqual([390, 800, 1440].map(wordLimit), [468, 1200, 1300]); });
+test("the opening is over in 2.6 seconds and changes transform and opacity only", () => {
+  const ms = { max: 700, slow: 480, base: 280 }, rows = [...block.matchAll(/\[data-intro\][^{}]*\{animation:[\w-]+ var\(--d-(\w+)\) var\(--e-\w+\) (?:calc\()?([\d.]+)s([^;}]*)/g)]; assert.equal(rows.length, 8);
+  for (const [line, d, wait, rest] of rows) assert.ok(ms[d] + wait * 1000 + (rest.includes("--i") ? 8 * 60 : 0) < 2600, line); assert.equal(LIMIT, 2600);
+  for (const [, body] of block.matchAll(/@keyframes [\w-]+\{((?:[^{}]*\{[^{}]*\})*)\}/g)) for (const [, prop] of body.matchAll(/[{;]([\w-]+):/g)) assert.ok(["transform", "opacity"].includes(prop), prop); assert.doesNotMatch(block, /clip-path|filter:/);
+});
+test("every pair of text and ground on the page keeps 4.5:1", () => {
+  const pairs = [["oxblood", "cream"], ["crimson", "cream"], ["cream", "crimson"], ["cream", "teal"], ["cream", "oxblood"], ["oxblood", "amber"], ["oxblood", "light"]]; for (const [a, b] of pairs) assert.ok(contrast(P[a], P[b]) >= 4.5, `${a} on ${b}`);
+  assert.ok(contrast(P.oxblood, mix(P.cream, P.oxblood, .1)) >= 4.5, "a choice under the pointer"); assert.ok(contrast(P.cream, mix(P.oxblood, P.oxblood, .18)) >= 4.5);
+  for (const ground of ["teal", "crimson"]) assert.ok(contrast(P.cream, mix(P[ground], P.cream, .1)) >= 4.5, `Try again under the pointer, on ${ground}`);
+  assert.doesNotMatch(block, /[;{]color:var\(--amber\)/); // amber text needs an oxblood ground, and there is none here
+});
+test("the page keeps its promises in the markup: one h1, no raw HTML, hover only where there is hover", () => {
+  const landing = page.slice(0, page.indexOf("export function Setup")); assert.equal(landing.match(/<h1/g).length, 1); for (const s of [page, motion]) assert.doesNotMatch(s, /innerHTML|dangerouslySetInnerHTML/); assert.doesNotMatch(block.replace(/@media \(hover:hover\)\{[^{}]*\{[^{}]*\}\}/g, ""), /:hover/); assert.equal((motion.match(/"scroll"/g) || []).length, 1); assert.match(motion, /passive: true/);
 });

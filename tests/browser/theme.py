@@ -32,12 +32,12 @@ with sync_playwright() as pw:
     said = lambda p: p.evaluate("document.getElementById('ff-theme-status')?.textContent || ''")
 
     for width in (390, 1440):
-        for place in ("landing", "app"):
+        for place in ("app",):  # the landing page has no theme toggle and keeps its day colours
             tag = f"{ENGINE} {width} {place}"
             c, p, errors = page(width, place)
             check(p.locator(".sky").count() == 0 and said(p) == "", f"{tag}: something ran on first load")
-            toggle = p.locator(".theme-toggle"); toggle.focus(); p.wait_for_timeout(900); before = p.evaluate(BOXES)  # on a phone the toggle is below the hero, so the page scrolls to it first
-            for key, kind, name, words, icon, lamp in (("Enter", "sky-dusk", "evening", "Evening theme on", "moon", "1"), (" ", "sky-dawn", "day", "Daytime theme on", "sun", "1")):
+            toggle = p.locator(".theme-toggle"); toggle.focus(); p.wait_for_timeout(900); before = p.evaluate(BOXES)
+            for key, kind, name, words, icon in (("Enter", "sky-dusk", "evening", "Evening theme on", "moon"), (" ", "sky-dawn", "day", "Daytime theme on", "sun")):
                 toggle.focus(); p.keyboard.press(key); p.locator(f".sky.{kind}").wait_for(state="attached", timeout=2000)
                 check(p.locator(".sky-star").count() == 40 and p.locator(".sky-cloud").count() == 3 and p.locator(".sky").get_attribute("aria-hidden") == "true", f"{tag} {name}: stars or aria-hidden")
                 anims = p.evaluate(ANIMS)
@@ -51,7 +51,6 @@ with sync_playwright() as pw:
                 check(theme(p) == name and said(p) == words and toggle.get_attribute("data-icon") == icon, f"{tag} {name}: {theme(p)}, {said(p)!r}")
                 check(p.evaluate("document.activeElement.classList.contains('theme-toggle')"), f"{tag} {name}: focus left the toggle")
                 check(p.evaluate(narrow), f"{tag} {name}: sideways scroll")
-                if place == "landing": check(p.evaluate("getComputedStyle(document.querySelector('.lamp-cone')).opacity") == lamp, f"{tag} {name}: lamp")
                 after = p.evaluate(BOXES)
                 check(after == before, f"{tag} {name}: something moved")
                 p.screenshot(path=f"{OUT}/theme-{ENGINE}-{width}-{place}-{name}.png")

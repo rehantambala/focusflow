@@ -52,6 +52,13 @@ One set for every control, in block (m) of `style.css`. A new interactive class 
 - **Still:** movement and its timing are written under `html.fx`, so reduced motion leaves the colour change alone, and it is immediate. Disabled and busy controls do not answer.
 - **`AsyncButton`:** idle, busy (width held, spinner, `aria-busy`), success (a tick, 1200 ms), error (one 4 px shake and an alert). It keeps keyboard focus while busy and ignores a second press. Under reduced motion only the label changes.
 
+## The landing page
+
+- It is a poster, not an app screen: crimson road, cream words with an oxblood edge, cards with a hard oxblood shadow. The app screens do not take these from it.
+- Text pairs: oxblood on cream, amber or the light grey; cream on crimson, teal or oxblood; crimson on cream for labels. Amber is never a text colour there. `landing.test.js` checks the pairs.
+- Text over the road carries the road's crimson behind it, so the amber centre line never runs under cream words.
+- Its controls are `.tk` and `.lk`, so they have the same press, hover and focus as everywhere else. The answers are round, like the bubbles of an answer sheet, and are radio buttons: the arrow keys move, Space chooses.
+
 ## Rules
 
 1. **One entrance for each screen.** The title and content arrive once, together. Nothing enters again on a refresh or a change of state. `Stagger` replaces the page's own entrance for its list and is used at most once. The older page entrance keeps its 55 ms step until its screen is redesigned.
