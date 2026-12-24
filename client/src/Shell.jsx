@@ -3,7 +3,7 @@ import { manualScroll, pageChanged, stamp } from "./lib/nav.js";
 import ThemeToggle from "./ui/ThemeToggle.jsx";
 import { api, session } from "./lib/api.js";
 import { t, tn } from "./lib/i18n.js";
-import { GroundCtx } from "./lib/hooks.js"; import { useNow, viewNow } from "./lib/now.js";
+import { isOn } from "./lib/methods.js"; import { GroundCtx } from "./lib/hooks.js"; import { useNow, viewNow } from "./lib/now.js";
 import Logo from "./ui/Logo.jsx";
 import Session from "./screens/Session.jsx";
 import Test from "./screens/Test.jsx";
@@ -20,13 +20,13 @@ import Notebook from "./screens/Notebook.jsx";
 import PracticeMenu from "./screens/PracticeMenu.jsx";
 
 // Screens that are opened less often are fetched after the first page is shown, so that they do not hold it back and still open at once.
-const LATER = { learn: () => import("./screens/Learn.jsx"), rooms: () => import("./screens/Rooms.jsx"), settings: () => import("./screens/Settings.jsx"), help: () => import("./screens/Help.jsx"), "red-sheet": () => import("./screens/RedSheet.jsx") };
-const [Learn, Rooms, Settings, Help, RedSheet] = Object.values(LATER).map(f => lazy(f));
+const LATER = { learn: () => import("./screens/Learn.jsx"), rooms: () => import("./screens/Rooms.jsx"), settings: () => import("./screens/Settings.jsx"), help: () => import("./screens/Help.jsx"), "red-sheet": () => import("./screens/RedSheet.jsx"), methods: () => import("./screens/Methods.jsx") };
+const [Learn, Rooms, Settings, Help, RedSheet, Methods] = Object.values(LATER).map(f => lazy(f));
 const fetchLater = () => { for (const f of Object.values(LATER)) f().catch(() => { /* asked for again when the page is opened */ }); };
 
 const NAV = [["today", "Today"], ["plan", "Plan"], ["progress", "Progress"], ["materials", "Materials"]];
-const MENU = [["learn", "Learn"], ["practice", "Practice"], ["red-sheet", "Red sheet"], ["notebook", "Notebook"], ["materials", "Materials"], ["rooms", "Rooms"], ["settings", "Settings"], ["help", "Help"]];
-const TITLES = { today: "Today", length: "How long today?", plan: "Plan", progress: "Progress", materials: "Materials", learn: "Learn", practice: "Practice", rooms: "Rooms", settings: "Settings", help: "Help", notebook: "Notebook", "red-sheet": "Red sheet", session: "Practice session", test: "Mock test" };
+const MENU = [["learn", "Learn"], ["practice", "Practice"], ["red-sheet", "Red sheet"], ["notebook", "Notebook"], ["materials", "Materials"], ["methods", "Methods"], ["rooms", "Rooms"], ["settings", "Settings"], ["help", "Help"]];
+const TITLES = { today: "Today", length: "How long today?", plan: "Plan", progress: "Progress", materials: "Materials", learn: "Learn", practice: "Practice", rooms: "Rooms", settings: "Settings", help: "Help", notebook: "Notebook", "red-sheet": "Red sheet", methods: "Methods", session: "Practice session", test: "Mock test" };
 const parse = () => location.hash.replace(/^#app\/?/, "").split("?")[0] || "today";
 
 // The menu. Close, Escape and a press outside it return the focus to the button that opened it; a link moves on to its page instead.
@@ -37,7 +37,7 @@ function MenuSheet({ open, onClose, route, onSignOut }) {
   const outside = e => { const b = ref.current.getBoundingClientRect(); return e.target === ref.current && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom); };
   return (<dialog ref={ref} className="sheet" aria-label={t("Menu")} onCancel={e => { e.preventDefault(); back(); }} onClick={e => { if (outside(e)) back(); }}>
     <div className="sheet-h"><span className="lab">{t("Menu")}</span><button type="button" className="lk" onClick={back}>{t("Close")}</button></div>
-    <nav aria-label={t("More pages")} className="ops">{MENU.map(([k, l]) => <a key={k} href={`#app/${k}`} aria-current={route === k ? "page" : undefined} onClick={onClose}>{t(l)}</a>)}</nav>
+    <nav aria-label={t("More pages")} className="ops">{MENU.filter(([k]) => k !== "rooms" || isOn("studyMeeting")).map(([k, l]) => <a key={k} href={`#app/${k}`} aria-current={route === k ? "page" : undefined} onClick={onClose}>{t(l)}</a>)}</nav>
     <button type="button" className="lk sheet-out" onClick={() => { onClose(); onSignOut(); }}>{t("Sign out")}</button></dialog>);
 }
 
@@ -59,8 +59,8 @@ function Frame({ route, ground, onSignOut, children }) {
   const [open, setOpen] = useState(false), [, redraw] = useReducer(n => n + 1, 0), u = session.user(), v = viewNow(u, useNow()), share = travelled(u?.planStart, u?.examDate, v.calendarDate), menu = () => setOpen(true);
   useEffect(() => setOpen(false), [route]);
   // The first plan is made after sign-in, once there is material. Until its start date is known, each page asks for it.
-  useEffect(() => { if (session.user()?.planStart) return; let live = true;
-    api("/me").then(d => { const now = session.user(); if (live && now && d?.user?.planStart) { session.set({ ...now, planStart: d.user.planStart }); redraw(); } }, () => { /* no road is shown */ }); return () => { live = false; }; }, [route]);
+  useEffect(() => { const has = u => u?.planStart && u.preferences; if (has(session.user())) return; let live = true;
+    api("/me").then(d => { const now = session.user(); if (live && now && d?.user) { session.set({ ...now, planStart: d.user.planStart || now.planStart, preferences: d.user.preferences }); redraw(); } }, () => { /* no road is shown */ }); return () => { live = false; }; }, [route]);
   return (<div className="app" data-ground={ground} data-script={["Hindi", "Telugu"].includes(u?.language) ? "indic" : undefined}><a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById("main")?.focus(); }}>{t("Skip to content")}</a>
     <header className="top shell" data-ground="cream"><div className="nbar"><a href="#app/today" className="brand" aria-label={t("Focus Flow, Today")}><Logo size={36} /></a>
       <Tabs route={route} />{share != null && <DaysChip n={v.daysToExam} />}<ThemeToggle /><MenuButton className="ib" onOpen={menu} /></div><Road share={share} /></header>
@@ -79,7 +79,7 @@ export default function Shell({ onSignOut }) {
   useEffect(() => { document.documentElement.dataset.text = localStorage.getItem("ff.text") || ""; document.documentElement.dataset.motion = localStorage.getItem("ff.motion") || ""; }, []);
   useEffect(() => { const id = setTimeout(fetchLater, 1200); return () => clearTimeout(id); }, []);
   useEffect(() => { document.title = `${t(TITLES[r] || "Today")} · FocusFlow`; }, [r]);
-  const V = { today: Today, length: Length, learn: Learn, practice: PracticeMenu, plan: Plan, materials: Materials, progress: Progress, rooms: Rooms, settings: Settings, help: Help, notebook: Notebook, "red-sheet": RedSheet, session: Session, test: Test }[r] || Today;
+  const V = { today: Today, length: Length, learn: Learn, practice: PracticeMenu, plan: Plan, materials: Materials, progress: Progress, rooms: Rooms, settings: Settings, help: Help, notebook: Notebook, "red-sheet": RedSheet, methods: Methods, session: Session, test: Test }[r] || Today;
   const ground = over || GROUND_OF[r] || "cream";
   return <GroundCtx.Provider value={setOver}><Frame route={r} ground={ground} onSignOut={onSignOut}><Suspense fallback={<Load>{t("Loading…")}</Load>}><V key={r} /></Suspense></Frame></GroundCtx.Provider>;
 }
