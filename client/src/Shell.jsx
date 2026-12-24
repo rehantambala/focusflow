@@ -74,7 +74,7 @@ function Frame({ route, ground, onSignOut, children }) {
   const u = session.user(), flag = examFlag(viewNow(u, useNow()).daysToExam), [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [route]);
   return (<div className="app" data-ground={ground} data-script={["Hindi", "Telugu"].includes(session.user()?.language) ? "indic" : undefined}><a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById("main")?.focus(); }}>{t("Skip to content")}</a>
-    <header className="top"><a href="#app/today" className="brand" aria-label={t("FocusFlow, Today")}><Logo size={40} /></a>
+    <header className="top"><a href="#app/today" className="brand" aria-label={t("Focus Flow, Today")}><Logo size={40} /></a>
       <Tabs items={NAV} route={route} />
       {flag && <span className="fl pgflag">{flag}</span>}
       <ThemeToggle /><button type="button" className="lk menu" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t("Menu")}</button></header>

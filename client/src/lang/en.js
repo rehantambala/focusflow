@@ -202,7 +202,7 @@ export default {
 "Five or more answers at the “Certain” level are needed before this can be read fairly.": "Five or more answers at the “Certain” level are needed before this can be read fairly.",
 "FocusFlow reads your own notes, plans each day around your exam date, and asks before it explains. Explanations come in the language you choose.": "FocusFlow reads your own notes, plans each day around your exam date, and asks before it explains. Explanations come in the language you choose.",
 "FocusFlow supports your study. It does not replace your teachers or your textbooks.": "FocusFlow supports your study. It does not replace your teachers or your textbooks.",
-"FocusFlow, Today": "FocusFlow, Today",
+"Focus Flow, Today": "Focus Flow, Today",
 "FocusFlow: a study coach for Indian exams": "FocusFlow: a study coach for Indian exams",
 "For example, weekdays after dinner": "For example, weekdays after dinner",
 "For you only. It is not stored.": "For you only. It is not stored.",

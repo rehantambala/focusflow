@@ -202,7 +202,7 @@ export default {
 "Five or more answers at the “Certain” level are needed before this can be read fairly.": "దీన్ని సరిగ్గా అర్థం చేసుకోవడానికి “ఖచ్చితం” స్థాయిలో కనీసం ఐదు సమాధానాలు అవసరం.",
 "FocusFlow reads your own notes, plans each day around your exam date, and asks before it explains. Explanations come in the language you choose.": "FocusFlow మీ స్వంత నోట్స్ చదువుతుంది, మీ పరీక్ష తేదీకి అనుగుణంగా ప్రతి రోజు ప్రణాళిక వేస్తుంది, వివరించే ముందు అడుగుతుంది. వివరణలు మీరు ఎంచుకున్న భాషలో వస్తాయి.",
 "FocusFlow supports your study. It does not replace your teachers or your textbooks.": "FocusFlow మీ అధ్యయనానికి తోడ్పడుతుంది. ఇది మీ ఉపాధ్యాయులకు లేదా పాఠ్యపుస్తకాలకు బదులు కాదు.",
-"FocusFlow, Today": "FocusFlow, ఈ రోజు",
+"Focus Flow, Today": "Focus Flow, ఈ రోజు",
 "FocusFlow: a study coach for Indian exams": "FocusFlow: భారతీయ పరీక్షల కోసం అధ్యయన సహాయకుడు",
 "For example, weekdays after dinner": "ఉదాహరణకు, వారపు రోజుల్లో రాత్రి భోజనం తర్వాత",
 "For you only. It is not stored.": "మీ కోసం మాత్రమే. ఇది నిల్వ చేయబడదు.",
