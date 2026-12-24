@@ -26,7 +26,7 @@ else {
   const port = 4300 + (process.pid % 200), preview = spawn("npx", ["vite", "preview", "--port", String(port), "--strictPort"], { cwd: join(root, "client"), stdio: "ignore", detached: true });
   await new Promise(r => setTimeout(r, 4000));
   step("accessibility (axe, 2 themes)", () => { const r = run(python, ["tests/browser/a11y.py"], ".", { BASE: `http://localhost:${port}/` });
-    return { ok: r.ok, note: `${(r.out.match(/serious or critical: none/g) || []).length} of 28 screens without serious or critical findings` }; });
+    return { ok: r.ok, note: `${(r.out.match(/serious or critical: none/g) || []).length} of 34 screens without serious or critical findings` }; });
   try { process.kill(-preview.pid); } catch { preview.kill(); }
 }
 const commit = run("git", ["rev-parse", "--short", "HEAD"]).out.trim(), dirty = run("git", ["status", "--porcelain", "--untracked-files=no"]).out.trim() ? " with uncommitted changes" : "";
