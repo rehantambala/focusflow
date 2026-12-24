@@ -915,4 +915,7 @@ export default {
 "Add your own notes and your exam date. FocusFlow plans each day from there.": "Add your own notes and your exam date. FocusFlow plans each day from there.",
 "Already have an account? Sign in": "Already have an account? Sign in",
 "FocusFlow account": "FocusFlow account",
+"{n} days to exam": "{n} days to exam",
+"{n} day": "{n} day",
+"{n} days": "{n} days",
 };

@@ -63,7 +63,7 @@ EXAM_SUMMARY = {"JEE": paper("JEE_MAIN", "JEE Main", 300, [("Mathematics", 100),
     "GATE": paper("GATE", "GATE", 100, [("General Aptitude", 15), ("Engineering Mathematics", 13), ("Computer Science", 72)], (5.3333, 10, 6, 2, 2)),
     "University": paper("generic", "University semester", None, [], (9, 30, 5, 3, 2))}
 
-def user(exam_in=40, lang="English"): return {"name": "Rehan", "email": "student@example.com", "exam": "GATE", "language": lang, "timezone": NOON, "examDate": iso(T + dt.timedelta(days=exam_in))}
+def user(exam_in=40, lang="English"): return {"name": "Rehan", "email": "student@example.com", "exam": "GATE", "language": lang, "timezone": NOON, "examDate": iso(T + dt.timedelta(days=exam_in)), "planStart": iso(T - dt.timedelta(days=30))}
 
 def fixtures(route, req):
     u = req.url.split("/api", 1)[1].split("?")[0]; m = req.method

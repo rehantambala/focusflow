@@ -440,3 +440,11 @@ Not verified: no live model call was made, so the group size, the time limits an
 | Add your own notes and your exam date. FocusFlow plans each day from there. | अपने नोट्स और परीक्षा की तारीख़ जोड़ें। FocusFlow उसी से हर दिन की योजना बनाता है। | మీ స్వంత నోట్స్, పరీక్ష తేదీని జోడించండి. FocusFlow అక్కడి నుండి ప్రతి రోజును ప్రణాళిక చేస్తుంది. |
 | Already have an account? Sign in | पहले से खाता है? साइन इन करें | ఇప్పటికే ఖాతా ఉందా? సైన్ ఇన్ చేయండి |
 | FocusFlow account | FocusFlow खाता | FocusFlow ఖాతా |
+
+## The signed-in frame (2026-12-24)
+
+- New mark ("Lane F"), a top bar from 761 px, a tab bar below that, the menu, and the evening colours of `design/concept.html`. The evening attribute stays `html[data-theme="evening"]`; `design/RULES.md` calls it `data-th=eve`.
+- The road shows the days travelled from the start of the first plan to the exam. The plan is made again from today each day, so its start is now kept on the account (`planStart`) and read from `GET /api/me`. An account from before this field starts from the plan it holds, which may be later than its true first day. Without a start or an exam date the road and the day count are hidden.
+- No screen has a hero yet. The darkened bands, stars and moon are written for `.page .hero` and have not been seen on a real screen.
+- Checked with a stand-in API in Chromium by `tests/browser/shell.py`: 12 screens at 390 and 1280 px in both themes, 12 widths from 320 to 1440 px in three languages, the road's length, the keyboard order, focus rings and the menu. Not tried: a real phone (so the safe-area padding is untested), WebKit, a screen reader.
+- The Hindi and Telugu wording of the new strings has not been reviewed by a native speaker.

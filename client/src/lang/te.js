@@ -915,4 +915,7 @@ export default {
 "Add your own notes and your exam date. FocusFlow plans each day from there.": "మీ స్వంత నోట్స్, పరీక్ష తేదీని జోడించండి. FocusFlow అక్కడి నుండి ప్రతి రోజును ప్రణాళిక చేస్తుంది.",
 "Already have an account? Sign in": "ఇప్పటికే ఖాతా ఉందా? సైన్ ఇన్ చేయండి",
 "FocusFlow account": "FocusFlow ఖాతా",
+"{n} days to exam": "పరీక్షకు {n} రోజులు",
+"{n} day": "{n} రోజు",
+"{n} days": "{n} రోజులు",
 };

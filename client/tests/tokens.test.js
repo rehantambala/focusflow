@@ -80,7 +80,7 @@ for (const [name, g] of Object.entries(GROUNDS)) {
   for (const [sel, body] of rules(block)) if (/(^|;)(transform|translate|scale|rotate|animation|transition):(?!none)/.test(body)) assert.match(sel, /^html\.fx /, sel);
   assert.ok(rules(block).some(([sel, body]) => sel.startsWith("html:not(.fx) :is(.tk,.tk .st,.tk .st svg)") && body === "transform:none!important"), "the plain ticket arrow is held still");
   // Every interactive class has a transition, a press and a focus ring.
-  const CLASSES = [".tk", ".lk", ".brand", ".skip", ".rl>a", ".rl>button", ".rate button", ".theme-toggle", ".dp-open", ".dp-pop button", "a.op", "button.op", "label.op", ".wk-pick", ".topics button", ".sec-h button", "dialog.sheet .ops a", ".in", 'input[type="checkbox"]'];
+  const CLASSES = [".tk", ".lk", ".brand", ".skip", ".rl>a", ".rl>button", ".rate button", ".theme-toggle", ".tab", ".ib", ".dp-open", ".dp-pop button", "a.op", "button.op", "label.op", ".wk-pick", ".topics button", ".sec-h button", "dialog.sheet .ops a", ".in", 'input[type="checkbox"]'];
   const has = (sel, c) => sel.split(/:is\(|\)|,/).some(x => x.trim() === c) || sel.startsWith(c + ":"), where = (state, prop) => rules(block).filter(([sel, body]) => sel.includes(state) && body.includes(prop)).map(r => r[0]);
   for (const c of CLASSES) {
     assert.ok(where(":focus-visible", "outline:2px solid var(--").some(x => has(x, c)), `${c}: focus ring`); assert.ok(rules(block).some(([x, body]) => body.startsWith("transition:transform") && has(x, c)), `${c}: transition`);

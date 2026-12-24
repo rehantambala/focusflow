@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { manualScroll, pageChanged, stamp } from "./lib/nav.js";
 import ThemeToggle from "./ui/ThemeToggle.jsx";
 import { api, session } from "./lib/api.js";
@@ -11,6 +11,7 @@ import Test, { savedTest } from "./screens/Test.jsx";
 import { GROUND_OF } from "./theme/tokens.js";
 import { nextChange, todayView } from "../../shared/studyday.js";
 import { dayName, examFlag, longDay, weekOf, weekdayWord } from "./lib/dates.js";
+import { travelled } from "./lib/road.js";
 import { whyToday } from "./lib/session.js";
 import { verdict } from "./lib/planform.js";
 import { Title, Empty, Failed, Load, KIND } from "./ui/shellkit.jsx";
@@ -23,7 +24,7 @@ import Rooms from "./screens/Rooms.jsx";
 import Settings from "./screens/Settings.jsx";
 import Help from "./screens/Help.jsx";
 
-const NAV = [["today", "Today"], ["plan", "Plan"], ["progress", "Progress"], ["materials", "Materials"]], DOCK = NAV.slice(0, 3);
+const NAV = [["today", "Today"], ["plan", "Plan"], ["progress", "Progress"], ["materials", "Materials"]];
 const MENU = [["learn", "Learn"], ["practice", "Practice"], ["materials", "Materials"], ["rooms", "Rooms"], ["settings", "Settings"], ["help", "Help"]];
 const TITLES = { today: "Today", length: "How long today?", plan: "Plan", progress: "Progress", materials: "Materials", learn: "Learn", practice: "Practice", rooms: "Rooms", settings: "Settings", help: "Help", session: "Practice session", test: "Mock test" };
 const parse = () => location.hash.replace(/^#app\/?/, "").split("?")[0] || "today";
@@ -40,25 +41,19 @@ function MenuSheet({ open, onClose, route, onSignOut }) {
     <button type="button" className="lk sheet-out" onClick={() => { onClose(); onSignOut(); }}>{t("Sign out")}</button></dialog>);
 }
 
-// The section tabs. One marker slides under the current tab (transform only); it is measured from the label, so it follows the font and the width.
-function Tabs({ items, route }) {
-  const ref = useRef();
-  useLayoutEffect(() => {
-    const nav = ref.current; if (!nav) return;
-    const place = () => {
-      const lb = nav.querySelector('[aria-current="page"] .lb'), n = nav.getBoundingClientRect();
-      if (!lb || !n.width) { nav.dataset.ind = "off"; return; }
-      const r = lb.getBoundingClientRect(), v = r.height * .12; // the same band the label used to carry: 12% to 88% of its height
-      nav.style.setProperty("--ix", r.left - n.left); nav.style.setProperty("--iy", r.top - n.top - nav.clientTop + v);
-      nav.style.setProperty("--iw", r.width); nav.style.setProperty("--ih", r.height - 2 * v); nav.dataset.ind = "on";
-    };
-    place(); const ro = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null; ro?.observe(nav); document.fonts?.ready.then(place);
-    const raf = requestAnimationFrame(() => { nav.dataset.ready = "1"; });
-    return () => { ro?.disconnect(); cancelAnimationFrame(raf); };
-  }, [route]);
-  return (<nav ref={ref} className="rl tabs" aria-label={t("Sections")}><i className="ind" aria-hidden="true" />
-    {items.map(([k, l]) => <a key={k} href={`#app/${k}`} className="E" aria-current={route === k ? "page" : undefined}><span className="lb">{t(l)}</span></a>)}</nav>);
-}
+// Line drawings for the tabs and the Menu button, 24 by 24.
+const ICON = { today: <><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" /></>, plan: <><rect x="3" y="5" width="18" height="16" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
+  progress: <path d="M4 20V13M10 20V7M16 20V11M22 20V3" />, materials: <path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h7" />, menu: <path d="M4 7h16M4 12h16M4 17h16" /> };
+const Icon = ({ k }) => <svg className="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">{ICON[k]}</svg>;
+const Tabs = ({ route }) => (<nav className="tabs" aria-label={t("Sections")}>{NAV.map(([k, l]) => <a key={k} href={`#app/${k}`} className="tab" aria-current={route === k ? "page" : undefined}><Icon k={k} /><span>{t(l)}</span></a>)}</nav>);
+const MenuButton = ({ className, onOpen }) => <button type="button" className={className} aria-haspopup="dialog" onClick={onOpen}><Icon k="menu" /><span className="lb">{t("Menu")}</span></button>;
+
+// The road to the exam: teal behind, crimson ahead, and a flag at today. The day count beside it says the same in words, so this is drawn for the eye only.
+const Road = ({ share }) => share == null ? null : <div className="way" aria-hidden="true" data-end={share > .9 || undefined} style={{ "--p": `${(share * 100).toFixed(2)}%` }}><i /><b /></div>;
+// The number is set larger wherever the learner's language puts it.
+const counted = (text, n) => { const [before, after] = text.split(String(n)); return after === undefined ? text : <>{before}<b>{n}</b>{after}</>; };
+const DaysChip = ({ n }) => (<span className="dchip" data-words={n < 1 || undefined}><span className="dl">{n > 1 ? counted(t("{n} days to exam", { n }), n) : examFlag(n)}</span>
+  <span className="ds" aria-hidden="true">{n > 0 ? counted(tn(n, "{n} day", "{n} days"), n) : examFlag(n)}</span></span>);
 
 // The time now, refreshed each minute, at the next boundary (rollover, 18:00, the stop time, midnight) and when the tab is shown again.
 function useNow() {
@@ -74,15 +69,16 @@ function useNow() {
 const viewNow = (u, now) => todayView({ examDate: u?.examDate, now, timezone: u?.timezone, rollover: u?.rolloverHour, stop: u?.stopHour });
 
 function Frame({ route, ground, onSignOut, children }) {
-  const u = session.user(), flag = examFlag(viewNow(u, useNow()).daysToExam), [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), [, redraw] = useReducer(n => n + 1, 0), u = session.user(), v = viewNow(u, useNow()), share = travelled(u?.planStart, u?.examDate, v.calendarDate), menu = () => setOpen(true);
   useEffect(() => setOpen(false), [route]);
-  return (<div className="app" data-ground={ground} data-script={["Hindi", "Telugu"].includes(session.user()?.language) ? "indic" : undefined}><a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById("main")?.focus(); }}>{t("Skip to content")}</a>
-    <header className="top"><a href="#app/today" className="brand" aria-label={t("Focus Flow, Today")}><Logo size={40} /></a>
-      <Tabs items={NAV} route={route} />
-      {flag && <span className="fl pgflag">{flag}</span>}
-      <ThemeToggle /><button type="button" className="lk menu" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t("Menu")}</button></header>
+  // The first plan is made after sign-in, once there is material. Until its start date is known, each page asks for it.
+  useEffect(() => { if (session.user()?.planStart) return; let live = true;
+    api("/me").then(d => { const now = session.user(); if (live && now && d?.user?.planStart) { session.set({ ...now, planStart: d.user.planStart }); redraw(); } }, () => { /* no road is shown */ }); return () => { live = false; }; }, [route]);
+  return (<div className="app" data-ground={ground} data-script={["Hindi", "Telugu"].includes(u?.language) ? "indic" : undefined}><a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById("main")?.focus(); }}>{t("Skip to content")}</a>
+    <header className="top shell" data-ground="cream"><div className="nbar"><a href="#app/today" className="brand" aria-label={t("Focus Flow, Today")}><Logo size={36} /></a>
+      <Tabs route={route} />{share != null && <DaysChip n={v.daysToExam} />}<ThemeToggle /><MenuButton className="ib" onOpen={menu} /></div><Road share={share} /></header>
     <main id="main" className="page" data-route={route} tabIndex={-1}>{children}</main>
-    <div className="dock"><Tabs items={DOCK} route={route} /></div>
+    <div className="dock shell" data-ground="cream"><Road share={share} /><div className="dock-in"><Tabs route={route} /><MenuButton className="tab" onOpen={menu} /></div></div>
     <div className="scallop" aria-hidden="true" />
     <MenuSheet open={open} onClose={() => setOpen(false)} route={route} onSignOut={onSignOut} /></div>);
 }
