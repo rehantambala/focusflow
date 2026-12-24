@@ -1,8 +1,8 @@
 // Edge cases, one named test each, against the real routes and a temporary MongoDB. The agents service is a stand-in.
 import test, { before, after } from "node:test"; import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process"; import { mkdtemp, readdir, rm } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { request } from "node:http";
-import { LIMITS, chunkPages, partsOf, stripRepeated, videoLink, transcriptProblem, estimateCalls } from "../ingest.js";
-import { plan, resolveDeadline } from "../planner.js"; import { loadSyllabus, SYLLABUS_IDS } from "../syllabus.js";
+import { LIMITS, chunkPages, partsOf, stripRepeated, videoLink, transcriptProblem, estimateCalls } from "../intake/ingest.js";
+import { plan, resolveDeadline } from "../study/planner.js"; import { loadSyllabus, SYLLABUS_IDS } from "../study/syllabus.js";
 
 const DAY = 864e5, HOUR = 36e5, MONGOD = spawnSync("mongod", ["--version"]).status === 0, PORT = 27300 + (process.pid % 500);
 const skip = MONGOD ? false : "mongod is not installed";

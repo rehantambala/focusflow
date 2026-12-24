@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { t, tn } from "../i18n.js";
-import { Ticket } from "../ui.jsx";
-import { LENGTHS, sessionShape } from "../session.js";
-import { Title } from "../shellkit.jsx";
+import { t, tn } from "../lib/i18n.js";
+import { Ticket } from "../ui/ui.jsx";
+import { LENGTHS, sessionShape } from "../lib/session.js";
+import { Title } from "../ui/shellkit.jsx";
 
 /* ---------- How long today? ---------- */
 function Length() {

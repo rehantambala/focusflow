@@ -90,8 +90,14 @@ Browser checks use Python Playwright: see `tests/browser/`. Deployment is descri
 
 ## Folder layout
 
-- `client/`: React interface (`src/Shell.jsx`, `Session.jsx`, `Test.jsx`, `Landing.jsx`, `style.css`).
-- `server/`: Express API, plan rules, security helpers, tests with stand-in models.
+- `client/src/`: React interface. `main.jsx`, `App.jsx`, `Shell.jsx` (signed-in frame) and `style.css` are at the top.
+  - `landing/`: the signed-out page. `screens/`: one file for each signed-in screen. `ui/`: shared components.
+  - `lib/`: logic without a screen, such as API calls, dates and session rules. `theme/`: colours, evening sky and motion.
+  - `lang/`: English, Hindi and Telugu text. `data/`: quotations.
+- `client/tests/`: client unit tests.
+- `server/`: Express API. `index.js` holds the routes.
+  - `study/`: scheduling, marking, plans and syllabuses. `intake/`: upload checks and the upload steps. `core/`: security, rate limits and room codes.
+  - `tests/`: tests with stand-in models. `uploads/`: files on disk, not tracked.
 - `agents/`: FastAPI service for the study agents, input checks, tests.
 - `scripts/`: start, check, verify, backup and report scripts.
 - `tests/browser/`: screen, motion and accessibility checks.

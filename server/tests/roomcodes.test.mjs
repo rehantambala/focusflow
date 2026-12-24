@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict"; import { execFile } from "node:child_process"; import { promisify } from "node:util";
-import { roomCodes } from "../roomcodes.js";
+import { roomCodes } from "../core/roomcodes.js";
 
 const HOUR = 3600e3;
 const registry = (max = 10) => { const clock = { t: 0 }, busy = new Set(); return { clock, busy, codes: roomCodes({ max, occupied: c => busy.has(c), now: () => clock.t }) }; };
@@ -60,7 +60,7 @@ test("the timer prunes", async () => {
 });
 
 test("the timer does not keep the process alive", async () => {
-  const code = `import { roomCodes } from ${JSON.stringify(new URL("../roomcodes.js", import.meta.url).href)}; const t = roomCodes({ max: 1, occupied: () => false }).start(60e3); console.log(t.hasRef());`;
+  const code = `import { roomCodes } from ${JSON.stringify(new URL("../core/roomcodes.js", import.meta.url).href)}; const t = roomCodes({ max: 1, occupied: () => false }).start(60e3); console.log(t.hasRef());`;
   const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", code], { timeout: 5000 }); // a timer that held the process would be killed here, and reject
   assert.equal(stdout.trim(), "false");
 });

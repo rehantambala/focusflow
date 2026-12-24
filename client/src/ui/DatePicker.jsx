@@ -1,8 +1,8 @@
 // Our own date field: type a date as dd/mm/yyyy, or choose it from a calendar. The calendar follows the ARIA grid pattern.
 import { useEffect, useId, useRef, useState } from "react";
-import { session } from "../api.js"; import { t } from "../i18n.js";
-import { addDays, todayStr } from "../dates.js";
-import { addMonths, clamp, formatDmy, inRange, keyTarget, maxDefault, monthGrid, names, parseDmy, stepTime } from "../calendar.js";
+import { session } from "../lib/api.js"; import { t } from "../lib/i18n.js";
+import { addDays, todayStr } from "../lib/dates.js";
+import { addMonths, clamp, formatDmy, inRange, keyTarget, maxDefault, monthGrid, names, parseDmy, stepTime } from "../lib/calendar.js";
 
 const QUICK = [30, 60, 90];
 

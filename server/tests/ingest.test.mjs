@@ -1,6 +1,6 @@
 // Upload rules and the path from a file to cards, with the database and the agents replaced by stand-ins.
 import test, { before, after } from "node:test"; import assert from "node:assert/strict";
-import { LIMITS, checkFile, chunkPages, chaptersOf, estimateCalls, groupChunks, partsOf, gapCost, accountOf } from "../ingest.js";
+import { LIMITS, checkFile, chunkPages, chaptersOf, estimateCalls, groupChunks, partsOf, gapCost, accountOf } from "../intake/ingest.js";
 
 const DEFAULT_GROUP = LIMITS.groupChars, DEFAULT_CARDS = LIMITS.cardsPerCall; LIMITS.groupChars = 120_000; // the size the figures in these tests were worked out with; the settings test below uses the defaults
 const UID = "b".repeat(24), UPLOADS = new URL("../.test-uploads-ingest", import.meta.url).pathname;

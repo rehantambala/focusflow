@@ -1,5 +1,5 @@
-import { t } from "../i18n.js";
-import { Title } from "../shellkit.jsx";
+import { t } from "../lib/i18n.js";
+import { Title } from "../ui/shellkit.jsx";
 
 function Help() {
   const Row = ({ a, b }) => <li className="member" style={{ alignItems: "baseline" }}><span className="N" style={{ fontSize: "1.5rem" }}>{a}</span><span style={{ textAlign: "right" }}>{b}</span></li>;

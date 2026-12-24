@@ -1,7 +1,7 @@
 import { useEffect, useReducer } from "react";
-import Privacy from "./Privacy.jsx";
-import { session } from "./api.js"; import { t } from "./i18n.js"; import { transition } from "./nav.js"; import { close as closeRooms, leave as leaveRoom } from "./rooms.js";
-import Landing, { Setup } from "./Landing.jsx"; import Shell from "./Shell.jsx"; import { useEveningPage } from "./theme.js";
+import Privacy from "./screens/Privacy.jsx";
+import { session } from "./lib/api.js"; import { t } from "./lib/i18n.js"; import { transition } from "./lib/nav.js"; import { close as closeRooms, leave as leaveRoom } from "./lib/rooms.js";
+import Landing, { Setup } from "./landing/Landing.jsx"; import Shell from "./Shell.jsx"; import { useEveningPage } from "./theme/theme.js";
 
 // Three states, with no route of their own: signed out, signed in without an exam date, and the app itself.
 export default function App() {

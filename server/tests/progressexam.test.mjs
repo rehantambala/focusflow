@@ -1,6 +1,6 @@
 // GET /api/progress/exam: the saved exam's profile and the learner's latest mock test. Stand-in models, so no database is needed.
 import test, { before, after } from "node:test"; import assert from "node:assert/strict";
-import { PROFILES } from "../exams.js";
+import { PROFILES } from "../study/exams.js";
 const A = "a".repeat(24), B = "b".repeat(24), C = "c".repeat(24), PATH = "/api/progress/exam";
 const users = new Map(), writes = []; let scores = [], base, io, server, issue;
 // A query on one user: the chosen fields only, as the database would return them.

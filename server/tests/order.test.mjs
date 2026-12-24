@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { interleaveTopics } from "../order.js";
+import { interleaveTopics } from "../study/order.js";
 const cards = spec => [...spec].map((topic, id) => ({ topic, id }));
 const read = out => out.map(c => c.topic).join("");
 

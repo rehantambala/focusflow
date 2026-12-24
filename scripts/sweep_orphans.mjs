@@ -1,6 +1,6 @@
 // Finds answers that carry the id of a deleted upload, with the results and scores built from them.
 //   node scripts/sweep_orphans.mjs            dry run: counts what would change, changes nothing
-//   node scripts/sweep_orphans.mjs --apply    removes them and works the totals out again (server/answers.js)
+//   node scripts/sweep_orphans.mjs --apply    removes them and works the totals out again (server/study/answers.js)
 // Results and scores hold no upload id, so they are reached through the answers of their attempt. Answers with no upload id are left alone.
 // Counts only: no names, addresses, ids or file text are printed.
 process.env.FOCUSFLOW_TEST = "1"; // load the API code without starting the server

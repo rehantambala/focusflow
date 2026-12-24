@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { analyse, unitsByName } from "../analyst.js";
+import { analyse, unitsByName } from "../study/analyst.js";
 
 const now = new Date("2026-12-12T00:00:00Z"), ago = d => new Date(+now - d * 864e5).toISOString();
 const a = (topic, right, certainty = 1, days = 0) => ({ topic, right, certainty, at: ago(days) });

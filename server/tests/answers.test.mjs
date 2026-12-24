@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { answersToDrop } from "../answers.js";
+import { answersToDrop } from "../study/answers.js";
 
 const A = "aaa", B = "bbb";
 const decks = [{ _id: B, cards: [{ topic: "Enthalpy" }], mcqs: [{ topic: "Enthalpy" }, { topic: "Enthalpy", marks: 2 }] }];   // deck A was deleted; deck B remains

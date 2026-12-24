@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { confidenceSummary, isLevel } from "../confidence.js";
+import { confidenceSummary, isLevel } from "../study/confidence.js";
 
 const NOW = Date.parse("2026-12-11T12:00:00Z"), ago = d => new Date(NOW - d * 864e5);
 const row = (certainty, right, d = 1) => ({ certainty, right, at: ago(d) });

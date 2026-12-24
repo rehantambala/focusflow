@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { PROFILES, RULES, ruleFor, ruleIdFor, scoreQuestion, scoreTest, isCorrect, marksFor } from "../exams.js";
+import { PROFILES, RULES, ruleFor, ruleIdFor, scoreQuestion, scoreTest, isCorrect, marksFor } from "../study/exams.js";
 
 const mcq = (answer = 1, extra = {}) => ({ type: "mcq", answer, ...extra });
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-4, `${a} is not ${b}`);

@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { io } from "socket.io-client";
-import { api, session } from "../api.js";
-import { said, t, tn } from "../i18n.js";
-import { useAsync } from "../hooks.js";
-import { Dialog, Fail } from "../parts.jsx";
-import { Flag, Stamp, Ticket } from "../ui.jsx";
-import { PAUSED_LINE, progressLine, groupLines, routesLine, allowanceLine, resetLine, UPLOAD, coverageLine, readingLine, tooBig, retryLine, failureLine, retryLabel, stoppedBySetup, deckState, STATE_FLAG, NOTHING_READ, workingLine, nextTryLine } from "../session.js";
-import { Title, Load, Chapters, Gaps } from "../shellkit.jsx";
+import { api, session } from "../lib/api.js";
+import { said, t, tn } from "../lib/i18n.js";
+import { useAsync } from "../lib/hooks.js";
+import { Dialog, Fail } from "../ui/parts.jsx";
+import { Flag, Stamp, Ticket } from "../ui/ui.jsx";
+import { PAUSED_LINE, progressLine, groupLines, routesLine, allowanceLine, resetLine, UPLOAD, coverageLine, readingLine, tooBig, retryLine, failureLine, retryLabel, stoppedBySetup, deckState, STATE_FLAG, NOTHING_READ, workingLine, nextTryLine } from "../lib/session.js";
+import { Title, Load, Chapters, Gaps } from "../ui/shellkit.jsx";
 
 /* ---------- Materials ---------- */
 const STAGE = ["Reading", "Summary", "Cards", "Ready"];

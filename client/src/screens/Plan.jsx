@@ -1,15 +1,15 @@
-import { refileAll } from "../refile.js";
+import { refileAll } from "../lib/refile.js";
 import { useEffect, useState } from "react";
-import { api, session } from "../api.js";
-import { said, t, tn } from "../i18n.js";
-import { useAsync } from "../hooks.js";
-import { Bar, Fail } from "../parts.jsx";
-import { Feasibility } from "../PlanSetup.jsx";
-import { Flag, Ticket, Tick } from "../ui.jsx";
-import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf } from "../dates.js";
-import { hasReadyMaterial, planKey } from "../session.js";
-import Md from "../Md.jsx";
-import { Title, Empty, Failed, Load, KIND } from "../shellkit.jsx";
+import { api, session } from "../lib/api.js";
+import { said, t, tn } from "../lib/i18n.js";
+import { useAsync } from "../lib/hooks.js";
+import { Bar, Fail } from "../ui/parts.jsx";
+import { Feasibility } from "../ui/PlanSetup.jsx";
+import { Flag, Ticket, Tick } from "../ui/ui.jsx";
+import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf } from "../lib/dates.js";
+import { hasReadyMaterial, planKey } from "../lib/session.js";
+import Md from "../ui/Md.jsx";
+import { Title, Empty, Failed, Load, KIND } from "../ui/shellkit.jsx";
 
 /* ---------- Plan ---------- */
 // Shown only on request. The words come from the model; the days above are unaffected by them.

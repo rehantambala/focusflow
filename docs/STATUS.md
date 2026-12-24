@@ -18,12 +18,12 @@ This page says what has been checked, how, and what has not. Nothing here is cla
 
 Built, and how each was checked:
 
-- Four recall ratings (Again, Hard, Good, Easy), mapped to the four ts-fsrs ratings. Stored reviews keep their numbers. Unit tests (`server/tests/fsrs.test.mjs`, `client/src/session.test.js`); Chromium and WebKit renders of the review screen.
+- Four recall ratings (Again, Hard, Good, Easy), mapped to the four ts-fsrs ratings. Stored reviews keep their numbers. Unit tests (`server/tests/fsrs.test.mjs`, `client/tests/session.test.js`); Chromium and WebKit renders of the review screen.
 - The Plan page offers "Add study material" when no material is ready. Client unit test of the rule; Chromium render.
-- Exam marking rules as data (`server/exams.js`): JEE Main and GATE, with the certainty marking kept as the default for every other exam. A pure scorer for `mcq`, `msq` and `nat`. `POST /api/test/submit` marks from the answers in the learner's own decks, not from the browser's claim, and stores the outcome, marks and penalty for each answer and one `Score` per paper. The results page shows the rule in one line. Unit and route tests with stand-in models.
-- Mock tests are kept as they are answered, with the time spent, on the device (`client/src/testdraft.js`). After a reload the page offers "Resume test" or "Discard it". A second submit of a finished paper returns 409; a paper whose plan failed can be sent again. Unit tests, route tests, and `tests/browser/resume.py` (Chromium).
+- Exam marking rules as data (`server/study/exams.js`): JEE Main and GATE, with the certainty marking kept as the default for every other exam. A pure scorer for `mcq`, `msq` and `nat`. `POST /api/test/submit` marks from the answers in the learner's own decks, not from the browser's claim, and stores the outcome, marks and penalty for each answer and one `Score` per paper. The results page shows the rule in one line. Unit and route tests with stand-in models.
+- Mock tests are kept as they are answered, with the time spent, on the device (`client/src/lib/testdraft.js`). After a reload the page offers "Resume test" or "Discard it". A second submit of a finished paper returns 409; a paper whose plan failed can be sent again. Unit tests, route tests, and `tests/browser/resume.py` (Chromium).
 - A confidence question that can be skipped on flashcards. A practice question needs an answer and a certainty before it can be checked, and both can be changed until then. A skipped answer is stored with certainty 0, is not scored by certainty, and is left out of the certainty figures. Progress shows how many answers in the last seven days were marked Certain and were incorrect, computed from stored attempts only. Unit and route tests; `tests/browser/confidence.py` (Chromium).
-- The retention target rises in a straight line from the library default (0.9) to 0.95 over the last 30 days before the exam date (`retentionFor` in `server/fsrs.js`). The two numbers are our defaults, not from research. Unit tests, including that a higher target schedules the same card sooner.
+- The retention target rises in a straight line from the library default (0.9) to 0.95 over the last 30 days before the exam date (`retentionFor` in `server/study/fsrs.js`). The two numbers are our defaults, not from research. Unit tests, including that a higher target schedules the same card sooner.
 - Browser checks on Chromium and WebKit at 390 px and desktop width, including the pressed state of the ticket (`tests/browser/press.py`).
 
 Not verified, from this work:
@@ -61,7 +61,7 @@ Still open: a real Google sign-in; R2; multiple-select and numerical questions a
 The goals and their proof are in `GOALS.md` (`node scripts/goals.mjs`); the routes, collections and limits are in `BACKEND.md`.
 
 - Syllabus files for JEE Main Paper 1 (54 units: 14 mathematics, 20 physics, 20 chemistry) and GATE CS (General Aptitude, 4 units, and 10 technical sections), copied from the official 2027 documents. Where a formula or letter in the JEE text could not be read, it is left out and the topic says so. Each unit keeps its printed name and has a corrected `title` for display.
-- A timetable worked out in code (`server/planner.js`) with a feasibility report. Its figures, such as 3 hours a topic and 3 hours a day, are our own defaults. Only the back end uses it: the app has no control for it yet.
+- A timetable worked out in code (`server/study/planner.js`) with a feasibility report. Its figures, such as 3 hours a topic and 3 hours a day, are our own defaults. Only the back end uses it: the app has no control for it yet.
 - Stored results are reused for the same request, model calls are limited per day, and answers are capped and follow a response schema.
 
 | Check | Result |
@@ -80,7 +80,7 @@ This supersedes what the section above says about the app not using the planner,
 
 - Settings chooses a syllabus, a deadline, the study hours and chapter ratings, and builds the plan. Today shows one session and states any shortfall; the Plan lists what was left out and why.
 - A mock test rebuilds the plan in code. The model may add one note of at most 60 words. The agent-to-agent chat and `/api/plan/initial` are removed.
-- New cards are filed under syllabus units in one call per upload; earlier cards stay unfiled. `server/analyst.js` works out accuracy (an answer counts half as much each fortnight) and confident errors.
+- New cards are filed under syllabus units in one call per upload; earlier cards stay unfiled. `server/study/analyst.js` works out accuracy (an answer counts half as much each fortnight) and confident errors.
 - The heatmap shows accuracy by chapter with a number in every cell and a table. It replaces the topic-by-week grid.
 
 | Check, 12 December 2026 | Result |
@@ -96,14 +96,14 @@ Not checked: the note inside the live end-to-end run; filing real cards from a P
 
 | Check | Result | Re-run with |
 |---|---|---|
-| Colour contrast of every text pair on every ground, and of the heatmap squares | Pass. Amber and crimson grounds reach 6.06 and 6.62 to 1 for body text: AA, not AAA | `node client/src/tokens.test.js` |
+| Colour contrast of every text pair on every ground, and of the heatmap squares | Pass. Amber and crimson grounds reach 6.06 and 6.62 to 1 for body text: AA, not AAA | `node client/tests/tokens.test.js` |
 | Quotations, dates, session marking, motion | Pass | `node client/src/{quotes,dates,session,motion}.test.js` |
-| Interface text in three languages has the same keys | Pass (4 of 4) | `node --test client/src/i18n.test.js` |
+| Interface text in three languages has the same keys | Pass (4 of 4) | `node --test client/tests/i18n.test.js` |
 | Plan-day changes (complete, shorten, skip, defer, and the refusals) | Pass (9 of 9) | `node --test server/tests/planday.test.mjs` |
 | API syntax | Pass | `node --check server/index.js` |
 | Server: input checks (ids, emails, passwords, YouTube links, secrets) and every route that changed, run against stand-in models in production mode | Pass (61 of 61: 9 plan-day, 10 input checks, 37 routes, 5 shared rate-limit store). Four deliberate breakages (no id check, a Google sign-in that keeps the password, a sign-out that does nothing, query sanitising off) each made a test fail | `cd server && npm test` |
 | Agents: what they accept and return, and their token check | Pass (34 of 34). Covers replies rebuilt from known fields with limits, dates, the token on both routes, health detail, the interactive pages off and start-up refused without a token in production, a busy answer (429), and failures that name neither the key nor internals | `cd agents && python -m unittest discover -s tests -v` |
-| Client: cookie sign-in, the guard header, sign-out, a refused sign-in returning to the start | Pass (8 of 8) | `node --test client/src/api.test.js` |
+| Client: cookie sign-in, the guard header, sign-out, a refused sign-in returning to the start | Pass (8 of 8) | `node --test client/tests/api.test.js` |
 | Client: all tests (colours, quotations, dates, session marking, motion, interface text, sign-in client, page-movement rules) | Pass (25 of 25) | `cd client && npm test` |
 | Page movement in Chrome, desktop and phone (2026-12-24) | 97 checks pass on each: swap, forward and back measured at the start, part-way through and at the end (distance, opacity and the ground behind), the header and tab bar still, no sideways scrollbar, direction removed afterwards, Back and Forward buttons, scroll returns to where it was, focus moves to the main area, reduced motion gives a 180 ms fade only, signing out and in only fade, and a fade of the main area where the API is taken away | `python3 tests/browser/transitions.py desktop` (and `phone`) |
 | Lint | Clean, server and client | `npm run lint` in each |
@@ -283,7 +283,7 @@ The Gemini key was pasted into a chat. It is in `.env` only, which is excluded f
 
 ## Edge cases (2026-12-12)
 
-Named tests: `server/tests/edges.test.mjs` (real routes and a temporary MongoDB, the agents stood in for), `agents/tests/test_edges.py`, `client/src/edges.test.js`, `tests/browser/google_button.py`.
+Named tests: `server/tests/edges.test.mjs` (real routes and a temporary MongoDB, the agents stood in for), `agents/tests/test_edges.py`, `client/tests/edges.test.js`, `tests/browser/google_button.py`.
 
 Could not be reproduced here, and tested only against stand-ins or not at all:
 - private, age-restricted and live videos, and a transcript blocked by YouTube (the library's error types are simulated);
@@ -334,9 +334,9 @@ The requests sent (38 in the second run) went past the cap of 30 attempts set fo
 
 ## Interface languages, links, rooms and the stubbed loop (2026-12-16)
 
-- Interface text: 767 strings in English, Hindi and Telugu, including the study session, feedback, date picker, privacy draft and the messages the server and the agents send. `client/src/lang.test.js` fails on a hard-coded string, a missing key, a lost placeholder or a lost quotation mark. Seen in Chromium at 390 px in the day theme, once in each language: no English sentence left, no sideways scroll. The wording has not been reviewed by a native speaker. Syllabus chapter names, your own material and the names of exams stay as they are.
+- Interface text: 767 strings in English, Hindi and Telugu, including the study session, feedback, date picker, privacy draft and the messages the server and the agents send. `client/tests/lang.test.js` fails on a hard-coded string, a missing key, a lost placeholder or a lost quotation mark. Seen in Chromium at 390 px in the day theme, once in each language: no English sentence left, no sideways scroll. The wording has not been reviewed by a native speaker. Syllabus chapter names, your own material and the names of exams stay as they are.
 - YouTube: the captions are read with the `youtube-transcript` package. No audio is fetched and no model listens. A link with captions, one without and one that could not be reached were tested with a stand-in for that package (`server/tests/edges.test.mjs`).
-- Study rooms: two stand-in clients see each other, progress, a message, the timer and a departure (same file). The topic tree and the mind map are checked from fixtures (same file, and `client/src/tree.test.js`).
+- Study rooms: two stand-in clients see each other, progress, a message, the timer and a departure (same file). The topic tree and the mind map are checked from fixtures (same file, and `client/tests/tree.test.js`).
 - Progress map: with no answers it says that study sessions and mock tests fill it.
 - The whole loop, `node scripts/stub_e2e.mjs`: upload, summary and cards, mock test, weak topics, timetable rebuilt, 14 of 14 steps. **Real:** sign-up, upload and file store, MongoDB, FSRS dates, marking, weak topics, both timetables, account deletion. **Stand-in:** the agents service (PDF text, summary, outline, cards, questions, topic tags, plan note). No model was called.
 - Answers that stop at the model's output limit are now counted (`AgentCall.cut`, shown by `GET /api/allowance`). Tested with a stand-in under both frameworks; whether a real answer is cut off is UNVERIFIED.
@@ -351,7 +351,7 @@ Hero, ten-step story, day and evening, flashcards and the closing stamp are buil
 
 - A timeout, a 429 (other than Gemini's daily quota, which pauses the file), a 5xx or no connection now says that the agents did not answer and that the file is kept. "Try again" stays available, also for pasted text and links. Only a file that cannot be read, or holds too little text, is blamed.
 - Each attempt is kept in `AgentCall.attempts`: seconds waited, outcome (HTTP status, "timeout", "no connection" or "error") and model. The last one is kept with the failed file (`Deck.failure.last`) and shown under it.
-- Tested with stand-ins (`agents/tests/test_retry.py`, `server/tests/agentcall.test.mjs`, `server/tests/edges.test.mjs`, `server/tests/smoke.test.mjs`, `client/src/session.test.js`). No live failure was produced. The new Hindi and Telugu wording has not been reviewed by a native speaker.
+- Tested with stand-ins (`agents/tests/test_retry.py`, `server/tests/agentcall.test.mjs`, `server/tests/edges.test.mjs`, `server/tests/smoke.test.mjs`, `client/tests/session.test.js`). No live failure was produced. The new Hindi and Telugu wording has not been reviewed by a native speaker.
 
 ## Topic tags made locally (2026-12-17)
 

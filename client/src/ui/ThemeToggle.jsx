@@ -1,5 +1,5 @@
 // Turns the evening theme on or off. The icon shows the theme in use: a sun by day, a moon in the evening.
-import { t } from "../i18n.js"; import { setPref, useEveningState } from "../theme.js";
+import { t } from "../lib/i18n.js"; import { setPref, useEveningState } from "../theme/theme.js";
 
 export default function ThemeToggle() {
   const evening = useEveningState();

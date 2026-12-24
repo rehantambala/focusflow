@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { changeDay, addDays, PlanError } from "../planday.js";
+import { changeDay, addDays, PlanError } from "../study/planday.js";
 
 const task = (topic, minutes) => ({ topic, kind: "cards", minutes });
 const plan = () => ({ source: "starter", days: [

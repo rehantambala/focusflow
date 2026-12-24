@@ -1,10 +1,10 @@
 # UI direction
 
-One page, for every screen. The look is a printed ticket: flat grounds, ruled lines, sharp type, amber for what is chosen. How long things move is in `docs/MOTION.md`; the pieces named here are in `client/src/shellkit.jsx`.
+One page, for every screen. The look is a printed ticket: flat grounds, ruled lines, sharp type, amber for what is chosen. How long things move is in `docs/MOTION.md`; the pieces named here are in `client/src/ui/shellkit.jsx`.
 
 ## Tokens
 
-- Colours come only from `client/src/tokens.js`. Components use the ground's names (`--ink`, `--accent`, `--action`, `--hl`, `--line`), never a hex value, so day and evening both work.
+- Colours come only from `client/src/theme/tokens.js`. Components use the ground's names (`--ink`, `--accent`, `--action`, `--hl`, `--line`), never a hex value, so day and evening both work.
 - Amber (`--hl`) means chosen or active. It is a fill with `--on-hl` on top, never a text colour on a light ground. On the amber ground `--hl` is cream.
 - Times and easings are `--d-*` and `--e-*`. New work uses `--d-fast` and `--d-base` on app screens. Press, hover and focus have their own set, below.
 

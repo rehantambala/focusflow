@@ -2,7 +2,7 @@
 //   MONGODB_URI=mongodb://127.0.0.1:27017 node tests/probe_mongo.mjs
 // It works in a scratch database named focusflow_probe_<random>, which it drops at the end. It never touches your real data.
 // The automated tests use stand-ins for MongoDB; this script is the check against the real thing.
-import mongoose from "mongoose"; import { MongoStore } from "../ratestore.js"; import { dup } from "../security.js";
+import mongoose from "mongoose"; import { MongoStore } from "../core/ratestore.js"; import { dup } from "../core/security.js";
 const uri = process.env.MONGODB_URI || process.env.MONGO_URI; if (!uri) { console.error("Set MONGODB_URI first."); process.exit(2); }
 const name = "focusflow_probe_" + Math.random().toString(36).slice(2, 10); let failed = 0;
 const check = (ok, what) => { console.log((ok ? "PASS " : "FAIL ") + what); if (!ok) failed++; };

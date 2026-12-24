@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { sourceOf, withSources, plain, QUOTE_CHARS } from "../evidence.js";
+import { sourceOf, withSources, plain, QUOTE_CHARS } from "../study/evidence.js";
 
 const pages = [{ n: 11, text: "Intro to heat." }, { n: 12, text: "The entropy of an isolated sys-\ntem never   decreases — Clausius.\nPower is $P = V I$ in a resistor." }];
 const card = (quote, page = 12) => ({ q: "q", a: "a", page, quote });

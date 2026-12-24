@@ -1,4 +1,4 @@
-import test from "node:test"; import assert from "node:assert/strict"; import { MongoStore } from "../ratestore.js";
+import test from "node:test"; import assert from "node:assert/strict"; import { MongoStore } from "../core/ratestore.js";
 
 // A stand-in collection that records what it is asked and answers with a document. It does not run MongoDB's update pipeline: tests/probe_mongo.mjs does that against a real server.
 const fake = (reply = { hits: 1, resetAt: 5000 }) => { const calls = []; return { calls, col: { createIndex: async (...a) => calls.push(["createIndex", ...a]), findOneAndUpdate: async (...a) => { calls.push(["findOneAndUpdate", ...a]); if (reply instanceof Error) throw reply; return reply; },

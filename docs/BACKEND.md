@@ -61,7 +61,7 @@ The API also serves Socket.io study rooms (`room:join`, `room:leave`, `room:prog
 6. The output is checked and saved on the `decks` row (status `ready`); the file stays on disk or S3.
 7. A starting timetable is built in code and saved on the user; `GET /api/plan` and `GET /api/today` show it.
 8. `GET /api/session` and `POST /api/review` drive study (FSRS); `POST /api/test/submit` marks a paper in code.
-9. The Analyst (`server/analyst.js`) works out weak topics from the stored answers and the planner rebuilds the timetable; both are code, and no model chooses a day. `GET /api/analysis` returns the figures.
+9. The Analyst (`server/study/analyst.js`) works out weak topics from the stored answers and the planner rebuilds the timetable; both are code, and no model chooses a day. `GET /api/analysis` returns the figures.
 10. The API may call `POST /explain` once for a note of at most 60 words about the weak topics. The plan is saved whether or not that call succeeds.
 
 ## Model calls
@@ -184,7 +184,7 @@ Every limit that applies to one person, or to one day. "Rolling" windows count b
 | Model call attempts, failures included | 180 a day (3 × the above) | 00:00, learner's zone | `AGENTS_DAILY_ATTEMPTS` | As above; guards against repeated failing requests |
 | Gemini's per-day quota, for each model | set by Google for the key | 00:00 Pacific time (13:30 IST) | Google AI Studio | Not retried on that model: the work moves to the fallback model until the reset. The upload pauses only when both are used up, and names both; recorded as `limit: "gemini-day"` with `spent` |
 | Retries on 429, 500, 503, 504 | 3 (1 for a 503), then 1 fallback call; a job that has failed makes no more calls | each call | `FOCUSFLOW_MAX_ATTEMPTS` (at most 4 attempts), `FOCUSFLOW_MODEL` (default `gemini-3.5-flash-lite`), `FOCUSFLOW_FALLBACK_MODEL` (default `gemini-3.8-flash`) (`agents/retry.py`) | The job fails; a 429 is recorded as `limit: "gemini-rate"` |
-| Model calls for one upload | 12 | each upload | `MAX_UPLOAD_CALLS` (`server/ingest.js`) | The learner chooses chapters |
+| Model calls for one upload | 12 | each upload | `MAX_UPLOAD_CALLS` (`server/intake/ingest.js`) | The learner chooses chapters |
 | Uploads | 15 an hour | rolling hour | code (`uploadLimit`) | Refused with a message |
 | Files being read at once | 2 | when one finishes | code (`MAX_BUSY`) | Refused with a message |
 | Files kept | 40 | when one is deleted | code (`MAX_DECKS`) | Refused with a message |

@@ -1,5 +1,5 @@
-import { loadLanguage } from "./i18n.js"; import { session } from "./api.js";
-import { createRoot } from "react-dom/client"; import App from "./App.jsx"; import { Boundary, Offline } from "./Guard.jsx"; import { applyTokens } from "./tokens.js"; import { landing, syncAway, syncFx } from "./fx.js";
+import { loadLanguage } from "./lib/i18n.js"; import { session } from "./lib/api.js";
+import { createRoot } from "react-dom/client"; import App from "./App.jsx"; import { Boundary, Offline } from "./ui/Guard.jsx"; import { applyTokens } from "./theme/tokens.js"; import { landing, syncAway, syncFx } from "./theme/fx.js";
 import "@fontsource-variable/archivo/wdth.css";
 import "@fontsource/barlow-condensed/600.css"; import "@fontsource/barlow-condensed/700.css"; import "@fontsource/barlow-condensed/800.css";
 import "@fontsource/source-sans-3/400.css"; import "@fontsource/source-sans-3/600.css"; import "@fontsource/source-sans-3/700.css";

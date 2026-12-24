@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { isStill } from "../nav.js";
-import { flash } from "../fx.js";
-import { api } from "../api.js";
-import { t } from "../i18n.js";
-import { useAsync } from "../hooks.js";
-import { Ticket } from "../ui.jsx";
-import { cleanPoints } from "../points.js";
-import Md from "../Md.jsx";
-import Tree from "../tree.js";
-import { Title, Empty, Failed, Load } from "../shellkit.jsx";
+import { isStill } from "../lib/nav.js";
+import { flash } from "../theme/fx.js";
+import { api } from "../lib/api.js";
+import { t } from "../lib/i18n.js";
+import { useAsync } from "../lib/hooks.js";
+import { Ticket } from "../ui/ui.jsx";
+import { cleanPoints } from "../lib/points.js";
+import Md from "../ui/Md.jsx";
+import Tree from "../lib/tree.js";
+import { Title, Empty, Failed, Load } from "../ui/shellkit.jsx";
 
 /* ---------- Learn ---------- */
 const secId = (d, n) => `sec-${d._id}-${n}`;

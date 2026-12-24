@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { str, oid, whole, normEmail, validEmail, passwordProblem, MAX_PASSWORD_BYTES, pwnedCount, isPwned, sameSecret, youtubeUrl, plain, contentSecurityPolicy, productionProblems } from "../security.js";
+import { str, oid, whole, normEmail, validEmail, passwordProblem, MAX_PASSWORD_BYTES, pwnedCount, isPwned, sameSecret, youtubeUrl, plain, contentSecurityPolicy, productionProblems } from "../core/security.js";
 import crypto from "node:crypto";
 
 test("str accepts only strings, so an object cannot reach a query", () => {

@@ -1,6 +1,6 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { plan, phaseOf, masteryFrom, resolveDeadline, PlannerError } from "../planner.js";
-import { loadSyllabus } from "../syllabus.js";
+import { plan, phaseOf, masteryFrom, resolveDeadline, PlannerError } from "../study/planner.js";
+import { loadSyllabus } from "../study/syllabus.js";
 
 const UNITS = loadSyllabus("jee_main.2027").units, NOW = new Date("2026-12-12T03:30:00Z");
 const inDays = n => new Date(+NOW + n * 864e5), ids = list => list.map(x => x.topicId ?? x.id);

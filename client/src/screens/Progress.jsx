@@ -1,13 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { api, session } from "../api.js";
-import { refileAll, subscribe } from "../refile.js";
-import { said, t, tn } from "../i18n.js";
-import { useAsync, useGround } from "../hooks.js";
-import { Fail } from "../parts.jsx";
-import { mistakeLine, confidenceLine, fmt } from "../session.js";
-import { percent, sectionCells, share, tally, weakestFirst } from "../heat.js";
-import Heatmap from "../Heatmap.jsx";
-import { Title, Failed, Load, CountUp, GrowBar, Stagger, StubButton, TicketCard } from "../shellkit.jsx";
+import { api, session } from "../lib/api.js";
+import { refileAll, subscribe } from "../lib/refile.js";
+import { said, t, tn } from "../lib/i18n.js";
+import { useAsync, useGround } from "../lib/hooks.js";
+import { Fail } from "../ui/parts.jsx";
+import { mistakeLine, confidenceLine, fmt } from "../lib/session.js";
+import { percent, sectionCells, share, tally, weakestFirst } from "../lib/heat.js";
+import Heatmap from "../ui/Heatmap.jsx";
+import { Title, Failed, Load, CountUp, GrowBar, Stagger, StubButton, TicketCard } from "../ui/shellkit.jsx";
 
 /* ---------- Progress: one screen, laid out by what the learner's exam provides. Every figure comes from the API. ---------- */
 function Refile({ onFiled }) {

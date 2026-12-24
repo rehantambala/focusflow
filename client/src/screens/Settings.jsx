@@ -1,16 +1,16 @@
-import { refileAll } from "../refile.js";
+import { refileAll } from "../lib/refile.js";
 import { useEffect, useState } from "react";
-import { setPref } from "../theme.js";
-import { api, session } from "../api.js";
-import { loadLanguage, t } from "../i18n.js";
-import { Dialog, Fail } from "../parts.jsx";
-import { close as closeRooms } from "../rooms.js";
+import { setPref } from "../theme/theme.js";
+import { api, session } from "../lib/api.js";
+import { loadLanguage, t } from "../lib/i18n.js";
+import { Dialog, Fail } from "../ui/parts.jsx";
+import { close as closeRooms } from "../lib/rooms.js";
 import DatePicker from "../ui/DatePicker.jsx";
-import PlanSetup from "../PlanSetup.jsx";
-import { Ticket } from "../ui.jsx";
-import { EXAMS, LANGS, tz } from "../Landing.jsx";
-import { todayStr } from "../dates.js";
-import { Title } from "../shellkit.jsx";
+import PlanSetup from "../ui/PlanSetup.jsx";
+import { Ticket } from "../ui/ui.jsx";
+import { EXAMS, LANGS, tz } from "../landing/Landing.jsx";
+import { todayStr } from "../lib/dates.js";
+import { Title } from "../ui/shellkit.jsx";
 
 /* ---------- Settings and Help ---------- */
 function Settings({ onGone }) {

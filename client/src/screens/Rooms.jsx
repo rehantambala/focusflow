@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { t } from "../i18n.js";
-import { Fail } from "../parts.jsx";
-import { create as createRoom, join as joinRoom, leave as leaveRoom, resume as resumeRoom, myKey, subscribe as watchRoom, validRoom, say, setTimer } from "../rooms.js";
-import { Ticket } from "../ui.jsx";
-import { Title } from "../shellkit.jsx";
+import { t } from "../lib/i18n.js";
+import { Fail } from "../ui/parts.jsx";
+import { create as createRoom, join as joinRoom, leave as leaveRoom, resume as resumeRoom, myKey, subscribe as watchRoom, validRoom, say, setTimer } from "../lib/rooms.js";
+import { Ticket } from "../ui/ui.jsx";
+import { Title } from "../ui/shellkit.jsx";
 
 /* ---------- Rooms ---------- */
 // The room's shared timer and its messages. Messages are passed on by the server and kept nowhere.

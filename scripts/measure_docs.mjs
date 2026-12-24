@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, extname } from "node:path";
-import { chunkPages, groupChunks, estimateCalls, LIMITS } from "../server/ingest.js";
+import { chunkPages, groupChunks, estimateCalls, LIMITS } from "../server/intake/ingest.js";
 
 const dir = "tests/fixtures/real", python = "agents/.venv/bin/python", rows = [], work = mkdtempSync(join(tmpdir(), "measure-"));
 const stats = xs => { const s = [...xs].sort((a, b) => a - b), at = q => s[Math.min(s.length - 1, Math.floor(q * s.length))] ?? 0; return { min: s[0] ?? 0, median: at(0.5), max: s.at(-1) ?? 0 }; };

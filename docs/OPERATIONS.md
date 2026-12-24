@@ -29,7 +29,7 @@ The API never sets an ACL, never makes a presigned link and reads every file its
 - Check once from outside: an unsigned request for a known object key returns 403.
 
 ## Movement between pages
-The page you are leaving fades out in 180 ms and the new one fades in over 280 ms. Going into something started from a main page (a length choice, a mock test, a session) both also move 16 px to the left; coming out they move 16 px to the right. Moving among the main pages, signing in and signing out have no direction and only fade. The header and the phone's tab bar stay where they are. The browser's Back and Forward buttons follow the same rules and return each page to where it was scrolled, and focus moves to the main area. With reduced motion (the system setting, or Settings, Motion) the whole screen fades in 180 ms and nothing moves. It uses the browser's View Transitions API (`client/src/nav.js`); where that is missing the main area of the new page fades in.
+The page you are leaving fades out in 180 ms and the new one fades in over 280 ms. Going into something started from a main page (a length choice, a mock test, a session) both also move 16 px to the left; coming out they move 16 px to the right. Moving among the main pages, signing in and signing out have no direction and only fade. The header and the phone's tab bar stay where they are. The browser's Back and Forward buttons follow the same rules and return each page to where it was scrolled, and focus moves to the main area. With reduced motion (the system setting, or Settings, Motion) the whole screen fades in 180 ms and nothing moves. It uses the browser's View Transitions API (`client/src/lib/nav.js`); where that is missing the main area of the new page fades in.
 
 
 ## Notes
@@ -40,5 +40,5 @@ The page you are leaving fades out in 180 ms and the new one fades in over 280 m
 ## Design
 Colours and type follow the Topas Print system: cream `#FBFAF4`, oxblood `#7C1820`, crimson `#B21236`, teal `#1D5F61`, amber `#FEB914`; Archivo (expanded), Barlow Condensed and Source Sans 3.
 Each screen sits on one ground (Today amber, Plan, Materials and Rooms teal, Progress crimson, the rest cream), and an evening palette replaces all of them after 9 pm unless switched off.
-`client/src/tokens.test.js` checks the contrast of every text pair on every ground. Buttons are tickets, links are wavy, lists are ruled; there is no sidebar and no 3D.
-The landing page shows one quotation a day (`client/src/quotes.js`, each with a note on how it was checked).
+`client/tests/tokens.test.js` checks the contrast of every text pair on every ground. Buttons are tickets, links are wavy, lists are ruled; there is no sidebar and no 3D.
+The landing page shows one quotation a day (`client/src/landing/quotes.js`, each with a note on how it was checked).

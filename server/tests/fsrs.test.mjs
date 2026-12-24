@@ -1,6 +1,6 @@
 import test from "node:test"; import assert from "node:assert/strict";
 import { Rating } from "ts-fsrs";
-import { RATING_OF, validGrade } from "../fsrs.js";
+import { RATING_OF, validGrade } from "../study/fsrs.js";
 
 test("the four grades map to the four FSRS ratings", () => {
   assert.deepEqual([0, 1, 2, 3].map(g => RATING_OF[g]), [Rating.Again, Rating.Hard, Rating.Good, Rating.Easy]);
@@ -11,7 +11,7 @@ test("only 0 to 3 are valid grades", () => {
   for (const g of [-1, 4, 9, 1.5, "1", null, undefined, NaN, {}, [], "constructor", true]) assert.equal(validGrade(g), false, String(g));
 });
 
-import { RETENTION, retentionFor, schedulerFor } from "../fsrs.js";
+import { RETENTION, retentionFor, schedulerFor } from "../study/fsrs.js";
 import { default_request_retention, createEmptyCard } from "ts-fsrs";
 const NOW = Date.parse("2026-12-11T00:00:00Z"), inDays = d => new Date(NOW + d * 864e5);
 

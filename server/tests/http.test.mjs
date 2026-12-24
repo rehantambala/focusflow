@@ -432,7 +432,7 @@ test("a failed upload tells the learner what to do and nothing about the server"
 test("deleting an account clears an AgentCall written late and each upload's checkpoints", async () => {
   const { t, u } = sessionFor(); const id = hex(); decks = [{ user: u.id, status: "ready", _id: id }]; reset();
   const store = [{ user: u.id, route: "/summarise" }], saved = { create: AgentCall.create, del: AgentCall.deleteMany, gone: User.findByIdAndDelete };
-  const { saverFor } = await import("../pipeline.js"), proto = Object.getPrototypeOf(saverFor(mongoose.connection)), threads = [], real = proto.deleteThread; proto.deleteThread = async n => { threads.push(n); };
+  const { saverFor } = await import("../intake/pipeline.js"), proto = Object.getPrototypeOf(saverFor(mongoose.connection)), threads = [], real = proto.deleteThread; proto.deleteThread = async n => { threads.push(n); };
   AgentCall.deleteMany = async f => { rec("AgentCall.deleteMany", f); for (let i = store.length - 1; i >= 0; i--) if (String(store[i].user) === String(f.user)) store.splice(i, 1); };
   User.findByIdAndDelete = x => { saved.gone(x); store.push({ user: u.id, route: "/tag", late: true }); return q(null); }; // a job's record arrives between the two sweeps
   try { const r = await call("DELETE", "/api/me", { token: t }); assert.equal(r.status, 200); assert.equal(store.length, 0, "the late record is cleared"); assert.equal(threads.filter(n => n === id).length, 2, "the deck's checkpoint thread is cleared in both sweeps"); }
@@ -635,7 +635,7 @@ test("notes, reports and plan rebuilds are limited per user", async () => {
 
 test("deleting one user's upload leaves another user's answers, results and scores untouched", async () => {
   const A = sessionFor(), B = sessionFor(), mine = hex(), other = hex(), saved = [Deck.findOneAndDelete, Attempt.find, Attempt.deleteMany, Result.find, Result.deleteMany, Result.updateOne, Score.find, Score.deleteMany, Score.updateOne];
-  const { saverFor } = await import("../pipeline.js"), proto = Object.getPrototypeOf(saverFor(mongoose.connection)), realThread = proto.deleteThread; proto.deleteThread = async () => {};
+  const { saverFor } = await import("../intake/pipeline.js"), proto = Object.getPrototypeOf(saverFor(mongoose.connection)), realThread = proto.deleteThread; proto.deleteThread = async () => {};
   decks = [{ _id: mine, user: A.u.id, status: "ready" }, { _id: other, user: B.u.id, status: "ready", cards: [{ topic: "Kept" }] }];
   // Both users have the same attempt id and topic, and B even names A's deck: only the user in each filter keeps them apart.
   const rows = o => [A, B].map(x => ({ _id: `${x.u.id}-${o.kind || "row"}`, user: x.u.id, attempt: "p1", topic: "Entropy", ...o }));
@@ -656,7 +656,7 @@ test("deleting one user's upload leaves another user's answers, results and scor
 
 test("deleting an account writes no account id to the log, when it succeeds and when a step fails", async () => {
   const { t, u } = sessionFor(); decks = [{ _id: hex(), user: u.id, fileKey: `${u.id}/a.pdf`, status: "ready" }]; reset();
-  const { saverFor } = await import("../pipeline.js"), proto = Object.getPrototypeOf(saverFor(mongoose.connection)), realThread = proto.deleteThread;
+  const { saverFor } = await import("../intake/pipeline.js"), proto = Object.getPrototypeOf(saverFor(mongoose.connection)), realThread = proto.deleteThread;
   const was = { ...storage }, names = ["log", "info", "warn", "error", "debug"], real = names.map(n => console[n]), said = []; let refuse = true;
   proto.deleteThread = async () => { throw new Error(`thread of ${u.id} not removed`); };
   storage.client = { send: async () => { if (refuse) throw new Error(`AccessDenied for ${u.id}/`); return {}; } }; storage.bucket = "b";

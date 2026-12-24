@@ -4,7 +4,7 @@ The look of this motion is **unjudged**: it has been measured and checked for fa
 
 ## One set of values
 
-`client/src/motion.js` and `client/src/fx.js` hold them; `client/src/style.css` repeats them as `--e-*` and `--d-*`, and a test keeps the two in step.
+`client/src/theme/motion.js` and `client/src/theme/fx.js` hold them; `client/src/style.css` repeats them as `--e-*` and `--d-*`, and a test keeps the two in step.
 
 | | Name | Value | Use |
 |---|---|---|---|
@@ -39,7 +39,7 @@ Movement between pages uses `fast` for the page that leaves, `base` for the page
 ## The five moments
 
 1. **Hero.** After the opening sequence (below), or at once when it does not play, the two lines of the English headline land 100 ms apart in 700 ms, widening from `font-stretch` 62% to 125%. This is the one approved exception to the rule on what may be animated: each line keeps its own row, so nothing beside it moves. Hindi and Telugu headlines stand still, as their typeface has no width axis. The ticket is at rest; it tilts, by at most six degrees, only while a mouse is over it, and returns to rest when the mouse leaves. The strip under the hero does not move. A link on this page has no underline until hover or keyboard focus, when a 2 px line is drawn under it in 180 ms. The quotation rises word by word, then the line under its author is drawn. With a mouse, the drawing and the quotation tilt toward it.
-2. **Story.** Ten steps. The lecture page folds along its creases, opens into eight cards in a fan, and is dealt into a week and the exam. The counts and the punched rail follow the scroll. Every position comes from one number (`client/src/story.js`), so a jump lands on the right drawing.
+2. **Story.** Ten steps. The lecture page folds along its creases, opens into eight cards in a fan, and is dealt into a week and the exam. The counts and the punched rail follow the scroll. Every position comes from one number (`client/src/landing/story.js`), so a jump lands on the right drawing.
 3. **Day and evening.** A circle grows from the toggle, with sun, moon, clouds and stars above it, through View Transitions; without them the old colours fade. On the landing page only the sky plays, because that page keeps its day colours by decision.
 4. **Flashcards.** The card turns over in 280 ms. A light follows the pointer. A finger or a pen can swipe it, right for Good and left for Again; past 45% of its width it resists. A mouse cannot drag it, so that text can be selected.
 5. **Stamp.** "Session complete" comes down, presses 2 px and settles, in 280 ms.

@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { SYLLABUS_IDS, loadSyllabus, validateSyllabus } from "../syllabus.js";
+import { SYLLABUS_IDS, loadSyllabus, validateSyllabus } from "../study/syllabus.js";
 
 test("JEE Main Paper 1 has 54 units: 20 physics, 20 chemistry, 14 mathematics", () => {
   const s = loadSyllabus("jee_main.2027"), count = id => s.units.filter(u => u.subject === id).length;
