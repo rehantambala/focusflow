@@ -50,7 +50,7 @@ Every position follows from one number, P: the share of the page (760vh) that ha
 
 - **Pursuit.** P moves 0.14 of the way to the scroll in a sixtieth of a second, at the same speed on faster screens, and arrives exactly once within 0.00008. There is one passive scroll listener and one `requestAnimationFrame` loop, which rests when nothing moves and while the tab is hidden.
 - **Road.** A plane of 2000 by 7000 px turned about its lower edge: 0 to 79 degrees and `scaleX` 1 to 0.46 over P 0 to 0.14 (ease-out cubic). The perspective is 800 px, from 50% 40% (50% 14% under 760 px). The dashes, the edges and the bands of the ground are layers moved by the remainder of P x 9000 over 230, 140 and 840 px. The sun fades in with the tilt.
-- **Words.** Answer, Sure?, Why and Exam day, at P 0.26, 0.44, 0.62 and 0.82; depth = -520 - (p - P) x 10200. They are hidden until P 0.07 and fade near and far. Each is made to fit 1.5 screens (1.2 under 760 px, never over 1300 px). They are decoration; the caption cards say the same in full.
+- **Words.** Answer, Sure?, Why and Exam day, at P 0.26, 0.44, 0.62 and 0.82; depth = -520 - (p - P) x 10200. They are hidden until P 0.07, fade in from afar, and are gone before they reach the reader (depth -40), so each has left by its station + 0.05. Each is laid out 1.3 screens wide (1.2 under 760 px) and never larger than 520 px; at its station the perspective draws it at 0.61 of that. They are decoration; the caption cards say the same in full.
 - **Counter.** 120 to 0 between P 0.10 and 0.88, marked "Example". **Captions** change at 0.16, 0.35, 0.53, 0.71 and 0.89. **Account card** from 0.90 to 0.95.
 - **Drift.** Under P 0.03 the road moves by 50 px a second. It stops on scroll and while the example question is open.
 - **Focus.** When the keyboard or a link reaches the account card, the page goes to the end of the road, so the focus is never on something unseen.
@@ -84,24 +84,24 @@ From `tests/browser/motion.py`: one run on the owner's computer with both engine
 
 | Engine | Width | Moment | Long tasks over 50 ms | Frame gaps over 25 ms | LCP | CLS |
 |---|---|---|---|---|---|---|
-| chromium, 4x slower | 1440 | 1-hero | 1, longest 51 ms | 2, longest 67 ms | 1992 ms | 0 |
-| chromium, 4x slower | 1440 | 2-road | none | 96, longest 33 ms |  | 0 |
-| chromium, 4x slower | 1440 | 3-day-and-evening | none | 1, longest 33 ms |  |  |
+| chromium, 4x slower | 1440 | 1-hero | 1, longest 53 ms | 3, longest 50 ms | 1996 ms | 0 |
+| chromium, 4x slower | 1440 | 2-road | none | 110, longest 33 ms |  | 0 |
+| chromium, 4x slower | 1440 | 3-day-and-evening | none | 1, longest 50 ms |  |  |
 | chromium, 4x slower | 1440 | 4-flashcards | none | none |  |  |
 | chromium, 4x slower | 1440 | 5-stamp | none | none |  |  |
-| chromium, 4x slower | 390 | 1-hero | 1, longest 53 ms | 1, longest 50 ms | 2352 ms | 0 |
+| chromium, 4x slower | 390 | 1-hero | none | 2, longest 33 ms | 2352 ms | 0 |
 | chromium, 4x slower | 390 | 2-road | none | 1, longest 33 ms |  | 0 |
 | chromium, 4x slower | 390 | 3-day-and-evening | none | 1, longest 33 ms |  |  |
 | chromium, 4x slower | 390 | 4-flashcards | none | none |  |  |
 | chromium, 4x slower | 390 | 5-stamp | none | none |  |  |
-| webkit | 1440 | 1-hero | not reported by the engine | 1, longest 41 ms | 1346 ms | not reported |
-| webkit | 1440 | 2-road | not reported by the engine | none |  | not reported |
+| webkit | 1440 | 1-hero | not reported by the engine | 2, longest 44 ms | 1343 ms | not reported |
+| webkit | 1440 | 2-road | not reported by the engine | 4, longest 32 ms |  | not reported |
 | webkit | 1440 | 3-day-and-evening | not reported by the engine | none |  |  |
 | webkit | 1440 | 4-flashcards | not reported by the engine | none |  |  |
 | webkit | 1440 | 5-stamp | not reported by the engine | none |  |  |
-| webkit | 390 | 1-hero | not reported by the engine | none | 1279 ms | not reported |
-| webkit | 390 | 2-road | not reported by the engine | none |  | not reported |
-| webkit | 390 | 3-day-and-evening | not reported by the engine | 1, longest 33 ms |  |  |
+| webkit | 390 | 1-hero | not reported by the engine | none | 1275 ms | not reported |
+| webkit | 390 | 2-road | not reported by the engine | 4, longest 29 ms |  | not reported |
+| webkit | 390 | 3-day-and-evening | not reported by the engine | 1, longest 32 ms |  |  |
 | webkit | 390 | 4-flashcards | not reported by the engine | none |  |  |
 | webkit | 390 | 5-stamp | not reported by the engine | none |  |  |
 

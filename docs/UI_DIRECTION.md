@@ -54,8 +54,9 @@ One set for every control, in block (m) of `style.css`. A new interactive class 
 
 ## The landing page
 
-- It is a poster, not an app screen: crimson road, cream words with an oxblood edge, cards with a hard oxblood shadow. The app screens do not take these from it.
+- It is a poster, not an app screen: crimson road, amber ground in two bands (`--amber`, `--amber-deep`, used only here), teal sun, cream sky, cream words with an oxblood edge, cards with a hard oxblood shadow. The app screens do not take these from it.
 - Text pairs: oxblood on cream, amber or the light grey; cream on crimson, teal or oxblood; crimson on cream for labels. Amber is never a text colour there. `landing.test.js` checks the pairs.
+- The giant words are cream on amber, which is about 1.7:1. Their oxblood outline (0.025em) carries the edge instead: over 5:1 on both ambers and 10:1 against the cream. They are decoration; the caption cards hold the text.
 - Text over the road carries the road's crimson behind it, so the amber centre line never runs under cream words.
 - Its controls are `.tk` and `.lk`, so they have the same press, hover and focus as everywhere else. The answers are round, like the bubbles of an answer sheet, and are radio buttons: the arrow keys move, Space chooses.
 

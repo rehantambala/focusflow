@@ -692,19 +692,20 @@ main h2+p{margin-top:6px}
 [data-live] .rd{display:block;position:fixed;inset:0;z-index:1;min-height:0;overflow:hidden}
 .lp[data-live] .live{display:block}[data-live] :is(.view>*,.road>*){display:block}
 [data-live] .view{position:absolute;inset:0;background:none;perspective:800px;perspective-origin:50% 40%}
-.haze{position:absolute;inset:0 0 auto;height:60%;background:linear-gradient(var(--cream),var(--light) 90%)}
-.fog{position:absolute;left:0;right:0;top:14%;height:20%;background:linear-gradient(transparent,var(--light))}
-.sun{--z:min(30vh,260px);position:absolute;left:50%;top:15%;width:var(--z);height:var(--z);margin-left:calc(var(--z)/-2);border-radius:50%;background:var(--amber);opacity:0}
+.haze{position:absolute;inset:0 0 auto;height:60%;background:var(--cream)}
+/* The far edge of the ground is drawn at 46.3% of the height less 139 px (23% on a phone). The cream is full there, and fades over the foot of the sun and over the first of the ground. */
+.fog{position:absolute;left:0;right:0;top:calc(46.3% - 259px);height:180px;background:linear-gradient(transparent,var(--cream) 120px,transparent)}
+.sun{--z:min(30vh,260px);position:absolute;left:50%;top:15%;width:var(--z);height:var(--z);margin-left:calc(var(--z)/-2);border-radius:50%;background:var(--teal);opacity:0}
 .ground,[data-live] .road{position:absolute;left:50%;bottom:0;height:7000px;overflow:hidden;transform-origin:50% 100%;will-change:transform}
-.ground{width:200px;margin-left:-100px;background:var(--cream)}[data-live] .road{width:2000px;margin-left:-1000px;background:var(--crimson)}
+.ground{width:200px;margin-left:-100px;background:var(--amber)}[data-live] .road{width:2000px;margin-left:-1000px;background:var(--crimson)}
 .ground i,.cl i,.ed{position:absolute;will-change:transform}
-.ground i{left:0;right:0;top:-840px;bottom:0;background:repeating-linear-gradient(var(--cream) 0 420px,color-mix(in srgb,var(--cream),var(--light) 42%) 420px 840px)}
+.ground i{left:0;right:0;top:-840px;bottom:0;background:repeating-linear-gradient(var(--amber) 0 420px,var(--amber-deep) 420px 840px)}
 .cl{position:absolute;inset:0 calc(50% - 9px)}.cl i{left:0;right:0;top:-230px;bottom:0;background:repeating-linear-gradient(var(--amber) 0 110px,transparent 110px 230px)}
 .ed{left:26px;width:22px;top:-140px;bottom:0;background:repeating-linear-gradient(var(--cream) 0 70px,transparent 70px 140px)}.ed+.ed{left:auto;right:26px}
 .lane{will-change:transform}[data-live] .lane{position:absolute;inset:0}[data-live] .wm{position:absolute;left:0;right:0;bottom:15vh;padding:0}
 .stand{position:absolute;inset:auto 0 0;height:0;transform-style:preserve-3d}
 .wd,.stk{position:absolute;left:50%;bottom:0;visibility:hidden;will-change:transform,opacity}.wd{text-align:center;transform-style:preserve-3d}.stk{width:240px;height:240px}
-.ext{display:inline-block;font-family:var(--f-archivo);font-weight:900;font-size:430px;line-height:1.3;color:var(--cream);white-space:nowrap}.en .ext{font-stretch:62%;line-height:.82;text-transform:uppercase;transform:scaleY(1.25);transform-origin:50% 100%}
+.ext{display:inline-block;font-family:var(--f-archivo);font-weight:900;font-size:430px;line-height:1.3;color:var(--cream);-webkit-text-stroke:.025em var(--oxblood);paint-order:stroke fill;white-space:nowrap}.en .ext{font-stretch:62%;line-height:.82;text-transform:uppercase;transform:scaleY(1.25);transform-origin:50% 100%}
 .tag{display:inline-block;margin-top:34px;padding:.1em .4em;background:var(--amber);color:var(--oxblood);font-family:var(--f-archivo);font-weight:900;font-size:64px;line-height:1.3;white-space:nowrap}.en .tag{font-stretch:125%;text-transform:uppercase}
 [data-live] :is(.pill,.head,.hint,.try,.days,.cap,.end,.caps,.prog){position:absolute;margin:0}
 [data-live] .pill{z-index:6;top:16px;left:50%;width:max-content;transform:translateX(-50%);box-shadow:0 2px 0 rgba(124,24,32,.18),0 8px 24px rgba(124,24,32,.18)}
@@ -749,7 +750,7 @@ html.fx .ob::before{transition:transform var(--d-fast) var(--e-out)}.lp [role="r
 html.fx .vd{background:none}html.fx .vd>i{position:absolute;left:50%;top:85%;width:240vmax;height:240vmax;margin:-120vmax;border-radius:50%;background:var(--bg);animation:rd-flood var(--d-max) var(--e-inOut) backwards}
 html.fx .vd-t{animation:ff-fade var(--d-base) var(--e-out) .35s backwards}
 @keyframes rd-flood{from{transform:scale(0)}}
-@media (max-width:760px){[data-live] .view{perspective-origin:50% 14%}.cap{padding:14px 16px 16px}.cap h2{font-size:1.25rem}.cap h2+p{font-size:1.0625rem}[data-live] .cap{bottom:84px;box-shadow:5px 5px 0 var(--oxblood)}
+@media (max-width:760px){[data-live] .view{perspective-origin:50% 14%}.fog{top:calc(23% - 259px)}.cap{padding:14px 16px 16px}.cap h2{font-size:1.25rem}.cap h2+p{font-size:1.0625rem}[data-live] .cap{bottom:84px;box-shadow:5px 5px 0 var(--oxblood)}
   .days{top:84px;left:14px;padding:4px 12px 6px;background:var(--cream)}.days .n{font-size:64px}.days .lab{font-size:1rem}
   [data-live] .try{right:14px;bottom:16px}.lp[data-live] .hint{bottom:84px}[data-live] .end{z-index:7;left:14px;right:20px;top:84px;width:auto;transform:none}.end-s,.end::before,.end::after{display:none}
   .pill .logo .word{display:none}.pill .logo{padding-right:0}.pill :is(.lk,.tk){padding:0 12px;font-size:1rem}.tq-in,.vd-t{padding-left:20px;padding-right:20px}.tq-o{grid-template-columns:1fr 1fr;gap:18px 12px}.tq-o .ob{width:64px;height:64px;font-size:1.5rem}}
