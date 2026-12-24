@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from "react"; import { api } from "../lib/api.js"; import { t, tn } from "../lib/i18n.js"; import { useAsync } from "../lib/hooks.js"; import { daysBetween, longDay, todayStr } from "../lib/dates.js";
+import { useEffect, useRef, useState } from "react"; import { api } from "../lib/api.js"; import { t, tn } from "../lib/i18n.js"; import { useAsync } from "../lib/hooks.js"; import { backOn } from "../lib/notebook.js";
 import { Fail, Strip } from "../ui/parts.jsx"; import { Failed, Load } from "../ui/shellkit.jsx"; import { Box, Chip, Go, Screen, Stats } from "../ui/screen.jsx"; import Md from "../ui/Md.jsx"; import Source from "../ui/Source.jsx";
 
 // The three ratings and what each is to the scheduler: 0 Again, 1 Hard, 2 Good (GRADES in lib/session.js).
 const RATE = [{ grade: 0, label: "Missed it" }, { grade: 1, label: "Nearly" }, { grade: 2, label: "Knew it" }];
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
-export function backOn(due, now = Date.now()) { const at = todayStr(+new Date(due)), n = daysBetween(todayStr(now), at), day = longDay(at); return n <= 0 ? t("Back today.") : n === 1 ? t("Back tomorrow, {day}.", { day }) : tn(n, "Back in {n} day, on {day}.", "Back in {n} days, on {day}.", { day }); }
 
 export default function RedSheet() {
   const [round, setRound] = useState(0), s = useAsync(() => api("/session?mode=recall&minutes=25"), [round]);
