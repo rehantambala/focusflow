@@ -1,6 +1,6 @@
 // The landing page: when the opening plays, where everything is on the road, how long the opening lasts and the contrast of each pair of colours.
 import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs";
-import { CAPS, KEY, LIMIT, STICKERS, WORDS, capShown, daysLeft, firstTime, follow, mayPlay, stickerShown, tilt, wordLimit, wordShown } from "../src/landing/landing-motion.js"; import { PALETTE as P, contrast, mix } from "../src/theme/tokens.js";
+import { CAPS, KEY, LIMIT, STICKERS, WORDS, capShown, daysLeft, firstTime, follow, mayPlay, stickerShown, tilt, wordShown, wordSize, wordWidth } from "../src/landing/landing-motion.js"; import { PALETTE as P, contrast, mix } from "../src/theme/tokens.js";
 const read = f => fs.readFileSync(new URL(f, import.meta.url), "utf8"), css = read("../src/style.css"), page = read("../src/landing/Landing.jsx"), motion = read("../src/landing/landing-motion.js");
 const from = css.indexOf("/* ---------- The road to exam day"), block = css.slice(from, css.indexOf("/* ----------", from + 9));
 const yes = { first: true, top: true, user: null, fx: true };
@@ -27,7 +27,10 @@ test("the days fall from 120 to 0 between 0.10 and 0.88, and never rise", () => 
 test("the pursuit takes 0.14 of the way in a frame, at the same speed on any screen, and arrives exactly", () => {
   assert.ok(Math.abs(follow(0, 1) - .14) < 1e-9); assert.ok(Math.abs(follow(follow(0, 1, 1000 / 120), 1, 1000 / 120) - .14) < 1e-9); assert.equal(follow(.5, .50005), .50005); let at = 0, n = 0; while (at !== 1 && n < 200) { at = follow(at, 1); n++; } assert.ok(n < 80, n);
 });
-test("words are at most 1.5 screens wide, 1.2 on a phone, and never over 1300 px", () => { assert.deepEqual([390, 800, 1440].map(wordLimit), [468, 1200, 1300]); });
+test("words are laid out 1.3 screens wide, 1.2 on a phone, and never larger than 520 px", () => {
+  assert.deepEqual([390, 1000].map(wordWidth), [468, 1300]); assert.equal(wordSize(1000, 650), 520); assert.equal(wordSize(390, 936), 150); assert.equal(wordSize(1413, 500), 520);
+});
+test("a word and a sticker that have been passed are gone", () => { for (const [p] of WORDS) for (let at = p + .05; at <= 1; at += .01) assert.equal(wordShown(p, at), 0); for (const [p] of STICKERS) assert.equal(stickerShown(p, p + .05), 0); });
 test("the opening is over in 2.6 seconds and changes transform and opacity only", () => {
   const ms = { max: 700, slow: 480, base: 280 }, rows = [...block.matchAll(/\[data-intro\][^{}]*\{animation:[\w-]+ var\(--d-(\w+)\) var\(--e-\w+\) (?:calc\()?([\d.]+)s([^;}]*)/g)]; assert.equal(rows.length, 8);
   for (const [line, d, wait, rest] of rows) assert.ok(ms[d] + wait * 1000 + (rest.includes("--i") ? 8 * 60 : 0) < 2600, line); assert.equal(LIMIT, 2600);

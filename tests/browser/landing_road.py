@@ -4,7 +4,7 @@ its ground keep their contrast, and nothing scrolls sideways at 320, 390 and 128
 A signed-out visitor is always shown English, so Hindi and Telugu are put in by changing the built script on its way to the browser.
     cd client && npm run build && npx vite preview --port 4173 --strictPort &
     BASE=http://localhost:4173/ tests/browser/.venv/bin/python tests/browser/landing_road.py
-PART=opening, still, road, question, axe or widths runs one part, and LANGUAGES=Hindi one language of widths, so that they can run side by side. Screenshots go to OUT."""
+PART=opening, still, road, stations, question, axe or widths runs one part, and LANGUAGES=Hindi one language of widths, so that they can run side by side. Screenshots go to OUT; those of the stations go to docs/test-shots, which git does not track."""
 import os, pathlib, re, sys, tempfile, time
 from playwright.sync_api import sync_playwright
 
@@ -77,12 +77,25 @@ def road(b):
     for at, text in ((.26, "Answer first."), (.44, "Say how sure you are."), (.62, "Then learn why."), (.82, "Planned to your exam day.")):
         go(p, at); others = p.evaluate("[...document.querySelectorAll('.cap')].filter(c => +getComputedStyle(c).opacity > 0).length"); check(f"at {at} the caption is “{text}”, alone", cap(p, text) > .99 and others == 1, [cap(p, text), others])
     one = p.evaluate(read); p.wait_for_timeout(300); check("the road is still when the page is", p.evaluate(read) == one)
-    word = p.evaluate("[...document.querySelectorAll('.ext')].map(e => e.offsetWidth)"); check("every word is at most 1300 px, or 1.5 screens, wide", max(word) <= 1310, word)
     go(p, 1); check("at the end the card is shown, with no days left", seen(p, ".end") == 1 and p.locator(".days .n").inner_text() == "0")
     go(p, 0); p.get_by_role("button", name="Sign in", exact=True).first.click(); p.wait_for_timeout(1400); check("Sign in travels to the card, in that mode", focus(p) == "em" and seen(p, ".end") == 1 and p.locator("#mode").inner_text().lower() == "sign in")
     go(p, 0); p.get_by_role("button", name="Create account").first.click(); p.wait_for_timeout(1400); check("Create account travels to the card, in that mode", focus(p) == "em" and seen(p, ".end") == 1 and "create" in p.locator("#mode").inner_text().lower())
     go(p, 0); p.evaluate("document.activeElement.blur()"); p.locator(".try button").focus(); p.keyboard.press("Tab"); p.wait_for_timeout(1400); check("the keyboard is never left on a card that cannot be seen", focus(p) == "em" and seen(p, ".end") == 1, [focus(p), seen(p, ".end")])
     p.locator("#em").fill("qa-road@example.com"); p.locator("#pw").fill("a long passphrase 1"); p.locator("form.signin button[type=submit]").click(); p.wait_for_timeout(400); check("a refused sign-up says why, in the card", "Sign in to continue" in p.locator(".end").inner_text()); check("no page errors", not p.errors, p.errors); c.close()
+
+
+def stations(b):
+    """Each word at its station. On the screen it is about 0.61 of its laid-out width, because it stands 520 px behind the glass (perspective 800 px)."""
+    shots = pathlib.Path(__file__).parents[2] / "docs/test-shots"; shots.mkdir(exist_ok=True)
+    word = "i => { const e = document.querySelectorAll('.ext')[i]; return { text: e.textContent, laid: e.offsetWidth, font: parseFloat(e.style.fontSize), screen: Math.round(e.getBoundingClientRect().width), seen: +e.parentElement.style.opacity, hidden: getComputedStyle(e).visibility === 'hidden' }; }"
+    for w, h, share in ((1413, 840, 1.2), (390, 844, 1.1)):
+        c, p = page(b, w, h); p.wait_for_timeout(400)
+        for i, at in enumerate((.26, .44, .62, .82)):
+            go(p, at); got = p.evaluate(word, i); print(f"     {w}px at {at}: {got}"); p.screenshot(path=str(shots / f"{w}-{int(at * 100)}.png"))
+            check(f"{w}px at {at}: the word is in full view, laid out at least {share} screens wide or at the 520 px limit", got["seen"] == 1 and (got["laid"] >= share * w or got["font"] == 520), got); check(f"{w}px at {at}: no sideways scroll", over(p) <= 0, over(p))
+            go(p, at + .05); gone = p.evaluate(word, i); print(f"     {w}px at {at + .05:.2f}: {gone['text']} opacity {gone['seen']}"); check(f"{w}px at {at + .05:.2f}: the word that was passed is gone", gone["seen"] < .02 and gone["hidden"], gone)
+        go(p, .035); check(f"{w}px: the hint is gone after 0.03", seen(p, ".hint") == 0, seen(p, ".hint")); c.close()
+    c, p = page(b, seen=False); p.wait_for_selector(".lp[data-intro]"); p.wait_for_timeout(2700); go(p, .035); check("and it is gone after the opening has played", seen(p, ".hint") == 0, seen(p, ".hint")); c.close()
 
 
 def question(b):
@@ -120,12 +133,12 @@ def widths(b):
             for at in (0, .26, .44, .62, .82, 1): go(p, at); wide.append(over(p)); out += p.evaluate(cut); p.screenshot(path=str(OUT / f"{language}-{w}-{int(at * 100):03}.png"))
             p.locator(".try button").click(); p.wait_for_timeout(200); out += p.evaluate(cut); p.screenshot(path=str(OUT / f"{language}-{w}-question.png"))
             p.locator("[role=radio]").nth(0).click(); p.locator("[role=radio]").nth(6).click(); p.wait_for_timeout(1200); out += p.evaluate(cut); p.screenshot(path=str(OUT / f"{language}-{w}-verdict.png"))
-            check(f"{language} {w}px: no sideways scroll, nothing cut off", max(wide) <= 0 and not out, [wide, out[:4]]); words = p.evaluate("[...document.querySelectorAll('.wd > *')].filter(e => e.offsetWidth).map(e => e.offsetWidth)"); limit = min(1300, w * (1.2 if w < 760 else 1.5)); check(f"{language} {w}px: the words fit their limit", max(words) <= limit * 1.02, [words, limit])
+            check(f"{language} {w}px: no sideways scroll, nothing cut off", max(wide) <= 0 and not out, [wide, out[:4]]); words = p.evaluate("[...document.querySelectorAll('.wd > *')].filter(e => e.offsetWidth).map(e => e.offsetWidth)"); limit = w * (1.2 if w < 760 else 1.3); check(f"{language} {w}px: the words fit their limit", max(words) <= limit * 1.02, [words, limit])
             if language != "English": check(f"{language} {w}px: the words are in that language, and not narrowed", bool(re.search("[\u0900-\u097f\u0c00-\u0c7f]", p.locator("h1").inner_text())) and p.locator(".lp.en").count() == 0)
             c.close()
 
 
-PARTS = {"opening": opening, "still": still, "road": road, "question": question, "axe": axe, "widths": widths}
+PARTS = {"opening": opening, "still": still, "road": road, "stations": stations, "question": question, "axe": axe, "widths": widths}
 with sync_playwright() as pw:
     b = pw.chromium.launch()
     for name in os.getenv("PART", " ".join(PARTS)).split(): PARTS[name](b)

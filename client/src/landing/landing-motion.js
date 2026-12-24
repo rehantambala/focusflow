@@ -16,14 +16,16 @@ export const WORDS = [[.26, -160, 16], [.44, 170, -16], [.62, -150, 14], [.82, 0
 export const STICKERS = [[.22, 380, 1], [.36, 520, .9], [.5, 400, 1], [.58, 560, .95], [.74, 520, 1], [.88, 380, .9]]; // where, sideways px, size
 export const CAPS = [[.16, .35], [.35, .53], [.53, .71], [.71, .89]];                                                 // from, to
 export const depth = (p, P) => -520 - (p - P) * 10200;
-export const wordShown = (p, P) => { const z = depth(p, P); return clamp((260 - z) / 320) * clamp((z + 2500) / 500) * clamp((P - .07) / .07); };
-export const stickerShown = (p, P) => { const z = depth(p, P); return clamp((260 - z) / 320) * clamp((z + 3600) / 800) * clamp((P - .09) / .07); };
+export const wordShown = (p, P) => { const z = depth(p, P); return clamp((-40 - z) / 180) * clamp((z + 2500) / 500) * clamp((P - .07) / .07); };
+export const stickerShown = (p, P) => { const z = depth(p, P); return clamp((-60 - z) / 180) * clamp((z + 3600) / 800) * clamp((P - .09) / .07); };
 export const capShown = ([a, b], P) => (P >= a && P < b ? clamp(Math.min(P - a, b - P) / .03) : 0);
 export const daysLeft = P => Math.round(120 * (1 - clamp((P - .1) / .78)));
 export const tilt = P => { const t = out(clamp(P / .14)); return { t, deg: 79 * t, narrow: lerp(1, .46, t) }; };
 // One step of the pursuit: 0.14 of the way in a sixtieth of a second, the same speed on a faster screen, and exact once it is near.
 export const follow = (P, to, ms = 1000 / 60) => { const next = P + (to - P) * (1 - .86 ** (ms * .06)); return Math.abs(to - next) < .00008 ? to : next; };
-export const wordLimit = width => Math.min(1300, width * (width < 760 ? 1.2 : 1.5));
+// A word is laid out 1.3 screens wide (1.2 on a phone) and never larger than 520 px; how wide it looks follows from its depth.
+export const wordWidth = width => width * (width < 760 ? 1.2 : 1.3), PROBE = 300, LARGEST = 520;
+export const wordSize = (width, atProbe) => Math.min(LARGEST, Math.floor(PROBE * wordWidth(width) / atProbe));
 
 const SIDE = Array.from({ length: 34 }, (_, i) => `${i + 1}px ${Math.round((i + 1) * .9)}px 0 var(--oxblood)`).join(); // the thickness of the letters
 
@@ -37,18 +39,18 @@ export function mount(root, first) {
   let P = 0, goal = 0, idle = 0, last = 0, raf = 0, left = false, squeeze = 1, timer;
   root.dataset.live = "1";
   const measure = () => { const max = document.documentElement.scrollHeight - innerHeight; goal = max > 0 ? clamp(scrollY / max) : 0; };
-  // Each word is set at full size, measured once and made to fit. The labels are measured with it, because in Hindi and Telugu they may be the longer.
+  // Each word is measured at one size, then set to fill the screen. The labels are measured with it, because in Hindi and Telugu they may be the longer.
   letters.forEach(el => { el.style.textShadow = SIDE; });
-  const fit = () => { const max = wordLimit(innerWidth); squeeze = Math.min(1, innerWidth / 1100);
-    for (const el of letters) { const tag = el.parentElement.lastChild; el.style.fontSize = "430px"; tag.style.fontSize = "64px"; touched.add(el).add(tag);
-      const w = el.offsetWidth, n = tag.offsetWidth; el.style.fontSize = Math.floor(430 * Math.min(1, max / w)) + "px"; tag.style.fontSize = Math.floor(64 * Math.min(1, max / n)) + "px"; } };
+  const fit = () => { const max = wordWidth(innerWidth); squeeze = Math.min(1, innerWidth / 1100);
+    for (const el of letters) { const tag = el.parentElement.lastChild; el.style.fontSize = PROBE + "px"; tag.style.fontSize = "64px"; touched.add(el).add(tag);
+      const w = el.offsetWidth, n = tag.offsetWidth; el.style.fontSize = wordSize(innerWidth, w) + "px"; tag.style.fontSize = Math.floor(64 * Math.min(1, max / n)) + "px"; } };
   const stand = (el, z, x, shown, rest) => { set(el, "visibility", shown < .01 ? "hidden" : "visible"); set(el, "opacity", shown.toFixed(3)); if (shown >= .01) set(el, "transform", `translate3d(${(x * squeeze).toFixed(0)}px,0,${z.toFixed(1)}px) translateX(-50%) ${rest}`); };
   const draw = () => {
     const { t, deg, narrow } = tilt(P), gone = P * 9000, run = gone + idle, down = n => `translateY(${(run % n).toFixed(1)}px)`;
     set(road, "transform", `rotateX(${deg.toFixed(2)}deg) scaleX(${narrow.toFixed(3)})`); set(ground, "transform", `rotateX(${deg.toFixed(2)}deg) scaleX(40)`);
     set(bands, "transform", down(840)); set(dashes, "transform", down(230)); edges.forEach(e => set(e, "transform", down(140)));
     set(lane, "transform", `translateY(${gone.toFixed(1)}px)`); set(lane, "visibility", P > .12 ? "hidden" : "visible"); set(sun, "opacity", (t * .95).toFixed(3));
-    set(head, "opacity", (1 - clamp(P / .07)).toFixed(3)); set(hint, "opacity", (1 - clamp(P / .04)).toFixed(3));
+    set(head, "opacity", (1 - clamp(P / .07)).toFixed(3)); set(hint, "opacity", (1 - clamp(P / .03)).toFixed(3));
     WORDS.forEach(([p, x, turn], i) => stand(words[i], depth(p, P), x, wordShown(p, P), `rotateY(${turn}deg)`));
     STICKERS.forEach(([p, x, size], i) => stand(stickers[i], depth(p, P), x, stickerShown(p, P), `scale(${size})`));
     const n = String(daysLeft(P)); if (count.textContent !== n) count.textContent = n; set(days, "opacity", clamp((P - .1) / .05).toFixed(3));
