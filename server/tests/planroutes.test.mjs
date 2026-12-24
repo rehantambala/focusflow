@@ -81,3 +81,18 @@ test("explaining the plan asks about the computed days and changes nothing", asy
     assert.ok(sent[0].days.length <= 7 && sent[0].days.length > 0); assert.equal(JSON.stringify(me.plan), before);
   } finally { globalThis.fetch = real; }
 });
+
+test("the day the first plan began is kept while the plan itself is made again each day", async () => {
+  fresh(); await call("POST", "/plan/rebuild", {}); const start = new Date(Date.now() - 9 * DAY).toISOString().slice(0, 10);
+  me.planStart = undefined; me.plan.builtOn = start; me.plan.days = [{ date: start, minutes: 60, tasks: me.plan.days[0].tasks }];
+  await call("GET", "/today"); assert.ok(me.plan.days[0].date > start, "the plan now begins today"); assert.equal(me.planStart, start);
+  const r = await call("GET", "/me"); assert.equal(r.s, 200); assert.equal(r.d.user.planStart, start);
+  for (const k of ["hash", "tokenVersion", "plan", "_id"]) assert.equal(k in r.d.user, false, k);
+});
+
+test("no plan means no start date, and a first plan sets it", async () => {
+  fresh(); assert.equal((await call("GET", "/me")).d.user.planStart, null);
+  const u = new User({ email: "qa-start@example.com", plan: { days: [{ date: "2026-12-01" }, { date: "2026-12-02" }] } }); await u.validate(); assert.equal(u.planStart, "2026-12-01");
+  u.plan = { days: [{ date: "2026-12-09" }] }; await u.validate(); assert.equal(u.planStart, "2026-12-01", "a later plan does not move it");
+  u.planStart = "yesterday"; await assert.rejects(u.validate(), /planStart/);
+});

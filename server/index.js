@@ -74,9 +74,13 @@ const upload = multer({ defParamCharset: "utf8", limits: { fileSize: LIMITS.uplo
 const s3 = S3_BUCKET ? new S3Client({ region: process.env.AWS_REGION || "ap-south-1", ...(S3_ENDPOINT && { endpoint: S3_ENDPOINT, forcePathStyle: true }) }) : null;
 // Spaced repetition: FSRS (ts-fsrs), scheduled in whole days. The target retention is in fsrs.js: the library default, rising towards the exam.
 
-const User = mongoose.model("User", new mongoose.Schema({ email: { type: String, unique: true, required: true, lowercase: true, trim: true }, hash: String,
+const userSchema = new mongoose.Schema({ email: { type: String, unique: true, required: true, lowercase: true, trim: true }, hash: String,
   emailVerified: { type: Boolean, default: false }, tokenVersion: { type: Number, default: 0 }, // emailVerified: set only when Google has confirmed the address
-  name: String, examDate: Date, exam: String, selfRatings: Array, planSettings: Object, language: { type: String, default: "English" }, plan: Object, timezone: String, rolloverHour: Number, stopHour: Number, reflections: [{ text: String, at: { type: Date, default: Date.now } }] }));
+  name: String, examDate: Date, exam: String, selfRatings: Array, planSettings: Object, language: { type: String, default: "English" }, plan: Object, planStart: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ }, timezone: String, rolloverHour: Number, stopHour: Number, reflections: [{ text: String, at: { type: Date, default: Date.now } }] });
+// The day the learner's first plan began. A plan is made again each day from today, so its own first day moves; this date does not. An account from before this field uses the plan it has.
+const firstDay = me => me?.planStart || me?.plan?.days?.[0]?.date || undefined;
+userSchema.pre("validate", function () { if (!this.planStart) this.planStart = firstDay(this); });
+const User = mongoose.model("User", userSchema);
 const Deck = mongoose.model("Deck", new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
   outline: Array, mcqs: Array, status: String, refile: Boolean, /* cards are still to be filed under the syllabus */ pausedUntil: Date, pausedBy: String, pausedModels: [String], fileKey: String, coverage: Object, progress: Object, failure: Object, ext: String, usage: Object, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, everyPage: Boolean, agreed: Boolean, ask: Object, solver: Object, tree: Array, prequestions: Array,
   cards: [{ topic: String, q: String, a: String, topicId: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
@@ -147,7 +151,7 @@ const readAnswers = async uid => { const rows = await Attempt.find({ user: uid }
 const COOKIE = "ff_session", WEEK = 7 * 86400, now_s = () => Math.floor(Date.now() / 1000);
 const COOKIE_OPTIONS = { httpOnly: true, sameSite: "strict", secure: prod, path: "/" };
 const sign = (id, v, st) => jwt.sign({ uid: String(id), v: v || 0, st: st || now_s() }, SECRET, { algorithm: "HS256", expiresIn: WEEK });
-const profile = u => ({ email: u.email, name: u.name, examDate: u.examDate, exam: u.exam, language: u.language, timezone: u.timezone, rolloverHour: u.rolloverHour ?? DEFAULT_ROLLOVER, stopHour: u.stopHour ?? DEFAULT_STOP, hasPassword: !!u.hash, scoring: (({ id, label, line, provisional, note }) => ({ id, label, line, provisional, note }))(ruleFor(u.exam)) });
+const profile = u => ({ email: u.email, name: u.name, examDate: u.examDate, planStart: firstDay(u) || null, exam: u.exam, language: u.language, timezone: u.timezone, rolloverHour: u.rolloverHour ?? DEFAULT_ROLLOVER, stopHour: u.stopHour ?? DEFAULT_STOP, hasPassword: !!u.hash, scoring: (({ id, label, line, provisional, note }) => ({ id, label, line, provisional, note }))(ruleFor(u.exam)) });
 const issue = (res, u, st) => { const t = sign(u.id, u.tokenVersion, st); res.cookie(COOKIE, t, { ...COOKIE_OPTIONS, maxAge: WEEK * 1000 }); return { token: t, user: profile(u) }; };
 async function who(raw) { const p = jwt.verify(String(raw || ""), SECRET, { algorithms: ["HS256"] });
   if (p.aud) throw Object.assign(new Error("not a session"), { name: "JsonWebTokenError" }); // a room ticket is not a sign-in
@@ -324,6 +328,7 @@ async function draft(me, input = {}) {
 // A plan made again from what remains. Days marked complete count as studied; a change the learner made to today or a later day is kept;
 // an earlier day that was not completed is simply planned again, so nothing is ever shown as overdue.
 async function replan(me, input) {
+  me.planStart ||= firstDay(me); // kept before the plan that holds it is replaced
   const today = localDate(me), old = me.plan?.source === "planner" ? me.plan : null, studied = new Map(input.studied || []);
   for (const d of old?.days || []) if (d.status === "done" && d.date < today) for (const t of d.tasks || []) if (t.topicId) studied.set(t.topicId, (studied.get(t.topicId) || 0) + t.minutes);
   const next = { ...input, studied: [...studied] }, out = await draft(me, next); if (!out) return null;
@@ -352,7 +357,7 @@ async function currentPlan(me) {
 const refreshStarter = async (uid, { force = false } = {}) => { const me = await User.findById(uid);
   if (me?.plan?.source === "planner") { if (!force || !me.examDate) return false; me.plan = await replan(me, { ...me.plan.input, deadline: null }); await me.save(); return true; }
   if (!me?.examDate || (!force && me.plan && (me.plan.source !== "starter" || me.plan.edited))) return false;
-  const plan = starterPlan(me, await Deck.find({ user: uid, status: "ready" })); if (!plan && !(force && me.plan)) return false; me.plan = plan || undefined; await me.save(); return true; };
+  me.planStart ||= firstDay(me); const plan = starterPlan(me, await Deck.find({ user: uid, status: "ready" })); if (!plan && !(force && me.plan)) return false; me.plan = plan || undefined; await me.save(); return true; };
 
 // 1. Sign in and set exam date
 const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null, DUMMY = bcrypt.hashSync(crypto.randomBytes(12).toString("hex"), COST);
@@ -381,6 +386,7 @@ app.post("/api/auth/google", signInByIp, async (q, r) => {
   r.json(issue(r, u)); });
 app.post("/api/auth/logout", auth, async (q, r) => { await User.findByIdAndUpdate(q.uid, { $inc: { tokenVersion: 1 } }); r.clearCookie(COOKIE, COOKIE_OPTIONS);
   io.in(q.uid).disconnectSockets(true); r.json({ ok: true }); }); // signs this account out on every device, and closes its open connections
+app.get("/api/me", guard, async (q, r) => { const u = await User.findById(q.uid); if (!u) return r.sendStatus(401); r.json({ user: profile(u) }); }); // the caller's own profile; no id is taken
 app.patch("/api/me", guard, async (q, r) => { const { examDate, exam, language, timezone, rolloverHour, stopHour } = q.body;
   // "Today" is the learner's calendar date, not the server's: at 01:45 in India the server's UTC date is still yesterday.
   const zone = validZone(timezone) ? timezone : (await User.findById(q.uid).select("timezone").lean())?.timezone, today = new Date(calendarDate(Date.now(), zone) + "T00:00:00Z"); let d = null;
@@ -393,6 +399,7 @@ app.patch("/api/me", guard, async (q, r) => { const { examDate, exam, language, 
   if (stopHour !== undefined && !(Number.isInteger(stopHour) && stopHour >= 19 && stopHour <= 23)) return r.status(400).json({ error: "Choose a stop time between 19:00 and 23:00." });
   const before = d || exam ? await User.findById(q.uid).select("examDate exam planSettings plan.source").lean() : null, changed = !!d && (!before?.examDate || +before.examDate !== +d), was = filingFor(before);
   const set = { ...(d && { examDate: d }), ...(exam && { exam }), ...(language && { language }), ...(timezone && { timezone }), ...(rolloverHour !== undefined && { rolloverHour }), ...(stopHour !== undefined && { stopHour }) };
+  if (changed && before?.examDate && before.examDate < today) set.planStart = calendarDate(Date.now(), zone); // the last exam is over: the way to the next one starts today
   const u = await User.findByIdAndUpdate(q.uid, set, { returnDocument: "after" }); if (!u) return r.sendStatus(401);
   const planReset = changed && !!before?.examDate && before.plan?.source !== undefined && (await refreshStarter(q.uid, { force: true })); if (changed && !planReset) await refreshStarter(q.uid);
   r.json({ ...issue(r, u, q.st), planReset, refile: !!exam && !!filingFor(u) && filingFor(u) !== was }); }); // planReset: the exam date moved, so the timetable was rebuilt for the new date
