@@ -28,13 +28,16 @@ const MENU = [["learn", "Learn"], ["practice", "Practice"], ["materials", "Mater
 const TITLES = { today: "Today", length: "How long today?", plan: "Plan", progress: "Progress", materials: "Materials", learn: "Learn", practice: "Practice", rooms: "Rooms", settings: "Settings", help: "Help", session: "Practice session", test: "Mock test" };
 const parse = () => location.hash.replace(/^#app\/?/, "").split("?")[0] || "today";
 
+// The menu. Close, Escape and a press outside it return the focus to the button that opened it; a link moves on to its page instead.
 function MenuSheet({ open, onClose, route, onSignOut }) {
-  const ref = useRef();
-  useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) d.showModal(); if (!open && d.open) d.close(); }, [open]);
-  return (<dialog ref={ref} className="sheet" aria-label={t("Menu")} onCancel={e => { e.preventDefault(); onClose(); }} onClick={e => { if (e.target === ref.current) onClose(); }}>
-    <div className="row" style={{ justifyContent: "space-between" }}><span className="lab">{t("Menu")}</span><button type="button" className="lk" onClick={onClose}>{t("Close")}</button></div>
-    <nav aria-label={t("More pages")} className="ops" style={{ marginTop: 14 }}>{MENU.map(([k, l]) => <a key={k} href={`#app/${k}`} aria-current={route === k ? "page" : undefined} onClick={onClose}>{t(l)}</a>)}</nav>
-    <div style={{ marginTop: 24 }}><button type="button" className="lk" onClick={() => { onClose(); onSignOut(); }}>{t("Sign out")}</button></div></dialog>);
+  const ref = useRef(), from = useRef();
+  useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) { from.current = document.activeElement; d.showModal(); } if (!open && d.open) d.close(); }, [open]);
+  const back = () => { ref.current?.close(); onClose(); from.current?.focus?.(); };
+  const outside = e => { const b = ref.current.getBoundingClientRect(); return e.target === ref.current && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom); };
+  return (<dialog ref={ref} className="sheet" aria-label={t("Menu")} onCancel={e => { e.preventDefault(); back(); }} onClick={e => { if (outside(e)) back(); }}>
+    <div className="sheet-h"><span className="lab">{t("Menu")}</span><button type="button" className="lk" onClick={back}>{t("Close")}</button></div>
+    <nav aria-label={t("More pages")} className="ops">{MENU.map(([k, l]) => <a key={k} href={`#app/${k}`} aria-current={route === k ? "page" : undefined} onClick={onClose}>{t(l)}</a>)}</nav>
+    <button type="button" className="lk sheet-out" onClick={() => { onClose(); onSignOut(); }}>{t("Sign out")}</button></dialog>);
 }
 
 // The section tabs. One marker slides under the current tab (transform only); it is measured from the label, so it follows the font and the width.

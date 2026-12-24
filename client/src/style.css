@@ -126,10 +126,12 @@ dialog{background:#FBFAF4;color:#7C1820;border:3px solid #7C1820;border-radius:0
 dialog::backdrop{background:rgba(42,26,29,.7)}
 dialog h2{font-size:1.625rem;line-height:1.1;margin-bottom:12px}
 dialog .row{margin-top:20px}
-dialog.sheet{margin:0 0 0 auto;height:100%;max-height:none;width:min(420px,100%)}
-dialog.sheet .ops a{display:flex;align-items:center;min-height:56px;border-bottom:2px solid #7C1820;text-decoration:none;font-size:1.25rem;font-weight:700;padding:0 6px}
-dialog.sheet .ops a:hover{text-decoration:underline wavy #B21236 2px;text-underline-offset:6px}
-dialog.sheet .ops a[aria-current="page"]{background:linear-gradient(transparent 12%,#FEB914 12%,#FEB914 88%,transparent 88%)}
+dialog.sheet{margin:0 0 0 auto;height:100%;max-height:none;width:min(360px,88vw);padding:22px 24px;border-width:0 0 0 3px;overflow:auto}
+.sheet-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.sheet-out{margin-top:22px}
+dialog.sheet .ops{counter-reset:p}
+dialog.sheet .ops a{display:flex;align-items:center;gap:14px;min-height:56px;border-bottom:2px solid var(--line,var(--ink));text-decoration:none;font-family:var(--f-archivo);font-stretch:125%;font-weight:900;font-size:1.25rem;line-height:1.2;text-transform:uppercase;padding:4px}
+dialog.sheet .ops a::before{counter-increment:p;content:counter(p);content:counter(p) / "";flex:none;width:26px;font-family:var(--f-barlow);font-weight:800;font-size:1.75rem;color:var(--accent)}
+dialog.sheet .ops a[aria-current="page"]{background:var(--hl);color:var(--on-hl)}dialog.sheet .ops a[aria-current="page"]::before{color:inherit}
 .note{border-left:4px solid var(--line, var(--ink));padding:6px 0 6px 14px;font-size:1rem;line-height:1.45}
 .note.error{border-left-width:8px}
 .note.error strong{font-family:var(--f-archivo);font-stretch:125%;font-size:.75rem;letter-spacing:.05em;text-transform:uppercase;margin-right:6px}
@@ -261,7 +263,6 @@ html[data-motion="reduce"] .tk[aria-busy="true"] .st svg{animation:none}
   .drop{padding:20px}
   .pw{grid-template-columns:minmax(0,1fr)}
   .qtopic{margin-top:22px}
-  dialog.sheet{width:100%}
 }
 .sm-only{display:none}
 label.pick:focus-within{outline:3px solid currentColor;outline-offset:3px}
@@ -305,10 +306,6 @@ html[data-theme="evening"] .wk-day{background:var(--surface)}
 html[data-theme="evening"] .drop{background:var(--surface)}
 html[data-theme="evening"] .hm{background:var(--surface);color:var(--ink);--ink:inherit;--accent:inherit}
 html[data-theme="evening"] dialog{background:var(--surface);color:var(--ink);border-color:var(--line);--ink:inherit;--accent:inherit;--hl:inherit;--on-hl:inherit;--action:inherit;--on-action:inherit}
-html[data-theme="evening"] dialog.sheet .ops a{border-bottom-color:var(--line)}
-html[data-theme="evening"] dialog.sheet .ops a:hover{text-decoration-color:var(--accent)}
-html[data-theme="evening"] dialog.sheet .ops a[aria-current="page"]{background:var(--hl);color:var(--on-hl)}
-
 /* ---------- Motion tokens (mirrored in fx.js). One switch removes them: the system setting, or Settings, set the durations to nothing. ---------- */
 :root{--d-tap:120ms;--d-fast:180ms;--d-base:280ms;--d-slow:480ms;--d-max:700ms;--step:55ms;
   --e-out:cubic-bezier(.2,.7,.2,1);--e-inOut:cubic-bezier(.65,0,.35,1);--e-spring:cubic-bezier(.34,1.56,.64,1);--e-nav:cubic-bezier(.32,.72,0,1)}
