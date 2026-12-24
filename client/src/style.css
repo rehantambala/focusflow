@@ -940,6 +940,9 @@ html.fx :is(.vq.ok,.vq.no){animation:pr-band .28s var(--e-out)}
 .lanes{display:grid;gap:18px;margin:18px 0 0;padding:0;list-style:none}.lane{display:grid;grid-template-columns:minmax(0,96px) minmax(0,1fr) 72px;gap:12px;align-items:center;font-weight:700;overflow-wrap:anywhere}
 .lane-r{position:relative;height:30px;background:var(--crimson)}.lane-r::before{content:"";position:absolute;inset:13px 0;background:repeating-linear-gradient(90deg,var(--amber) 0 18px,transparent 18px 36px)}
 .lane i{position:absolute;top:-6px;left:calc(var(--p)*(100% - 42px));width:42px;height:42px;display:grid;place-items:center;border:3px solid var(--oxblood);border-radius:50%;background:var(--amber);color:var(--oxblood);font-style:normal}.lane[data-me] i{background:var(--cream)}.rm-t{font-size:4rem;line-height:1}
+/* One card for a page with nothing to show (ui/StateCard.jsx) */
+.stc{display:grid;justify-items:start;gap:12px;max-width:640px}.stc p{margin:0}.stc h2{margin:0;font-family:var(--f-archivo);font-stretch:125%;font-weight:900;font-size:1.375rem;line-height:1.15;text-transform:uppercase}.stc-w{padding:2px 10px;background:var(--amber);color:var(--oxblood);font-weight:700;font-size:.9375rem}
+.stc>svg{width:56px;height:56px;fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:square}.stc .stops{width:100%;margin-top:4px}
 @keyframes hero-grow{from{transform:scaleY(0)}}
 html.fx:where(:not([data-settled])) .hero-t b{animation:hero-grow var(--d-slow) var(--e-spring) calc(var(--i)*var(--step)) backwards}
 @media (max-width:860px){.hero{padding:18px 16px 48px}html[data-theme="evening"] .page .hero::before{display:none}.hb{padding:28px 16px 110px}.ne{flex-direction:column-reverse;gap:0}.stats{gap:18px}}

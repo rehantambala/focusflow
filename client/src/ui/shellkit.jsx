@@ -1,3 +1,4 @@
+import { Failed } from "./StateCard.jsx";
 import { Children, cloneElement, isValidElement, useEffect, useId, useRef, useState } from "react";
 import { api } from "../lib/api.js";
 import { t } from "../lib/i18n.js";
@@ -8,8 +9,6 @@ import { gapsLine, gapCostLine } from "../lib/session.js";
 
 const Title = ({ children, m = 44, x = 120, style }) => <h1 className="H h1" style={{ ...sz(m, x), ...style }}>{children}</h1>;
 const Empty = ({ title, text, actions }) => (<div className="stack" style={{ maxWidth: 560 }}><h2 className="lab acc">{title}</h2><p className="sub">{text}</p><div className="row">{actions}</div></div>);
-// A page that could not load still says which page it is, and offers another try.
-const Failed = ({ title, s }) => <><Title>{title}</Title><div style={{ marginTop: 20 }}><Fail m={s.error} retry={s.retry} /></div></>;
 const Load = ({ children }) => <Skeleton label={children} />;
 const KIND = { cards: "Review cards", test: "Mock test", read: "Read your notes" };
 // A file too long to read in one go: the learner says which parts matter.

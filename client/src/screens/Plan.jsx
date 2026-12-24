@@ -38,7 +38,7 @@ function Plan() {
     if (prev && prev.key !== keyNow) setBefore(prev.days);
     try { localStorage.setItem("ff.plan.last", JSON.stringify({ key: keyNow, days: Object.fromEntries(nowPlan.days.map(d => [d.date, d.minutes || 0])) })); } catch { /* storage full */ }
   }, [keyNow]);
-  if (s.loading) return <Load>{t("Loading the timetable…")}</Load>; if (s.error) return <Failed title={t("Plan")} s={s} />;
+  if (s.loading) return <Load>{t("Loading the timetable…")}</Load>; if (s.error) return <Failed title={t("Plan")} head={t("The plan did not load")} s={s} />;
   const p = local || s.data, today = todayStr(), n = daysLeft(u?.examDate);
   async function build() { setBusy(true); setErr(""); try { if ((await api("/plan/rebuild", { method: "POST", json: {} })).refile) refileAll(); setLocal(await api("/plan")); } catch (e) { setErr(e.message); } setBusy(false); }
   const flag = examFlag(n), chips = <>{u?.examDate && n >= 0 && <Chip tone="amber">{t("Built backwards from exam day")}</Chip>}{flag && <Chip>{flag}</Chip>}</>;
