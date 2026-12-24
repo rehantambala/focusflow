@@ -6,7 +6,7 @@ errors, and saves a screenshot of each under OUT.
 import json, os, sys
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from render_screens import BASE, OUT, PRACTICE, check_answer, fixtures, notebook, user as _user
+from render_screens import BASE, OUT, PRACTICE, check_answer, finished, fixtures, notebook, user as _user
 
 WIDTHS, THEMES = [int(w) for w in os.getenv("WIDTHS", "320 390 768 1280").split()], os.getenv("THEMES", "off on").split()  # one of each at a time, to run parts side by side
 LANGUAGE = os.getenv("LANGUAGE", "English")  # English, Hindi or Telugu
@@ -57,6 +57,7 @@ with sync_playwright() as pw:
             screens = [("landing", "", None, fixtures), ("privacy", "#privacy", None, fixtures), ("setup", "", new, fixtures)]
             screens += [(h.split("?")[0], "#app/" + h, user(), fixtures) for h in APP]
             screens += [(n, "#app/session", user(), fixtures) for n in ("practice-answer", "practice-ready", "practice-wrong", "practice-right")]
+            screens += [("done", "#app/today", user(), finished)]
             screens += [("empty-" + h, "#app/" + h, user(), empty) for h in ("today", "materials", "learn", "progress", "notebook", "red-sheet", "practice")]
             screens += [("error-" + h, "#app/" + h, user(), broken) for h in ("today", "materials", "progress", "notebook", "red-sheet")]
             for name, path, who, api in screens:

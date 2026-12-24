@@ -69,17 +69,32 @@ note = lambda i, topic, q, options, chosen, answer, sure, cause, text, days, cle
 MISTAKES = [note(1, "Deadlocks", "Which condition is not necessary for deadlock?", ["Mutual exclusion", "Hold and wait", "Pre-emption of resources", "Circular wait"], 0, 2, 3, "concept", "Deadlock needs no pre-emption, so allowing it prevents one.", 0),
     note(2, "Process scheduling", "Three jobs of 5, 3 and 8 ms arrive together. What is the mean waiting time under shortest job first?", ["3.67 ms", "5.33 ms", "8 ms", "11 ms"], 1, 0, 2, "careless", "", 1), note(3, "Memory management", "What does a page fault mean?", ["The page is not in memory", "The page is corrupt", "The address is invalid", "The disk is full"], 1, 0, 1, None, "", 3),
     note(4, "Networking layers", "Which layer routes packets?", ["Link", "Network", "Transport", "Session"], 2, 1, 2, "misread", "I read “segments” for “packets”.", 0, True)]
+# GET /me/week: two days finished before today, the rest day on Sunday, and a quiz of eight marks.
+def week(done=False, rest="sunday"):
+    monday = T - dt.timedelta(days=T.weekday()); days = [monday + dt.timedelta(days=i) for i in range(7)]; restful = {"sunday": 6, "saturday": 5}.get(rest)
+    rows = [{"date": iso(d), "isToday": d == T, "minutes": 0, "tasks": 0, "state": "rest" if i == restful and not (done and d == T) else "today" if d == T else "next" if d > T else "done"} for i, d in enumerate(days)]
+    for i, r in enumerate(rows):
+        if r["state"] == "done" or (done and r["isToday"]): r.update(state="done", minutes=40 + 5 * i, tasks=1)
+    return {"today": iso(T), "days": rows, "studyDays": sum(r["state"] == "done" for r in rows), "restDays": sum(r["state"] == "rest" and r["date"] <= iso(T) for r in rows), "restDay": rest, "goalMinutes": 55, "lastQuiz": {"at": NOW.isoformat(), "questions": 10, "marks": 8, "possible": 30}}
+SHORT = {**SESSION, "mistakes": [SESSION["mixed"][0] | {"mistake": f"{1:024x}"}], "recall": SESSION["recall"][:1], "mixed": SESSION["mixed"][1:2], "minutes": 5}
 def notebook(items=MISTAKES): return {"items": items, "counts": {"total": len(items), "open": sum(not x["clearedAt"] for x in items), "due": sum(x["due"] for x in items), "clearedThisWeek": sum(bool(x["clearedAt"]) for x in items), "byCause": {c: sum(x["cause"] == c for x in items) for c in ("concept", "formula", "careless", "misread")}}}
 REDO = {**SESSION, "recall": [], "dueCount": 0, "returning": 0, "mixed": [m | {"mistake": f"{i + 1:024x}"} for i, m in enumerate(SESSION["mixed"])]}
 
 def user(exam_in=40, lang="English"): return {"name": "Rehan", "email": "student@example.com", "exam": "GATE", "language": lang, "timezone": NOON, "examDate": iso(T + dt.timedelta(days=exam_in)), "planStart": iso(T - dt.timedelta(days=30))}
 
+# The same answers with today's plan day complete.
+def finished(route, req):
+    u = req.url.split("/api", 1)[1].split("?")[0]
+    if u == "/today": return route.fulfill(json={"day": PLAN["days"][0] | {"status": "done"}, "due": [], "source": "starter", "feasibility": None})
+    if u == "/me/week": return route.fulfill(json=week(True))
+    return fixtures(route, req)
 def fixtures(route, req):
     u = req.url.split("/api", 1)[1].split("?")[0]; m = req.method
     j = lambda d, s=200: route.fulfill(status=s, content_type="application/json", body=json.dumps(d))
     if u == "/decks" and m == "GET": return j(DECKS)
     if u.startswith("/decks/") and m == "DELETE": return route.fulfill(status=204)
-    if u == "/session": return j({**REDO, "mixed": REDO["mixed"][:1]} if "mistake=" in req.url else REDO if "only=mistakes" in req.url else SESSION)
+    if u == "/session": return j({**REDO, "mixed": REDO["mixed"][:1]} if "mistake=" in req.url else REDO if "only=mistakes" in req.url else SHORT if "only=short" in req.url else SESSION)
+    if u == "/me/week": return j(week())
     if u == "/mistakes" and m == "GET": return j(notebook())
     if u == "/mistakes" or u.startswith("/mistakes/") and u.endswith("/attempt"): return j({"mistake": MISTAKES[1]})
     if u == "/answers": return j({"right": False})

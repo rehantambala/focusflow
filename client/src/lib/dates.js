@@ -17,6 +17,7 @@ export const daysBetween = (from, to) => Math.round((utc(to) - utc(from)) / 864e
 export const weekOf = s => { const dow = (new Date(utc(s)).getUTCDay() + 6) % 7, start = addDays(s, -dow); return Array.from({ length: 7 }, (_, i) => addDays(start, i)); };
 const shown = (s, o) => new Date(utc(s)).toLocaleDateString(locale(), { ...o, timeZone: "UTC" });
 export const dayName = s => shown(s, { weekday: "short" }).toUpperCase();
+export const dayLetter = s => shown(s, { weekday: "narrow" });
 export const longDay = s => shown(s, { weekday: "long", day: "numeric", month: "long" });
 export const weekdayWord = s => shown(s, { weekday: "long" });
 export const shortDay = s => shown(s, { weekday: "short", day: "numeric", month: "short" });

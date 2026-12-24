@@ -19,6 +19,7 @@ def fixtures(route, req):
     if u == "/today": return j({"day": DAY, "due": [], "source": "planner", "feasibility": None})
     if u == "/session": return j({"recall": [{"deck": "d", "id": "c", "q": "What is a deadlock?", "topic": "Deadlocks"}], "mixed": [], "minutes": 25, "dueCount": 1, "returning": 1})
     if u == "/plan": return j({"source": "planner", "days": [DAY]})
+    if u == "/me/week": return j({"days": [{"date": f"2026-12-{7 + i:02d}", "state": "today" if i == 6 else "none", "isToday": i == 6, "minutes": 0, "tasks": 0} for i in range(7)], "studyDays": 0, "restDays": 0, "restDay": "none", "goalMinutes": 55, "lastQuiz": None})
     return j({})
 
 issues = []

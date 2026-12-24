@@ -107,7 +107,7 @@ def main(mode):
             check(r["title"] and r["seen"] > 2 and r["frames"] > 5 and not r["moved"] and not ENTRANCES & set(r["started"]), f"swap to {name}: the title and content have no transform and do not move ({r['seen']} parts, {r['frames']} frames) {r['moved']} {r['started']}")
             if name == "progress": check("pr-x" in r["started"], "swap to progress: the bars still grow")
         for what, h in (("forward to the length choice", "length"), ("back to Today", "today")):
-            r = p.evaluate(FOLLOW, f"#app/{h}"); check({"ff-wipe", "ff-rise"} <= set(r["started"]), f"{what}: the page's entrance is kept {r['started']}")
+            r = p.evaluate(FOLLOW, f"#app/{h}"); check("ff-rise" in r["started"] and {"ff-wipe", "hero-grow"} & set(r["started"]), f"{what}: the page's entrance is kept {r['started']}")
 
         # the whole movement takes well under a second, unpaused
         t = p.evaluate("""async () => { const t0 = performance.now(); location.hash = '#app/plan'; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); await new Promise(r => { const f = () => document.documentElement.dataset.nav ? requestAnimationFrame(f) : r(); requestAnimationFrame(f); }); return performance.now() - t0; }""")
@@ -132,13 +132,13 @@ def main(mode):
 
         # the first load keeps the entrance; then signing out and signing in: a swap each time, and the entrance is kept there too
         c, p, errs = page(); p.goto(BASE + "#app/today"); p.wait_for_timeout(1500)
-        first = p.evaluate("window.__started"); check({"ff-wipe", "ff-rise"} <= set(first), f"first load: the page's entrance is kept {sorted(set(first))}"); p.evaluate(FOLLOW, "#app/plan")
+        first = p.evaluate("window.__started"); check({"hero-grow", "ff-rise"} <= set(first), f"first load: the page's entrance is kept {sorted(set(first))}"); p.evaluate(FOLLOW, "#app/plan")
         p.get_by_role("button", name="Menu").first.click(); p.wait_for_timeout(400)
         movement(p, "Signing out", "swap", lambda: p.locator("dialog.sheet").get_by_role("button", name="Sign out").click()); finish(p, 400)
         check(p.locator(".land").count() == 1 and p.evaluate("location.hash") == "", "after signing out the start page shows and the address has no hash")
         p.locator("#em").fill("qa-nav@example.com"); p.locator("form.signin input[type=password]").fill("a long passphrase 1")
         p.evaluate("window.__started = []"); movement(p, "Signing in", "swap", lambda: p.locator("form.signin button[type=submit]").click()); finish(p, 1300)
-        check("ff-wipe" in p.evaluate("window.__started"), f"signing in: the page's entrance is kept {sorted(set(p.evaluate('window.__started')))}")
+        check("hero-grow" in p.evaluate("window.__started"), f"signing in: the page's entrance is kept {sorted(set(p.evaluate('window.__started')))}")
         check(p.locator(".land").count() == 0 or p.locator("form.signin").count() == 0, "after signing in the start page has gone")
         check(not errs, f"no console errors on signing out and in {errs[:2]}"); c.close()
 

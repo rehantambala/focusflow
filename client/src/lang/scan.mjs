@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module"; import { STEPS } from "../landing/story.js";
 const require = createRequire(import.meta.url), espree = require("espree"), estraverse = require("estraverse");
-export const SCREENS = ["landing/Landing.jsx", "landing/Story.jsx", "Shell.jsx", "screens/Test.jsx", "ui/Heatmap.jsx", "ui/PlanSetup.jsx", "ui/parts.jsx", "lib/session.js", "screens/Session.jsx", "screens/Practice.jsx", "screens/Notebook.jsx", "screens/PracticeMenu.jsx", "screens/RedSheet.jsx", "ui/screen.jsx", "lib/methods.js", "lib/notebook.js", "ui/Feedback.jsx", "ui/Source.jsx",
+export const SCREENS = ["landing/Landing.jsx", "landing/Story.jsx", "Shell.jsx", "screens/Test.jsx", "ui/Heatmap.jsx", "ui/PlanSetup.jsx", "ui/parts.jsx", "lib/session.js", "screens/Session.jsx", "screens/Practice.jsx", "screens/Notebook.jsx", "screens/Today.jsx", "screens/PracticeMenu.jsx", "screens/RedSheet.jsx", "ui/screen.jsx", "lib/methods.js", "lib/notebook.js", "ui/Feedback.jsx", "ui/Source.jsx",
   "landing/Quote.jsx", "ui/Guard.jsx", "screens/Privacy.jsx", "App.jsx", "ui/ui.jsx", "ui/DatePicker.jsx", "ui/ThemeToggle.jsx", "lib/planform.js", "lib/heat.js", "lib/testdraft.js", "lib/dates.js", "lib/api.js", "lib/i18n.js"];
 const ATTRS = new Set(["aria-label", "placeholder", "title", "alt", "label", "aria-description", "aria-roledescription"]);
 const SKIP_CALLS = new Set(["t", "require", "api", "fetch", "matchMedia", "querySelector", "querySelectorAll", "getElementById", "emit", "on", "off",
