@@ -1,4 +1,4 @@
-import { t } from "../lib/i18n.js"; import { METHOD } from "../lib/methods.js"; import { Ticket } from "./ui.jsx";
+import { t } from "../lib/i18n.js"; import { session } from "../lib/api.js"; import { daysBetween } from "../lib/dates.js"; import { useNow, viewNow } from "../lib/now.js"; import { travelled } from "../lib/road.js"; import { METHOD } from "../lib/methods.js"; import { Ticket } from "./ui.jsx";
 // The frame of a signed-in screen: a coloured band with the title across it, then the content, then the note on the method behind the screen.
 // ground: amber, crimson, teal or soft. The letters are drawn one by one, so they are hidden from screen readers and the title is given whole.
 // About how wide a letter of the title is, in ems of its condensed face (measured), so that the longest title still fits a phone.
@@ -18,3 +18,10 @@ export const Chips = ({ label, options, value, onChange, none, className = "chs"
   <button type="button" key={id} className="chp" aria-pressed={value === id} onClick={() => onChange(none && value === id ? null : id)}>{words}</button>)}</div>);
 // The ticket button at its own width, for a row of actions. tone: amber or crimson; none is the plain one.
 export const Go = ({ tone = "", ...p }) => <Ticket className={`go ${tone}`.trim()} {...p} />;
+// The road from the first day of the plan to the exam, with today on it. Nothing is drawn until both dates are known.
+export function Rail() {
+  const u = session.user(), { calendarDate } = viewNow(u, useNow()), at = travelled(u?.planStart, u?.examDate, calendarDate); if (at == null) return null;
+  const days = daysBetween(u.planStart.slice(0, 10), u.examDate.slice(0, 10)), stops = days >= 8 ? [0, 25, 50, 75] : [0];
+  return (<div className="hroad" style={{ "--p": at }}><i />{stops.map(p => <span key={p} className="hroad-m" style={{ left: `${p}%` }} data-at={p}>{t("Day {n}", { n: Math.round(days * p / 100) + 1 })}</span>)}
+    <span className="hroad-pin" data-side={at < .12 ? "start" : at > .72 ? "end" : undefined}><b>{t("Today")}</b></span>{at <= .72 && <span className="hroad-end">{t("Exam")}</span>}</div>);
+}

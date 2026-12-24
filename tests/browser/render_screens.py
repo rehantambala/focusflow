@@ -76,6 +76,7 @@ def week(done=False, rest="sunday"):
     for i, r in enumerate(rows):
         if r["state"] == "done" or (done and r["isToday"]): r.update(state="done", minutes=40 + 5 * i, tasks=1)
     return {"today": iso(T), "days": rows, "studyDays": sum(r["state"] == "done" for r in rows), "restDays": sum(r["state"] == "rest" and r["date"] <= iso(T) for r in rows), "restDay": rest, "goalMinutes": 55, "lastQuiz": {"at": NOW.isoformat(), "questions": 10, "marks": 8, "possible": 30}}
+RUNS = {"sessions": [{"at": (NOW - dt.timedelta(days=16 - 2 * i)).isoformat(), "questions": 10, "marks": m, "possible": 30} for i, m in enumerate([4, -8, 6, 9, 8, 12, 14, 16])], "week": {"questions": 42, "marks": 41}}
 SHORT = {**SESSION, "mistakes": [SESSION["mixed"][0] | {"mistake": f"{1:024x}"}], "recall": SESSION["recall"][:1], "mixed": SESSION["mixed"][1:2], "minutes": 5}
 def notebook(items=MISTAKES): return {"items": items, "counts": {"total": len(items), "open": sum(not x["clearedAt"] for x in items), "due": sum(x["due"] for x in items), "clearedThisWeek": sum(bool(x["clearedAt"]) for x in items), "byCause": {c: sum(x["cause"] == c for x in items) for c in ("concept", "formula", "careless", "misread")}}}
 REDO = {**SESSION, "recall": [], "dueCount": 0, "returning": 0, "mixed": [m | {"mistake": f"{i + 1:024x}"} for i, m in enumerate(SESSION["mixed"])]}
@@ -95,6 +96,7 @@ def fixtures(route, req):
     if u.startswith("/decks/") and m == "DELETE": return route.fulfill(status=204)
     if u == "/session": return j({**REDO, "mixed": REDO["mixed"][:1]} if "mistake=" in req.url else REDO if "only=mistakes" in req.url else SHORT if "only=short" in req.url else SESSION)
     if u == "/me/week": return j(week())
+    if u == "/progress/sessions": return j(RUNS)
     if u == "/mistakes" and m == "GET": return j(notebook())
     if u == "/mistakes" or u.startswith("/mistakes/") and u.endswith("/attempt"): return j({"mistake": MISTAKES[1]})
     if u == "/answers": return j({"right": False})
