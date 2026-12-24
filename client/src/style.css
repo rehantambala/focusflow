@@ -292,12 +292,12 @@ html.fx[data-nav=back]::view-transition-new(root){animation-name:ff-nav-in-l}
 @keyframes ff-nav-in-l{from{opacity:0;transform:translateX(-16px)}}
 /* ---------- end of movement between pages ---------- */
 
-/* Evening: two raised surfaces on a warm ground, quiet rules, a gold focus ring, a soft glow behind the title and a faint grain. Day grounds are untouched. */
+/* Evening: cards on a near-black oxblood ground, quiet rules, an amber focus ring. Day grounds are untouched. */
 html[data-theme="evening"] .bar i{background:var(--accent)}
-html[data-theme="evening"] .app{isolation:isolate}
-html[data-theme="evening"] .app::before,html[data-theme="evening"] .app::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
-html[data-theme="evening"] .app::before{background:radial-gradient(ellipse 62% 46% at 24% 16%,rgb(210 56 79 / .16),transparent 70%)}
-html[data-theme="evening"] .app::after{opacity:.05;mix-blend-mode:screen;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+/* A screen with a hero: its band is darkened, with stars across it and a moon at the right. Screens name the band with data-hero. */
+html[data-theme="evening"] .page .hero{position:relative;--hero:var(--hero-soft);--star:color-mix(in srgb,var(--cream) 60%,transparent);background-color:var(--hero);color:var(--cream);background-image:radial-gradient(2px 2px at 8% 22%,var(--star) 50%,#0000 52%),radial-gradient(1.5px 1.5px at 19% 58%,var(--star) 50%,#0000 52%),radial-gradient(2px 2px at 31% 14%,var(--star) 50%,#0000 52%),radial-gradient(1.5px 1.5px at 46% 38%,var(--star) 50%,#0000 52%),radial-gradient(2px 2px at 58% 12%,var(--star) 50%,#0000 52%),radial-gradient(1.5px 1.5px at 66% 66%,var(--star) 50%,#0000 52%),radial-gradient(2px 2px at 78% 30%,var(--star) 50%,#0000 52%),radial-gradient(1.5px 1.5px at 90% 70%,var(--star) 50%,#0000 52%)}
+html[data-theme="evening"] .page .hero[data-hero="amber"]{--hero:var(--hero-amber)}html[data-theme="evening"] .page .hero[data-hero="crimson"]{--hero:var(--hero-crimson)}html[data-theme="evening"] .page .hero[data-hero="teal"]{--hero:var(--hero-teal)}
+html[data-theme="evening"] .page .hero::before{content:"";position:absolute;right:6%;top:32px;width:74px;height:74px;border-radius:50%;box-shadow:-20px 10px 0 0 var(--moon);pointer-events:none}
 html[data-theme="evening"] .sess{background:var(--surface);box-shadow:inset 0 0 0 2px var(--line);border-radius:0;color:var(--ink);--ink:inherit}
 html[data-theme="evening"] .sess-why{border-left-color:var(--line)}
 html[data-theme="evening"] .app .in{background:var(--surface);padding:0 10px}
@@ -475,7 +475,7 @@ html.fx .page:not([data-route="session"]):not([data-route="test"]) ~ .scallop::b
    Page-level colours are --ui-*; inside a ground the ground's tokens (--ink, --hl, --accent and so on) are used. The landing page keeps its day colours. */
 :root,.land{--ui-bg:#FBFAF4;--ui-thumb:#7C1820}
 :root{color-scheme:light}
-html[data-theme="evening"]:not(:has(.land)){--ui-bg:#2A1A1D;--ui-thumb:#9C8478;color-scheme:dark}
+html[data-theme="evening"]:not(:has(.land)){--ui-bg:#1B0B0E;--ui-thumb:#9C8478;color-scheme:dark}
 html{scrollbar-color:var(--ui-thumb) var(--ui-bg);scrollbar-width:thin}
 .app :is(textarea,.sheet,.hm,dialog),dialog{scrollbar-color:var(--line,var(--ink)) transparent;scrollbar-width:thin}
 @supports not (scrollbar-color:red blue){

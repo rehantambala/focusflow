@@ -5,7 +5,7 @@ Written by `npm run verify` on 2026-12-24 (UTC), at commit `6eb5af1` with uncomm
 | Check | Result | Detail |
 |---|---|---|
 | server lint | pass | no errors |
-| server tests | pass | 310 passed, 0 failed, 1 skipped |
+| server tests | pass | 311 passed, 0 failed, 0 skipped |
 | client lint | pass | no errors |
 | client tests | pass | 123 passed, 0 failed, 0 skipped |
 | agents tests | pass | 161 run |
