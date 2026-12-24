@@ -387,22 +387,56 @@ Built, and how each was checked:
 
 Not verified: no live model call was made, so the group size, the time limits and the new smoke script have not met the real model. The screen changes were not opened in a browser.
 
-## Landing page: opening sequence, hero and strip (2026-12-24)
+## Landing page: the road to exam day (2026-12-24)
 
-- Built: an opening sequence of at most 6.5 seconds, once in a browser session; one headline, one main action and an example ticket; a still strip of three phrases; plain links on this page. The timings are in `docs/MOTION.md`. The look is unjudged until the owner has seen it.
-- Checked with a stand-in API in Chromium by `tests/browser/landing_intro.py`: the opening plays once, Skip and Escape end it, and reduced motion, a late motion file or refused storage leave it out; one `h1`; no sideways scroll at 320, 360 and 1280 px in English, Hindi and Telugu.
-- The other browser tests that open the landing page also pass: `a11y.py` (both themes), `quote.py`, `google_button.py`, `theme.py`, `transitions.py`, `polish.py`, `render_screens.py` and `motion.py` (Chromium and WebKit). `studyplan.py` opens it and then fails on the signed-in Today screen; it fails in the same place on the commit before this one.
-- Not checked: a real phone, a screen reader, or Firefox and Safari themselves for the opening.
+- Built: a page the visitor scrolls along a road, past four steps, to the account card, with the same sign-in, sign-up and Google calls as before; a short opening, once in a browser session; and one example physics question in a dialog, which records and sends nothing. The numbers are in `docs/MOTION.md`. The look is unjudged until the owner has seen it.
+- It replaces the ticket hero, the strip, the quotation panel and the ten-step story. `Quote.jsx`, `Story.jsx`, their data, styles and unit tests, and the package `gsap`, are still in the repository but nothing shows them. `story.js` still supplies the ten steps for browsers without scripts. The page has no day and evening toggle, because its colours do not change.
+- Checked with a stand-in API in Chromium by `tests/browser/landing_road.py`: the opening plays once; reduced motion never requests the motion file; the captions, the counter and the card come at their places; the question by pointer and by keyboard, with focus trapped and returned; axe finds nothing at three scroll positions, in the question and in the verdict; no sideways scroll at 320, 390 and 1280 px in English, Hindi and Telugu.
+- Also pass: `a11y.py`, `google_button.py`, `theme.py`, `transitions.py`, `polish.py`, `render_screens.py`, and `motion.py` in Chromium and WebKit. `quote.py` fails, because the quotation panel it opens is no longer on the page. `studyplan.py` opens the page and then fails on the signed-in Today screen, as it did before this change.
+- The words, the fade and the colours follow the revised prototype. The giant words are laid out 1.3 screens wide but seen at about 0.61 of that, so they do not reach the full width of the screen. The amber progress bar at the right edge is faint against the amber ground.
+- Not checked: a real phone, a screen reader, Firefox, or a real sign-in from the new card.
 - A signed-out visitor is always shown English, because the language comes from the signed-in profile. The Hindi and Telugu landing text is therefore not reachable in the app yet; the test puts it in.
-- New Hindi and Telugu text, UNVERIFIED and awaiting review by a native speaker ("Physics · Kinematics", the example question, its options and its reason stay in English):
+- New Hindi and Telugu text, UNVERIFIED and awaiting review by a native speaker:
 
 | English | Hindi | Telugu |
 |---|---|---|
-| A study coach for GATE, JEE, NEET and university exams | GATE, JEE, NEET और विश्वविद्यालय परीक्षाओं के लिए अध्ययन सहायक | GATE, JEE, NEET మరియు విశ్వవిద్యాలయ పరీక్షలకు అధ్యయన సహాయకుడు |
-| Each answer carries a level of certainty. | हर उत्तर के साथ निश्चितता का स्तर होता है। | ప్రతి సమాధానంతో పాటు నమ్మకం స్థాయి ఉంటుంది. |
-| Example | उदाहरण | ఉదాహరణ |
-| FocusFlow reads your own notes, plans each day around your exam date and asks before it explains. Explanations come in English, Hindi or Telugu. | FocusFlow आपके अपने नोट्स पढ़ता है, हर दिन की योजना आपकी परीक्षा तिथि के अनुसार बनाता है और समझाने से पहले पूछता है। व्याख्या अंग्रेज़ी, हिंदी या तेलुगु में आती है। | FocusFlow మీ స్వంత నోట్స్ చదువుతుంది, మీ పరీక్ష తేదీకి అనుగుణంగా ప్రతి రోజు ప్రణాళిక వేస్తుంది, వివరించే ముందు అడుగుతుంది. వివరణలు ఇంగ్లీష్, హిందీ లేదా తెలుగులో వస్తాయి. |
-| How it works | यह कैसे काम करता है | ఇది ఎలా పనిచేస్తుంది |
-| Say how sure you are. | बताएँ कि आप कितने निश्चित हैं। | మీకు ఎంత నమ్మకం ఉందో చెప్పండి. |
-| Skip intro | परिचय छोड़ें | పరిచయాన్ని దాటవేయండి |
-| Then learn why. | फिर कारण जानें। | తర్వాత కారణం తెలుసుకోండి. |
+| Every session starts with a question. You choose an answer before you see anything. | हर सत्र एक प्रश्न से शुरू होता है। कुछ भी देखने से पहले आप उत्तर चुनते हैं। | ప్రతి సెషన్ ఒక ప్రశ్నతో మొదలవుతుంది. ఏదైనా చూసే ముందు మీరు సమాధానాన్ని ఎంచుకుంటారు. |
+| Guessing, fairly sure or certain. FocusFlow uses this to decide what you revise first. | अनुमान, काफ़ी हद तक निश्चित या निश्चित। FocusFlow इसी से तय करता है कि आप पहले क्या दोहराएँ। | ఊహ, కొంత నమ్మకం లేదా ఖచ్చితం. మీరు ముందుగా ఏది పునశ్చరణ చేయాలో FocusFlow దీని ఆధారంగా నిర్ణయిస్తుంది. |
+| The reason comes after your answer, and your next review is planned around it. | कारण आपके उत्तर के बाद आता है, और अगला दोहराव उसी के अनुसार तय होता है। | మీ సమాధానం తర్వాత కారణం వస్తుంది, తదుపరి పునశ్చరణ దాని ప్రకారం ప్రణాళిక చేయబడుతుంది. |
+| Planned to your exam day. | आपकी परीक्षा के दिन तक की योजना। | మీ పరీక్ష రోజు వరకు ప్రణాళిక. |
+| Add your exam date. Each day’s tasks are planned backwards from it, and each task says why it is there. | अपनी परीक्षा की तारीख़ जोड़ें। हर दिन के कार्य उसी तारीख़ से पीछे की ओर तय होते हैं, और हर कार्य बताता है कि वह क्यों है। | మీ పరీక్ష తేదీని జోడించండి. ప్రతి రోజు పనులు ఆ తేదీ నుండి వెనక్కి ప్రణాళిక చేయబడతాయి, ప్రతి పని అది ఎందుకు ఉందో చెబుతుంది. |
+| Sure? | निश्चित? | నమ్మకమా? |
+| Why | क्यों | ఎందుకు |
+| first | पहले | ముందు |
+| say how sure | कितने निश्चित | ఎంత నమ్మకం |
+| then learn | फिर जानें | తర్వాత తెలుసుకోండి |
+| planned to it | उसी तक की योजना | అంతవరకు ప్రణాళిక |
+| Zero | शून्य | సున్నా |
+| 9.8 m/s² downward | 9.8 m/s² नीचे की ओर | 9.8 m/s² కిందికి |
+| 9.8 m/s² upward | 9.8 m/s² ऊपर की ओर | 9.8 m/s² పైకి |
+| Its maximum value | उसका अधिकतम मान | దాని గరిష్ఠ విలువ |
+| You were guessing, and the answer was B. | आपने अनुमान लगाया था, और उत्तर B था। | మీరు ఊహించారు, సమాధానం B. |
+| You were guessing, and you were right. | आपने अनुमान लगाया था, और आप सही थे। | మీరు ఊహించారు, మీ సమాధానం సరైనది. |
+| You were fairly sure, and the answer was B. | आप काफ़ी हद तक निश्चित थे, और उत्तर B था। | మీకు కొంత నమ్మకం ఉంది, సమాధానం B. |
+| You were fairly sure, and you were right. | आप काफ़ी हद तक निश्चित थे, और आप सही थे। | మీకు కొంత నమ్మకం ఉంది, మీ సమాధానం సరైనది. |
+| You were certain, and the answer was B. | आप निश्चित थे, और उत्तर B था। | మీరు ఖచ్చితంగా ఉన్నారు, సమాధానం B. |
+| You were certain, and you were right. | आप निश्चित थे, और आप सही थे। | మీరు ఖచ్చితంగా ఉన్నారు, మీ సమాధానం సరైనది. |
+| Example question | उदाहरण प्रश्न | ఉదాహరణ ప్రశ్న |
+| A ball is thrown straight up. At its highest point, what is its acceleration? | एक गेंद सीधे ऊपर फेंकी जाती है। अपने उच्चतम बिंदु पर उसका त्वरण कितना है? | ఒక బంతిని నిలువుగా పైకి విసిరారు. దాని అత్యున్నత బిందువు వద్ద త్వరణం ఎంత? |
+| Choose one answer, then say how sure you are. No account is needed. | एक उत्तर चुनें, फिर बताएँ कि आप कितने निश्चित हैं। खाते की आवश्यकता नहीं है। | ఒక సమాధానాన్ని ఎంచుకోండి, తర్వాత మీకు ఎంత నమ్మకం ఉందో చెప్పండి. ఖాతా అవసరం లేదు. |
+| Correct. | सही। | సరైనది. |
+| Not quite. | पूरी तरह सही नहीं। | పూర్తిగా సరికాదు. |
+| Why B is right. Gravity acts throughout the flight, so the acceleration stays 9.8 m/s² downward even when the speed is zero. | B सही क्यों है: गुरुत्वाकर्षण पूरी उड़ान के दौरान काम करता है, इसलिए चाल शून्य होने पर भी त्वरण 9.8 m/s² नीचे की ओर ही रहता है। | B ఎందుకు సరైనది: బంతి గాలిలో ఉన్నంతసేపూ గురుత్వాకర్షణ పనిచేస్తుంది, కాబట్టి వేగం సున్నా అయినప్పుడు కూడా త్వరణం 9.8 m/s² కిందికే ఉంటుంది. |
+| A common mistake is to think that zero speed means zero acceleration. | एक आम ग़लती यह सोचना है कि शून्य चाल का अर्थ शून्य त्वरण है। | వేగం సున్నా అంటే త్వరణం కూడా సున్నా అనుకోవడం సాధారణ పొరపాటు. |
+| Do this with your own notes | अपने नोट्स के साथ यह करें | మీ స్వంత నోట్స్‌తో ఇలా చేయండి |
+| This is an example question. In FocusFlow, your questions come from your own notes. | यह एक उदाहरण प्रश्न है। FocusFlow में आपके प्रश्न आपके अपने नोट्स से बनते हैं। | ఇది ఉదాహరణ ప్రశ్న. FocusFlowలో మీ ప్రశ్నలు మీ స్వంత నోట్స్ నుండి వస్తాయి. |
+| Main | मुख्य | ప్రధానం |
+| Scroll to travel to your exam day. | अपनी परीक्षा के दिन तक जाने के लिए स्क्रॉल करें। | మీ పరీక్ష రోజు వరకు వెళ్లడానికి స్క్రోల్ చేయండి. |
+| Scroll down | नीचे स्क्रॉल करें | కిందికి స్క్రోల్ చేయండి |
+| Try one question | एक प्रश्न आज़माएँ | ఒక ప్రశ్న ప్రయత్నించండి |
+| days to your exam | दिन आपकी परीक्षा में | రోజులు మీ పరీక్షకు |
+| Step {n} | चरण {n} | దశ {n} |
+| Create your account. | अपना खाता बनाएँ। | మీ ఖాతాను సృష్టించండి. |
+| Add your own notes and your exam date. FocusFlow plans each day from there. | अपने नोट्स और परीक्षा की तारीख़ जोड़ें। FocusFlow उसी से हर दिन की योजना बनाता है। | మీ స్వంత నోట్స్, పరీక్ష తేదీని జోడించండి. FocusFlow అక్కడి నుండి ప్రతి రోజును ప్రణాళిక చేస్తుంది. |
+| Already have an account? Sign in | पहले से खाता है? साइन इन करें | ఇప్పటికే ఖాతా ఉందా? సైన్ ఇన్ చేయండి |
+| FocusFlow account | FocusFlow खाता | FocusFlow ఖాతా |

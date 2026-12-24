@@ -13,6 +13,7 @@ export const PALETTE = {
   teal: "#1D5F61",     // Plan, Materials and Rooms grounds; completed squares
   tealDeep: "#0F3A3C", // the strongest heatmap shade
   amber: "#FEB914",    // the Today ground and highlights; fill only, with oxblood on top
+  amberDeep: "#F5AA00", // the second band of the landing page's ground; derived from amber
   amberSoft: "#F6D470",
   light: "#EFEFE3",    // empty squares and quiet panels
   error: "#B92C0E",

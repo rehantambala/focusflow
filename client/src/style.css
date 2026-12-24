@@ -216,28 +216,17 @@ dialog.sheet .ops a[aria-current="page"]{background:linear-gradient(transparent 
 .member .N{font-size:1.875rem}
 
 /* Landing */
-.land{display:flex;flex-wrap:wrap;min-height:100vh;min-height:100svh;position:relative;background:#FBFAF4;color:#7C1820}
 .land-q{flex:1 1 560px;min-width:0;background:#7C1820;color:#FBFAF4;padding:40px 40px 72px;display:flex;flex-direction:column;justify-content:space-between;gap:24px;--ink:#FBFAF4;--accent:#FEB914;--hl:#FEB914;--on-hl:#7C1820;--tile:#FBFAF4;--on-tile:#7C1820}
 .land-q .qd{color:#FEB914}
 .land-q blockquote{margin:0}
 .land-q blockquote p{font-family:var(--f-archivo);font-weight:700;font-size:clamp(1.375rem,2.1vw,1.875rem);line-height:1.25}
 .land-q footer{margin-top:14px;font-size:1.0625rem;font-weight:600;color:#FEB914}
 .land-q .fine{margin-top:10px;font-size:.8125rem;color:#EFEFE3}
-.sketch{width:100%;max-width:440px;height:auto;align-self:center}
-.draw{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.1s ease-out forwards}
-@keyframes draw{to{stroke-dashoffset:0}}
-.land-m{flex:1 1 560px;min-width:0;padding:40px 56px 72px;display:flex;flex-direction:column;gap:28px}
-.land-m .h1{font-size:clamp(1.875rem,3.6vw,3rem);line-height:1.05;margin-top:8px}
-.rules .n{font-family:var(--f-barlow);font-weight:800;font-size:2.875rem;line-height:.9;color:#B21236;min-width:28px}
-.rules li{display:flex;gap:16px;align-items:flex-start;margin-top:14px}
-.rules b{display:block;font-size:1.125rem}
 .signin{max-width:460px;display:flex;flex-direction:column;gap:10px}
-.land .scallop{position:absolute;left:0;right:0;bottom:0;--scallop:#1D5F61}
 .setup{padding-top:30px}
 
-/* Motion: the sketch is drawn once; Settings and the system setting can remove it */
-@media (prefers-reduced-motion:reduce){html:not([data-motion="on"]) .draw{animation:none;stroke-dashoffset:0}html:not([data-motion="on"]) .tk[aria-busy="true"] .st svg{animation:none}html{scroll-behavior:auto}}
-html[data-motion="reduce"] .draw{animation:none;stroke-dashoffset:0}
+/* Motion: Settings and the system setting can remove it */
+@media (prefers-reduced-motion:reduce){html:not([data-motion="on"]) .tk[aria-busy="true"] .st svg{animation:none}html{scroll-behavior:auto}}
 html[data-motion="reduce"] .tk[aria-busy="true"] .st svg{animation:none}
 
 /* Phone and narrow windows */
@@ -251,8 +240,7 @@ html[data-motion="reduce"] .tk[aria-busy="true"] .st svg{animation:none}
   .cols{grid-template-columns:minmax(0,1fr);gap:28px}
   .dock{display:block;position:fixed;left:0;right:0;bottom:0;z-index:20;padding:10px 20px calc(18px + env(safe-area-inset-bottom,0px));background:var(--ground)}
   .scallop{display:none}
-  .land .scallop{display:block}
-  .land-q{order:2;padding:32px 20px 64px}.land-m{order:1;padding:28px 20px 40px}
+  .land-q{order:2;padding:32px 20px 64px}
   .sess{grid-template-columns:minmax(0,1fr);min-height:0}
   .sess-main{padding:18px 18px 14px}
   .sess-why{border-left:0;border-top:2px dashed #FBFAF4;padding:14px 18px}
@@ -369,7 +357,7 @@ html:not(.fx) .land{animation:ff-fade 150ms linear}
 html.away *,html.away *::before,html.away *::after{animation-play-state:paused!important}
 
 /* ---------- (a) Landing: the drawing and the quotation tilt toward the cursor (fx.js parallax, full tier only). The headline and the story are in landing-motion.js ---------- */
-html.fx .land :is(.sketch,.pt-hold){transform:perspective(800px) rotateX(calc(var(--py,0) * -7deg)) rotateY(calc(var(--px,0) * 9deg));transition:transform var(--d-base) var(--e-out);will-change:transform}
+html.fx .land .pt-hold{transform:perspective(800px) rotateX(calc(var(--py,0) * -7deg)) rotateY(calc(var(--px,0) * 9deg));transition:transform var(--d-base) var(--e-out);will-change:transform}
 html.fx .land-q blockquote{transform:perspective(1100px) rotateX(calc(var(--py,0) * -3deg)) rotateY(calc(var(--px,0) * 4deg));transition:transform var(--d-base) var(--e-out)}
 
 /* ---------- (c) Ticket button: the stub tears a little under a press, the arrow nudges on hover and focus, a stamp confirms ---------- */
@@ -476,8 +464,8 @@ dialog[open]::backdrop{opacity:1}
 
 /* ---------- (l) The scallop edge drifts slowly, one scallop at a time, on pages that are not for study. Not on practice or test screens. ---------- */
 @keyframes ff-drift{to{transform:translateX(-44px)}}
-html.fx .page:not([data-route="session"]):not([data-route="test"]) ~ .scallop,html.fx .land .scallop{background:none;overflow:hidden}
-html.fx .page:not([data-route="session"]):not([data-route="test"]) ~ .scallop::before,html.fx .land .scallop::before{content:"";display:block;width:calc(100% + 44px);height:100%;
+html.fx .page:not([data-route="session"]):not([data-route="test"]) ~ .scallop{background:none;overflow:hidden}
+html.fx .page:not([data-route="session"]):not([data-route="test"]) ~ .scallop::before{content:"";display:block;width:calc(100% + 44px);height:100%;
   background:radial-gradient(circle at 22px 22px,var(--scallop) 22px,transparent 23px) 0 0/44px 22px repeat-x;animation:ff-drift 14s linear infinite;will-change:transform}
 .grades{grid-template-columns:repeat(2,1fr);grid-auto-flow:row}
 .grades>*{min-height:72px;gap:4px}
@@ -545,10 +533,8 @@ input:autofill{color:var(--ink);box-shadow:0 0 0 100px var(--surface,var(--groun
   .dp-pop::before,.dp-pop::after{display:none}
 }
 
-/* ---------- Day and night: the toggle, the lamp on the landing drawing, and the sky that plays over the change ---------- */
+/* ---------- Day and night: the toggle and the sky that plays over the change ---------- */
 .theme-toggle{flex:none;width:44px;height:44px;display:inline-grid;place-items:center;border:2px solid var(--line,var(--ink));border-radius:0;background:transparent;color:var(--ink);cursor:pointer}
-.lamp-cone{opacity:0;transition:opacity 600ms ease}
-html[data-theme="evening"] .lamp-cone{opacity:1}
 html[data-nav=theme]::view-transition-old(root),html[data-nav=theme]::view-transition-new(root){animation:none;mix-blend-mode:normal}
 .sky{position:fixed;inset:0;z-index:2147483000;overflow:hidden;pointer-events:none;view-transition-name:ff-sky;--r:min(58vh,44vw);animation:ff-sky-out var(--sky-ms) linear both}
 .sky-veil{position:absolute;inset:0;animation:ff-sky-veil 600ms ease both}
@@ -658,11 +644,7 @@ html.fx .paused img{animation-play-state:paused}
 /* The old portrait comes away along a perforation. */
 @keyframes pt-tear{from{transform:none;opacity:1;clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}to{transform:translate(24px,40px) rotate(7deg);opacity:0;clip-path:polygon(0 8%,100% 0,100% 100%,0 100%)}}
 
-/* ---------- Signature moments: how we work rises as it is reached, the lamp lights once the drawing is made, rings sweep in ---------- */
-html.fx .land .rules [data-rv]{opacity:0;transform:translateY(16px);transition:opacity var(--d-slow) ease,transform var(--d-slow) var(--e-out)}
-html.fx .land .rules [data-rv="in"]{opacity:1;transform:none}
-html.fx .land .lamp-cone{animation:ff-lamp 700ms ease 1.5s forwards}
-@keyframes ff-lamp{to{opacity:1}}
+/* ---------- Signature moments: rings sweep in ---------- */
 .ring{position:relative;width:112px;height:112px;display:grid;place-items:center}
 .ring-arc{position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--accent) calc(var(--p) * 1%),color-mix(in srgb,var(--ink) 14%,transparent) 0);
   -webkit-mask:radial-gradient(closest-side,#0000 79%,#000 81%);mask:radial-gradient(closest-side,#0000 79%,#000 81%)}
@@ -683,61 +665,99 @@ main h2+p{margin-top:6px}
 /* At 320 px the header needs smaller gaps, or Menu is pushed off the page. */
 @media (max-width:360px){.top{gap:8px;padding-left:14px;padding-right:14px}.top .pgflag{min-width:0;flex:0 1 auto;font-size:.75rem;padding-left:8px;padding-right:14px;white-space:normal;line-height:1.3}}
 
-/* ---------- The landing hero, the strip and the opening sequence (Landing.jsx, landing-motion.js). Times: docs/MOTION.md ---------- */
-.hero{position:relative;overflow:hidden;background:var(--cream);color:var(--oxblood);padding:24px 72px 56px;--ink:var(--oxblood);--accent:var(--crimson);--action:var(--oxblood);--on-action:var(--cream);--hl:var(--amber);--on-hl:var(--oxblood)}
-.hero-top{justify-content:space-between}.hero-top .row{gap:0 24px}.hero-top .tk{padding-left:18px}.hero-top .st{width:48px;margin-left:16px}
-.hero-in{display:flex;align-items:center;justify-content:space-between;gap:40px;max-width:1296px;margin:40px auto 0}.hero-in>div:first-child{flex:1;min-width:0}
-.hero h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.25;margin-top:14px}.hero h1:focus{outline:none}
-.hero h1 span{display:block}.hero .en{line-height:1.06;letter-spacing:-.01em}.en span span{width:fit-content;white-space:nowrap}.en b{display:inline-block;font-weight:inherit;background:var(--amber);padding:0 12px}.en span :last-child{--k:1}
-.hero .sub{margin:22px 0 28px;font-size:1.375rem;line-height:1.4;max-width:35rem}.hero .hero-r .tk-wrap{max-width:300px}
-.tkt{position:relative;flex:none;width:330px;height:430px;margin-right:14px}.tkt::before{content:"";position:absolute;inset:14px -12px -12px 14px;background:var(--teal);transform:rotate(-4deg)}
-.tkt>div{position:relative;height:100%;padding:26px;background:var(--oxblood);color:var(--cream);rotate:2deg;--g:radial-gradient(circle 14px at 0 296px,#0000 13.5px,#000 14px) left/51% 100% no-repeat,radial-gradient(circle 14px at 100% 296px,#0000 13.5px,#000 14px) right/51% 100% no-repeat;-webkit-mask:var(--g);mask:var(--g)}
-.tkt>div::after{content:"";position:absolute;left:14px;right:14px;top:295px;border-top:3px dotted}
-.tkt .lab{font-size:1.25rem}.tkt .lab:first-child{color:var(--amber);margin-bottom:20px}.tkt .H{font-size:2rem;line-height:1.05;margin:10px 0 14px}.tkt p{font-size:1.1875rem;line-height:1.35}
-.tkt p+.lab{position:absolute;top:318px}.tkt>div::before{content:"";position:absolute;left:26px;right:26px;top:358px;height:30px;border:2px solid;background:linear-gradient(90deg,#0000 33%,currentColor 33% 33.7%,#0000 33.7% 66%,var(--amber) 66%)}
-html.fx .tkt>div{transition:transform var(--d-base) var(--e-out)}
-.tkt>div{position:relative;height:100%;padding:26px;background:var(--oxblood);color:var(--cream);rotate:2deg;--g:radial-gradient(circle 14px at 0 296px,#0000 13.5px,#000 14px) left/51% 100% no-repeat,radial-gradient(circle 14px at 100% 296px,#0000 13.5px,#000 14px) right/51% 100% no-repeat;-webkit-mask:var(--g);mask:var(--g)}
-.tkt>div::after{content:"";position:absolute;left:14px;right:14px;top:295px;border-top:3px dotted}
-.tkt .lab{font-size:1.25rem}.tkt .lab:first-child{color:var(--amber);margin-bottom:20px}.tkt .H{font-size:2rem;line-height:1.05;margin:10px 0 14px}.tkt p{font-size:1.1875rem;line-height:1.35}
-.tkt p+.lab{position:absolute;top:318px}.tkt>div::before{content:"";position:absolute;left:26px;right:26px;top:358px;height:30px;border:2px solid;background:linear-gradient(90deg,#0000 33%,currentColor 33% 33.7%,#0000 33.7% 66%,var(--amber) 66%)}
-.band{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px 30px;padding:18px 20px;background:var(--oxblood);color:var(--cream);font-size:clamp(1rem,1.9vw,1.5rem);line-height:1.3;text-align:center}
-.band li{display:flex;align-items:center;gap:12px 30px;min-width:0}.band li+li::before{content:"";flex:none;width:12px;height:12px;background:var(--amber)}
+/* ---------- The road to exam day (Landing.jsx, landing-motion.js). First the still page, complete by itself. Under [data-live], which only the motion file sets,
+   the page is tall, the parts are held in place and the scroll moves them. Numbers and times: docs/MOTION.md ---------- */
+.lp{background:var(--cream);color:var(--oxblood);--ink:var(--oxblood);--accent:var(--crimson);--action:var(--oxblood);--on-action:var(--cream);--hl:var(--amber);--on-hl:var(--oxblood)}
+.rd{display:flex;flex-direction:column;position:relative;min-height:100vh}
+.lp .live,.view>:not(.road),.road>:not(.lane){display:none}
+.pill{display:flex;align-items:center;justify-content:center;gap:6px;padding:6px 8px;margin:16px auto;max-width:calc(100% - 28px);border-radius:999px;background:var(--cream)}
+.pill .logo{padding:0 12px 0 6px}.pill .logo .word{font-size:1rem}.pill .lk{padding:0 18px;font-size:1.0625rem;border-radius:999px}.lp .pill .lk::after{inset:auto 18px 8px}
+.pill .tk{width:auto;min-height:44px;padding:0 18px;border-radius:999px;-webkit-mask:none;mask:none;font-family:var(--f-body);font-stretch:100%;font-size:1.0625rem;font-weight:700;letter-spacing:0;text-transform:none}
+.head{order:1;padding:48px 20px 28px;text-align:center;background:var(--crimson);color:var(--cream)}
+.head h1{font-size:clamp(1.5rem,3.6vw,3rem);line-height:1.25}.head p{margin:14px auto 0;max-width:34rem;font-size:clamp(1rem,1.6vw,1.375rem);line-height:1.4}.head p+p{margin-top:0}
+.hi{position:relative;display:inline-block;padding:0 12px;color:var(--oxblood)}.hi i{position:absolute;inset:0;background:var(--amber);transform-origin:0 50%}.hi span{position:relative}
+.view{order:2;overflow:hidden;background:var(--crimson)}
+.wm{padding:8vw 0 28px;text-align:center;font-family:var(--f-archivo);font-stretch:62%;font-weight:900;font-size:min(44vh,11.6vw);line-height:.8;letter-spacing:-.01em;color:var(--cream);text-transform:uppercase;white-space:nowrap}
+.wm span{display:inline-block;transform:scaleY(1.9);transform-origin:50% 100%}.wm b{display:inline-block;font-weight:inherit;transform-origin:50% 100%}
+.try{order:3;align-self:center;margin:28px 20px;--action:var(--amber);--on-action:var(--oxblood);--hl:var(--cream);box-shadow:5px 5px 0 var(--oxblood)}.try .tk{min-height:52px;gap:18px;padding-left:20px}.try .st{width:52px}
+.caps{order:4;display:grid;gap:28px;width:min(34rem,100% - 40px);margin:12px auto 48px}
+.cap{padding:20px 24px 22px;background:var(--cream);border:2px solid var(--oxblood);box-shadow:8px 8px 0 var(--oxblood)}
+.cap .lab{font-size:1.125rem}.cap h2{margin:6px 0 8px;font-size:1.625rem;line-height:1.1}.cap h2+p{font-size:1.1875rem;line-height:1.4}
+.end{order:5;position:relative;display:flex;width:min(480px,100% - 40px);margin:0 auto 64px;background:var(--cream);border:2px solid var(--oxblood);box-shadow:10px 10px 0 var(--oxblood)}
+.end::before,.end::after{content:"";position:absolute;right:56px;width:24px;height:24px;border-radius:50%;background:var(--cream);border:2px solid var(--oxblood)}.end::before{top:-14px}.end::after{bottom:-14px}
+.end-m{flex:1;min-width:0;padding:22px}.end h2{font-size:1.5rem;line-height:1.1}.end h2+p{margin:8px 0 14px;font-size:1.0625rem;line-height:1.4}.end .pw{grid-template-columns:minmax(0,1fr);gap:0}.end .pw .lk{justify-self:start}.end .signin{gap:6px}.end .row{gap:0 24px}
+.end-s{flex:none;width:68px;border-left:3px dotted;display:flex;align-items:center;justify-content:center;font-size:1.0625rem}.end-s span{white-space:nowrap;transform:rotate(-90deg)}
+/* Moving. Only transform and opacity change; the repeating patterns are layers that are moved, never redrawn. */
+.lp[data-live]{height:760vh}
+[data-live] .rd{display:block;position:fixed;inset:0;z-index:1;min-height:0;overflow:hidden}
+.lp[data-live] .live{display:block}[data-live] :is(.view>*,.road>*){display:block}
+[data-live] .view{position:absolute;inset:0;background:none;perspective:800px;perspective-origin:50% 40%}
+.haze{position:absolute;inset:0 0 auto;height:60%;background:var(--cream)}
+/* The far edge of the ground is drawn at 46.3% of the height less 139 px (23% on a phone). The cream is full there, and fades over the foot of the sun and over the first of the ground. */
+.fog{position:absolute;left:0;right:0;top:calc(46.3% - 259px);height:180px;background:linear-gradient(transparent,var(--cream) 120px,transparent)}
+.sun{--z:min(30vh,260px);position:absolute;left:50%;top:15%;width:var(--z);height:var(--z);margin-left:calc(var(--z)/-2);border-radius:50%;background:var(--teal);opacity:0}
+.ground,[data-live] .road{position:absolute;left:50%;bottom:0;height:7000px;overflow:hidden;transform-origin:50% 100%;will-change:transform}
+.ground{width:200px;margin-left:-100px;background:var(--amber)}[data-live] .road{width:2000px;margin-left:-1000px;background:var(--crimson)}
+.ground i,.cl i,.ed{position:absolute;will-change:transform}
+.ground i{left:0;right:0;top:-840px;bottom:0;background:repeating-linear-gradient(var(--amber) 0 420px,var(--amber-deep) 420px 840px)}
+.cl{position:absolute;inset:0 calc(50% - 9px)}.cl i{left:0;right:0;top:-230px;bottom:0;background:repeating-linear-gradient(var(--amber) 0 110px,transparent 110px 230px)}
+.ed{left:26px;width:22px;top:-140px;bottom:0;background:repeating-linear-gradient(var(--cream) 0 70px,transparent 70px 140px)}.ed+.ed{left:auto;right:26px}
+.lane{will-change:transform}[data-live] .lane{position:absolute;inset:0}[data-live] .wm{position:absolute;left:0;right:0;bottom:15vh;padding:0}
+.stand{position:absolute;inset:auto 0 0;height:0;transform-style:preserve-3d}
+.wd,.stk{position:absolute;left:50%;bottom:0;visibility:hidden;will-change:transform,opacity}.wd{text-align:center;transform-style:preserve-3d}.stk{width:240px;height:240px}
+.ext{display:inline-block;font-family:var(--f-archivo);font-weight:900;font-size:430px;line-height:1.3;color:var(--cream);-webkit-text-stroke:.025em var(--oxblood);paint-order:stroke fill;white-space:nowrap}.en .ext{font-stretch:62%;line-height:.82;text-transform:uppercase;transform:scaleY(1.25);transform-origin:50% 100%}
+.tag{display:inline-block;margin-top:34px;padding:.1em .4em;background:var(--amber);color:var(--oxblood);font-family:var(--f-archivo);font-weight:900;font-size:64px;line-height:1.3;white-space:nowrap}.en .tag{font-stretch:125%;text-transform:uppercase}
+[data-live] :is(.pill,.head,.hint,.try,.days,.cap,.end,.caps,.prog){position:absolute;margin:0}
+[data-live] .pill{z-index:6;top:16px;left:50%;width:max-content;transform:translateX(-50%);box-shadow:0 2px 0 rgba(124,24,32,.18),0 8px 24px rgba(124,24,32,.18)}
+[data-live] :is(.head,.hint,.days,.cap,.prog){pointer-events:none}
+/* The headline and the hint keep the road's colour behind them, so the amber centre line never runs under cream text. */
+[data-live] .head{left:0;right:0;top:12vh;width:fit-content;max-width:100%;margin:0 auto;padding:4px 20px}
+.lp[data-live] .hint{left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:4px 12px;background:var(--crimson);color:var(--cream);font-size:1.125rem;font-weight:700;white-space:nowrap}
+.hint i{position:relative;width:30px;height:46px;border:3px solid;border-radius:16px}.hint i::after{content:"";position:absolute;left:50%;top:8px;width:6px;height:10px;margin-left:-3px;border-radius:3px;background:currentColor;animation:rd-wheel 1.6s var(--e-inOut) infinite}
+[data-live] .try{z-index:7;right:22px;bottom:22px}
+.days{z-index:7;left:28px;top:20px;opacity:0;font-weight:600}.days .n{font-family:var(--f-archivo);font-stretch:62%;font-weight:900;font-size:min(16vh,110px);line-height:.85}.days .lab{font-size:1.25rem}
+[data-live] .caps{z-index:5;inset:0;width:auto;pointer-events:none}[data-live] .cap{left:28px;bottom:34px;max-width:min(30rem,calc(100vw - 56px));opacity:0}
+[data-live] .prog{z-index:8;right:0;top:0;bottom:0;width:8px;background:rgba(124,24,32,.14)}.prog i{position:absolute;inset:0;background:var(--amber);transform:scaleY(0);transform-origin:50% 0}
+.prog b{position:absolute;left:-6px;width:20px;height:3px;background:var(--oxblood);top:26%}.prog b:nth-of-type(2){top:44%}.prog b:nth-of-type(3){top:62%}.prog b:nth-of-type(4){top:82%}
+[data-live] .end{z-index:6;right:28px;top:calc(50% - 6px);width:min(440px,calc(100vw - 56px));transform:translateY(-50%);opacity:0;pointer-events:none}[data-live] .end[data-on]{pointer-events:auto}
+[data-live] .end-m{max-height:calc(100vh - 196px);max-height:calc(100svh - 196px);overflow:auto}
+/* The opening, once in a browser session: 2.5 seconds, transform and opacity only. */
+[data-intro] .wm b{animation:rd-grow var(--d-max) var(--e-spring) calc(.15s + var(--i)*.06s) backwards}
+[data-intro] .cl{animation:rd-draw var(--d-max) var(--e-inOut) .5s backwards}
+[data-intro] .pill{animation:rd-drop var(--d-max) var(--e-out) .1s backwards}
+[data-intro] .head h1{animation:ff-rise var(--d-max) var(--e-out) .8s backwards}
+[data-intro] .hi i{animation:pr-x var(--d-max) var(--e-inOut) 1.2s backwards}[data-intro] .hi span{animation:ff-fade var(--d-base) var(--e-out) 1.55s backwards}
+[data-intro] .head p{animation:ff-rise var(--d-max) var(--e-out) 1.5s backwards}
+[data-intro] :is(.hint,.try){animation:ff-fade var(--d-slow) var(--e-out) 2s backwards}
+@keyframes rd-grow{from{transform:scaleY(0)}}
+@keyframes rd-draw{from{transform:translateY(100vh)}}
+@keyframes rd-drop{from{transform:translate(-50%,-90px);opacity:0}}
+@keyframes rd-wheel{70%{transform:translateY(14px);opacity:0}to{opacity:0}}
+/* The example question. The landing page keeps its day colours, and so does this. */
+html .lp dialog.tq{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;background:var(--cream);color:var(--oxblood);--ink:var(--oxblood);--accent:var(--crimson);--action:var(--oxblood);--on-action:var(--cream);--hl:var(--amber);--on-hl:var(--oxblood);transition:none}
+html:has(dialog.tq[open]){overflow:hidden}
+.lp .lk.tq-x{position:absolute;z-index:3;top:16px;right:20px;padding:0 16px;border:2px solid;min-height:48px;font-size:1.0625rem}.lp .tq-x::after{display:none}.tq-x[data-on]{color:var(--cream);--ink:var(--cream)}
+.tq-in,.vd-t{position:absolute;inset:0;overflow:auto;padding:76px 40px 30px}
+.tq-in h2{max-width:60rem;margin:6px 0 0;font-family:var(--f-archivo);font-weight:800;font-size:clamp(1.8rem,4.4vw,3.4rem);line-height:1.06}.lp:not(.en) .tq-in h2{line-height:1.3}
+.tq-o{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:22px;max-width:70rem;margin:34px 0}.tq-in h3{font-size:1.375rem}.tq-in>p:last-child{margin-top:22px;font-weight:600;font-size:1.125rem}
+.tq-o .lk{flex-direction:column;align-items:flex-start;gap:12px;font-size:1.3125rem;font-weight:600;line-height:1.25;text-align:left}.tq-s{display:flex;flex-wrap:wrap;gap:6px 24px;margin-top:8px}.tq-s .lk{gap:10px;min-height:48px;font-size:1.25rem}.tq-s .lk:disabled{opacity:.45;cursor:default}
+.ob{position:relative;flex:none;display:grid;place-items:center;overflow:hidden;border:3px solid var(--oxblood);border-radius:50%;width:32px;height:32px}.tq-o .ob{width:88px;height:88px;border-width:4px;font-family:var(--f-archivo);font-stretch:125%;font-weight:900;font-size:2.125rem}
+.ob::before{content:"";position:absolute;inset:-1px;border-radius:50%;background:var(--oxblood);transform:scale(0)}.ob span{position:relative}[aria-checked="true"]>.ob{color:var(--cream)}[aria-checked="true"]>.ob::before{transform:none}
+html.fx .ob::before{transition:transform var(--d-fast) var(--e-out)}.lp [role="radio"]::after{display:none}
+.vd{position:absolute;inset:0;z-index:2;overflow:hidden;color:var(--cream);--ink:var(--cream);--bg:var(--crimson);background:var(--bg);--action:var(--amber);--on-action:var(--oxblood)}.vd[data-right]{--bg:var(--teal)}
+.vd h2{margin:0;font-size:clamp(2.25rem,9vw,7.4rem);line-height:1.05;outline-offset:6px}.vd p{max-width:52rem;margin-top:20px;font-size:clamp(1.1rem,2vw,1.7rem);line-height:1.35;font-weight:600}.vd .lab{margin:0;font-size:1.375rem}.vd .small{font-size:1.0625rem}
+.vd .row{margin-top:28px}.vd .tk{width:auto;gap:18px;min-height:52px}.vd .row .lk{font-size:1.1875rem}
+html.fx .vd{background:none}html.fx .vd>i{position:absolute;left:50%;top:85%;width:240vmax;height:240vmax;margin:-120vmax;border-radius:50%;background:var(--bg);animation:rd-flood var(--d-max) var(--e-inOut) backwards}
+html.fx .vd-t{animation:ff-fade var(--d-base) var(--e-out) .35s backwards}
+@keyframes rd-flood{from{transform:scale(0)}}
+@media (max-width:760px){[data-live] .view{perspective-origin:50% 14%}.fog{top:calc(23% - 259px)}.cap{padding:14px 16px 16px}.cap h2{font-size:1.25rem}.cap h2+p{font-size:1.0625rem}[data-live] .cap{bottom:84px;box-shadow:5px 5px 0 var(--oxblood)}
+  .days{top:84px;left:14px;padding:4px 12px 6px;background:var(--cream)}.days .n{font-size:64px}.days .lab{font-size:1rem}
+  [data-live] .try{right:14px;bottom:16px}.lp[data-live] .hint{bottom:84px}[data-live] .end{z-index:7;left:14px;right:20px;top:84px;width:auto;transform:none}.end-s,.end::before,.end::after{display:none}
+  .pill .logo .word{display:none}.pill .logo{padding-right:0}.pill :is(.lk,.tk){padding:0 12px;font-size:1rem}.tq-in,.vd-t{padding-left:20px;padding-right:20px}.tq-o{grid-template-columns:1fr 1fr;gap:18px 12px}.tq-o .ob{width:64px;height:64px;font-size:1.5rem}}
 /* Links on this page only: plain words, and a line that is drawn under them on hover and focus. */
 .lp .lk{position:relative;text-decoration:none}.lp .lk::after{content:"";position:absolute;inset:auto 0 8px;height:2px;background:currentColor;transform:scaleX(0);transform-origin:0 50%}
 .lp .lk:focus-visible::after{transform:none}@media (hover:hover){.lp .lk:hover::after{transform:none}}
 html.fx .lp .lk::after{transition:transform var(--d-fast) var(--e-out)}
-html:not(.fx) .iv{display:none}
-@keyframes hero-w{from{opacity:0;font-stretch:62%;transform:translateY(26px)}}
-html.fx .en span span{animation:hero-w var(--d-max) var(--e-out) calc(var(--in,0s) + var(--k,0)*.1s) backwards}
-html.fx .hero-r{animation:ff-rise var(--d-slow) var(--e-out) calc(var(--in,0s) + .4s) backwards}
-[data-intro] .hero{--in:5.5s}
-.iv{position:fixed;inset:0;z-index:100;overflow:hidden;background:var(--oxblood);color:var(--cream);--accent:var(--amber);--ring:var(--cream);animation:iv-up .7s var(--e-inOut) 5.6s both}
-.iv>.lk{position:absolute;z-index:2;right:72px;top:20px}
-.iv-in,.iv-t{position:absolute;inset:0;padding:max(72px,14vh) 72px 20px}.iv .lab{color:var(--amber)}.iv-in>*{max-width:900px}
-.iv-q{font-family:var(--f-archivo);font-stretch:112%;font-weight:800;font-size:clamp(1.375rem,3.2vw,2.25rem);line-height:1.22;margin:12px 0 22px}.iv-q span{display:inline-block}
-.iv-o{display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:1.25rem}.iv-o>div,.iv-c .on,.iv-c div div{position:relative}.iv-o>div{border:2px solid;padding:10px 14px}.iv-o b{margin-right:10px}
-.iv i{position:absolute;inset:0;background:var(--amber);transform-origin:0 50%;transform:scaleX(0)}.iv span{position:relative}
-.iv-c{margin:24px 0 20px}.iv-c>div{display:flex;margin-top:8px;border:2px solid}.iv-c div div{flex:1;padding:12px 4px;text-align:center;font-weight:700}.iv-c div div+div{border-left:2px solid}
-.iv-b{width:fit-content;background:var(--amber);color:var(--oxblood);padding:18px 24px;font-size:1rem}
-.iv-t{background:var(--teal);padding-top:max(88px,20vh)}.iv-ok{width:fit-content;font-size:clamp(2.5rem,11vw,7.875rem);line-height:1.15;margin:14px 0 28px;rotate:-3deg;transform-origin:0 50%}
-.iv-y{font-size:clamp(1.25rem,2.4vw,1.6875rem);line-height:1.35;max-width:760px}.iv-r{width:fit-content;margin-top:28px;padding:16px 22px;background:var(--cream);color:var(--oxblood);font-size:1rem}
-.iv-q span,.iv-o>div,.iv-c,.iv-b,.iv-y,.iv-r{animation:ff-rise .4s var(--e-out) both}
-.iv-q span{animation-delay:calc(.2s + var(--k)*.055s)}.iv-o>div{animation-delay:calc(1.2s + var(--k)*.1s)}.iv-c{animation-delay:2s}
-.iv-o>div:not(.on){animation:ff-rise .4s var(--e-out) calc(1.2s + var(--k)*.1s) both,iv-dim .3s var(--e-out) 2.3s forwards}
-.iv .on i{animation:iv-fill .26s var(--e-out) 2.3s forwards}.iv .on span{animation:iv-ink 1ms 2.35s forwards}.iv-c .on i{animation-delay:2.9s}.iv-c .on span{animation-delay:2.95s}
-.iv-b{animation:ff-rise .4s var(--e-out) 2.1s both,iv-press .2s var(--e-out) 3.3s}
-.iv-t{animation:iv-open .6s var(--e-inOut) 3.5s both}.iv-ok{animation:iv-stamp .4s var(--e-spring) 3.9s both}.iv-y{animation-delay:4.15s}.iv-r{animation-delay:4.35s}
-@keyframes iv-up{to{transform:translateY(-101%)}}
-@keyframes iv-fill{to{transform:none}}
-@keyframes iv-ink{to{color:var(--oxblood)}}
-@keyframes iv-dim{to{opacity:.38}}
-@keyframes iv-press{50%{transform:scale(.95)}}
-@keyframes iv-open{from{clip-path:circle(0% at 30% 70%)}to{clip-path:circle(150% at 30% 70%)}}
-@keyframes iv-stamp{from{opacity:0;transform:scale(1.6) rotate(-9deg)}}
-@media (max-width:1240px){.hero-in{flex-direction:column;align-items:stretch}.tkt{align-self:center}}
-@media (max-width:860px){.band,.band li{flex-direction:column}.hero{padding:20px 20px 44px}.hero-in{margin-top:28px}.iv>.lk{right:20px;top:12px}.iv-in,.iv-t{padding-left:20px;padding-right:20px}.iv-in{padding-top:64px}}
-@media (max-width:560px){.en b{display:block;width:fit-content}.iv-o{grid-template-columns:1fr;gap:8px;font-size:1.125rem}.iv-o>div{padding:7px 12px}.iv-c{margin:16px 0}.tkt{width:280px}.tkt .H{font-size:1.625rem}}
-@media (max-width:359px){.en span span{white-space:normal}}
 
 /* ---------- The story under the sign-in form (Story.jsx, story.js). Without motion: the finished drawing beside a compact list. ---------- */
 .story{background:#1D5F61;color:#FBFAF4;--ink:#FBFAF4;padding:72px 56px 56px;outline:none}
@@ -781,9 +801,8 @@ html.fx .story[data-live] .hole[data-on="1"]::after{animation:ff-chad var(--d-sl
 .story[data-live] .piece{will-change:transform}
 .story[data-live] .steps{padding:20vh 0 34vh}
 .story[data-live] .steps li{min-height:50vh}
-.foot{background:#0F3A3C;color:#FBFAF4;--ink:#FBFAF4;display:flex;flex-wrap:wrap;gap:8px 32px;align-items:center;padding:24px 56px}
 .rm{gap:10px;min-height:44px;cursor:pointer}.rm input{width:24px;height:24px}
-@media (max-width:860px){.story{padding:48px 20px 40px}.foot{padding:20px}
+@media (max-width:860px){.story{padding:48px 20px 40px}
   .story-in{grid-template-columns:minmax(0,1fr);gap:20px}.stage{font-size:min(1.95vh,4.6vw);gap:.5em}
   .story[data-live] .story-in{display:block}.story[data-live] .stage-hold{position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none}.story[data-live] .story-in{position:relative}
   .story[data-live] .stage{height:58vh;height:58svh;z-index:1}.story[data-live] .steps{padding:62vh 0 12vh}.story[data-live] .steps li{min-height:40vh}}
