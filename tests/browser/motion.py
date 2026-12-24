@@ -56,12 +56,12 @@ def cards(p, w):
 
 def stamp(p, w):
     for _ in range(12):
-        if p.locator(".ink").count(): break
+        if p.locator(".lg").count(): break
         if p.locator("button.op").count():
             check_answer(p, 0); p.wait_for_timeout(150); p.locator("section button.tk").last.click()
         else: p.locator(".cert .rl button").first.click(); p.locator(".grades button").nth(2).wait_for(); p.locator(".grades button").nth(2).click()
         p.wait_for_timeout(450)
-    check(p.locator(".ink").count() == 1, f"stamp {w}: the review did not finish"); p.wait_for_timeout(700)
+    check(p.locator(".lg").count() == 1, f"stamp {w}: the review did not finish"); p.wait_for_timeout(700)
 
 
 MOMENTS = [("1-hero", hero, "", False), ("2-road", road, "", False), ("3-day-and-evening", theme, "#app/today", True), ("4-flashcards", cards, "#app/session?new=1&minutes=25&mode=both", True), ("5-stamp", stamp, "#app/session?new=1&minutes=25&mode=both", True)]

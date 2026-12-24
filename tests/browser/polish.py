@@ -66,9 +66,9 @@ with sync_playwright() as pw:
                 c.route("**/socket.io/**", lambda r: r.abort()); c.route("https://accounts.google.com/**", lambda r: r.abort())
                 p = c.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)[:120]))
                 p.goto(BASE + path); p.wait_for_timeout(900)
-                if name == "practice-ready": p.locator(".pr section .op").nth(1).click(); p.locator(".sure .op").nth(1).click()
+                if name == "practice-ready": p.locator(".qo .op").nth(1).click()
                 if name in ("practice-wrong", "practice-right"): check_answer(p, 1 if name == "practice-wrong" else 0)
-                if name == "practice-wrong": p.locator(".reasons .op").first.click()
+                if name == "practice-wrong": p.locator(".vq .chp").first.click()
                 issues = p.evaluate(CHECK) + ["page error: " + e for e in errors]
                 if len(p.inner_text("body").strip()) < 30: issues.append("the page is nearly blank")
                 if name.startswith("error-") and own(FAULT) not in p.inner_text("body"): issues.append("the failure is not shown")

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { api } from "../lib/api.js"; import { t, tn } from "../lib/i18n.js"; import { share } from "../lib/rooms.js"; import { useAsync, useGround, useStepFocus } from "../lib/hooks.js";
-import { Certainty, Fail, Flashcard, Strip, edgeOn } from "../ui/parts.jsx"; import { InkStamp, Skeleton, Stamp, Ticket, sz } from "../ui/ui.jsx"; import { isStill } from "../lib/nav.js";
-import { answered, judge, kindOf, GRADES, byTopic, fmt, recalled, summarise, verdictFlag } from "../lib/session.js"; import { Ask, Result } from "./Practice.jsx";
+import { api } from "../lib/api.js"; import { t } from "../lib/i18n.js"; import { share } from "../lib/rooms.js"; import { useAsync, useGround, useStepFocus } from "../lib/hooks.js";
+import { Certainty, Fail, Flashcard, Strip, edgeOn } from "../ui/parts.jsx"; import { Skeleton, Stamp, Ticket, sz } from "../ui/ui.jsx"; import { isStill } from "../lib/nav.js";
+import { answered, judge, kindOf, GRADES, byTopic, recalled } from "../lib/session.js"; import { CAUSES } from "../lib/notebook.js"; import { Question, Result } from "./Practice.jsx"; import { Go } from "../ui/screen.jsx";
 import Md from "../ui/Md.jsx"; import Source from "../ui/Source.jsx";
 
 const KEY = "ff.session", REDO = "ff.redo", HOW_SURE = ["You did not say how sure you were.", "You said you were guessing.", "You said you were fairly sure.", "You said you were certain."];
@@ -33,19 +33,19 @@ function Run({ init, resumed }) {
   const [n, setN] = useState(init.n), [log, setLog] = useState(init.log), [step, setStep] = useState("ask"), [mine, setMine] = useState(""), [typeFirst, setTypeFirst] = useState(() => recallFirst()), [level, setLevel] = useState(0);
   const [pick, setPick] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [note, setNote] = useState("");
   const [stamp, setStamp] = useState(""), [saved, setSaved] = useState(false), [stored, setStored] = useState("pending"), [status, setStatus] = useState(resumed ? t("Resumed where you stopped.") : "");
-  const turning = useRef(false), sent = useRef(false), item = queue[n], finished = n >= queue.length;
-  useGround(finished ? "crimson" : null);
-  const head = useStepFocus(`${n}-${step}-${finished}`);
+  const turning = useRef(false), sent = useRef(false), [book, setBook] = useState(null), at = useRef(n), chain = useRef(Promise.resolve()), item = queue[n], finished = n >= queue.length;
+  useGround(finished || item.kind === "mixed" ? "cream" : null);
+  const head = useStepFocus(`${n}-${item?.kind === "recall" ? step : ""}-${finished}`); // marking a question leaves the focus where it is: the verdict is announced
   const left = Math.max(1, Math.round(queue.slice(n).reduce((s, x) => s + (x.kind === "recall" ? .8 : 2), 0)));
-  const next = () => { setN(n + 1); setStep("ask"); setMine(""); setLevel(0); setPick(null); setErr(""); };
-  const post = () => api("/results", { method: "POST", json: { attempt, topics: byTopic(log), answers: log, seen: queue.filter(x => x.kind === "mixed").map(x => ({ deck: x.deck, i: x.i })) } }).then(() => setStored("ok"), e => setStored(e.status === 409 ? "ok" : "failed")); // 409: this same submission is already being saved
+  const next = () => { setN(n + 1); setStep("ask"); setMine(""); setLevel(0); setPick(null); setErr(""); setBook(null); }; at.current = n;
+  const post = () => api("/results", { method: "POST", json: { attempt, topics: byTopic(log), answers: log, seen: queue.filter(x => x.kind === "mixed").map(x => ({ deck: x.deck, i: x.i })) } }).then(() => { setStored("ok"); return sendLate(); }, e => setStored(e.status === 409 ? "ok" : "failed")); // 409: this same submission is already being saved
   useEffect(() => { share(Math.min(n, queue.length), queue.length); }, [n]); // shared only with a study room the learner has joined
   useEffect(() => { // autosave after every finished item
     try { if (finished) localStorage.removeItem(key); else { keep({ n, log }); setStatus(t("Saved on this device just now.")); } }
     catch { setStatus(t("Could not save on this device.")); }
   }, [n, log, finished]);
   useEffect(() => { if (finished && !sent.current) { sent.current = true; localStorage.setItem("ff.last", String(queue.length)); post(); } }, [finished]);
-  useLayoutEffect(() => { if (finished || item.kind === "mixed") scrollTo({ top: 0, behavior: "instant" }); }, [finished, n, step]); // the result and each practice screen begin at the top of the page
+  useLayoutEffect(() => { if (finished || item.kind === "mixed") scrollTo({ top: 0, behavior: "instant" }); }, [finished, n]); // the result and each question begin at the top of the page
 
   async function recallLevel(l) { if (turning.current) return; turning.current = true; setLevel(l); await edgeOn(); turning.current = false; setStep("check"); } // the card turns over
   async function answer(grade, swiped) {
@@ -57,13 +57,27 @@ function Run({ init, resumed }) {
     catch (e) { setErr(e.message); } setBusy(false);
   }
   const reveal = l => (typeFirst && !mine.trim() ? setErr(t("Type your answer first, or untick the box.")) : recallLevel(l));
-  function check() {
-    if (!answered(item, pick) || !level) return;
-    const right = judge(item, pick); setLog([...log, { topic: item.topic, level, right, kind: "mixed", deck: item.deck, i: item.i, chosen: pick, type: kindOf(item) }]); setStep("review"); if (item.mistake) redone(right);
+  // Saying how sure marks the answer. It is kept on the server at once, and a wrong one enters the notebook without a cause; the learner may name one after.
+  // What is sent about one answer goes in order, and what comes back is shown only while its question is on the page.
+  const inTurn = job => { const k = n; chain.current = chain.current.then(async () => { const got = await job().catch(() => ({ failed: true })); if (got && at.current === k) setBook(got); return got; }); return chain.current; };
+  const tag = (k, more) => setLog(l => l.map((x, i) => (i === k ? { ...x, ...more } : x)));
+  function check(l) {
+    if (!answered(item, pick) || step !== "ask") return; const right = judge(item, pick);
+    setLevel(l); setStep("review"); setLog([...log, { topic: item.topic, level: l, right, kind: "mixed", deck: item.deck, i: item.i, chosen: pick, type: kindOf(item) }]);
+    inTurn(async () => {
+      await api("/answers", { method: "POST", json: { attempt, deck: item.deck, i: item.i, chosen: kindOf(item) === "nat" ? Number(pick) : pick, level: l } }).catch(e => { if (!item.mistake) throw e; });
+      if (item.mistake) return redone(right); if (right) return null;
+      const { mistake } = await api("/mistakes", { method: "POST", json: { questionId: `${item.deck}:${item.i}` } }); return { retryAt: mistake.retryAt };
+    }).then(got => { if (got?.failed && !right && !item.mistake) tag(n, { late: true }); });
   }
   // A redo is counted in the notebook as soon as it is marked. The id makes a repeat harmless.
-  const redone = async right => { setErr(""); try { await api(`/mistakes/${item.mistake}/attempt`, { method: "POST", json: { correct: right, id: `${attempt}:${n}` } }); } catch (e) { setErr(e.message); } };
-  function chooseType(id) { setLog(l => l.map((x, k) => (k === l.length - 1 ? { ...x, errorType: id } : x))); }
+  const redone = async right => { setErr(""); try { const { mistake: m } = await api(`/mistakes/${item.mistake}/attempt`, { method: "POST", json: { correct: right, id: `${attempt}:${n}` } }); return right ? { cleared: !!m.clearedAt, streak: m.correctStreak, retryAt: m.retryAt } : { retryAt: m.retryAt }; } catch (e) { setErr(e.message); return null; } };
+  // The cause and the note of a wrong answer. What cannot be sent now is sent once the session is stored.
+  function name(more) {
+    const k = n; tag(k, { ...more, ...(more.cause && { errorType: CAUSES.find(c => c.id === more.cause).type }) });
+    inTurn(async () => { try { await api("/mistakes", { method: "POST", json: { questionId: `${item.deck}:${item.i}`, ...more } }); } catch { tag(k, { late: true }); } return null; });
+  }
+  const sendLate = () => Promise.all(log.filter(x => x.late && (x.cause || x.note)).map(x => api("/mistakes", { method: "POST", json: { questionId: `${x.deck}:${x.i}`, ...(x.cause && { cause: x.cause }), ...(x.note && { note: x.note }) } }).catch(() => {})));
   // Leaving from the result keeps the checked answer. After the last question it is asked again, because only a finished session is sent.
   const out = () => { location.hash = which ? "#app/notebook" : "#app/today"; };
   const exitChecked = () => { if (which && n + 1 === queue.length) { post(); localStorage.removeItem(key); return out(); } // the redo is already counted, so it is not asked again
@@ -72,20 +86,12 @@ function Run({ init, resumed }) {
   const leave = go => <div style={{ marginTop: 20 }}><button type="button" className="lk" onClick={go}>{t("Save and exit session")}</button><p className="help" role="status" style={{ marginTop: 2 }}>{status}</p></div>, exit = leave(out);
 
   if (finished) {
-    const recallLog = log.filter(x => x.kind === "recall"), mixedLog = log.filter(x => x.kind === "mixed"), sm = summarise(mixedLog);
-    const confidentCards = recallLog.filter(x => !x.right && x.level >= 2).length, last = localStorage.getItem("ff.note"), rr = recallLog.filter(x => x.right).length;
-    return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr", "--gap": "72px" }}><section><InkStamp>{t("Session complete")}</InkStamp>
-      <h1 ref={head} tabIndex={-1} className="H h1" style={{ ...sz(40, 96), marginTop: 14 }}>{mixedLog.length ? t("{right} of {total} right", { right: sm.right, total: sm.total }) : t("{right} of {total} remembered", { right: rr, total: recallLog.length })}</h1>
-      <div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}>{mixedLog.length ? `${fmt(sm.score)} ${t("marks")}` : t("Recall only")}</div>
-      {mixedLog.length > 0 && recallLog.length > 0 && <p className="sub" style={{ marginTop: 8 }}>{t("Recall: {right} of {total} remembered.", { right: rr, total: recallLog.length })}</p>}
-      {stored === "failed" && <div style={{ marginTop: 14 }}><Fail m={t("Your results could not be saved, so they will not shape your plan.")} retry={() => { setStored("pending"); post(); }} /></div>}
-      {last && <p className="small" style={{ marginTop: 14 }}>{t("Last time you wrote: {note}", { note: last })}</p>}
-      <div className="field" style={{ marginTop: 18, maxWidth: 520 }}><label className="fd" htmlFor="note">{t("What was hardest today, and what will you change next?")}</label><textarea id="note" className="in" value={note} onChange={e => { setNote(e.target.value); setSaved(false); }} />
-        <div><button type="button" className="lk" onClick={saveNote} disabled={!note.trim()} style={{ opacity: note.trim() ? 1 : .5 }}>{t("Save reflection")}</button>{saved && <span role="status" className="small"> {t("Saved.")}</span>}</div></div>
-      <div className="tk-wrap" style={{ marginTop: 20 }}><Ticket href="#app/today">{t("Return to Today")}</Ticket></div>{which && <a className="lk" href="#app/notebook">{t("Open the notebook")}</a>}</section>
-      <section style={{ paddingTop: 34 }}>{mixedLog.length > 0 && <><h2 className="lab acc">{t("Certainty and accuracy")}</h2><div className="cal">{sm.by.map(b => <div key={b.level}><div className="N">{b.n ? t("{right} of {n}", { right: b.right, n: b.n }) : "–"}</div><div className="small">{t(b.label)}</div></div>)}</div><p className="small" style={{ marginTop: 8 }}>{t("Answers that were right, at each level of certainty.")}</p></>}
-        {(sm.confidentWrong > 0 || confidentCards > 0) && <div className="rule acc" style={{ marginTop: 14, paddingTop: 8, borderTopColor: "#FEB914" }}><h2 className="lab acc" style={{ fontSize: "1.25rem" }}>{t("Confident errors")}</h2>
-          <p style={{ fontSize: "1.0625rem" }}>{tn(sm.confidentWrong + confidentCards, "{n} answer you were sure about was incorrect.", "{n} answers you were sure about were incorrect.")} {confidentCards > 0 ? t("Cards return tomorrow and in a week.") : t("Questions like these return in later sessions.")}</p></div>}</section></div>);
+    const last = localStorage.getItem("ff.note");
+    return (<Result log={log.filter(x => x.kind === "mixed")} cards={log.filter(x => x.kind === "recall")} headRef={head} stored={stored} onRetry={() => { setStored("pending"); post(); }}>
+      <section className="box"><label className="lab acc" htmlFor="note">{t("What was hardest today, and what will you change next?")}</label><textarea id="note" className="in" value={note} onChange={e => { setNote(e.target.value); setSaved(false); }} />
+        <div><button type="button" className="lk" onClick={saveNote} disabled={!note.trim()} style={{ opacity: note.trim() ? 1 : .5 }}>{t("Save reflection")}</button>{saved && <span role="status" className="small"> {t("Saved.")}</span>}</div>
+        {last && <p className="small">{t("Last time you wrote: {note}", { note: last })}</p>}</section>
+      <div className="row"><Go tone="crimson" href={which ? "#app/notebook" : "#app/today"}>{which ? t("Return to the notebook") : t("Return to Today")}</Go></div></Result>);
   }
 
   if (item.kind === "recall") {
@@ -103,8 +109,6 @@ function Run({ init, resumed }) {
         {err && <div style={{ marginTop: 14 }}><Fail m={err} /></div>}{exit}</aside></div>);
   }
 
-  const shared = { item, pick, level, headRef: head, count: <Count n={n} total={queue.length} left={left} /> };
-  return (<><p className="sr" role="status">{step === "review" ? verdictFlag(level, judge(item, pick)) : ""}</p>
-    {step === "ask" ? <Ask key={n} {...shared} exit={exit} onPick={setPick} onLevel={setLevel} onCheck={check} /> : <Result {...shared} exit={leave(exitChecked)} last={n + 1 === queue.length} onType={chooseType} onNext={next} />}
-    {step === "review" && err && <Fail m={err} retry={() => redone(judge(item, pick))} />}</>);
+  return (<><Question key={n} item={item} pick={pick} level={step === "review" ? level : 0} n={n} total={queue.length} left={left} last={n + 1 === queue.length} headRef={head} exit={step === "review" ? leave(exitChecked) : exit} book={book} cause={log[n]?.cause}
+    onPick={setPick} onLevel={check} onCause={cause => name({ cause })} onNote={text => name({ note: text })} onNext={next} />{step === "review" && err && <Fail m={err} retry={() => inTurn(() => redone(judge(item, pick)))} />}</>);
 }

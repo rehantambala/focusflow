@@ -5,8 +5,19 @@ export const CERTAINTY = [
   { level: 2, label: "Fairly sure", hint: "Two in three to four in five" },
   { level: 3, label: "Certain", hint: "More than four in five" },
 ];
-const MARKS = { 1: [1, 0], 2: [2, -2], 3: [3, -6] };
+export const MARKS = { 1: [1, 0], 2: [2, -2], 3: [3, -6] };
 export const mark = (level, right) => (MARKS[level] ? MARKS[level][right ? 0 : 1] : 0); // level 0: no confidence stated, so no certainty marks either way
+// How often an answer at a level must be right before it earns more than the level below it: p = (wj - wi) / ((ri - rj) + (wj - wi)), from the marks themselves. The lowest level has none.
+export function breakEven(level, marks = MARKS) {
+  const under = Object.keys(marks).map(Number).filter(l => l < level).sort((a, b) => b - a)[0]; if (!marks[level] || under === undefined) return null;
+  const [ri, wi] = marks[level], [rj, wj] = marks[under]; return (wj - wi) / ((ri - rj) + (wj - wi));
+}
+export const mostMarks = n => n * Math.max(...Object.values(MARKS).map(([right]) => right)); // every answer right, at the highest certainty
+// What being certain and wrong cost: how many answers, the marks they lost, and the total without them. Null when there were none.
+export function certainCost(log) {
+  const top = Math.max(...Object.keys(MARKS).map(Number)), n = log.filter(x => x.level === top && !x.right).length; if (!n) return null;
+  const cost = -n * mark(top, false); return { n, cost, without: log.reduce((s, x) => s + mark(x.level, x.right), 0) + cost };
+}
 // The four ratings after a card is turned over. The numbers are what the server stores and match FSRS: 0 Again, 1 Hard, 2 Good, 3 Easy.
 export const GRADES = [{ grade: 0, label: "Again", hint: "I did not know it" }, { grade: 1, label: "Hard", hint: "I recalled it with difficulty" }, { grade: 2, label: "Good", hint: "I recalled it" }, { grade: 3, label: "Easy", hint: "I recalled it at once" }];
 export const recalled = grade => grade > 0; // anything but Again counts as remembered
@@ -56,7 +67,7 @@ export const ERROR_TYPES = [
   { id: "slip", label: "Careless slip", note: "You knew this and made a small error, such as a sign or a unit." },
   { id: "guess", label: "Guessed", note: "You were guessing, so this says little about what you know." },
 ];
-export const mistakeLine = m => Object.entries(m).map(([id, n]) => `${t(ERROR_TYPES.find(e => e.id === id)?.label || "Other")}: ${n}`).join(" · ");
+export const mistakeLine = m => Object.entries(m).map(([id, n]) => `${t(ERROR_TYPES.find(e => e.id === id)?.label || (id === "formula" ? "Formula" : "Other"))}: ${n}`).join(" · ");
 export const verdictFlag = (level, right) => (right ? t("{certainty}, and correct", { certainty: CERTAINTY[level - 1] ? t(CERTAINTY[level - 1].label) : t("No certainty stated") }) : t("{certainty}, and incorrect", { certainty: CERTAINTY[level - 1] ? t(CERTAINTY[level - 1].label) : t("No certainty stated") }));
 export const letter = n => String.fromCharCode(65 + n);
 

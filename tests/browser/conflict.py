@@ -32,7 +32,7 @@ def session(p):
     p.goto(BASE + "#app/session?new=1&minutes=25&mode=both"); p.wait_for_timeout(500)
     p.get_by_role("button", name="Fairly sure").first.click(); p.get_by_role("button", name="Good").first.click(); p.get_by_role("button", name="Guessing").first.click(); p.get_by_role("button", name="Again").first.click()
     p.get_by_role("button", name="Certain").first.click(); p.get_by_role("button", name="Again").first.click(); p.wait_for_timeout(400)
-    p.locator(".op").nth(1).click(); p.get_by_role("button", name="Certain").first.click(); p.get_by_role("button", name="Check answer").click(); p.locator("button.tk").last.click()
+    p.locator(".op").nth(1).click(); p.get_by_role("button", name="Certain").first.click(); p.locator("button.tk").last.click()
     for _ in range(2):
         p.wait_for_timeout(300); rs.check_answer(p, 0); p.locator("button.tk").last.click()
     p.wait_for_timeout(800)
@@ -46,7 +46,7 @@ def mock_test(p):
 with sync_playwright() as pw:
     for status, expect_warning in ((200, False), (409, False), (500, True)):
         b, c, p, calls = run(pw, status, "/results"); session(p)
-        check(p.get_by_text("Session complete").count() > 0, f"/results {status}: the session reaches its end screen")
+        check(p.locator(".lg li").count() == 3, f"/results {status}: the session reaches its end screen")
         check(len(calls) == 1, f"/results {status}: the results were posted once ({len(calls)})")
         shown = p.get_by_text("could not be saved").count() > 0
         check(shown == expect_warning, f"/results {status}: the 'could not be saved' warning is {'shown' if expect_warning else 'not shown'}")

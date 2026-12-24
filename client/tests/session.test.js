@@ -101,3 +101,8 @@ assert.equal(gapCostLine({ total: 3 }), "Reading these again needs about 3 model
 assert.equal(retryLabel({ status: "failed", ext: "pdf", failure: { cause: "not_configured" } }), "Check again"); assert.equal(retryLabel({ status: "failed", failure: { cause: "not_configured" } }), "Check again");
 assert.equal(retryLabel({ status: "failed", ext: "pdf", failure: { cause: "busy" } }), "Try again"); assert.equal(retryLabel({ status: "failed", failure: { cause: "unknown" } }), ""); assert.equal(retryLabel({ status: "ready" }), "");
 assert.equal(stoppedBySetup({ progress: { failed: [{ error: "The study agents are not set up correctly." }] } }), true); assert.equal(stoppedBySetup({ failure: { cause: "busy" } }), false);
+// Certainty-based marking: the break-even points come from the marks, for these marks and for any others.
+{ const { breakEven, certainCost, mostMarks } = await import("../src/lib/session.js"), near = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} is ${b}`);
+  near(breakEven(3), 4 / 5); near(breakEven(2), 2 / 3); assert.equal(breakEven(1), null);
+  const other = { 1: [1, 0], 2: [3, -1], 4: [5, -7] }; near(breakEven(2, other), 1 / 3); near(breakEven(4, other), 6 / 8); assert.equal(breakEven(3, other), null);
+  assert.equal(mostMarks(10), 30); assert.equal(certainCost([{ level: 3, right: true }, { level: 2, right: false }]), null); assert.deepEqual(certainCost([{ level: 3, right: false }, { level: 3, right: true }]), { n: 1, cost: 6, without: 3 }); }

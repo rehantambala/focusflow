@@ -48,10 +48,10 @@ DECKS = [DECK(1, "Operating Systems Unit 3.pdf"), DECK(2, "Computer Networks not
 SESSION = {"recall": [{"deck": "d1", "id": f"c{i}", "q": q, "a": a, "topic": t} for i, (q, a, t) in enumerate([("State the four necessary conditions for deadlock.", "Mutual exclusion, hold and wait, no pre-emption, circular wait.", "Deadlocks"), ("What does a context switch save?", "The state of the running process, so that it can resume later.", "Process scheduling"), ("Define turnaround time.", "Completion time minus arrival time.", "Process scheduling")])],
     "mixed": [{"deck": "d1", "i": i, **mcq(q, t, 0)} for i, (q, t) in enumerate([("Which statement about round robin scheduling is correct?", "Process scheduling"), ("A system with three processes is in an unsafe state. What follows?", "Deadlocks"), ("Which allocation can cause external fragmentation?", "Memory management")])],
     "dueCount": 9, "returning": 2, "minutes": 14}
-# A practice session waiting on its first question, and the steps to its result: the second option, "Fairly sure", Check.
+# A practice session waiting on its first question, and the steps to its result: the second option, then "Fairly sure", which marks it.
 PRACTICE = "localStorage.setItem('ff.session',%s);" % json.dumps(json.dumps({"attempt": "a", "queue": [m | {"kind": "mixed"} for m in SESSION["mixed"]], "n": 0, "log": []}))
 def check_answer(p, option=1):
-    p.locator(".pr section .op").nth(option).click(); p.locator(".sure .op").nth(1).click(); p.locator(".sure .tk").click(); p.locator(".vb").wait_for()
+    p.locator(".qo .op").nth(option).click(); p.locator(".qs .op").nth(1).click(); p.locator(".vq-b").wait_for()
 PROGRESS = [{"topic": t, "correct": c, "total": n, "confidentWrong": w, "last": iso(T), "weeks": [{"correct": c if k == 0 else (c // 2 if k < 4 else 0), "total": n if k == 0 else (n // 2 if k < 4 else 0)} for k in range(8)]} for t, c, n, w in [("Deadlocks", 4, 12, 3), ("Memory management", 7, 10, 1), ("Process scheduling", 9, 12, 0), ("Networking layers", 5, 6, 0)]]
 CAL = [{"level": 1, "n": 6, "right": 2}, {"level": 2, "n": 9, "right": 6}, {"level": 3, "n": 11, "right": 8}]
 
@@ -81,7 +81,8 @@ def fixtures(route, req):
     if u.startswith("/decks/") and m == "DELETE": return route.fulfill(status=204)
     if u == "/session": return j({**REDO, "mixed": REDO["mixed"][:1]} if "mistake=" in req.url else REDO if "only=mistakes" in req.url else SESSION)
     if u == "/mistakes" and m == "GET": return j(notebook())
-    if u == "/mistakes" or u.startswith("/mistakes/") and u.endswith("/attempt"): return j({"mistake": MISTAKES[0]})
+    if u == "/mistakes" or u.startswith("/mistakes/") and u.endswith("/attempt"): return j({"mistake": MISTAKES[1]})
+    if u == "/answers": return j({"right": False})
     if u == "/plan": return j(PLAN)
     if u == "/today": return j({"day": PLAN["days"][0], "due": [], "source": "starter", "feasibility": None})
     if u == "/plan/settings": return j({"syllabus": "none", "within": None, "at": None, "hoursPerDay": 3, "hoursPerTopic": 3, "defaults": {"hoursPerDay": 3, "hoursPerTopic": 3}, "ratings": {}, "syllabuses": [{"id": "gate_cs.2027", "label": "GATE CS 2027"}]})
@@ -144,8 +145,8 @@ def main(mode):
         p.get_by_role("button", name="Certain").first.click(); p.get_by_role("button", name="Again").first.click(); p.wait_for_timeout(400)
         shot(p, "17-session-mixed-ask")
         p.locator(".op").nth(1).click(); shot(p, "18-session-mixed-certainty")
-        p.get_by_role("button", name="Certain").first.click(); p.get_by_role("button", name="Check answer").click(); shot(p, "19-session-feedback-wrong")
-        p.get_by_role("button", name="Misread the question").first.click(); shot(p, "20-session-errortype")
+        p.get_by_role("button", name="Certain").first.click(); shot(p, "19-session-feedback-wrong")
+        p.get_by_role("button", name="I misread it").first.click(); shot(p, "20-session-errortype")
         p.locator("button.tk").last.click()
         for _ in range(2):
             p.wait_for_timeout(300); check_answer(p, 0); p.locator("button.tk").last.click()

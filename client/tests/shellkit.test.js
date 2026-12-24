@@ -8,7 +8,7 @@ globalThis.matchMedia = q => ({ matches: /reduced-motion/.test(q) && reduced });
 const vite = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true }, appType: "custom", logLevel: "error" });
 after(() => vite.close());
 const { AsyncButton, TicketCard, StubButton, WipeChoice, GrowBar, Stagger, CountUp, KIT_STEP, KIT_MAX } = await vite.ssrLoadModule("/src/ui/shellkit.jsx"), { syncFx } = await vite.ssrLoadModule("/src/theme/fx.js");
-const { Ask } = await vite.ssrLoadModule("/src/screens/Practice.jsx");
+const { Question } = await vite.ssrLoadModule("/src/screens/Practice.jsx");
 const show = (el, still = false) => { reduced = still; const warn = console.error; console.error = () => {}; try { return renderToStaticMarkup(el); } finally { console.error = warn; } }; // React warns that layout effects do not run here
 const none = () => {}, css = fs.readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
 const HOVER = /@media \(hover:hover\)\{((?:[^{}]*\{[^{}]*\})*)\}/g; // a hover block and the rules in it
@@ -55,10 +55,10 @@ test("no animation, and no animation class, is present under reduced motion", ()
   reduced = false; syncFx(); assert.ok(classes.has("fx")); reduced = true; syncFx(); assert.ok(!classes.has("fx"));
   for (const line of css.split("\n").filter(l => /\.pr .*animation:pr-/.test(l))) assert.match(line, /^html\.fx /); // the wipe is in the style sheet, under the same switch
 });
-test("a locked step dims its options and never its heading", () => {
-  const ask = show(h(Ask, { item: { type: "mcq", topic: "T", q: "Q", options: ["w", "x"], answer: 0 }, pick: null, level: 0, onPick: none, onLevel: none, onCheck: none }));
+test("a step that is not open dims its options and never its heading", () => {
+  const ask = show(h(Question, { item: { type: "mcq", topic: "T", q: "Q", options: ["w", "x"], answer: 0 }, pick: null, level: 0, n: 0, total: 1, left: 1, onPick: none, onLevel: none, onNext: none }));
   for (const html of [show(choice({ disabled: true })), ask]) { assert.match(html, /<button[^>]*class="op" disabled=""/); for (const tag of html.match(/<(aside|h2|p|div)\b[^>]*>/g)) assert.doesNotMatch(tag, /opacity|aria-disabled/); }
-  for (const [, sel] of css.matchAll(/^([^{}@\n]*(?:\.pr|\.sure|\.lab)\b[^{}\n]*)\{[^}]*\bopacity:\s*0?\./gm)) assert.match(sel, /\.op:disabled$/, sel);
+  for (const [, sel] of css.matchAll(/^([^{}@\n]*(?:\.pr|\.qs|\.qz|\.lab)\b[^{}\n]*)\{[^}]*\bopacity:\s*0?\./gm)) assert.match(sel, /\.op:disabled$/, sel);
   for (const [accent, panel] of [[GROUNDS.cream.accent, PALETTE.light], [GROUNDS.evening.accent, GROUNDS.evening.surface]]) assert.ok(contrast(accent, panel) >= 4.5);
 });
 
