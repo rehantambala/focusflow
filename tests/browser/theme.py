@@ -19,7 +19,7 @@ with sync_playwright() as pw:
     b = launch(pw)
     def page(width, place, reduced=False, pref="off", clock=None):
         c = b.new_context(viewport={"width": width, "height": 844 if width < 600 else 900}, timezone_id="Asia/Kolkata", reduced_motion="reduce" if reduced else "no-preference")
-        start = f"if(!sessionStorage.getItem('set')){{sessionStorage.setItem('set','1');localStorage.setItem('ff.evening','{pref}');"
+        start = f"if(!sessionStorage.getItem('set')){{sessionStorage.setItem('set','1');sessionStorage.setItem('ff-intro','1');localStorage.setItem('ff.evening','{pref}');"
         if place == "app": start += f"localStorage.setItem('ff.user',{json.dumps(json.dumps(user()))});"
         c.add_init_script(start + "}")
         c.route("**/api/**", fixtures); c.route("**/socket.io/**", lambda r: r.abort()); c.route("https://accounts.google.com/**", lambda r: r.abort())  # nothing leaves this machine
@@ -36,7 +36,7 @@ with sync_playwright() as pw:
             tag = f"{ENGINE} {width} {place}"
             c, p, errors = page(width, place)
             check(p.locator(".sky").count() == 0 and said(p) == "", f"{tag}: something ran on first load")
-            toggle = p.locator(".theme-toggle"); before = p.evaluate(BOXES)
+            toggle = p.locator(".theme-toggle"); toggle.focus(); p.wait_for_timeout(900); before = p.evaluate(BOXES)  # on a phone the toggle is below the hero, so the page scrolls to it first
             for key, kind, name, words, icon, lamp in (("Enter", "sky-dusk", "evening", "Evening theme on", "moon", "1"), (" ", "sky-dawn", "day", "Daytime theme on", "sun", "1")):
                 toggle.focus(); p.keyboard.press(key); p.locator(f".sky.{kind}").wait_for(state="attached", timeout=2000)
                 check(p.locator(".sky-star").count() == 40 and p.locator(".sky-cloud").count() == 3 and p.locator(".sky").get_attribute("aria-hidden") == "true", f"{tag} {name}: stars or aria-hidden")

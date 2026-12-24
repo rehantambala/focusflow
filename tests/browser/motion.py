@@ -21,7 +21,7 @@ def check(ok, what): ok or failed.append(what)
 def hero(p, w):
     if w > 500:
         for x, y in ((300, 200), (1200, 250), (900, 700), (400, 500)): p.mouse.move(x, y, steps=12); p.wait_for_timeout(120)
-    p.wait_for_timeout(3200)
+    p.wait_for_timeout(7000)  # the opening, then the headline
 
 
 def story(p, w):
@@ -66,11 +66,13 @@ def stamp(p, w):
 
 
 MOMENTS = [("1-hero", hero, "", False), ("2-story", story, "", False), ("3-day-and-evening", theme, "#app/today", True), ("4-flashcards", cards, "#app/session?new=1&minutes=25&mode=both", True), ("5-stamp", stamp, "#app/session?new=1&minutes=25&mode=both", True)]
-def page(b, w, signed, record=None, **kw):
+def page(b, w, signed, record=None, intro=False, **kw):
     c = b.new_context(viewport={"width": w, "height": 900 if w > 500 else 844}, timezone_id="Asia/Kolkata", **({"record_video_dir": str(record), "record_video_size": {"width": w, "height": 900 if w > 500 else 844}} if record else {}), **kw)
     if signed: u = user(); u["stopHour"] = 23; c.add_init_script(f"localStorage.setItem('ff.user',{json.dumps(json.dumps(u))});if(!localStorage.getItem('ff.evening'))localStorage.setItem('ff.evening','off');"); c.route("**/api/**", fixtures)
     else: c.route("**/api/**", lambda r: r.fulfill(status=401, json={"error": "Sign in to continue."}))
-    c.route("**/socket.io/**", lambda r: r.abort()); c.add_init_script(WATCH); p = c.new_page(); p.errors = []; p.on("pageerror", lambda e: p.errors.append(str(e)[:120])); return c, p
+    c.route("**/socket.io/**", lambda r: r.abort()); c.add_init_script(WATCH)
+    if not intro: c.add_init_script("try { sessionStorage.setItem('ff-intro', '1') } catch {}")  # the opening is played and measured in the first moment only
+    p = c.new_page(); p.errors = []; p.on("pageerror", lambda e: p.errors.append(str(e)[:120])); return c, p
 
 
 def truths(b, engine):
@@ -79,7 +81,7 @@ def truths(b, engine):
     check(not any("landing-motion" in u for u in asked) and p.locator("[data-live]").count() == 0 and p.locator(".steps li").count() == 10 and p.locator(".n-days").inner_text() == "7", f"{engine}: reduced motion is not static and complete")
     c.close()
     c, p = page(b, 1440, False); p.goto(BASE); p.wait_for_timeout(2200)
-    check(p.evaluate("document.querySelector('h1').childNodes.length === 1 && document.querySelector('h1').textContent") == "A study coach for Indian exams", f"{engine}: the headline is not plain text after it has moved")
+    check(p.evaluate("document.querySelector('h1').childNodes.length === 1 && document.querySelector('h1').textContent") == "Answer first. Then learn why.", f"{engine}: the headline is not plain text after it has moved")
     check(p.evaluate("window.find ? (getSelection().removeAllRanges(), find('Weak topics are found')) : true"), f"{engine}: Find does not reach the steps")
     p.evaluate("scrollTo({ top: 0, behavior: 'instant' })"); p.locator('a[href="#ten-steps"]').click(); p.wait_for_timeout(1500); check(abs(p.evaluate("document.querySelector('#ten-steps').getBoundingClientRect().top")) < 4, f"{engine}: the link to the steps lands elsewhere")
     p.get_by_role("button", name="Return to sign in").or_(p.get_by_role("link", name="Return to sign in")).focus(); p.wait_for_timeout(2500); check(p.evaluate("(() => { const r = document.activeElement.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()"), f"{engine}: focus is not brought into view")
@@ -95,7 +97,7 @@ with sync_playwright() as pw:
             for name, play, at, signed in MOMENTS:
                 # Measured without a recording, then played again for the video, so that the recorder's own work is not counted.
                 for film in ((False, True) if engine == "chromium" else (False,)):
-                    raw = OUT / "raw"; c, p = page(b, w, signed, raw if film else None, has_touch=w < 500)
+                    raw = OUT / "raw"; c, p = page(b, w, signed, raw if film else None, has_touch=w < 500, intro=name == "1-hero")
                     if engine == "chromium" and not film: c.new_cdp_session(p).send("Emulation.setCPUThrottlingRate", {"rate": 4})
                     try:
                         p.goto(BASE + at)

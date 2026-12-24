@@ -386,3 +386,23 @@ Built, and how each was checked:
 - `scripts/smoke_live.mjs --file <path>` (repeatable) prints one table per file and checks its own log for a key.
 
 Not verified: no live model call was made, so the group size, the time limits and the new smoke script have not met the real model. The screen changes were not opened in a browser.
+
+## Landing page: opening sequence, hero and strip (2026-12-24)
+
+- Built: an opening sequence of at most 6.5 seconds, once in a browser session; one headline, one main action and an example ticket; a still strip of three phrases; plain links on this page. The timings are in `docs/MOTION.md`. The look is unjudged until the owner has seen it.
+- Checked with a stand-in API in Chromium by `tests/browser/landing_intro.py`: the opening plays once, Skip and Escape end it, and reduced motion, a late motion file or refused storage leave it out; one `h1`; no sideways scroll at 320, 360 and 1280 px in English, Hindi and Telugu.
+- The other browser tests that open the landing page also pass: `a11y.py` (both themes), `quote.py`, `google_button.py`, `theme.py`, `transitions.py`, `polish.py`, `render_screens.py` and `motion.py` (Chromium and WebKit). `studyplan.py` opens it and then fails on the signed-in Today screen; it fails in the same place on the commit before this one.
+- Not checked: a real phone, a screen reader, or Firefox and Safari themselves for the opening.
+- A signed-out visitor is always shown English, because the language comes from the signed-in profile. The Hindi and Telugu landing text is therefore not reachable in the app yet; the test puts it in.
+- New Hindi and Telugu text, UNVERIFIED and awaiting review by a native speaker ("Physics · Kinematics", the example question, its options and its reason stay in English):
+
+| English | Hindi | Telugu |
+|---|---|---|
+| A study coach for GATE, JEE, NEET and university exams | GATE, JEE, NEET और विश्वविद्यालय परीक्षाओं के लिए अध्ययन सहायक | GATE, JEE, NEET మరియు విశ్వవిద్యాలయ పరీక్షలకు అధ్యయన సహాయకుడు |
+| Each answer carries a level of certainty. | हर उत्तर के साथ निश्चितता का स्तर होता है। | ప్రతి సమాధానంతో పాటు నమ్మకం స్థాయి ఉంటుంది. |
+| Example | उदाहरण | ఉదాహరణ |
+| FocusFlow reads your own notes, plans each day around your exam date and asks before it explains. Explanations come in English, Hindi or Telugu. | FocusFlow आपके अपने नोट्स पढ़ता है, हर दिन की योजना आपकी परीक्षा तिथि के अनुसार बनाता है और समझाने से पहले पूछता है। व्याख्या अंग्रेज़ी, हिंदी या तेलुगु में आती है। | FocusFlow మీ స్వంత నోట్స్ చదువుతుంది, మీ పరీక్ష తేదీకి అనుగుణంగా ప్రతి రోజు ప్రణాళిక వేస్తుంది, వివరించే ముందు అడుగుతుంది. వివరణలు ఇంగ్లీష్, హిందీ లేదా తెలుగులో వస్తాయి. |
+| How it works | यह कैसे काम करता है | ఇది ఎలా పనిచేస్తుంది |
+| Say how sure you are. | बताएँ कि आप कितने निश्चित हैं। | మీకు ఎంత నమ్మకం ఉందో చెప్పండి. |
+| Skip intro | परिचय छोड़ें | పరిచయాన్ని దాటవేయండి |
+| Then learn why. | फिर कारण जानें। | తర్వాత కారణం తెలుసుకోండి. |

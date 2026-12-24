@@ -34,15 +34,31 @@ Movement between pages uses `fast` for the page that leaves, `base` for the page
 - Content is complete without the motion code: start states are set by script, headlines are real text, and a browser without scripts gets the introduction and the ten steps from `index.html`.
 - The reader's scrolling is never taken over. The story holds its drawing in place while ordinary text passes beside it, so the keyboard, links within the page and Find work as usual.
 - Endless movements pause while the tab is hidden (`html.away`). Leaving the landing page removes every ScrollTrigger.
-- GSAP (core, ScrollTrigger, SplitText) is in one file loaded only for a signed-out visitor; the budget is 100 kB gzipped, checked by `npm run verify`. No smooth-scrolling library and no WebGL.
+- GSAP (core, ScrollTrigger) is in one file, with the opening sequence and the tilt of the ticket. It is loaded only for a signed-out visitor; the budget is 100 kB gzipped, checked by `npm run verify`. No smooth-scrolling library and no WebGL.
 
 ## The five moments
 
-1. **Hero.** The headline's letters rise from behind the line, leaning, and straighten; they are then joined again into plain text. If the GSAP file is not there by the first paint the headline simply stands. The quotation rises word by word, then the line under its author is drawn. With a mouse, the drawing and the quotation tilt toward it.
+1. **Hero.** After the opening sequence (below), or at once when it does not play, the two lines of the English headline land 100 ms apart in 700 ms, widening from `font-stretch` 62% to 125%. This is the one approved exception to the rule on what may be animated: each line keeps its own row, so nothing beside it moves. Hindi and Telugu headlines stand still, as their typeface has no width axis. The ticket is at rest; it tilts, by at most six degrees, only while a mouse is over it, and returns to rest when the mouse leaves. The strip under the hero does not move. A link on this page has no underline until hover or keyboard focus, when a 2 px line is drawn under it in 180 ms. The quotation rises word by word, then the line under its author is drawn. With a mouse, the drawing and the quotation tilt toward it.
 2. **Story.** Ten steps. The lecture page folds along its creases, opens into eight cards in a fan, and is dealt into a week and the exam. The counts and the punched rail follow the scroll. Every position comes from one number (`client/src/story.js`), so a jump lands on the right drawing.
 3. **Day and evening.** A circle grows from the toggle, with sun, moon, clouds and stars above it, through View Transitions; without them the old colours fade. On the landing page only the sky plays, because that page keeps its day colours by decision.
 4. **Flashcards.** The card turns over in 280 ms. A light follows the pointer. A finger or a pen can swipe it, right for Good and left for Again; past 45% of its width it resists. A mouse cannot drag it, so that text can be selected.
 5. **Stamp.** "Session complete" comes down, presses 2 px and settles, in 280 ms.
+
+## Opening sequence
+
+CSS keyframes only, in `style.css` (`iv-*`); the code that starts and removes it is in `landing-motion.js`. It plays once in a browser session (`sessionStorage`, key `ff-intro`), for a signed-out visitor, while `html.fx` is present. If the motion file is not there before the first paint, or storage refuses, it does not play in that session, so the hero is never shown and then covered. The page beneath is inert. "Skip intro" is the first control, and Escape does the same; afterwards the focus moves to the headline.
+
+| From | Lasts | What |
+|---|---|---|
+| 0.2 s | 1.3 s | the words of the example question rise, 55 ms apart |
+| 1.2 s | 0.7 s | four options rise, 100 ms apart |
+| 2.0 s | 0.5 s | the certainty levels and the button rise |
+| 2.3 s | 0.3 s | option B fills in amber and the others dim |
+| 2.9 s | 0.26 s | "Certain" fills |
+| 3.3 s | 0.2 s | "Check answer" is pressed |
+| 3.5 s | 0.6 s | teal opens as a circle |
+| 3.9 s | 0.85 s | "Correct" is stamped (0.4 s); the reason and the result rise |
+| 5.6 s | 0.7 s | the sheet lifts away; it is gone by 6.3 s, and a timer removes it at 6.5 s in any case |
 
 ## Practice questions
 
@@ -52,6 +68,8 @@ CSS only, transform and opacity only, no loops, nothing under reduced motion. Th
 - Added, one job each: the certainty levels wake (step 2 is open); the ticket button arrives (Check is ready); the tick or cross is stamped (right or wrong, without relying on colour).
 
 ## Measurements (2026-12-16)
+
+The hero rows below were measured before the opening sequence and the new hero (24 December 2026) and do not describe them.
 
 From `tests/browser/motion.py`: one run on the owner's computer, against a local build with no network delay, so LCP on a real connection is UNVERIFIED. INP was not measured. Chromium was slowed four times; WebKit cannot be slowed and ran at full speed. The hero row includes loading the page.
 

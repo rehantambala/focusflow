@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api, session } from "./api.js"; import { t } from "./i18n.js"; import Quote from "./Quote.jsx"; import { todayStr } from "./dates.js";
+import { api, session } from "./api.js"; import { locale, t } from "./i18n.js"; import Quote from "./Quote.jsx"; import { todayStr } from "./dates.js";
 import DatePicker from "./ui/DatePicker.jsx"; import ThemeToggle from "./ui/ThemeToggle.jsx"; import { keepButtonDrawn } from "./gsi.js"; import Logo from "./Logo.jsx"; import { Count, MotionToggle, Ticket, Flag, sz, useTier } from "./ui.jsx"; import { landing, reveal, parallax } from "./fx.js"; import Story from "./Story.jsx"; import { Fail } from "./parts.jsx";
 
 export const EXAMS = ["University semester", "GATE", "JEE", "NEET", "Other"], LANGS = ["English", "Hindi", "Telugu"];
@@ -28,11 +28,10 @@ export default function Landing({ onDone }) {
   const [mode, setMode] = useState("login"), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [show, setShow] = useState(false), [f, setF] = useState({ email: "", password: "" });
   const gid = import.meta.env.VITE_GOOGLE_CLIENT_ID, gref = useRef(), landRef = useRef(), tier = useTier();
   useEffect(() => parallax(landRef.current), [tier]);
-  // The headline moves only when the motion code was there before the first paint, so that text already on the screen never disappears. Both scenes are
-  // taken down when the page is left or motion is reduced.
-  useLayoutEffect(() => { if (tier !== "reduced" && landing.now) return landing.now.hero(landRef.current); }, []);
-  useLayoutEffect(() => { let stop, left = false; if (tier === "reduced") return; const go = m => { if (m && !left) stop = m.story(landRef.current); };
-    if (landing.now) go(landing.now); else landing.load().then(go); return () => { left = true; stop?.(); }; }, [tier === "reduced"]);
+  // The opening sequence plays only when the motion code was there before the first paint, so the hero is never shown and then covered.
+  // Everything is taken down when the page is left or motion is reduced.
+  useLayoutEffect(() => { let stop, left = false; if (tier === "reduced") return; const go = (m, first) => { if (m && !left) stop = m.mount(landRef.current, first); };
+    if (landing.now) go(landing.now, true); else landing.load().then(m => go(m)); return () => { left = true; stop?.(); }; }, [tier === "reduced"]);
   useEffect(() => reveal(landRef.current, ".rules [data-rv]"), []);
   useEffect(() => { document.title = t("FocusFlow: a study coach for Indian exams"); }, []);
   async function finish(path, json) {
@@ -48,24 +47,28 @@ export default function Landing({ onDone }) {
       stop = keepButtonDrawn(gref.current, window.google.accounts.id); };
     document.head.appendChild(s); return () => { s.onload = null; stop?.(); s.remove(); }; }, []);
   const reg = mode === "register", set = k => e => setF({ ...f, [k]: e.target.value });
-  return (<div ref={landRef}><div className="land"><a className="skip" href="#signin" onClick={e => { e.preventDefault(); document.getElementById("em")?.focus(); }}>{t("Skip to sign in")}</a>
-    <section className="land-q" aria-label={t("Quote of the day")}>
-      <div className="row" style={{ justifyContent: "space-between" }}><Logo size={44} /><div className="E qd" style={{ fontSize: ".75rem", letterSpacing: ".06em" }}>{t("Quote of the day")}</div></div>
-      <Quote drawing={<Sketch />} />
-    </section>
-    <main className="land-m" id="signin" data-ground="cream">
-      <div className="row" style={{ justifyContent: "space-between" }}><Flag>{t("GATE, JEE, NEET and university exams")}</Flag>
-        <div className="row" style={{ gap: 14 }}><ThemeToggle /><button type="button" className="lk" onClick={() => { setMode(reg ? "login" : "register"); setErr(""); }}>{reg ? t("Sign in") : t("Create account")}</button></div></div>
-      <div><div style={{ fontStyle: "italic", fontSize: "1.0625rem" }}>{"focusflow"} <span style={{ fontStyle: "normal" }}>{t("(noun)")}</span></div>
-        <h1 className="H h1" style={sz(30, 48)}>{t("A study coach for Indian exams")}</h1>
-        <p className="sub" style={{ marginTop: 16, fontSize: "1.1875rem" }}>{t("FocusFlow reads your own notes, plans each day around your exam date, and asks before it explains. Explanations come in the language you choose.")}</p>
-        <p style={{ marginTop: 10 }}><a className="lk" href="#ten-steps">{t("See the ten steps")}</a></p></div>
-      <div><h2 className="lab">{t("How we work")}</h2>
+  const to = m => { setMode(m); setErr(""); const el = document.getElementById("em"); el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); };
+  // In English the lines widen as they land and the last word is marked. Hindi and Telugu stand still.
+  const en = locale() === "en-GB", a = t("Answer first."), b = t("Then learn why."), at = b.lastIndexOf(" ") + 1;
+  return (<div ref={landRef} className="lp"><main><a className="skip" href="#signin" onClick={e => { e.preventDefault(); document.getElementById("em")?.focus(); }}>{t("Skip to sign in")}</a>
+    <section className="hero"><div className="row hero-top"><Logo size={44} /><div className="row"><a className="lk" href="#how">{t("How it works")}</a>
+      <a className="lk" href="#signin" onClick={e => { e.preventDefault(); to("login"); }}>{t("Sign in")}</a><div className="tk-stub"><Ticket onClick={() => to("register")}>{t("Create account")}</Ticket></div></div></div>
+      <div className="hero-in"><div><p className="lab">{t("A study coach for GATE, JEE, NEET and university exams")}</p>
+        <h1 className={en ? "H en" : "H"}><span><span>{a}</span> <span>{en ? <>{b.slice(0, at)}<b>{b.slice(at)}</b></> : b}</span></span></h1>
+        <div className="hero-r"><p className="sub">{t("FocusFlow reads your own notes, plans each day around your exam date and asks before it explains. Explanations come in English, Hindi or Telugu.")}</p>
+          <div className="tk-wrap"><Ticket onClick={() => to("register")}>{t("Create account")}</Ticket></div></div></div>
+        <div className="tkt hero-r" aria-hidden="true"><div><div className="lab">{t("Example")}</div><div className="lab">{t("Physics · Kinematics")}</div>
+          <div className="H">{t("{certainty}, and correct", { certainty: t("Certain") })}</div><p>{t("Each answer carries a level of certainty.")}</p><div className="lab">{t("How sure are you?")}</div></div></div></div></section>
+    <ul className="band H">{[a, t("Say how sure you are."), b].map(x => <li key={x}>{x.replace(/[.।]$/, "")}</li>)}</ul>
+    <div className="land"><section className="land-m" id="signin" data-ground="cream" aria-labelledby="mode">
+      <div className="row" style={{ justifyContent: "space-between" }}><ThemeToggle /><button type="button" className="lk" onClick={() => { setMode(reg ? "login" : "register"); setErr(""); }}>{reg ? t("Sign in") : t("Create account")}</button></div>
+      <p><a className="lk" href="#ten-steps">{t("See the ten steps")}</a></p>
+      <div id="how"><h2 className="lab">{t("How we work")}</h2>
         <ol className="rules"><Rule n="1" head={t("Answer first.")}>{t("You choose an answer and say how sure you are before any explanation appears.")}</Rule>
           <Rule n="2" head={t("One reason per task.")}>{t("Every task in your plan states why it is there.")}</Rule>
           <Rule n="3" head={t("No pile of overdue work.")}>{t("You see today’s session, not a count of what you missed.")}</Rule></ol></div>
       <form className="signin" onSubmit={e => { e.preventDefault(); finish("/auth/" + mode, { email: f.email.trim(), password: f.password }); }}>
-        <h2 className="lab">{reg ? t("Create account") : t("Sign in")}</h2>
+        <h2 className="lab" id="mode">{reg ? t("Create account") : t("Sign in")}</h2>
         <label htmlFor="em" className="fd">{t("Email address")}</label>
         <input id="em" className="in" type="email" value={f.email} onChange={set("email")} placeholder={t("name@example.com")} required autoComplete="email" />
         <label htmlFor="pw" className="fd" style={{ marginTop: 6 }}>{t("Password")}{reg ? t(" (at least eight characters)") : ""}</label>
@@ -76,8 +79,12 @@ export default function Landing({ onDone }) {
         {gid && <><div className="small" style={{ margin: "8px 0" }}>{t("or")}</div><div ref={gref} style={{ minWidth: 0, width: "100%" }} /></>}
       </form>
       <p className="small" style={{ maxWidth: 520 }}>{t("FocusFlow supports your study. It does not replace your teachers or your textbooks.")}{" "}<a className="lk" href="#privacy">{t("Privacy notice (draft)")}</a></p>
-    </main>
-    <div className="scallop" aria-hidden="true" /></div>
+    </section>
+    <section className="land-q" aria-label={t("Quote of the day")}>
+      <div className="E qd">{t("Quote of the day")}</div>
+      <Quote drawing={<Sketch />} />
+    </section>
+    <div className="scallop" aria-hidden="true" /></div></main>
     <Story />
     <footer className="foot"><a className="lk" href="#signin" onClick={e => { e.preventDefault(); document.getElementById("em")?.focus(); }}>{t("Return to sign in")}</a><a className="lk" href="#privacy">{t("Privacy notice (draft)")}</a><MotionToggle /></footer></div>);
 }
