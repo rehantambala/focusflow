@@ -52,6 +52,7 @@ async function main() {
   const res = await api("/test/submit", { method: "POST", json: { attempt: "qa-paper", topics: totals(paper), answers: paper, elapsed: 120 } });
   row("submit a mock test with one topic missed", res.s === 200 && res.d?.score?.rule === "GATE", res.s === 200 ? `${target}: 0 of ${missed}; marks ${res.d.score?.net} of ${res.d.score?.maxMarks}` : `${res.s} ${res.d?.error || ""}`);
   if (res.s === 200) await planAfterTest(res, before);
+  if (res.s === 200) await notebook(paper, id);
   await feasibility();
   // Three identical submits at once: one is stored and the others are told it is being saved.
   const n = `qa-same-${Date.now()}`;
@@ -158,6 +159,17 @@ async function cookieAndRooms() {
   row("after sign-out the old cookie gets 401", out.status === 200 && old.status === 401, `sign-out ${out.status}, old cookie ${old.status}`);
   second.token = (await (await login()).json()).token;
 }
+// The wrong answers of the paper are in the mistake notebook, judged from the stored key; another account can neither see nor change them; two right answers in a row clear one.
+async function notebook(paper, id) {
+  const wrong = new Set(paper.filter(a => !a.right).map(a => `${id}:${a.i}`)), read = async (q = "", as = token) => (await api("/mistakes" + q, { as })).d, all = await read();
+  row("wrong answers are in the mistake notebook", all?.items?.length === wrong.size && all.items.every(x => wrong.has(x.questionId) && x.certainty === 3) && all.counts.open === wrong.size, `${all?.items?.length} entries for ${wrong.size} wrong answers`);
+  const one = all?.items?.[0]; if (!one) return;
+  const tried = second && await api(`/mistakes/${one.id}/attempt`, { method: "POST", json: { correct: true }, as: second.token }), seen = second && await read("", second.token);
+  row("another account cannot read or change the notebook", tried?.s === 404 && !seen.items.some(x => x.id === one.id), `status ${tried?.s}`);
+  const named = await api("/mistakes", { method: "POST", json: { questionId: one.questionId, cause: "concept", note: "A QA note." } }), right = k => api(`/mistakes/${one.id}/attempt`, { method: "POST", json: { correct: true, id: k } });
+  const a = await right("qa-1"), b = await right("qa-2"), done = await read("?status=cleared");
+  row("a cause is saved, and right twice in a row clears an entry", named.d?.mistake?.cause === "concept" && a.d?.mistake?.correctStreak === 1 && !!b.d?.mistake?.clearedAt && done.items.length === 1, `streak ${a.d?.mistake?.correctStreak}, then cleared ${!!b.d?.mistake?.clearedAt}`);
+}
 // The weak topics and the days are worked out in code; only the note comes from the model, and the plan does not depend on it.
 async function planAfterTest(res, before) {
   const weak = res.d.weakTopics || [];
@@ -190,7 +202,7 @@ finally {
   if (token) { const none = await api("/me", { method: "DELETE" }), wrong = await api("/me", { method: "DELETE", json: { password: "not-the-password" } });
     row("deleting the account without or with a wrong password is refused", none.s === 403 && wrong.s === 403, `${none.s}, ${wrong.s}`);
     const r = await api("/me", { method: "DELETE", json: { password } });
-    let left = 0; if (db && uid) for (const c of ["decks", "results", "attempts", "scores", "agentcalls"]) left += await db.collection(c).countDocuments({ user: uid });
+    let left = 0; if (db && uid) for (const c of ["decks", "results", "attempts", "scores", "agentcalls"]) left += await db.collection(c).countDocuments({ user: uid }); if (db && uid) left += await db.collection("mistakes").countDocuments({ userId: uid });
     row("delete the account through the app", r.s === 200 && r.d?.filesNotRemoved === 0 && !left, `filesNotRemoved ${r.d?.filesNotRemoved}${db ? `, ${left} records left` : ""}`); }
   console.log(rows.join("\n"));
   process.exit(rows.some(r => r.startsWith("FAIL")) ? 1 : 0);

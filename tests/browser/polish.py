@@ -38,7 +38,7 @@ new = dict(user()); new.pop("examDate")
 
 def empty(route, req):
     u = req.url.split("/api", 1)[1].split("?")[0]
-    if u in ("/decks", "/progress", "/calibration", "/mistakes"): return route.fulfill(json=[])
+    if u in ("/decks", "/progress", "/calibration", "/mistakes/topics"): return route.fulfill(json=[])
     if u == "/session": return route.fulfill(json={"recall": [], "mixed": [], "due": 0})
     return fixtures(route, req)
 

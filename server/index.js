@@ -2,7 +2,7 @@ import dotenv from "dotenv"; import { fileURLToPath } from "url"; dotenv.config(
 import express from "express"; import "express-async-errors"; import http from "http"; import cors from "cors"; import multer from "multer";
 import { Server } from "socket.io"; import mongoose from "mongoose"; import jwt from "jsonwebtoken"; import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript } from "youtube-transcript";
-import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./study/planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./study/fsrs.js"; import { PROFILES, RULES, ruleFor, ruleIdFor, scoreTest } from "./study/exams.js"; import { answersToDrop } from "./study/answers.js"; import { roomCodes } from "./core/roomcodes.js"; import { confidenceSummary, isLevel } from "./study/confidence.js";
+import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./study/planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./study/fsrs.js"; import { PROFILES, RULES, isCorrect, ruleFor, ruleIdFor, scoreTest } from "./study/exams.js"; import { answersToDrop } from "./study/answers.js"; import { CAUSES, CAUSE_OF_TAG, NOTE_MAX, afterAnswer, isDue, questionAt, questionIdOf, readNote, readQuestionId, retryAt, weekStart } from "./study/mistakes.js"; import { roomCodes } from "./core/roomcodes.js"; import { confidenceSummary, isLevel } from "./study/confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./core/security.js";
 import { MongoStore } from "./core/ratestore.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { interleaveTopics } from "./study/order.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
@@ -115,6 +115,13 @@ const AgentCall = mongoose.model("AgentCall", agentCallSchema); // hash and outp
 // A question reported as wrong or unclear. After two reports it is left out of new tests; scripts/reports.mjs lists them.
 const Report = mongoose.model("Report", new mongoose.Schema({ user: mongoose.Types.ObjectId, deck: String, qIndex: Number, question: String, reason: String, at: { type: Date, default: Date.now } }));
 const HIDE_AFTER = 2;
+// The mistake notebook: one entry for each question answered wrongly. question: its words, so that it is still found if a file is read again and its questions move.
+// certainty is the level stored with the answer (1 to 3, or 0 when it was not said). lastTry: the id of the last redo, so that a double click counts once.
+const mistakeSchema = new mongoose.Schema({ userId: { type: mongoose.Types.ObjectId, required: true }, questionId: { type: String, required: true, maxlength: 40 }, materialId: { type: String, required: true, maxlength: 40 }, topic: { type: String, maxlength: 120 }, question: { type: String, maxlength: 600 },
+  chosenAnswer: mongoose.Schema.Types.Mixed, certainty: { type: Number, enum: [0, 1, 2, 3], default: 0 }, cause: { type: String, enum: [...CAUSES, null], default: null }, note: { type: String, trim: true, maxlength: NOTE_MAX, default: "" }, retryAt: { type: Date, required: true },
+  correctStreak: { type: Number, min: 0, max: 2, default: 0 }, clearedAt: { type: Date, default: null }, wrongAt: Date, lastTry: { type: String, maxlength: 80 }, createdAt: { type: Date, default: Date.now } });
+mistakeSchema.index({ userId: 1, clearedAt: 1, retryAt: 1 }); mistakeSchema.index({ userId: 1, questionId: 1 }, { unique: true });
+const Mistake = mongoose.model("Mistake", mistakeSchema);
 // What was answered: an option for single choice, several for multiple select, a number for a numerical question; null or -1 if left.
 const cleanResponse = a => {
   if (a.type === "msq") { const chosen = [...new Set((Array.isArray(a.chosen) ? a.chosen : []).filter(x => Number.isInteger(x) && x >= 0 && x < 10))].sort(); return { type: "msq", chosen: chosen.length ? chosen : null }; }
@@ -411,9 +418,9 @@ const rebuildLimit = limiter(60 * 60e3, 30, "The plan was rebuilt many times in 
 const exportLimit = limiter(60 * 60e3, 10, "The data was downloaded many times in the last hour. Try again later.", byUser);
 app.get("/api/me/export", guard, exportLimit, async (q, r) => {
   const own = M => M.find({ user: q.uid }).select("-__v -user -fileKey -fileHash -failure.last -pausedModels").lean();
-  const [account, materials, texts, attempts, scores, results, reports] = await Promise.all([
-    User.findById(q.uid).select("-_id -hash -__v -tokenVersion -googleId").lean(), own(Deck), own(Material), own(Attempt), own(Score), own(Result), own(Report)]);
-  r.set("content-disposition", 'attachment; filename="focusflow-data.json"').json({ exportedAt: new Date().toISOString(), account, materials, extractedText: texts, attempts, scores, results, reports }); });
+  const [account, materials, texts, attempts, scores, results, reports, mistakes] = await Promise.all([
+    User.findById(q.uid).select("-_id -hash -__v -tokenVersion -googleId").lean(), own(Deck), own(Material), own(Attempt), own(Score), own(Result), own(Report), Mistake.find({ userId: q.uid }).select("-__v -userId -lastTry").lean()]);
+  r.set("content-disposition", 'attachment; filename="focusflow-data.json"').json({ exportedAt: new Date().toISOString(), account, materials, extractedText: texts, attempts, scores, results, reports, mistakes }); });
 app.delete("/api/me", guard, deleteLimit, async (q, r) => {
   const me = await User.findById(q.uid).select("hash").lean(); if (!me) return r.sendStatus(401);
   if (me.hash) { const pw = typeof q.body?.password === "string" ? q.body.password : ""; if (!pw || !(await bcrypt.compare(pw.length <= 200 ? pw : "", me.hash))) return r.status(403).json({ error: "That password is not correct.", code: "password" }); }
@@ -423,9 +430,9 @@ app.delete("/api/me", guard, deleteLimit, async (q, r) => {
   try { await removeAccountFiles(storage, q.uid, decks); }
   catch (e) { fault("account kept; stored files not removed", e); return r.status(502).json({ error: "Your stored files could not be removed, so your account has been kept. Try again in a few minutes.", code: "files", deleted: false }); }
   for (const d of decks) await forget(d._id);
-  await Promise.all([Report.deleteMany({ user: q.uid }), Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid }), Deck.deleteMany({ user: q.uid }), Result.deleteMany({ user: q.uid }), Attempt.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), Score.deleteMany({ user: q.uid })]);
+  await Promise.all([Report.deleteMany({ user: q.uid }), Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid }), Deck.deleteMany({ user: q.uid }), Result.deleteMany({ user: q.uid }), Attempt.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), Score.deleteMany({ user: q.uid }), Mistake.deleteMany({ userId: q.uid })]);
   // A job that wrote between the steps above is swept up here; after this its own check stops it. Checkpoints (collections graph_checkpoints and graph_writes) are keyed by deck id, so each deck's thread is cleared again too.
-  await User.findByIdAndDelete(q.uid); await Promise.all([Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), ...decks.map(d => forget(d._id))]);
+  await User.findByIdAndDelete(q.uid); await Promise.all([Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), Mistake.deleteMany({ userId: q.uid }), ...decks.map(d => forget(d._id))]);
   io.in(String(q.uid)).disconnectSockets(true); r.clearCookie(COOKIE, COOKIE_OPTIONS);
   r.json({ deleted: true, filesNotRemoved: 0 }); });
 
@@ -836,6 +843,7 @@ async function removeDeck(d) {
   await Promise.all([Report.deleteMany({ user, deck }), Material.deleteMany({ user, deck }), ChunkNote.deleteMany({ user, deck })]).catch(e => fault("file text not removed:", e));
   await AgentCall.updateMany({ user, deck }, { $unset: { output: 1 } }).catch(e => fault("stored result not removed:", e));
   await removeAnswers(user, deck).catch(e => fault("answers not removed:", e));
+  await Mistake.deleteMany({ userId: user, materialId: deck }).catch(e => fault("notebook entries not removed:", e));
 }
 // The answers that came from the deck go with it (answers.js), and the totals built from them are worked out again from the answers that stay.
 // apply: false only reports what would change. scripts/sweep_orphans.mjs runs this for decks deleted earlier.
@@ -937,7 +945,9 @@ app.get("/api/decks/:id/pages/:n", guard, async (q, r) => {
   if (!page) return r.status(404).json({ error: "That page is no longer held." });
   r.json({ n: page.n, unit: m.unit, text: page.text });
 });
-app.get("/api/session", guard, async (q, r) => { const now = new Date(), decks = await Deck.find({ user: q.uid, status: "ready" });
+app.get("/api/session", guard, async (q, r) => { const now = new Date();
+  if (q.query.only === "mistakes") return r.json(await redoSession(q.uid, q.query.mistake));
+  const decks = await Deck.find({ user: q.uid, status: "ready" });
   const budget = [10, 15, 25, 40].includes(+q.query.minutes) ? +q.query.minutes : 25, mode = ["recall", "mixed"].includes(q.query.mode) ? q.query.mode : "both";
   const share = mode === "both" ? [.4, .6] : mode === "recall" ? [1, 0] : [0, 1], nRecall = Math.floor(budget * share[0] / .8), nMixed = Math.floor(budget * share[1] / 2);
   const only = q.query.only === "returning"; // the evening before the exam: only the answers the learner was sure about and got wrong
@@ -955,7 +965,7 @@ const claim = (route, uid, attempt) => { if (!attempt) return () => {}; const k 
 async function storeAttempt(uid, attempt, topics, answers, extra) { // "stored", or "duplicate" if this attempt is already there
   if (attempt && await Result.exists({ user: uid, attempt })) return "duplicate";
   try { await Result.insertMany(cleanTopics(topics).map(t => ({ ...t, user: uid, attempt }))); } catch (e) { if (attempt && dup(e)) return "duplicate"; throw e; }
-  await saveAnswers(uid, attempt, answers, extra); return "stored"; }
+  await saveAnswers(uid, attempt, answers, extra); await noteWrong(uid, answers).catch(e => fault("notebook not updated:", e)); return "stored"; }
 const BUSY_ATTEMPT = { error: "That submission is already being saved." }, SUBMITTED = { error: "That paper has already been submitted.", submitted: true };
 const seconds = v => (Number.isFinite(v) && v >= 0 && v <= 86400 ? Math.floor(v) : undefined); // time spent on a paper, at most a day
 app.post("/api/results", guard, async (q, r) => { const attempt = str(q.body.attempt, 60), release = claim("results", q.uid, attempt);
@@ -994,8 +1004,66 @@ app.post("/api/report", guard, reportLimit, async (q, r) => {
     if (hidden) await Deck.updateOne({ _id: deck, user: q.uid }, { $set: { [`mcqs.${i}.hidden`]: true } });
     r.json({ reported: true, hidden });
   } finally { release(); } });
+// ---- The mistake notebook. Whether an answer was wrong is decided here, from the stored answer and the key in the learner's own material, never from what the browser says.
+const keyed = m => ({ type: m.type || "mcq", answer: m.answer }), wrongOn = (m, chosen) => !isCorrect(keyed(m).type, m.answer, chosen);
+const left = chosen => chosen == null || chosen === -1 || (Array.isArray(chosen) && !chosen.length); // a question left blank is not a mistake
+// Adds an entry, or starts an old one again. A cause or note the learner gave stays unless a new one comes with the answer.
+async function keepWrong(me, { deck, i, m, chosen, certainty, wrongAt, cause, note }) {
+  const entry = { userId: me._id, questionId: questionIdOf(deck, i) }, given = { ...(cause && { cause }), ...(note !== undefined && { note }) };
+  const set = { materialId: deck, topic: plain(m.topic, 120), question: String(m.q ?? "").slice(0, 600), chosenAnswer: chosen, certainty, wrongAt, correctStreak: 0, clearedAt: null, retryAt: retryAt(0, Date.now(), me), ...given };
+  const write = () => Mistake.findOneAndUpdate(entry, { $set: set, $setOnInsert: { createdAt: new Date() } }, { upsert: true, returnDocument: "after", runValidators: true }).lean();
+  try { return await write(); } catch (e) { if (dup(e)) return write(); throw e; } // two requests made the same entry at once: the second updates it
+}
+async function noteWrong(uid, answers) { // every wrong answer of a stored session or test
+  const list = cleanAnswers(answers).filter(a => a.kind === "mixed" && oid(a.deck) && a.qIndex >= 0 && !left(a.chosen)); if (!list.length) return;
+  const [me, decks] = await Promise.all([User.findById(uid).select("timezone rolloverHour stopHour").lean(), Deck.find({ user: uid, _id: mongoose.trusted({ $in: [...new Set(list.map(a => a.deck))] }) }).select("mcqs").lean()]); if (!me) return;
+  const by = new Map(decks.map(d => [String(d._id), d.mcqs || []])), now = new Date();
+  for (const a of list) { const m = by.get(a.deck)?.[a.qIndex]; if (m && wrongOn(m, a.chosen)) await keepWrong({ ...me, _id: uid }, { deck: a.deck, i: a.qIndex, m, chosen: a.chosen, certainty: a.certainty, wrongAt: now, cause: CAUSE_OF_TAG[a.errorType] }); }
+}
+// The learner's entries with the question each is about. One whose question is gone is left out.
+async function notebookOf(uid) {
+  const [me, rows, decks] = await Promise.all([User.findById(uid).select("timezone rolloverHour stopHour").lean(), Mistake.find({ userId: uid }).sort({ clearedAt: 1, retryAt: 1 }).lean(), Deck.find({ user: uid }).select("mcqs").lean()]);
+  const by = new Map(decks.map(d => [String(d._id), d.mcqs || []])), now = Date.now();
+  const entries = rows.flatMap(e => { const list = by.get(e.materialId), i = questionAt(list, Number(e.questionId.split(":")[1]), e.question); return i === null ? [] : [{ e, m: list[i], i, due: isDue(e, now, me) }]; });
+  return { me, entries };
+}
+const shownMistake = (e, due) => ({ id: String(e._id), questionId: e.questionId, topic: e.topic, question: e.question, chosenAnswer: e.chosenAnswer, certainty: e.certainty, cause: e.cause || null, note: e.note || "", retryAt: e.retryAt, correctStreak: e.correctStreak, clearedAt: e.clearedAt || null, createdAt: e.createdAt, due: !!due });
+// Questions from the notebook for the session player: one entry, or every open one, the soonest first.
+async function redoSession(uid, id) {
+  const { entries } = await notebookOf(uid), open = entries.filter(x => !x.e.clearedAt), chosen = id === undefined ? open : open.filter(x => String(x.e._id) === id);
+  const mixed = chosen.map(({ e, m, i }) => { const { seenAt: _seen, ...rest } = m; return { deck: e.materialId, i, ...rest, mistake: String(e._id) }; });
+  return { recall: [], mixed, dueCount: 0, returning: 0, minutes: Math.max(1, mixed.length * 2) };
+}
+const NOT_WRONG = { error: "There is no wrong answer to that question on record." }, BAD_MISTAKE = { error: "That notebook entry could not be read." };
+app.post("/api/mistakes", guard, async (q, r) => { const id = readQuestionId(q.body.questionId), { cause } = q.body, note = readNote(q.body.note);
+  if (!id || (cause !== undefined && !CAUSES.includes(cause))) return r.status(400).json(BAD_MISTAKE);
+  if (note === null) return r.status(400).json({ error: "A note can have up to 200 characters." });
+  const m = (await Deck.findOne({ _id: id.deck, user: q.uid }).select("mcqs").lean())?.mcqs?.[id.i]; if (!m) return r.sendStatus(404);
+  const [me, old, last] = await Promise.all([User.findById(q.uid).select("timezone rolloverHour stopHour").lean(), Mistake.findOne({ userId: q.uid, questionId: questionIdOf(id.deck, id.i) }).lean(),
+    Attempt.findOne({ user: q.uid, deck: id.deck, qIndex: id.i, kind: "mixed" }).sort({ at: -1 }).lean()]);
+  const given = { ...(cause && { cause }), ...(note !== undefined && { note }) }, newer = last && !left(last.chosen) && wrongOn(m, last.chosen) && (!old || +last.at > +(old.wrongAt || 0));
+  if (!old && !newer) return r.status(409).json(NOT_WRONG);
+  // Naming the cause of an answer already in the notebook changes only the cause and the note.
+  const e = newer ? await keepWrong({ ...me, _id: q.uid }, { deck: id.deck, i: id.i, m, chosen: last.chosen, certainty: last.certainty, wrongAt: last.at, ...given })
+    : Object.keys(given).length ? await Mistake.findOneAndUpdate({ _id: old._id, userId: q.uid }, { $set: given }, { returnDocument: "after", runValidators: true }).lean() : old;
+  if (!e) return r.sendStatus(404); r.json({ mistake: shownMistake(e, isDue(e, Date.now(), me)) }); });
+app.get("/api/mistakes", guard, async (q, r) => { const { cause, status } = q.query;
+  if ((cause !== undefined && !CAUSES.includes(cause)) || (status !== undefined && !["open", "cleared"].includes(status))) return r.status(400).json(BAD_MISTAKE);
+  const { me, entries } = await notebookOf(q.uid), week = weekStart(Date.now(), me), n = f => entries.filter(f).length;
+  // The counts are of the whole notebook, whatever the filter.
+  const counts = { total: entries.length, open: n(x => !x.e.clearedAt), due: n(x => x.due), clearedThisWeek: n(x => x.e.clearedAt && x.e.clearedAt >= week), byCause: Object.fromEntries(CAUSES.map(c => [c, n(x => x.e.cause === c)])) };
+  r.json({ counts, items: entries.filter(({ e }) => (!cause || e.cause === cause) && (!status || !!e.clearedAt === (status === "cleared"))).map(({ e, m, due }) => ({ ...shownMistake(e, due), type: m.type || "mcq", options: m.options, answer: m.answer })) }); });
+app.post("/api/mistakes/:id/attempt", guard, async (q, r) => { const { correct } = q.body, tryId = str(q.body.id, 80);
+  if (!oid(q.params.id)) return r.sendStatus(404); if (typeof correct !== "boolean") return r.status(400).json(BAD_MISTAKE);
+  const release = claim("mistake", q.uid, q.params.id); if (!release) return r.status(409).json({ error: "That answer is already being saved." });
+  try {
+    const [me, e] = await Promise.all([User.findById(q.uid).select("timezone rolloverHour stopHour").lean(), Mistake.findOne({ _id: q.params.id, userId: q.uid }).lean()]); if (!e) return r.sendStatus(404);
+    if ((tryId && e.lastTry === tryId) || (correct && e.clearedAt)) return r.json({ mistake: shownMistake(e, isDue(e, Date.now(), me)), repeat: true });
+    const next = await Mistake.findOneAndUpdate({ _id: e._id, userId: q.uid }, { $set: { ...afterAnswer(e, correct, Date.now(), me), ...(!correct && { wrongAt: new Date() }), ...(tryId && { lastTry: tryId }) } }, { returnDocument: "after", runValidators: true }).lean();
+    if (!next) return r.sendStatus(404); r.json({ mistake: shownMistake(next, isDue(next, Date.now(), me)) });
+  } finally { release(); } });
 // The Analyst's count of the learner's own tags, topic by topic.
-app.get("/api/mistakes", guard, async (q, r) => { const me = await User.findById(q.uid), found = await analysisFor(me, syllabusOf(me));
+app.get("/api/mistakes/topics", guard, async (q, r) => { const me = await User.findById(q.uid), found = await analysisFor(me, syllabusOf(me));
   r.json(found.topics.filter(t => Object.keys(t.mistakes).length).map(t => ({ topic: found.units.find(u => u.id === t.id)?.title || t.id, mistakes: t.mistakes }))); });
 app.get("/api/calibration", guard, async (q, r) => r.json((await readAnswers(q.uid)).by));
 app.get("/api/plan", guard, async (q, r) => { const me = await User.findById(q.uid); await currentPlan(me); r.json(me.plan || null); });
@@ -1161,7 +1229,7 @@ async function housekeeping() {
   } catch (e) { fault("Upload clean-up skipped:", e, "warn"); }
 }
 
-export { app, server, io, known, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, AgentCall, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeAnswers, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
+export { app, server, io, known, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, Mistake, AgentCall, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeAnswers, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
 if (!TEST) {
   if (prod) { const bad = productionProblems(process.env); if (bad.length) { console.error("Production start-up refused:\n - " + bad.join("\n - ")); process.exit(1); } }
   server.listen(PORT, () => console.log("API on " + PORT));

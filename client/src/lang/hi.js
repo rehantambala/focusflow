@@ -702,7 +702,7 @@ export default {
 "Your answers stay on this device until you submit the paper or discard it.": "प्रश्नपत्र जमा करने या छोड़ने तक आपके उत्तर इसी उपकरण पर रहते हैं।",
 "Your choices": "आपके विकल्प",
 "Your data": "आपका डेटा",
-"Your email address, your name if you give one, a one-way hash of your password, your exam and language settings, the material you add (files or text, and the text read from them), cards, questions, answers, scores, plans, reflections and reports of questions.": "आपका ईमेल पता, नाम (यदि आप दें), आपके पासवर्ड का एकतरफ़ा हैश, आपकी परीक्षा और भाषा की सेटिंग, आपकी जोड़ी हुई सामग्री (फ़ाइलें या पाठ, और उनसे पढ़ा गया पाठ), कार्ड, प्रश्न, उत्तर, अंक, योजनाएँ, विचार और प्रश्नों की सूचनाएँ।",
+"Your email address, your name if you give one, a one-way hash of your password, your exam and language settings, the material you add (files or text, and the text read from them), cards, questions, answers, scores, plans, your mistake notebook and the notes in it, reflections and reports of questions.": "आपका ईमेल पता, नाम (यदि आप दें), आपके पासवर्ड का एकतरफ़ा हैश, आपकी परीक्षा और भाषा की सेटिंग, आपकी जोड़ी हुई सामग्री (फ़ाइलें या पाठ, और उनसे पढ़ा गया पाठ), कार्ड, प्रश्न, उत्तर, अंक, योजनाएँ, आपकी ग़लतियों की नोटबुक और उसकी टिप्पणियाँ, विचार और प्रश्नों की सूचनाएँ।",
 "Your exam": "आपकी परीक्षा",
 "Your exam · FocusFlow": "आपकी परीक्षा · FocusFlow",
 "Your files": "आपकी फ़ाइलें",
@@ -918,4 +918,8 @@ export default {
 "{n} days to exam": "परीक्षा में {n} दिन",
 "{n} day": "{n} दिन",
 "{n} days": "{n} दिन",
+"There is no wrong answer to that question on record.": "उस प्रश्न का कोई ग़लत उत्तर दर्ज नहीं है।",
+"That notebook entry could not be read.": "वह नोटबुक प्रविष्टि पढ़ी नहीं जा सकी।",
+"A note can have up to 200 characters.": "टिप्पणी में अधिकतम 200 अक्षर हो सकते हैं।",
+"That answer is already being saved.": "वह उत्तर पहले से सहेजा जा रहा है।",
 };

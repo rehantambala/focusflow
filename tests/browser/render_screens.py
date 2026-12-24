@@ -81,7 +81,7 @@ def fixtures(route, req):
     if u == "/progress/exam": return j(EXAM_SUMMARY[os.getenv("EXAM", "GATE")])
     if u == "/calibration": return j(CAL)
     if u == "/confidence": return j({"days": 7, "stated": 12, "answers": 14, "certainMisses": 1, "sureMisses": 2})
-    if u == "/mistakes": return j([{"topic": "Operating System", "mistakes": {"misread": 2, "slip": 1}}])
+    if u == "/mistakes/topics": return j([{"topic": "Operating System", "mistakes": {"misread": 2, "slip": 1}}])
     if u in ("/results", "/review", "/reflections"): return j({"ok": True})
     if u == "/me": return j({"user": user(), "token": "t"})
     if u == "/auth/login" or u == "/auth/register": return j({"token": "t", "user": {"name": "Rehan", "email": "student@example.com", "language": "English"}})

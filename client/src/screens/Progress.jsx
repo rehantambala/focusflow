@@ -78,7 +78,7 @@ export function View({ data: [rows, cal, conf, analysis, mistakes, summary], ret
 }
 
 function Progress() {
-  const s = useAsync(() => Promise.all([api("/progress"), api("/calibration"), api("/confidence"), api("/analysis"), api("/mistakes").catch(() => []), api("/progress/exam").catch(e => ({ failed: e.message }))]), []);
+  const s = useAsync(() => Promise.all([api("/progress"), api("/calibration"), api("/confidence"), api("/analysis"), api("/mistakes/topics").catch(() => []), api("/progress/exam").catch(e => ({ failed: e.message }))]), []);
   const kept = useRef(null), data = s.data || (s.error ? null : kept.current); useEffect(() => { if (s.data) kept.current = s.data; }, [s.data]);
   useGround(GROUND[data?.[5].exam?.key || session.user()?.scoring?.id]);
   if (s.error) return <Failed title={t("Progress")} s={s} />;

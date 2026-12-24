@@ -702,7 +702,7 @@ export default {
 "Your answers stay on this device until you submit the paper or discard it.": "Your answers stay on this device until you submit the paper or discard it.",
 "Your choices": "Your choices",
 "Your data": "Your data",
-"Your email address, your name if you give one, a one-way hash of your password, your exam and language settings, the material you add (files or text, and the text read from them), cards, questions, answers, scores, plans, reflections and reports of questions.": "Your email address, your name if you give one, a one-way hash of your password, your exam and language settings, the material you add (files or text, and the text read from them), cards, questions, answers, scores, plans, reflections and reports of questions.",
+"Your email address, your name if you give one, a one-way hash of your password, your exam and language settings, the material you add (files or text, and the text read from them), cards, questions, answers, scores, plans, your mistake notebook and the notes in it, reflections and reports of questions.": "Your email address, your name if you give one, a one-way hash of your password, your exam and language settings, the material you add (files or text, and the text read from them), cards, questions, answers, scores, plans, your mistake notebook and the notes in it, reflections and reports of questions.",
 "Your exam": "Your exam",
 "Your exam · FocusFlow": "Your exam · FocusFlow",
 "Your files": "Your files",
@@ -918,4 +918,8 @@ export default {
 "{n} days to exam": "{n} days to exam",
 "{n} day": "{n} day",
 "{n} days": "{n} days",
+"There is no wrong answer to that question on record.": "There is no wrong answer to that question on record.",
+"That notebook entry could not be read.": "That notebook entry could not be read.",
+"A note can have up to 200 characters.": "A note can have up to 200 characters.",
+"That answer is already being saved.": "That answer is already being saved.",
 };

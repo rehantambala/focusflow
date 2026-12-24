@@ -702,7 +702,7 @@ export default {
 "Your answers stay on this device until you submit the paper or discard it.": "పేపర్‌ను సమర్పించే వరకు లేదా వదిలేసే వరకు మీ సమాధానాలు ఈ పరికరంలోనే ఉంటాయి.",
 "Your choices": "మీ ఎంపికలు",
 "Your data": "మీ డేటా",
-"Your email address, your name if you give one, a one-way hash of your password, your exam and language settings, the material you add (files or text, and the text read from them), cards, questions, answers, scores, plans, reflections and reports of questions.": "మీ ఈమెయిల్ చిరునామా, మీరు ఇస్తే మీ పేరు, మీ పాస్‌వర్డ్ యొక్క ఏకదిశ హ్యాష్, మీ పరీక్ష, భాష సెట్టింగ్‌లు, మీరు జోడించే సామగ్రి (ఫైళ్లు లేదా పాఠ్యం, వాటి నుండి చదివిన పాఠ్యం), కార్డులు, ప్రశ్నలు, సమాధానాలు, మార్కులు, ప్రణాళికలు, ఆలోచనలు, ప్రశ్నలపై నివేదికలు.",
+"Your email address, your name if you give one, a one-way hash of your password, your exam and language settings, the material you add (files or text, and the text read from them), cards, questions, answers, scores, plans, your mistake notebook and the notes in it, reflections and reports of questions.": "మీ ఈమెయిల్ చిరునామా, మీరు ఇస్తే మీ పేరు, మీ పాస్‌వర్డ్ యొక్క ఏకదిశ హ్యాష్, మీ పరీక్ష, భాష సెట్టింగ్‌లు, మీరు జోడించే సామగ్రి (ఫైళ్లు లేదా పాఠ్యం, వాటి నుండి చదివిన పాఠ్యం), కార్డులు, ప్రశ్నలు, సమాధానాలు, మార్కులు, ప్రణాళికలు, మీ పొరపాట్ల నోట్‌బుక్, అందులోని గమనికలు, ఆలోచనలు, ప్రశ్నలపై నివేదికలు.",
 "Your exam": "మీ పరీక్ష",
 "Your exam · FocusFlow": "మీ పరీక్ష · FocusFlow",
 "Your files": "మీ ఫైళ్లు",
@@ -918,4 +918,8 @@ export default {
 "{n} days to exam": "పరీక్షకు {n} రోజులు",
 "{n} day": "{n} రోజు",
 "{n} days": "{n} రోజులు",
+"There is no wrong answer to that question on record.": "ఆ ప్రశ్నకు తప్పు సమాధానం ఏదీ నమోదు కాలేదు.",
+"That notebook entry could not be read.": "ఆ నోట్‌బుక్ నమోదును చదవలేకపోయాం.",
+"A note can have up to 200 characters.": "గమనికలో గరిష్ఠంగా 200 అక్షరాలు ఉండవచ్చు.",
+"That answer is already being saved.": "ఆ సమాధానం ఇప్పటికే సేవ్ అవుతోంది.",
 };
