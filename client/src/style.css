@@ -662,7 +662,7 @@ main h2+p{margin-top:6px}
 .cap .lab{font-size:1.125rem}.cap h2{margin:6px 0 8px;font-size:1.625rem;line-height:1.1}.cap h2+p{font-size:1.1875rem;line-height:1.4}
 .end{order:5;position:relative;display:flex;width:min(480px,100% - 40px);margin:0 auto 64px;background:var(--cream);border:2px solid var(--oxblood);box-shadow:10px 10px 0 var(--oxblood)}
 .end::before,.end::after{content:"";position:absolute;right:56px;width:24px;height:24px;border-radius:50%;background:var(--cream);border:2px solid var(--oxblood)}.end::before{top:-14px}.end::after{bottom:-14px}
-.end-m{flex:1;min-width:0;padding:22px}.end h2{font-size:1.5rem;line-height:1.1}.end h2+p{margin:8px 0 14px;font-size:1.0625rem;line-height:1.4}.end .pw{grid-template-columns:minmax(0,1fr);gap:0}.end .pw .lk{justify-self:start}.end .signin{gap:6px}.end .row{gap:0 24px}
+.end-m{flex:1;min-width:0;padding:22px}.end h2{margin:-22px -22px 14px;padding:16px 22px 14px;background:var(--crimson);color:var(--cream);font-size:2.75rem;font-stretch:62%;line-height:.95}.end .in{padding:0 12px;border:2px solid var(--oxblood)}.end h2+p{margin:0 0 14px;font-size:1.0625rem;line-height:1.4}.end .pw{grid-template-columns:minmax(0,1fr);gap:0}.end .pw .lk{justify-self:start}.end .signin{gap:6px}.end .row{gap:0 24px}
 .end-s{flex:none;width:68px;border-left:3px dotted;display:flex;align-items:center;justify-content:center;font-size:1.0625rem}.end-s span{white-space:nowrap;transform:rotate(-90deg)}
 /* Moving. Only transform and opacity change; the repeating patterns are layers that are moved, never redrawn. */
 .lp[data-live]{height:760vh}
