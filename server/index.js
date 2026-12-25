@@ -87,12 +87,17 @@ const userSchema = new mongoose.Schema({ email: { type: String, unique: true, re
 const firstDay = me => me?.planStart || me?.plan?.days?.[0]?.date || undefined;
 userSchema.pre("validate", function () { if (!this.planStart) this.planStart = firstDay(this); });
 const User = mongoose.model("User", userSchema);
-const Deck = mongoose.model("Deck", new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
+// Every collection of a person's rows has an index that starts with the person, and one for each query that filters or sorts further (tests/indexes.test.mjs).
+const deckSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
   outline: Array, mcqs: Array, status: String, refile: Boolean, /* cards are still to be filed under the syllabus */ pausedUntil: Date, pausedBy: String, pausedModels: [String], fileKey: String, coverage: Object, progress: Object, failure: Object, ext: String, usage: Object, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, everyPage: Boolean, agreed: Boolean, ask: Object, solver: Object, tree: Array, prequestions: Array,
   cards: [{ topic: String, q: String, a: String, topicId: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
-    due: { type: Date, default: Date.now }, recheck: Date, memory: Object, src: Object, lastReview: String }] }));
+    due: { type: Date, default: Date.now }, recheck: Date, memory: Object, src: Object, lastReview: String }] });
+deckSchema.index({ user: 1, status: 1 });
+const Deck = mongoose.model("Deck", deckSchema);
 // The text of one uploaded file, page by page, with the route each page took: "local" (read from the file), "model" or "failed".
-const Material = mongoose.model("Material", new mongoose.Schema({ user: mongoose.Types.ObjectId, deck: { type: String, index: true }, unit: String, pages: Array, total: Number })); // total: the file's own number of pages, when only some chapters were chosen
+const materialSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, deck: { type: String, index: true }, unit: String, pages: Array, total: Number }); // total: the file's own number of pages, when only some chapters were chosen
+materialSchema.index({ user: 1, deck: 1 });
+const Material = mongoose.model("Material", materialSchema);
 // What the model has already read or noted for this person, by the hash of what was sent, so that it is never paid for twice.
 const noteSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, deck: String, hash: String, notes: String });
 noteSchema.index({ user: 1, hash: 1 });
@@ -102,20 +107,26 @@ const resultSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, topic:
 // One row per topic of one attempt. This is what stops two requests in two processes from both storing the same submission. It is built in housekeeping()
 // (not automatically) so that rows duplicated before this index existed produce a clear warning instead of a silent failure.
 resultSchema.index({ user: 1, attempt: 1, topic: 1 }, { unique: true, partialFilterExpression: { attempt: { $gt: "" } } });
+resultSchema.index({ user: 1, at: 1 }); // the one above leaves out rows without an attempt
 const Result = mongoose.model("Result", resultSchema);
 
 // One row per answered question: what was chosen, how sure the student was, and the error type the student confirmed.
 // The learner's own tag on a wrong answer. The last two are older tags still held in stored answers.
 const ERROR_TYPES = ["did-not-know", "misread", "slip", "guess", "formula", "misconception", "missing-knowledge"];
-const Attempt = mongoose.model("Attempt", new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, topic: String, deck: String, qIndex: Number,
-  chosen: mongoose.Schema.Types.Mixed, right: Boolean, certainty: Number, errorType: String, kind: String, outcome: String, marks: Number, penalty: Number, at: { type: Date, default: Date.now } }));
+const attemptSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, topic: String, deck: String, qIndex: Number,
+  chosen: mongoose.Schema.Types.Mixed, right: Boolean, certainty: Number, errorType: String, kind: String, outcome: String, marks: Number, penalty: Number, at: { type: Date, default: Date.now } });
+attemptSchema.index({ user: 1, at: 1 }); attemptSchema.index({ user: 1, attempt: 1 }); attemptSchema.index({ user: 1, deck: 1, qIndex: 1 });
+const Attempt = mongoose.model("Attempt", attemptSchema);
 // The marks of one paper under the learner's exam rule. One document per attempt; written with an upsert, so a repeat changes nothing.
-const Score = mongoose.model("Score", new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, rule: String, exam: String, marks: Number, penalty: Number, net: Number, maxMarks: Number,
-  correct: Number, wrong: Number, unattempted: Number, seconds: Number, planned: { type: Boolean, default: false }, at: { type: Date, default: Date.now } }));
+const scoreSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, rule: String, exam: String, marks: Number, penalty: Number, net: Number, maxMarks: Number,
+  correct: Number, wrong: Number, unattempted: Number, seconds: Number, planned: { type: Boolean, default: false }, at: { type: Date, default: Date.now } });
+scoreSchema.index({ user: 1, at: 1 }); scoreSchema.index({ user: 1, attempt: 1 });
+const Score = mongoose.model("Score", scoreSchema);
 // What each job sent to the agents cost: model calls, retries, and whether the fallback model was used.
 const agentCallSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, job: String, route: String, ok: Boolean, chars: Number, calls: Number, retries: Number, fallback: Boolean, model: String, ms: Number, status: Number, limit: String, cut: Number, // cut: answers that stopped at the output limit
   attempts: { type: [{ _id: false, seconds: Number, outcome: String, model: String }], default: undefined }, // one for each attempt: how long it waited, its HTTP status, "timeout" or "empty", and the model asked
   hash: String, deck: String, cached: Boolean, output: Object, at: { type: Date, default: Date.now } });
+agentCallSchema.index({ user: 1, at: 1 }); agentCallSchema.index({ user: 1, hash: 1 }); agentCallSchema.index({ user: 1, deck: 1 });
 agentCallSchema.index({ at: 1 }, { expireAfterSeconds: 90 * 86400 }); // kept for 90 days
 const AgentCall = mongoose.model("AgentCall", agentCallSchema); // hash and output: the same material is not sent to the model twice; deck: what each upload cost
 // The day's count of model calls (core/allowance.js). It holds no address and no account id, and it is neither deleted with an account nor part of the export: it lapses after 48 hours.
@@ -123,7 +134,9 @@ const allowanceSchema = new mongoose.Schema({ _id: String, used: Number, tried: 
 allowanceSchema.index({ startedAt: 1 }, { expireAfterSeconds: 48 * 3600 });
 const Allowance = mongoose.model("Allowance", allowanceSchema);
 // A question reported as wrong or unclear. After two reports it is left out of new tests; scripts/reports.mjs lists them.
-const Report = mongoose.model("Report", new mongoose.Schema({ user: mongoose.Types.ObjectId, deck: String, qIndex: Number, question: String, reason: String, at: { type: Date, default: Date.now } }));
+const reportSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, deck: String, qIndex: Number, question: String, reason: String, at: { type: Date, default: Date.now } });
+reportSchema.index({ user: 1, deck: 1 });
+const Report = mongoose.model("Report", reportSchema);
 const HIDE_AFTER = 2;
 // The mistake notebook: one entry for each question answered wrongly. question: its words, so that it is still found if a file is read again and its questions move.
 // certainty is the level stored with the answer (1 to 3, or 0 when it was not said). lastTry: the id of the last redo, so that a double click counts once.
