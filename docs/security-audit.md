@@ -246,6 +246,8 @@ Confirm on localhost: `lsof -nP -iTCP:4000 -sTCP:LISTEN`.
 
 Fix: read a `HOST` setting and default to `127.0.0.1`. State in `docs/DEPLOY.md` that only the proxy may reach the port.
 
+Status: fixed in 7ae866d
+
 ### S-12 Medium: CrewAI telemetry is on
 
 `agents/service.py:7`, `:8`
@@ -262,6 +264,8 @@ Confirmed for the default: with no variable set, the library's own check returne
 Confirm on localhost: `grep -rn 'TELEMETRY\|OTEL_SDK' agents --include='*.py' --exclude-dir=.venv` finds nothing.
 
 Fix: set both variables to `true` with `os.environ` at the top of `service.py`, before CrewAI is imported. Do the same where the tests start, and add a test that the check returns disabled.
+
+Status: fixed in 9ed4fde
 
 ### S-13 Low: registration reveals that an address is in use
 
@@ -341,6 +345,8 @@ A new install can bring untested versions, and packages that these depend on are
 Confirm on localhost: `grep -c '>=' agents/requirements.txt`.
 
 Fix: commit a lock file with hashes and install from it. Pin the actions by commit.
+
+Status: fixed in cc96aa8
 
 ### S-18 Low: one account can hold both reading slots (Unconfirmed)
 

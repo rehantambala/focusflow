@@ -9,6 +9,7 @@ import { MongoStore } from "./core/ratestore.js"; import { places, rate } from "
 const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem } from "./intake/ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { answerTotals, certaintyTotals, topicTotals } from "./study/tallies.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
+const HOST = process.env.HOST || "127.0.0.1"; // the address to listen on: this machine only, unless the host sends its traffic to another one (docs/DEPLOY.md)
 const prod = process.env.NODE_ENV === "production", TEST = process.env.FOCUSFLOW_TEST === "1"; // TEST: tests import the app without a port or a database
 // Every filter value is treated as data: a body such as {"email": {"$ne": null}} cannot become a query operator. Unknown filter fields are dropped. An operator the server writes itself must be wrapped in mongoose.trusted().
 mongoose.set("sanitizeFilter", true); mongoose.set("strictQuery", true);
@@ -1440,7 +1441,7 @@ async function housekeeping() {
 export { SESSION_MAX, app, server, io, known, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, Mistake, Study, AgentCall, Allowance, keyOfPerson, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeAnswers, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
 if (!TEST) {
   if (prod) { const bad = productionProblems(process.env); if (bad.length) { console.error("Production start-up refused:\n - " + bad.join("\n - ")); process.exit(1); } }
-  server.listen(PORT, () => console.log("API on " + PORT));
+  server.listen(PORT, HOST, () => console.log(`API on ${HOST}:${PORT}`));
   for (;;) {
     try { await mongoose.connect(MONGO_URL, { serverSelectionTimeoutMS: 5000 }); console.log("MongoDB connected"); break; }
     catch (e) { console.error(`MongoDB connection failed: ${e.name} ${e.code ?? ""}\nCheck MONGO_URL (for Atlas, also the network access list and the password encoding). Retrying in 5 seconds.`);

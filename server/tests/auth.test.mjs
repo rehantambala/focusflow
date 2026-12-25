@@ -1,6 +1,6 @@
 // Sessions, the password and Google accounts, against the real routes and a temporary MongoDB. Google's check of its own token is a stand-in; google.test.mjs tests that check itself.
 import test, { before, after } from "node:test"; import assert from "node:assert/strict"; import jwt from "jsonwebtoken"; import { io as connect } from "socket.io-client";
-import { spawn, spawnSync } from "node:child_process"; import { mkdtemp, rm } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path";
+import { execFile, spawn, spawnSync } from "node:child_process"; import { promisify } from "node:util"; import { mkdtemp, rm } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path";
 
 const skip = spawnSync("mongod", ["--version"]).status === 0 ? false : "mongod is not installed", PORT = 26800 + (process.pid % 90), SECRET = "test-secret-".repeat(4);
 let app, mongoose, mongod, dir, base, google = null, n = 0;
@@ -58,9 +58,10 @@ test("a socket is closed when its session reaches the limit, before its token ex
   const closed = new Promise(r => s.on("disconnect", r)); await new Promise((res, rej) => { s.on("connect", res); s.on("connect_error", rej); });
   assert.equal(await Promise.race([closed, new Promise(r => setTimeout(() => r("still open"), 6000))]), "io server disconnect"); s.close();
 });
-test("SESSION_MAX_DAYS sets the limit, and an empty or unreadable value means 30", () => {
-  const run = v => spawnSync(process.execPath, ["--input-type=module", "-e", 'const { SESSION_MAX } = await import("./index.js"); console.log("max=" + SESSION_MAX); process.exit(0)'], { cwd: new URL("..", import.meta.url), env: { PATH: process.env.PATH, FOCUSFLOW_TEST: "1", JWT_SECRET: SECRET, SESSION_MAX_DAYS: v }, encoding: "utf8", timeout: 20000 }).stdout.match(/max=(.*)/)?.[1];
-  assert.deepEqual(["7", "", "soon"].map(run), [7, 30, 30].map(d => String(d * DAY)));
+test("SESSION_MAX_DAYS sets the limit, and an empty or unreadable value means 30", async () => {
+  // Not spawnSync: while that blocks this process for some seconds, the server's idle connections pass their time limit and the next request is reset.
+  const run = async v => (await promisify(execFile)(process.execPath, ["--input-type=module", "-e", 'const { SESSION_MAX } = await import("./index.js"); console.log("max=" + SESSION_MAX); process.exit(0)'], { cwd: new URL("..", import.meta.url), env: { PATH: process.env.PATH, FOCUSFLOW_TEST: "1", JWT_SECRET: SECRET, SESSION_MAX_DAYS: v }, encoding: "utf8", timeout: 60000 })).stdout.match(/max=(.*)/)?.[1];
+  assert.deepEqual(await Promise.all(["7", "", "soon"].map(run)), [7, 30, 30].map(d => String(d * DAY)));
 });
 
 // ---- S-06: changing the password

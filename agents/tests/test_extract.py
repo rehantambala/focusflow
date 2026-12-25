@@ -111,7 +111,7 @@ async def main():
         doors["a2"].set(); doors["b1"].set(); codes = [(await t).status_code for t in (one, two, other)]
         gone = send("c1", "c" * 32); await asyncio.sleep(.1); waiting = send("c2", "c" * 32); await asyncio.sleep(.1)
         waiting.cancel(); await asyncio.sleep(.1); doors["c1"].set(); await gone
-        plain = [send("d1", None), send("d2", None)]; await asyncio.sleep(.1); unnamed = began[-2:]
+        plain = [send("d1", None), send("d2", None)]; await asyncio.sleep(.1); unnamed = sorted(began[-2:])
         doors["d1"].set(); doors["d2"].set(); await asyncio.gather(*plain)
         print(json.dumps([together, served, after, codes, unnamed, len(getattr(service, "READERS", {}))]))
 asyncio.run(main())

@@ -8,6 +8,7 @@ import asyncio, json, os, subprocess, sys, tempfile, unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+import no_telemetry  # before anything that loads CrewAI
 import cascade, retry, service
 
 HERE = os.path.join(os.path.dirname(__file__), "fixtures")

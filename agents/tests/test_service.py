@@ -4,6 +4,7 @@ Run from the agents folder:  python -m unittest discover -s tests -v"""
 import asyncio, time, json, os, shutil, subprocess, sys, tempfile, textwrap, unittest
 from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import no_telemetry  # before anything that loads CrewAI
 import retry
 HERE = os.path.join(os.path.dirname(__file__), "..")
 
