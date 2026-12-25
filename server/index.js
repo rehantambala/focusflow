@@ -5,7 +5,7 @@ import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript }
 import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./study/planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./study/fsrs.js"; import { PROFILES, RULES, isCorrect, ruleFor, ruleIdFor, scoreTest } from "./study/exams.js"; import { answersToDrop } from "./study/answers.js"; import { CAUSES, CAUSE_OF_TAG, NOTE_MAX, afterAnswer, isDue, questionAt, questionIdOf, readNote, readQuestionId, retryAt, weekStart } from "./study/mistakes.js"; import { roomCodes } from "./core/roomcodes.js"; import { confidenceSummary, isLevel } from "./study/confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, reserved, sameSecret, str, table, validEmail, whole, youtubeUrl } from "./core/security.js";
-import { MongoStore } from "./core/ratestore.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
+import { MongoStore } from "./core/ratestore.js"; import { places, rate } from "./core/limits.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
 const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem } from "./intake/ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
@@ -26,7 +26,7 @@ if (prod && !process.env.CORS_ORIGIN) console.warn("CORS_ORIGIN is not set: brow
 const originOk = (origin, host) => { if (!origin) return true; try { if (new URL(origin).host === host) return true; } catch { return false; }
   return Array.isArray(ORIGIN) && ORIGIN.some(o => (o instanceof RegExp ? o.test(origin) : o === origin)); };
 const hostOf = q => (process.env.TRUST_PROXY && q.headers["x-forwarded-host"]) || q.headers.host;
-const app = express(), server = http.createServer(app), io = new Server(server, { cors: { origin: ORIGIN, credentials: true }, allowRequest: (q, cb) => cb(null, originOk(q.headers.origin, hostOf(q))) });
+const app = express(), server = http.createServer(app), io = new Server(server, { maxHttpBufferSize: whole(process.env.SOCKET_MAX_BYTES, 1000, 1e6, 10_000), cors: { origin: ORIGIN, credentials: true }, allowRequest: (q, cb) => cb(null, originOk(q.headers.origin, hostOf(q))) });
 if (process.env.TRUST_PROXY && (!prod || /^[1-9]\d*$/.test(process.env.TRUST_PROXY))) app.set("trust proxy", /^\d+$/.test(process.env.TRUST_PROXY) ? +process.env.TRUST_PROXY : process.env.TRUST_PROXY); // set when a proxy or load balancer sits in front, so limits count real visitors; an invalid value is not passed on in production, where start-up refuses it
 app.use(helmet({ contentSecurityPolicy: { useDefaults: false, directives: contentSecurityPolicy({ google: !!GOOGLE_CLIENT_ID }) }, crossOriginEmbedderPolicy: false,
   // Google's sign-in pop-up cannot answer a page that is cut off from it, and Google recommends that the page's origin is sent to its script.
@@ -274,6 +274,8 @@ const noteUsage = (deck, path, rows) => {
   Deck.updateOne({ _id: deck }, { $inc: Object.fromEntries([["calls", rows.length], ...Object.entries(sum)].map(([k, n]) => [`usage.${stage}.${k}`, n])) }).catch(e => fault("token use not recorded:", e));
 };
 // raw: the file itself is the body; such answers are large and are not kept. free: no model call, so no limit and no record.
+// The agents service reads one file at a time for each account. It is told which requests belong together, not whose they are.
+const accountKey = uid => crypto.createHash("sha256").update("reader:" + uid).digest("hex").slice(0, 32);
 const agents = async (path, body, { uid, retrying, deck, progress, raw, free } = {}) => {
   // The same request from the same person is answered from the stored result: no call, and nothing counted against the day.
   const hash = crypto.createHash("sha256").update(path + "\n" + JSON.stringify(body)).digest("hex");
@@ -292,7 +294,7 @@ const agents = async (path, body, { uid, retrying, deck, progress, raw, free } =
     // partial: the model call failed and only what was done without it came back, so it is neither counted as completed nor reused
     return AgentCall.create({ user: uid, job, route: path, ok: !!output && !output.partial, ...(typeof body?.text === "string" && { chars: body.text.length }), calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ...(cost.cut && { cut: cost.cut }), ...(attempts && { attempts }), ms: Date.now() - began, hash, deck, cached: false, status: r?.status, ...((r?.headers.get("x-agent-limit") || cost.limit) && { limit: r.headers.get("x-agent-limit") || cost.limit }), output: raw ? undefined : output }).catch(e => fault("agent call not recorded:", e)); };
   try {
-    try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": raw ? "application/octet-stream" : "application/json", "x-job-id": job, ...agentHeaders() }, body: raw || JSON.stringify(body), signal: AbortSignal.timeout(path.startsWith("/extract") ? READ_MS : path === "/summarise" ? WRITE_MS : 180000) }); }
+    try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": raw ? "application/octet-stream" : "application/json", "x-job-id": job, ...(uid && { "x-account": accountKey(uid) }), ...agentHeaders() }, body: raw || JSON.stringify(body), signal: AbortSignal.timeout(path.startsWith("/extract") ? READ_MS : path === "/summarise" ? WRITE_MS : 180000) }); }
     catch (e) { throw lose(e); }
     finally { stop?.(); }
     if (r.status === 401) { console.warn("The agents service refused the request. Check that AGENTS_TOKEN is the same in the API and the agents service."); throw new ConfigError(); }
@@ -822,7 +824,18 @@ async function runJob(deck, job, release, work) {
   try { await work(); } catch (e) { await (e instanceof LimitError ? pauseDeck(deck, job, e) : failDeck(deck, job, e)); } finally { running.delete(deck.id); live.delete(deck.id); release(); }
 }
 
-app.post("/api/upload", uploadByIp, guard, uploadLimit, upload.single("file"), async (q, r) => {
+// Multer holds a file in memory while it arrives, so what can be refused without the body is refused before multer runs: a body declared too large (a
+// megabyte is left for the form around the file), a second file while the same account is still sending one, and more files than the server receives at a
+// time. The two places are given back when the response ends or the connection is lost. They are counted in this process only (core/limits.js); the
+// limit on files being worked on is a separate one, checked below.
+const FORM_BYTES = 1024 * 1024, sending = places(1), arriving = places(whole(process.env.MAX_UPLOADS_IN_FLIGHT, 1, 1000, 4));
+const sizeDeclared = (q, r, n) => (+q.headers["content-length"] > LIMITS.uploadMb * 1024 * 1024 + FORM_BYTES ? r.status(413).json({ error: tooLarge() }) : n());
+const uploadPlace = (q, r, n) => {
+  if (q.socket.destroyed) return; // gone before its turn: no end of the response would give the places back
+  const own = sending.take(q.uid); if (!own) return r.status(429).json({ error: "A file is still being sent. Wait until it has arrived, then add the next." });
+  const any = arriving.take("all"); if (!any) { own(); return r.status(429).json({ error: "Many files are being sent at the moment. Try again in a minute." }); }
+  r.once("close", () => { own(); any(); }); n(); };
+app.post("/api/upload", uploadByIp, guard, uploadLimit, sizeDeclared, uploadPlace, upload.single("file"), async (q, r) => {
   // Everything that can be refused is refused here, before a job exists.
   const file = q.file ? checkFile(q.file.originalname, q.file.buffer) : null;
   const link = q.file ? null : youtubeUrl(q.body.url), video = link ? videoLink(link) : null, url = video?.url, pasted = q.file ? "" : str(q.body.text, 100000);
@@ -1273,7 +1286,7 @@ app.post("/api/rooms", ...guard, roomCreateLimit, roomCreateByIp, (q, r) => {
   r.json({ code, name, ticket: ticketFor(q.uid, code) }); });
 app.post("/api/rooms/join", ...guard, ...roomJoinLimit, (q, r) => {
   const code = typeof q.body?.code === "string" ? q.body.code.trim().toUpperCase() : "", k = ROOM_NAME.test(code) ? known.get(code) : null;
-  if (!k || (rooms.get(code)?.size || 0) >= MAX_MEMBERS) return r.status(404).json({ error: NO_ROOM }); r.json({ name: k.name, ticket: ticketFor(q.uid, code) }); });
+  const inside = accountsIn(code); if (!k || (!inside.has(q.uid) && inside.size >= MAX_MEMBERS)) return r.status(404).json({ error: NO_ROOM }); r.json({ name: k.name, ticket: ticketFor(q.uid, code) }); });
 
 // A failing route answers with a message; it must never take the server down.
 app.use((e, q, r, n) => {
@@ -1290,14 +1303,32 @@ const roster = room => [...(rooms.get(room)?.values() || [])].map(m => ({ ...m }
 // What a room is told: who is there, and the seconds left on the shared timer (seconds, not a time of day, so that clocks need not agree).
 const roomState = room => ({ room, name: known.get(room)?.name || "", members: roster(room), timer: Math.max(0, Math.round(((timers.get(room) || 0) - Date.now()) / 1000)) });
 const announce = room => io.to("room:" + room).emit("room:state", roomState(room));
-// Messages and timer changes: at most this many from one connection in ten seconds.
-const BURST = 8, BURST_MS = 10_000;
-const within = s => { const now = Date.now(); s.sent = (s.sent || []).filter(t => now - t < BURST_MS); if (s.sent.length >= BURST) { s.emit("room:limit"); return false; } s.sent.push(now); return true; };
+// Limits belong to the account, so that more connections earn no more. The counters are per process: with more than one API process they need shared storage (core/limits.js).
+const PER_ACCOUNT = whole(process.env.SOCKETS_PER_ACCOUNT, 1, 1000, 5), PER_ADDRESS = whole(process.env.SOCKETS_PER_ADDRESS, 1, 100000, 20);
+const ofAccount = places(PER_ACCOUNT), ofAddress = places(PER_ADDRESS);
+// Messages and timer changes: at most eight from one account in ten seconds. Progress reports: thirty a minute; one above that is dropped, and the next brings the count up to date.
+const talk = rate(8, 10_000), reports = rate(whole(process.env.ROOM_PROGRESS_PER_MINUTE, 1, 6000, 30), 60_000);
+setInterval(() => { talk.prune(); reports.prune(); }, 60_000).unref();
+const within = s => { if (talk.allow(s.uid)) return true; s.emit("room:limit"); return false; };
+// The caller's address as Express works it out, so that TRUST_PROXY means the same for a socket as for a request.
+const addressOf = q => byIp({ ip: Object.create(app.request, { headers: { value: q.headers }, socket: { value: q.socket } }).ip });
+// Takes the connection's two places, or says which limit was reached. They are given back when the socket or the connection under it ends, whichever is first.
+function admit(s) {
+  const account = ofAccount.take(s.uid); if (!account) return "Too many connections are open for this account. Close another tab, then reload this page.";
+  const address = ofAddress.take(addressOf(s.request)); if (!address) { account(); return "Too many connections are open from this network. Try again in a few minutes."; }
+  const give = () => { account(); address(); }; s.once("disconnect", give); s.conn.once("close", give); if (s.conn.readyState !== "open") give();
+  return null;
+}
 const leave = (s, room) => { const m = rooms.get(room); if (!m) return; m.delete(s.id); if (!m.size) { rooms.delete(room); timers.delete(room); known.emptied(room); } s.leave("room:" + room); announce(room); };
 const ROOM_NAME = new RegExp(`^[${CODE_CHARS}]{${CODE_LENGTH}}$`), MAX_MEMBERS = 40, MAX_ROOMS_EACH = 2, MAX_ROOMS = 2000;
 // A connection is allowed in with the sign-in cookie (a browser) or a token (a script). It lasts no longer than the sign-in does, and a room action after that is refused.
 io.use(async (s, n) => { try { const given = s.handshake.auth?.token, w = await who(typeof given === "string" && given ? given : cookie(s.handshake.headers.cookie, COOKIE)); s.uid = w.uid; s.exp = w.exp;
-  const u = await User.findById(s.uid).select("name").lean(); s.display = plain(u?.name, 40) || "Student"; n(); } catch { n(new Error("auth")); } }); // never an email address: a member without a name is shown as "Student"
+  const u = await User.findById(s.uid).select("name").lean(); s.display = plain(u?.name, 40) || "Student"; } catch { return n(new Error("auth")); }
+  const refused = admit(s); if (!refused) return n();
+  n(new Error(refused)); setTimeout(() => s.conn.close(), 1000).unref(); }); // never an email address: a member without a name is shown as "Student"
+// An account counts once in a room, however many connections it has there, and its connections share one limit on rooms.
+const accountsIn = room => new Set([...(rooms.get(room)?.keys() || [])].map(id => io.sockets.sockets.get(id)?.uid));
+const roomsOf = uid => new Set([...(io.sockets.adapter.rooms.get(uid) || [])].flatMap(id => [...(io.sockets.sockets.get(id)?.rooms || [])]).filter(x => x.startsWith("room:")));
 const alive = s => { if (now_s() < s.exp) return true; s.disconnect(true); return false; };
 // What a browser sends over a socket is untrusted: each value has its type and length checked before use, and anything else is dropped without an answer.
 const text = (v, max) => typeof v === "string" && v.length <= max, isRoom = v => text(v, CODE_LENGTH) && ROOM_NAME.test(v), count = v => v === undefined || Number.isFinite(v);
@@ -1306,14 +1337,14 @@ io.on("connection", s => {
   const on = (event, f) => s.on(event, (...args) => { try { f(...args); } catch (e) { fault(`socket ${s.id} ${event}`, e); } });
   s.join(s.uid); const timer = setTimeout(() => s.disconnect(true), Math.min(Math.max(0, s.exp * 1000 - Date.now()), 2 ** 31 - 1)); on("disconnect", () => clearTimeout(timer));
   on("room:join", ticket => { if (!text(ticket, 2000) || !alive(s)) return; const room = redeem(s, ticket); if (!room) return void s.emit("room:refused");
-    const members = rooms.get(room), mine = [...s.rooms].filter(x => x.startsWith("room:")).length;
+    const members = rooms.get(room), inside = accountsIn(room), mine = roomsOf(s.uid);
     if (!members && rooms.size >= MAX_ROOMS) return;           // a limit on rooms
-    if (members && !members.has(s.id) && members.size >= MAX_MEMBERS) return; // a limit on people in one room
-    if (!s.rooms.has("room:" + room) && mine >= MAX_ROOMS_EACH) return;       // a limit on rooms one connection can hold
+    if (!inside.has(s.uid) && inside.size >= MAX_MEMBERS) return; // a limit on people in one room
+    if (!mine.has("room:" + room) && mine.size >= MAX_ROOMS_EACH) return;     // a limit on rooms one account can hold
     if (!members) rooms.set(room, new Map());
     rooms.get(room).set(s.id, { k: s.id.slice(0, 8), name: s.display, done: 0, total: 0 }); s.join("room:" + room); known.joined(room); announce(room); });
   on("room:leave", room => { if (isRoom(room)) leave(s, room); });
-  on("room:progress", (room, p) => { if (!isRoom(room) || !p || typeof p !== "object" || !count(p.done) || !count(p.total) || !alive(s)) return; const me = rooms.get(room)?.get(s.id); if (!me) return;
+  on("room:progress", (room, p) => { if (!isRoom(room) || !p || typeof p !== "object" || !count(p.done) || !count(p.total) || !alive(s)) return; const me = rooms.get(room)?.get(s.id); if (!me || !reports.allow(s.uid)) return;
     me.done = Math.min(1000, Math.max(0, Math.floor(p.done || 0))); me.total = Math.min(1000, Math.max(me.done, Math.floor(p.total || 0))); announce(room); });
   // A short message to the room. It is passed on and not stored.
   on("room:message", (room, words) => { if (!isRoom(room) || !text(words, 2000) || !alive(s)) return; const me = rooms.get(room)?.get(s.id); if (!me) return;

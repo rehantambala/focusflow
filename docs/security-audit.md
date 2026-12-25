@@ -157,6 +157,8 @@ Fix: add a password change that asks for the present password, raises `tokenVers
 
 ### S-07 Medium: room limits are per connection
 
+Status: fixed in 81cf102
+
 `server/index.js:1248`, `:1264`
 
 ```js
@@ -173,6 +175,8 @@ Confirm on localhost: open the same room in three tabs of one account and send 8
 Fix: keep the counters by user id, cap connections at about 5 for each account, and count one account once in a room. Put `room:progress` under a limit and set `maxHttpBufferSize` to about 10 kB.
 
 ### S-08 Medium: uploads are held in memory before the limit on parallel files
+
+Status: fixed in 5ffeb49
 
 `server/index.js:779`, `:792`
 
@@ -331,6 +335,8 @@ Confirm on localhost: `grep -c '>=' agents/requirements.txt`.
 Fix: commit a lock file with hashes and install from it. Pin the actions by commit.
 
 ### S-18 Low: one account can hold both reading slots (Unconfirmed)
+
+Status: fixed in 9ecc5e5
 
 `agents/service.py:267`
 

@@ -119,7 +119,7 @@ test("only a member of a room can write to it", async () => {
 test("a malformed payload in any room event is dropped, and the server and the socket stay usable", async () => {
   const u = makeUser(), { code, ticket } = await makeRoom(u, "Physics"), s = await open(sign(u)), heard = []; s.on("room:message", m => heard.push(m.text));
   assert.equal(await outcome(s, ticket), "joined");
-  const bad = [null, 7, -1, true, [], [[null]], {}, { toString: null }, { toString: null, valueOf: null }, "x".repeat(200_000)];
+  const bad = [null, 7, -1, true, [], [[null]], {}, { toString: null }, { toString: null, valueOf: null }, "x".repeat(3_000)];
   for (const b of bad) {
     for (const e of ["room:join", "room:leave", "room:progress", "room:message", "room:timer"]) { s.emit(e, b); s.emit(e, b, b); s.emit(e); }
     s.emit("room:progress", code, b); s.emit("room:progress", code, { done: b, total: b }); s.emit("room:message", code, b); s.emit("room:timer", code, b);

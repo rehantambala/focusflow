@@ -33,6 +33,7 @@ before(async () => {
     calls.push(u.pathname + u.search);
     const reply = (b, status = 200) => new Response(JSON.stringify(b), { status });
     if (u.pathname === "/health") return reply({ ok: true, tagBatch: 80 });
+    if (u.pathname === "/extract") { readers.push(o.headers["x-account"]); await held; }
     if (u.pathname === "/extract") return reply(u.searchParams.get("every") === "true" ? { ...extracted, pages: extracted.pages.map(p => ({ ...p, route: "weak" })) } : extracted); // the agents service marks every page for the model when asked
     if (u.pathname === "/read-pages") { const wanted = u.searchParams.get("pages").split(",").map(Number); return reply({ pages: wanted.filter(n => n !== 3).map(n => ({ n, text: pageText(n) })) }); }
     if (u.pathname === "/digest") return reply({ chunks: JSON.parse(o.body).chunks.map(c => ({ id: c.id, notes: "Notes on part " + c.id })) });
@@ -53,6 +54,7 @@ const settle = async deck => { for (let i = 0; i < 100 && deck.status === "store
 const run = async (name, pages, unit = "page", extra, bytes = `%PDF-1.7 ${name}`) => { extracted = { unit, pages }; calls = []; const r = await send(name, bytes, extra); assert.equal(r.s, 202, JSON.stringify(r.d)); return settle(decks.at(-1)); };
 const of = name => calls.filter(c => c.startsWith(name)).length;
 const otherPerson = t => { const mine = token; token = app.issue({ cookie() {} }, { id: "c".repeat(24), tokenVersion: 0 }).token; t.after(() => { token = mine; }); }; // the limit on uploads is for each person
+let readers = [], held = null; // the account named with each file sent to be read, and what keeps the reader busy
 let summarised = [], failGroup = 0, outcomes = {}; // outcomes: how the model fails for the group that starts at each page
 
 test("the name and the first bytes must agree, and old Office formats are refused with advice", () => {
@@ -191,4 +193,13 @@ test("the pages by method and the unreadable pages must add up to the file's tot
   const pages = [...textPages(5), { n: 6, text: "", route: "failed" }, { n: 7, text: "t", route: "ocr" }], a = accountOf(pages, 7, "page");
   assert.equal(Object.values(a.routes).reduce((n, v) => n + v, 0) + a.left, a.total); assert.equal(a.covered, 6);
   assert.throws(() => accountOf(pages, 6, "page"), /do not add up/); assert.throws(() => accountOf([...pages, { n: 8, text: "t", route: "mystery" }], 8, "page"), /do not add up/);
+});
+
+test("two files of one person are sent to the reader together, under one account key that is not the person's id", async t => {
+  otherPerson(t); extracted = { unit: "page", pages: textPages(1) }; readers = []; let free; held = new Promise(r => (free = r)); t.after(() => { free(); held = null; });
+  const jobs = []; for (const n of ["one", "two"]) { assert.equal((await send(n + ".pdf", "%PDF-1.7 slot " + n)).s, 202); jobs.push(decks.at(-1)); }
+  for (let i = 0; i < 50 && readers.length < 2; i++) await new Promise(r => setTimeout(r, 10));
+  assert.equal(readers.length, 2, "both are with the reader at once, so the agents service has to share its places out"); assert.match(readers[0] || "", /^[0-9a-f]{32}$/); assert.equal(readers[0], readers[1]);
+  assert.ok(!readers[0].includes("c".repeat(24))); free(); for (const d of jobs) await settle(d);
+  token = app.issue({ cookie() {} }, { id: "d".repeat(24), tokenVersion: 0 }).token; assert.equal((await send("three.pdf", "%PDF-1.7 slot three")).s, 202); await settle(decks.at(-1)); assert.notEqual(readers[2], readers[0], "another person has another key");
 });

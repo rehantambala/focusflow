@@ -265,6 +265,26 @@ async def check(q: Questions, response: Response, x_job_id: str | None = Header(
 
 # ---------- Lecture files: read here without the model; only pages with no usable text go to it ----------
 EXTRACTS = asyncio.Semaphore(2)      # each one is a child process that may use a lot of memory
+READERS: dict[str, list] = {}        # account key -> [its lock, the requests that hold it or wait for it]
+
+@asynccontextmanager
+async def reading_slot(account: str | None):
+    """One of the two reading slots, and at most one for each account: a second file of the same account waits its turn before it asks for a slot.
+    account: an opaque key from the API. Without a usable one the request takes any free slot. Counted in this process only."""
+    if not account or not re.fullmatch(r"[A-Za-z0-9-]{8,64}", account):
+        async with EXTRACTS:
+            yield
+        return
+    row = READERS.setdefault(account, [asyncio.Lock(), 0])
+    row[1] += 1
+    try:
+        async with row[0], EXTRACTS:
+            yield
+    finally:
+        row[1] -= 1
+        if not row[1]:
+            del READERS[account]
+
 READ_BATCH = 20                      # the most pages in one call
 MIME = {"pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg"}
 TYPES = ("pdf", "docx", "pptx", "xlsx", "csv", "png", "jpg", "jpeg")
@@ -391,12 +411,13 @@ async def read_file_pages(ext: str, path: str, job: retry.Job, language: str = "
     return {"unit": unit, "pages": pages, "routes": routes, "failed": routes.get("failed", 0)}
 
 @app.post("/extract", dependencies=[Depends(allowed)])
-async def extract_file(request: Request, ext: str, lang: str = "English", every: bool = False, only: str = "", x_job_id: str | None = Header(default=None)):
+async def extract_file(request: Request, ext: str, lang: str = "English", every: bool = False, only: str = "", x_job_id: str | None = Header(default=None),
+                       x_account: str | None = Header(default=None)):
     """Text and page markers. No model call. Pages that need the model come back marked "weak"; pages that could not be read, "failed", with why.
     only: page numbers to read again (a retry redoes only the pages that failed)."""
     if only and not re.fullmatch(r"\d{1,4}(,\d{1,4}){0,999}", only):
         raise HTTPException(422, "Ask for page numbers separated by commas.")
-    async with EXTRACTS:
+    async with reading_slot(x_account):
         job = start(x_job_id)
         try:
             with tempfile.TemporaryDirectory() as folder:
