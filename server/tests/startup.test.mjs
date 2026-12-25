@@ -38,8 +38,19 @@ for (const [name, override] of CASES) {
 }
 
 // The same start-up against a temporary mongod that has a user, which is what production needs. A valid configuration starts; a duplicate result stops it at the unique index.
-import { spawn } from "node:child_process"; import { mkdtemp, rm } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path"; import mongoose from "mongoose";
+import { spawn } from "node:child_process"; import { mkdtemp, rm } from "node:fs/promises"; import { networkInterfaces, tmpdir } from "node:os"; import { join } from "node:path"; import mongoose from "mongoose";
 const MONGOD = spawnSync("mongod", ["--version"]).status === 0, DB = 28000 + (process.pid % 400), API = 28500 + (process.pid % 400);
+// Which address the API listens on. The database address leads nowhere: the API listens first and then keeps trying to connect.
+test("the API listens on this machine only, unless HOST says otherwise, and prints the address", { timeout: 40000 }, async () => {
+  for (const [i, [HOST, want]] of [["", "127.0.0.1"], ["0.0.0.0", "0.0.0.0"]].entries()) {
+    const port = API + 500 + i, p = spawn(process.execPath, [INDEX], { env: { ...process.env, HOST, PORT: String(port), NODE_ENV: "development", FOCUSFLOW_TEST: "", SERVE_CLIENT: "", MONGO_URL: "mongodb://127.0.0.1:9/none" } }); let out = ""; p.stdout.on("data", d => { out += d; }); p.stderr.on("data", d => { out += d; });
+    try {
+      for (let n = 0; n < 100 && !out.includes("API on"); n++) await new Promise(r => setTimeout(r, 100)); assert.ok(out.includes(`API on ${want}:${port}`), out);
+      const away = Object.values(networkInterfaces()).flat().find(x => x.family === "IPv4" && !x.internal)?.address, answers = host => fetch(`http://${host}:${port}/api/health`, { signal: AbortSignal.timeout(3000) }).then(() => true, () => false);
+      assert.equal(await answers("127.0.0.1"), true); if (away) assert.equal(await answers(away), want === "0.0.0.0", "from the address other machines use");
+    } finally { p.kill(); }
+  }
+});
 test("production starts with a valid configuration, and stops when the unique index on results cannot be built", { skip: !MONGOD && "mongod is not installed", timeout: 90000 }, async () => {
   let c; const dir = await mkdtemp(join(tmpdir(), "ff-start-")), kids = [], url = `mongodb://qa:qa-pass-1@127.0.0.1:${DB}/startup?authSource=admin`, admin = `mongodb://127.0.0.1:${DB}/admin`;
   const api = (db = "startup") => { const p = spawn(process.execPath, [INDEX], { env: { ...process.env, ...GOOD, MONGO_URL: url.replace("/startup?", `/${db}?`), NODE_ENV: "production", FOCUSFLOW_TEST: "", PORT: String(API), UPLOAD_DIR: join(dir, "up"), PWNED_CHECK: "false" } }); let out = ""; p.stdout.on("data", d => { out += d; }); p.stderr.on("data", d => { out += d; }); kids.push(p); return { p, out: () => out, done: new Promise(r => p.on("exit", r)) }; };
