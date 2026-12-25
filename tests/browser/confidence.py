@@ -33,9 +33,9 @@ with sync_playwright() as pw:
         if p.get_by_role("button", name="Guessing").count(): p.get_by_role("button", name="Guessing").first.click(); p.wait_for_timeout(250); p.get_by_role("button", name="Good").first.click(); p.wait_for_timeout(350)
         else: p.locator("button.tk").last.click(); p.wait_for_timeout(300)
     if p.locator(".op").count():
-        ticket = p.locator(".sure .tk"); check(ticket.is_disabled(), "Check is locked at first"); p.locator(".op").nth(0).click(); check(ticket.is_disabled(), "Check is locked without a certainty")
-        p.keyboard.press("3"); p.locator(".op").nth(1).click(); p.keyboard.press("1"); check(ticket.is_enabled(), "Check opens when both are set"); ticket.click(); p.wait_for_timeout(300)
-        check(p.locator(".vb").inner_text().lower() == "guessing, and incorrect", "the last answer and certainty chosen are the ones checked")
+        sure = p.locator(".qs .op"); check(sure.first.is_disabled(), "how sure is closed at first"); p.keyboard.press("1"); check(p.locator(".vq-b").count() == 0, "a certainty key does nothing without an answer"); p.locator(".op").nth(0).click(); check(sure.first.is_enabled() and p.locator(".vq-b").count() == 0, "an answer alone is not marked")
+        p.locator(".op").nth(1).click(); p.keyboard.press("1"); p.wait_for_timeout(300)
+        check("You were guessing. The answer is A." in p.locator(".vq [aria-live]").text_content(), "the last answer chosen is the one marked")
         check(p.get_by_text("0 marks").count() > 0, "a wrong guess scores 0 marks")
     else: check(False, "a practice question was reached")
     check(not errors, f"no page errors ({errors[:1]})")

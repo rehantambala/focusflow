@@ -89,3 +89,19 @@ test("two requests for the same question at once make one entry", { skip }, asyn
   const both = await Promise.all([0, 1, 2, 3].map(() => call(who, "POST", "/mistakes", { questionId: `${d.id}:0` }))); assert.ok(both.every(x => x.s === 200), both.map(x => x.s).join()); assert.equal(await app.Mistake.countDocuments({ userId: who.id }), 1);
   const names = (await app.Mistake.collection.indexes()).map(i => JSON.stringify(i.key)); assert.ok(names.includes('{"userId":1,"clearedAt":1,"retryAt":1}') && names.includes('{"userId":1,"questionId":1}'));
 });
+test("one answer is marked here and kept at once; a repeat and the end of the session do not count it again", { skip }, async () => {
+  const who = await person(), d = await deckOf(who, [Q("one"), Q("two", 1, "Waves"), Q("num", 9.8, "Heat", { type: "nat", options: undefined })]), give = (i, chosen, more) => call(who, "POST", "/answers", { attempt: "p1", deck: d.id, i, chosen, level: 3, right: true, topic: "Poetry", ...more });
+  assert.deepEqual((await give(0, 3)).d, { right: false }); assert.deepEqual((await give(1, 1)).d, { right: true }); assert.deepEqual((await give(0, 0)).d, { right: false, repeat: true }, "the first answer stands");
+  const named = await call(who, "POST", "/mistakes", { questionId: `${d.id}:0` }); assert.equal(named.s, 200); assert.deepEqual([named.d.mistake.cause, named.d.mistake.chosenAnswer, named.d.mistake.topic], [null, 3, "Heat"]);
+  await call(who, "POST", "/mistakes", { questionId: `${d.id}:0`, cause: "formula", note: "Ring" });
+  assert.equal((await answer(who, "p1", row(d, 0, 3, { errorType: "formula" }), row(d, 1, 1), row(d, 2, "5"))).s, 200);
+  const kept = await app.Attempt.find({ user: who.id }).sort({ qIndex: 1 }).lean(); assert.deepEqual(kept.map(a => [a.qIndex, a.right, a.topic, a.errorType]), [[0, false, "Heat", "formula"], [1, true, "Waves", undefined], [2, false, "Heat", undefined]]);
+  const list = (await call(who, "GET", "/mistakes")).d.items; assert.equal(list.length, 2); assert.equal(list.find(x => x.question === "one").note, "Ring", "the end of the session leaves the note and the cause");
+});
+test("a single answer is refused without a session, for another account's question, and when it is malformed", { skip }, async () => {
+  const who = await person(), other = await person(), d = await deckOf(who), ok = { attempt: "p1", deck: d.id, i: 0, chosen: 3, level: 2 };
+  assert.equal((await call(null, "POST", "/answers", ok)).s, 401); assert.equal((await call(other, "POST", "/answers", ok)).s, 404);
+  for (const bad of [{ attempt: "" }, { attempt: { $ne: null } }, { deck: "x" }, { deck: { $ne: null } }, { i: -1 }, { i: "0" }, { i: 1.5 }, { level: 0 }, { level: "3" }, { chosen: null }, { chosen: 9 }, { chosen: "3" }, { chosen: { a: 1 } }]) assert.equal((await call(who, "POST", "/answers", { ...ok, ...bad })).s, 400, JSON.stringify(bad));
+  assert.equal((await call(who, "POST", "/answers", { ...ok, i: 50 })).s, 404); assert.equal(await app.Attempt.countDocuments({ user: mongoose.trusted({ $in: [who.id, other.id] }) }), 0);
+  const twice = await Promise.all([1, 2, 3].map(() => call(who, "POST", "/answers", ok))); assert.ok(twice.every(x => [200, 409].includes(x.s))); assert.equal(await app.Attempt.countDocuments({ user: who.id }), 1);
+});

@@ -1,18 +1,26 @@
 import test, { after } from "node:test"; import assert from "node:assert/strict"; import { fileURLToPath } from "node:url";
 import { createServer } from "vite"; import { createElement as h } from "react"; import { renderToStaticMarkup } from "react-dom/server";
-import { ERROR_TYPES } from "../src/lib/session.js";
-// The two practice screens are rendered to markup here. The movement of focus needs a real page: tests/browser/a11y.py checks it, and npm run verify runs that.
+import { CAUSES } from "../src/lib/notebook.js"; import { CERTAINTY, mark, signed } from "../src/lib/session.js";
+// The question and the result are rendered to markup here. The movement of focus needs a real page: tests/browser/a11y.py checks it, and npm run verify runs that.
 globalThis.history ||= {}; globalThis.location ||= { hash: "" }; // read when nav.js loads
 const vite = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true }, appType: "custom", logLevel: "error" });
 after(() => vite.close());
-const { Ask, Result } = await vite.ssrLoadModule("/src/screens/Practice.jsx"), none = () => {};
-const item = { type: "mcq", topic: "T", q: "Q", options: ["w", "x", "y", "z"], answer: 0, explanation: "E" };
-const ask = (pick, level) => renderToStaticMarkup(h(Ask, { item, pick, level, onPick: none, onLevel: none, onCheck: none }));
-const result = pick => renderToStaticMarkup(h(Result, { item, pick, level: 2, onType: none, onNext: none }));
-const locked = html => /<button[^>]*class="tk[^"]*"[^>]*disabled=""/.test(html);
-test("Check stays locked until an answer and a certainty are both set", () => {
-  assert.deepEqual([ask(null, 0), ask(1, 0), ask(null, 2), ask(1, 2)].map(locked), [true, true, true, false]);
-  assert.equal(ask(null, 0).match(/class="op" disabled=""/g).length, 3); assert.doesNotMatch(ask(1, 0), /class="op" disabled/); });
-test("the score lines come from the marking scheme", () => { for (const s of ["Right +1, wrong 0", "Right +2, wrong −2", "Right +3, wrong −6"]) assert.ok(ask(1, 0).includes(s), s); });
-test("the reasons are offered only after a wrong answer", () => {
-  assert.equal(ERROR_TYPES.length, 4); for (const e of ERROR_TYPES) { assert.ok(result(1).includes(e.label)); assert.ok(!result(0).includes(e.label)); } });
+const { Question, Result } = await vite.ssrLoadModule("/src/screens/Practice.jsx"), none = () => {};
+const item = { type: "mcq", topic: "T", q: "Q", options: ["w", "x", "y", "z"], answer: 0, explanation: "Because E." };
+const ask = (pick, level = 0, more) => renderToStaticMarkup(h(Question, { item, pick, level, n: 0, total: 3, left: 4, onPick: none, onLevel: none, onCause: none, onNote: none, onNext: none, ...more })), live = s => s.split('aria-live="polite">')[1].split("</section>")[0];
+const result = (log, stored = "ok") => renderToStaticMarkup(h(Result, { log, cards: [], stored }));
+test("how sure is closed until there is an answer, and nothing of the answer is on the page before both are given", () => {
+  assert.equal(ask(null).match(/class="op" disabled=""/g).length, 3); assert.doesNotMatch(ask(1), /disabled=""/);
+  for (const s of [ask(null), ask(1)]) { assert.equal(live(s), "</div>", "the live part is empty"); assert.ok(!s.includes("Because E.") && !s.includes("Correct answer")); }
+  assert.match(live(ask(1, 3)), /You were certain\. The answer is A\..*Not quite\..*Because E\./); assert.match(ask(1, 3), /Correct answer/); assert.match(ask(1, 3), /Your answer/);
+});
+test("the score lines come from the marking scheme", () => { for (const c of CERTAINTY) assert.ok(ask(1).includes(`Right ${signed(mark(c.level, true))}, wrong ${signed(mark(c.level, false))}`)); });
+test("the causes and the note are offered only after a wrong answer", () => { for (const c of CAUSES) { assert.ok(ask(1, 2).includes(c.label)); assert.ok(!ask(0, 2).includes(c.label)); } assert.match(ask(1, 2), /id="why-one"[^>]*maxLength="200"/i); });
+test("the notebook line says only what the server confirmed", () => { assert.ok(!ask(1, 2).includes("Saved to your mistake notebook.")); assert.ok(ask(1, 2, { book: { failed: true } }).includes("is not in your mistake notebook yet")); assert.ok(ask(1, 2, { book: { retryAt: new Date(Date.now() + 5 * 864e5) } }).includes("It comes back in 5 days.")); });
+const x = (level, right, i) => ({ topic: "T", kind: "mixed", deck: "d", i, level, right });
+test("the result counts marks, what certainty cost and the wrong answers", () => {
+  const one = result([x(3, true, 0), x(3, false, 1), x(2, true, 2), x(1, false, 3)]); assert.match(one, /<b>\u22121<\/b> of 12/); assert.ok(one.includes("It cost 6 marks. Without it you would have 5.")); assert.ok(one.includes("2 wrong answers are now")); assert.ok(one.includes("Guessing, wrong, no cost"));
+  const two = result([x(3, false, 0), x(3, false, 1)]); assert.ok(two.includes("2 answers you were certain about were wrong. They cost 12 marks.")); assert.ok(!two.includes("Without it"));
+  const none_ = result([x(3, true, 0), x(2, false, 1)]); assert.ok(!none_.includes("certain about")); assert.ok(!result([x(3, false, 0)], "failed").includes("now in your mistake notebook"), "not said unless it is stored");
+  assert.equal((result([x(3, true, 0), x(3, true, 1), x(3, true, 2), x(3, true, 3), x(3, false, 4)]).match(/data-low/g) || []).length, 0, "four in five is exactly the break-even"); assert.equal((result([x(3, true, 0), x(3, false, 1), x(1, false, 2)]).match(/data-low/g) || []).length, 1);
+});

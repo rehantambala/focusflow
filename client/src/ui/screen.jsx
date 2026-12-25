@@ -3,9 +3,9 @@ import { t } from "../lib/i18n.js"; import { METHOD } from "../lib/methods.js"; 
 // ground: amber, crimson, teal or soft. The letters are drawn one by one, so they are hidden from screen readers and the title is given whole.
 // About how wide a letter of the title is, in ems of its condensed face (measured), so that the longest title still fits a phone.
 const widthOf = c => (/[MW]/i.test(c) ? 0.72 : /[I ]/i.test(c) ? 0.28 : 0.52);
-export function Screen({ ground, title, chips, note, rail, method, children }) {
+export function Screen({ ground, title, size, headRef, chips, note, rail, method, children }) {
   const words = [...title];
-  return (<><header className="hero" data-hero={ground}><div className="hero-in"><h1 className="hero-t" style={{ "--n": words.reduce((n, c) => n + widthOf(c), 0).toFixed(2) }}><span className="sr">{title}</span><span aria-hidden="true">{words.map((c, i) => <b key={i} style={{ "--i": i }}>{c === " " ? "\u00a0" : c}</b>)}</span></h1>
+  return (<><header className="hero" data-hero={ground} data-size={size}><div className="hero-in"><h1 ref={headRef} tabIndex={headRef ? -1 : undefined} className="hero-t" style={{ "--n": words.reduce((n, c) => n + widthOf(c), 0).toFixed(2) }}><span className="sr">{title}</span><span aria-hidden="true">{words.map((c, i) => <b key={i} style={{ "--i": i }}>{c === " " ? "\u00a0" : c}</b>)}</span></h1>
     {(chips || note) && <div className="hero-s">{chips}{note && <span className="hero-n">{note}</span>}</div>}{rail}</div></header>
     <div className="hb">{children}{method && <Method k={method} />}</div></>);
 }
