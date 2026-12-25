@@ -2,14 +2,15 @@ import { refileAll } from "../lib/refile.js";
 import { useEffect, useState } from "react";
 import { api, session } from "../lib/api.js";
 import { said, t, tn } from "../lib/i18n.js";
-import { useAsync } from "../lib/hooks.js";
+import { useAsync, useGround } from "../lib/hooks.js";
 import { Bar, Fail } from "../ui/parts.jsx";
 import { Feasibility } from "../ui/PlanSetup.jsx";
 import { Flag, Ticket, Tick } from "../ui/ui.jsx";
-import { dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf } from "../lib/dates.js";
+import { addDays, dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf } from "../lib/dates.js";
 import { hasReadyMaterial, planKey } from "../lib/session.js";
 import Md from "../ui/Md.jsx";
-import { Title, Empty, Failed, Load, KIND } from "../ui/shellkit.jsx";
+import { Chip, Go, Rail, Screen } from "../ui/screen.jsx";
+import { Empty, Failed, Load, KIND } from "../ui/shellkit.jsx";
 
 /* ---------- Plan ---------- */
 // Shown only on request. The words come from the model; the days above are unaffected by them.
@@ -24,7 +25,10 @@ function ExplainPlan() {
   </div>;
 }
 
+// On a narrow screen the strip opens at today, not at Monday. One function, so it runs once.
+const openAt = el => { if (el) el.parentNode.scrollLeft = el.offsetLeft - el.parentNode.offsetLeft - 4; };
 function Plan() {
+  useGround("cream");
   const [tick] = useState(0), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [msg, setMsg] = useState(""), [local, setLocal] = useState(null), [sel, setSel] = useState(null), s = useAsync(() => api("/plan"), [tick]), u = session.user();
   const decks = useAsync(() => api("/decks"), []), noMaterial = !!decks.data && !hasReadyMaterial(decks.data); // with nothing ready there is nothing to schedule
   const nowPlan = local || s.data, keyNow = planKey(nowPlan), [before, setBefore] = useState(null); // before: the earlier minutes by date, when the timetable was rebuilt since the last visit
@@ -37,23 +41,24 @@ function Plan() {
   if (s.loading) return <Load>{t("Loading the timetable…")}</Load>; if (s.error) return <Failed title={t("Plan")} s={s} />;
   const p = local || s.data, today = todayStr(), n = daysLeft(u?.examDate);
   async function build() { setBusy(true); setErr(""); try { if ((await api("/plan/rebuild", { method: "POST", json: {} })).refile) refileAll(); setLocal(await api("/plan")); } catch (e) { setErr(e.message); } setBusy(false); }
-  if (!p) return (<><Title>{t("Plan")}</Title><div style={{ marginTop: 24 }}><Empty title={t("Your plan is not built yet.")} text={t("The plan is worked backwards from your deadline, over your syllabus or the topics in your material. Choose these in Settings, or build it now with what is saved.")}
-    actions={<><div className="tk-wrap" style={{ flex: "1 1 280px" }}><Ticket busy={busy} onClick={build}>{busy ? t("Building…") : t("Build my plan")}</Ticket></div><a className="lk" href="#app/settings">{t("Open Settings")}</a>{noMaterial && <a className="lk" href="#app/materials">{t("Add study material")}</a>}</>} /></div>{err && <div style={{ marginTop: 16 }}><Fail m={err} /></div>}</>);
-  const week = weekOf(today), by = Object.fromEntries((p.days || []).map(d => [d.date, d])), chosen = sel || (by[today] ? today : week.find(d => by[d]?.tasks?.length) || week[0]), cur = by[chosen];
+  const flag = examFlag(n), chips = <>{u?.examDate && n >= 0 && <Chip tone="amber">{t("Built backwards from exam day")}</Chip>}{flag && <Chip>{flag}</Chip>}</>;
+  if (!p) return (<Screen ground="teal" title={t("Plan")} method="plan" chips={chips} rail={<Rail />}><div><Empty title={t("Your plan is not built yet.")} text={t("The plan is worked backwards from your deadline, over your syllabus or the topics in your material. Choose these in Settings, or build it now with what is saved.")}
+    actions={<><div className="tk-wrap" style={{ flex: "1 1 280px" }}><Ticket busy={busy} onClick={build}>{busy ? t("Building…") : t("Build my plan")}</Ticket></div><a className="lk" href="#app/settings">{t("Open Settings")}</a>{noMaterial && <a className="lk" href="#app/materials">{t("Add study material")}</a>}</>} /></div>{err && <Fail m={err} />}</Screen>);
+  const first = weekOf(today)[0], strip = Array.from({ length: 14 }, (_, i) => addDays(first, i)), by = Object.fromEntries((p.days || []).map(d => [d.date, d])), chosen = sel || (by[today] ? today : strip.find(d => by[d]?.tasks?.length) || first), cur = by[chosen], week = weekOf(chosen), ahead = week[0] !== first;
   const can = { complete: cur && !cur.rest && cur.status !== "done" && chosen <= today, defer: cur && !cur.rest && chosen >= today, shorten: cur && !cur.rest && chosen >= today && cur.minutes > 10, skip: cur && !cur.rest && chosen >= today };
   async function act(action) { setErr(""); setMsg(""); try { setLocal(await api("/plan/day", { method: "PATCH", json: { date: chosen, action } })); setMsg({ complete: t("Marked complete."), defer: t("Moved to the next day."), shorten: t("Shortened."), skip: t("Skipped. Nothing is counted as missed.") }[action]); } catch (e) { setErr(e.message); } }
-  const weak = p.weakTopics?.[0]?.topic, more = (p.days || []).filter(d => d.date > week[6]).length;
-  return (<><div className="row" style={{ alignItems: "flex-end", justifyContent: "space-between", gap: 40 }}><div><Title m={52} x={120}>{t("Plan")}</Title>
-    <p className="sub" style={{ marginTop: 10 }}>{weak ? t("{weak} is the largest gap.", { weak }) : t("Worked out from your deadline, your topics and your results. It is worked out again after each mock test.")}</p></div>
-    {examFlag(n) && <Flag className="lg-only" style={{ marginBottom: 10 }}>{examFlag(n)}</Flag>}</div>
+  const weak = p.weakTopics?.[0]?.topic, more = (p.days || []).filter(d => d.date > strip[13]).length;
+  const told = d => { const x = by[d]; return !x ? t("No plan") : x.rest ? t("Rest") : x.status === "done" ? t("Complete") : tn(x.tasks.length, "{n} task", "{n} tasks"); };
+  return (<Screen ground="teal" title={t("Plan")} method="plan" rail={<Rail />} chips={chips} note={weak ? t("{weak} is the largest gap.", { weak }) : t("Worked out from your deadline, your topics and your results. It is worked out again after each mock test.")}>
     {before && <p role="status" className="small rebuilt">{t("The timetable was rebuilt since you last looked. A day that changed shows how long it was before.")}</p>}
-    <div className="wk" role="group" aria-label={t("This week")}>{week.map(d => { const p1 = by[d], on = d === chosen;
-      return (<div key={d} className="wk-day" data-sel={on}>{d === today && <Flag tone="amber">{t("Today")}</Flag>}
-        <button type="button" className="wk-pick" aria-pressed={on} onClick={() => setSel(d)}><span className="dn">{dayName(d)} {+d.slice(8)}</span></button>
-        <div className="wk-body">{before && by[d] && (before[d] ?? 0) !== (by[d].minutes || 0) && <div className="was"><s>{before[d] ?? 0} {t("min")}</s> {"→"} <b>{by[d].minutes || 0} {t("min")}</b></div>}{!p1 ? <div className="why">{t("Not in the plan.")}</div> : p1.rest ? <><div className="tn">{t("Rest day")}</div><div className="why">{said(p1.note) || t("Every seventh day is free.")}</div></>
-          : <>{p1.tasks.map((x, i) => <div key={i}><div className="tn">{said(x.topic)}</div><div className="tm">{t("{n} min · {kind}", { n: x.minutes, kind: t(KIND[x.kind] || x.kind) })}</div>{x.reason && <div className="why">{said(x.reason)}</div>}</div>)}
-            {p1.status === "done" ? <div className="E" style={{ marginTop: 12, display: "flex", gap: 6, alignItems: "center" }}><Tick />{t("Complete")}</div> : p1.note && <div className="why">{said(p1.note)}</div>}</>}</div></div>); })}</div>
-    <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 40, marginTop: 22 }}>
+    <section><h2 className="lab acc">{t("The next 14 days")}</h2><div className="wk" role="group" aria-label={t("The next 14 days")}>{strip.map((d, i) => <div key={d} ref={d === today ? openAt : undefined} className="wk-day" style={{ "--k": Math.min(i, 6) }} data-state={d === today ? "today" : by[d]?.rest ? "rest" : by[d]?.status}>
+      <button type="button" className="wk-pick" aria-pressed={d === chosen} onClick={() => setSel(d)}><span>{dayName(d)}</span><b>{+d.slice(8)}</b><span>{told(d)}</span>{d === today && <span className="sr">{t("Today")}</span>}</button></div>)}</div></section>
+    <section><h2 className="lab acc">{ahead ? t("Next week") : t("This week")}</h2><ol className="wl">{week.map(d => { const p1 = by[d]; return (<li key={d} data-sel={d === chosen}><b className="wl-d">{dayName(d)} {+d.slice(8)}</b>
+      <div>{before && p1 && (before[d] ?? 0) !== (p1.minutes || 0) && <div className="was"><s>{before[d] ?? 0} {t("min")}</s> {"→"} <b>{p1.minutes || 0} {t("min")}</b></div>}
+        {!p1 ? <p className="small">{t("Not in the plan.")}</p> : p1.rest ? <><b>{t("Rest day")}</b><p className="small">{said(p1.note) || t("Every seventh day is free.")}</p></>
+          : <>{p1.tasks.map((x, k) => <p key={k}><b>{said(x.topic)}</b> <span className="num">{t("{n} min · {kind}", { n: x.minutes, kind: t(KIND[x.kind] || x.kind) })}</span>{x.reason && <span className="small wl-w">{said(x.reason)}</span>}</p>)}{p1.status !== "done" && p1.note && <p className="small">{said(p1.note)}</p>}</>}</div>
+      <span className="wl-s">{p1?.status === "done" ? <><Tick />{t("Complete")}</> : d === today && <Flag tone="amber">{t("Today")}</Flag>}</span></li>); })}</ol></section>
+    <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 40 }}>
       <div className="rl" role="group" aria-label={t("Actions for {v1}", { v1: longDay(chosen) })} style={{ width: "min(520px,100%)" }}>{[["complete", t("Complete")], ["defer", t("Defer")], ["shorten", t("Shorten")], ["skip", t("Skip")]].map(([k, l]) =>
         <button type="button" key={k} className="E" disabled={!can[k]} onClick={() => act(k)} style={!can[k] ? { opacity: .45, cursor: "not-allowed" } : undefined}><span className="lb">{t(l)}</span></button>)}</div>
       <p className="small" style={{ maxWidth: 520 }}>{t("Actions apply to the selected day, {v1}. The order comes from your topics and your recent answers. The app calculates the timetable.", { v1: shortDay(chosen) })}</p></div>
@@ -63,7 +68,7 @@ function Plan() {
     {p.source === "planner" && <ExplainPlan key={keyNow} />}
     {p.feasibility && <div style={{ marginTop: 28, maxWidth: 640 }}><Feasibility report={p.feasibility} /></div>}
     {p.weakTopics?.length > 0 && <section style={{ marginTop: 28, maxWidth: 640 }}><h2 className="lab acc">{t("Topics to work on first")}</h2><div className="stack" style={{ marginTop: 10, "--g": "14px" }}>{p.weakTopics.map(w => <div key={w.topic} className="stack" style={{ "--g": "6px" }}><span className="num">{t("{topic}: accuracy {v1}%", { topic: w.topic, v1: Math.round(w.accuracy * 100) })}</span><Bar v={w.accuracy * 100} label={t("{topic} accuracy", { topic: w.topic })} /></div>)}</div></section>}
-    <div className="row" style={{ marginTop: 28 }}><div className="tk-wrap" style={{ flex: "1 1 320px" }}><Ticket href="#app/test">{t("Take a mock test")}</Ticket></div><span className="small" style={{ maxWidth: 380 }}>{t("Its results change what comes next.")}</span></div></>);
+    <div className="row" style={{ alignItems: "center", gap: 20 }}><Go href="#app/test">{t("Take a mock test")}</Go><span className="small">{t("Its results change what comes next.")}</span></div></Screen>);
 }
 
 export default Plan;
