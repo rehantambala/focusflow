@@ -3,7 +3,7 @@ import { said, t } from "../lib/i18n.js";
 import { useState } from "react";
 import { api, session } from "../lib/api.js"; import { useAsync } from "../lib/hooks.js"; import { Fail } from "./parts.jsx"; import { Skeleton, Ticket } from "./ui.jsx";
 import DatePicker from "./DatePicker.jsx";
-import { DEADLINES, RATINGS, figures, modeOf, rebuildBody, verdict } from "../lib/planform.js";
+import { DEADLINES, RATINGS, figures, goalOf, modeOf, rebuildBody, verdict } from "../lib/planform.js";
 
 // Hours needed, hours available, the shortfall, and what was left out and why.
 export function Feasibility({ report }) {
@@ -34,7 +34,7 @@ export default function PlanSetup({ onBuilt }) {
 }
 
 function Form({ saved, onBuilt }) {
-  const [form, setForm] = useState({ syllabus: saved.syllabus, mode: modeOf(saved), at: saved.at ? localValue(saved.at) : "", amount: saved.within?.days ?? saved.within?.hours ?? "", unit: saved.within?.hours ? "hours" : "days", hoursPerDay: saved.hoursPerDay, hoursPerTopic: saved.hoursPerTopic });
+  const [form, setForm] = useState({ syllabus: saved.syllabus, mode: modeOf(saved), at: saved.at ? localValue(saved.at) : "", ...goalOf(saved), hoursPerDay: saved.hoursPerDay, hoursPerTopic: saved.hoursPerTopic });
   const [ratings, setRatings] = useState(saved.ratings), [report, setReport] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [msg, setMsg] = useState("");
   const set = k => v => setForm(f => ({ ...f, [k]: v?.target ? v.target.value : v }));
   async function rate(id, v) { const before = ratings; setErr(""); setRatings({ ...ratings, [id]: v }); try { await api("/plan/ratings", { method: "PUT", json: { ratings: { [id]: v } } }); } catch (e) { setRatings(before); setErr(e.message); } }

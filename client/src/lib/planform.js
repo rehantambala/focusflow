@@ -11,12 +11,14 @@ export function rebuildBody({ syllabus, mode, at, amount, unit, hoursPerDay, hou
   }
   if (mode === "within") {
     if (!(Number(amount) > 0)) throw new Error(t("Say how many hours or days you have."));
-    body.within = { [unit]: Number(amount) };
+    body.within = { value: Number(amount), unit };
   }
   return body;
 }
 
 export const modeOf = s => (s.within ? "within" : s.at ? "at" : "exam");
+// The saved goal as the form's two fields.
+export const goalOf = s => ({ amount: s.within?.value ?? "", unit: s.within?.unit ?? "days" });
 
 // The shortfall is always stated, including when it is nothing.
 export function verdict(f) {

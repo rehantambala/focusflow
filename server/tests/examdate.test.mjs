@@ -1,6 +1,6 @@
-// The exam date sent to POST /api/plan/rebuild, with the database replaced by stand-ins.
+// The exam date, or the goal in hours or days, sent to POST /api/plan/rebuild, with the database replaced by stand-ins.
 import test, { before, after } from "node:test"; import assert from "node:assert/strict";
-import { standInAnswers, standInCounters } from "./counters.mjs"; import { MAX_DAYS_AHEAD } from "../study/planner.js"; import { calendarDate, shiftDate } from "../../shared/studyday.js";
+import { standInAnswers, standInCounters } from "./counters.mjs"; import { MAX_DAYS_AHEAD } from "../study/planner.js"; import { calendarDate, shiftDate } from "../../shared/studyday.js"; import { rebuildBody } from "../../client/src/lib/planform.js";
 const ZONE = "Asia/Kolkata";
 let base, server, me, issue, people = 0;
 const q = v => ({ select() { return this; }, lean: () => Promise.resolve(v), then: (ok, no) => Promise.resolve(v).then(ok, no) });
@@ -28,4 +28,12 @@ test("the exam date is kept as a day, from yesterday to the planner's limit", as
     ...["soon", "", "2027-02-30", "2027-02-30T09:00:00Z", "+275760-09-13", "Jan 5 2027", 1830, 4e12, null, true, {}, { $gt: "" }, { at: today }, [], [today]].map(v => [v, /real day/])];
   for (const [at, why] of refused) for (const more of [{}, { within: { value: 6, unit: "hours" } }]) { fresh(); const r = await call("POST", "/plan/rebuild", { at, ...more });
     assert.equal(r.s, 400, JSON.stringify({ at, ...more })); assert.match(r.d.error, why, JSON.stringify(at)); assert.equal(me.planSettings, undefined, "nothing is stored"); }
+});
+
+test("a goal in hours or days, as the plan form sends it, gives a plan", async () => {
+  const send = (amount, unit) => { fresh(); return call("POST", "/plan/rebuild", rebuildBody({ syllabus: "jee_main.2027", mode: "within", at: "", amount, unit, hoursPerDay: "3", hoursPerTopic: "3" })); };
+  for (const [amount, unit] of [["6", "hours"], ["720", "hours"], ["14", "days"], [String(MAX_DAYS_AHEAD), "days"]]) { const r = await send(amount, unit);
+    assert.equal(r.s, 200, `${amount} ${unit}: ${r.d.error}`); assert.ok(r.d.days.length > 0); assert.deepEqual((await call("GET", "/plan/settings")).d.within, { value: Number(amount), unit }); }
+  for (const [amount, unit] of [["721", "hours"], [String(MAX_DAYS_AHEAD + 1), "days"]]) { const r = await send(amount, unit); assert.equal(r.s, 400); assert.match(r.d.error, /up to 720/); }
+  for (const within of [{ hours: 6 }, { days: 14 }, { value: "6", unit: "hours" }]) { fresh(); assert.equal((await call("POST", "/plan/rebuild", { within })).s, 400, JSON.stringify(within)); }
 });
