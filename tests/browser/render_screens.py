@@ -98,7 +98,7 @@ def fixtures(route, req):
     if u == "/me/week": return j(week())
     if u == "/progress/sessions": return j(RUNS)
     if u == "/mistakes" and m == "GET": return j(notebook())
-    if u == "/mistakes" or u.startswith("/mistakes/") and u.endswith("/attempt"): return j({"mistake": MISTAKES[1]})
+    if u == "/mistakes" or u.startswith("/mistakes/") and u.endswith("/attempt"): return j({"mistake": MISTAKES[1], "right": False})
     if u == "/answers": return j({"right": False})
     if u == "/plan": return j(PLAN)
     if u == "/today": return j({"day": PLAN["days"][0], "due": [], "source": "starter", "feasibility": None})

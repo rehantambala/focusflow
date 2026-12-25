@@ -1158,6 +1158,11 @@ app.post("/api/report", guard, reportLimit, async (q, r) => {
   } finally { release(); } });
 // ---- The mistake notebook. Whether an answer was wrong is decided here, from the stored answer and the key in the learner's own material, never from what the browser says.
 const keyed = m => ({ type: m.type || "mcq", answer: m.answer }), wrongOn = (m, chosen) => !isCorrect(keyed(m).type, m.answer, chosen);
+// The answer as it can be marked and kept, or undefined when it is blank or could not have been given to this question.
+const readAnswer = (m, chosen) => { const { type } = keyed(m), there = x => Number.isInteger(x) && x >= 0 && x < (m.options || []).length;
+  if (type === "msq") return Array.isArray(chosen) && chosen.length && chosen.every(there) ? [...new Set(chosen)].sort((a, b) => a - b) : undefined;
+  if (type === "nat") { const x = typeof chosen === "number" || (typeof chosen === "string" && chosen.length <= 500 && chosen.trim()) ? Number(chosen) : NaN; return Number.isFinite(x) ? x : undefined; }
+  return there(chosen) ? chosen : undefined; };
 const left = chosen => chosen == null || chosen === -1 || (Array.isArray(chosen) && !chosen.length); // a question left blank is not a mistake
 // How many entries one notebook may hold, and how many study times one account may have. An entry or a time that is already there can still change.
 const MAX_MISTAKES = whole(process.env.MAX_MISTAKES, 1, 1e6, 5000), FULL_BOOK = { error: `Your mistake notebook is full: it holds ${MAX_MISTAKES} entries. Delete an upload to remove the entries made from it, then try again.`, code: "full" };
@@ -1210,14 +1215,20 @@ app.get("/api/mistakes", guard, async (q, r) => { const { cause, status } = q.qu
   // The counts are of the whole notebook, whatever the filter.
   const counts = { total: entries.length, open: n(x => !x.e.clearedAt), due: n(x => x.due), clearedThisWeek: n(x => x.e.clearedAt && x.e.clearedAt >= week), byCause: Object.fromEntries(CAUSES.map(c => [c, n(x => x.e.cause === c)])) };
   r.json({ counts, items: entries.filter(({ e }) => (!cause || e.cause === cause) && (!status || !!e.clearedAt === (status === "cleared"))).map(({ e, m, due }) => ({ ...shownMistake(e, due), type: m.type || "mcq", options: m.options, answer: m.answer })) }); });
-app.post("/api/mistakes/:id/attempt", guard, writeLimit, async (q, r) => { const { correct } = q.body, tryId = str(q.body.id, 80);
-  if (!oid(q.params.id)) return r.sendStatus(404); if (typeof correct !== "boolean") return r.status(400).json(BAD_MISTAKE);
+// One redo. It is marked here from the stored key, as a first answer is. Nothing else in the body is accepted, so the browser cannot say that it was right,
+// and an entry that has not come back yet, or is cleared, stays as it is.
+const TRY_ID = /^[A-Za-z0-9-]{1,80}$/, EARLY = { error: "This question is not due yet, so this answer does not count towards clearing it.", code: "early" };
+app.post("/api/mistakes/:id/attempt", guard, writeLimit, async (q, r) => { const { id: tryId, chosen } = q.body;
+  if (!oid(q.params.id)) return r.sendStatus(404); if (Object.keys(q.body).some(k => k !== "id" && k !== "chosen") || typeof tryId !== "string" || !TRY_ID.test(tryId)) return r.status(400).json(BAD_MISTAKE);
   const release = claim("mistake", q.uid, q.params.id); if (!release) return r.status(409).json({ error: "That answer is already being saved." });
   try {
     const [me, e] = await Promise.all([User.findById(q.uid).select("timezone rolloverHour stopHour").lean(), Mistake.findOne({ _id: q.params.id, userId: q.uid }).lean()]); if (!e) return r.sendStatus(404);
-    if ((tryId && e.lastTry === tryId) || (correct && e.clearedAt)) return r.json({ mistake: shownMistake(e, isDue(e, Date.now(), me)), repeat: true });
-    const next = await Mistake.findOneAndUpdate({ _id: e._id, userId: q.uid }, { $set: { ...afterAnswer(e, correct, Date.now(), me), ...(!correct && { wrongAt: new Date() }), ...(tryId && { lastTry: tryId }) } }, { returnDocument: "after", runValidators: true }).lean();
-    if (!next) return r.sendStatus(404); r.json({ mistake: shownMistake(next, isDue(next, Date.now(), me)) });
+    if (e.lastTry === tryId) return r.json({ mistake: shownMistake(e, isDue(e, Date.now(), me)), right: e.correctStreak > 0, repeat: true });
+    const list = (await Deck.findOne({ _id: e.materialId, user: q.uid }).select("mcqs").lean())?.mcqs, i = questionAt(list, Number(e.questionId.split(":")[1]), e.question); if (!list || i === null) return r.sendStatus(404);
+    const given = readAnswer(list[i], chosen); if (given === undefined) return r.status(400).json(BAD_MISTAKE);
+    if (e.clearedAt || +e.retryAt > Date.now()) return r.status(409).json(EARLY);
+    const right = !wrongOn(list[i], given), next = await Mistake.findOneAndUpdate({ _id: e._id, userId: q.uid }, { $set: { ...afterAnswer(e, right, Date.now(), me), ...(!right && { wrongAt: new Date(), chosenAnswer: given }), lastTry: tryId } }, { returnDocument: "after", runValidators: true }).lean();
+    if (!next) return r.sendStatus(404); r.json({ mistake: shownMistake(next, isDue(next, Date.now(), me)), right });
   } finally { release(); } });
 // The Analyst's count of the learner's own tags, topic by topic.
 app.get("/api/mistakes/topics", guard, async (q, r) => { const me = await User.findById(q.uid), found = await analysisFor(me, syllabusOf(me));

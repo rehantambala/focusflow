@@ -638,6 +638,7 @@ export default {
 "Your mistake notebook is full: it holds {s1} entries. Delete an upload to remove the entries made from it, then try again.": "మీ తప్పుల నోట్‌బుక్ నిండిపోయింది: అందులో {s1} నమోదులు ఉన్నాయి. ఒక అప్‌లోడ్‌ను తొలగిస్తే దాని నుండి వచ్చిన నమోదులు కూడా తొలగుతాయి; తర్వాత మళ్లీ ప్రయత్నించండి.",
 "Your account has reached the limit of {s1} stored sessions, so this one could not be saved.": "మీ ఖాతాలో భద్రపరిచిన సెషన్‌ల పరిమితి ({s1}) చేరుకుంది, కాబట్టి ఈ సెషన్‌ను భద్రపరచలేకపోయాము.",
 "Many uploads were filed again in the last hour. Try again later.": "గత గంటలో చాలా అప్‌లోడ్‌లు మళ్లీ వర్గీకరించబడ్డాయి. తర్వాత మళ్లీ ప్రయత్నించండి.",
+"This question is not due yet, so this answer does not count towards clearing it.": "ఈ ప్రశ్నకు ఇంకా సమయం రాలేదు, కాబట్టి దీన్ని తొలగించడానికి ఈ సమాధానం లెక్కలోకి రాదు.",
 "Too many requests. Wait a moment, then try again.": "చాలా అభ్యర్థనలు వచ్చాయి. కాసేపు ఆగి మళ్లీ ప్రయత్నించండి.",
 "Topic": "విషయం",
 "Topics left out ({length})": "వదిలేసిన విషయాలు ({length})",
