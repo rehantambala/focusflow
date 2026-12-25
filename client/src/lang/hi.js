@@ -1188,7 +1188,7 @@ export default {
 "Not rated in the 2013 review. It is a design choice, adapted from the idea of continuous small improvement.": "2013 की समीक्षा में इसका आकलन नहीं है। यह एक डिज़ाइन विकल्प है, जो लगातार छोटे सुधार के विचार से लिया गया है।",
 "Study meeting": "अध्ययन बैठक",
 "From Japan: benkyōkai": "जापान से: बेनक्योकाई (benkyōkai)",
-"Study alongside friends in a room with a shared timer. Only counts and short messages are shared.": "साझा टाइमर वाले कमरे में मित्रों के साथ पढ़ें। केवल गिनती और छोटे संदेश साझा होते हैं।",
+"Study alongside friends in a room with a shared timer. Your name, how many items you have finished and short messages are shared with the room, never your answers.": "साझा टाइमर वाले कमरे में मित्रों के साथ पढ़ें। आपका नाम, आपने कितने प्रश्न या कार्ड पूरे किए और छोटे संदेश कमरे के साथ साझा होते हैं, आपके उत्तर कभी नहीं।",
 "No learning effect is claimed. It is here to help you begin.": "सीखने पर किसी प्रभाव का दावा नहीं है। यह आपको शुरू करने में मदद के लिए है।",
 "Spaced review": "अंतराल पर दोहराव",
 "Evidence: rated high": "प्रमाण: उच्च आँका गया",

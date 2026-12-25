@@ -1188,7 +1188,7 @@ export default {
 "Not rated in the 2013 review. It is a design choice, adapted from the idea of continuous small improvement.": "Not rated in the 2013 review. It is a design choice, adapted from the idea of continuous small improvement.",
 "Study meeting": "Study meeting",
 "From Japan: benkyōkai": "From Japan: benkyōkai",
-"Study alongside friends in a room with a shared timer. Only counts and short messages are shared.": "Study alongside friends in a room with a shared timer. Only counts and short messages are shared.",
+"Study alongside friends in a room with a shared timer. Your name, how many items you have finished and short messages are shared with the room, never your answers.": "Study alongside friends in a room with a shared timer. Your name, how many items you have finished and short messages are shared with the room, never your answers.",
 "No learning effect is claimed. It is here to help you begin.": "No learning effect is claimed. It is here to help you begin.",
 "Spaced review": "Spaced review",
 "Evidence: rated high": "Evidence: rated high",

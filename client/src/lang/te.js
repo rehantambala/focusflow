@@ -1188,7 +1188,7 @@ export default {
 "Not rated in the 2013 review. It is a design choice, adapted from the idea of continuous small improvement.": "2013 సమీక్షలో దీనికి రేటింగ్ లేదు. ఇది నిరంతర చిన్న మెరుగుదల ఆలోచన నుండి తీసుకున్న డిజైన్ ఎంపిక.",
 "Study meeting": "అధ్యయన సమావేశం",
 "From Japan: benkyōkai": "జపాన్ నుండి: బెన్‌క్యోకై (benkyōkai)",
-"Study alongside friends in a room with a shared timer. Only counts and short messages are shared.": "ఉమ్మడి టైమర్ ఉన్న గదిలో స్నేహితులతో కలిసి చదవండి. లెక్కలు, చిన్న సందేశాలు మాత్రమే పంచుకోబడతాయి.",
+"Study alongside friends in a room with a shared timer. Your name, how many items you have finished and short messages are shared with the room, never your answers.": "ఉమ్మడి టైమర్ ఉన్న గదిలో స్నేహితులతో కలిసి చదవండి. మీ పేరు, మీరు పూర్తి చేసిన అంశాల సంఖ్య, చిన్న సందేశాలు గదిలోని వారితో పంచుకోబడతాయి; మీ సమాధానాలు ఎప్పుడూ కావు.",
 "No learning effect is claimed. It is here to help you begin.": "నేర్చుకోవడంపై ప్రభావం ఉందని చెప్పడం లేదు. మీరు మొదలుపెట్టడానికి సహాయంగా ఇది ఉంది.",
 "Spaced review": "విరామాలతో పునశ్చరణ",
 "Evidence: rated high": "ఆధారం: అధిక రేటింగ్",
