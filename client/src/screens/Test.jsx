@@ -1,3 +1,4 @@
+import StateCard from "../ui/StateCard.jsx"; import { Go, Screen } from "../ui/screen.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { api, session } from "../lib/api.js"; import { said, t, tn } from "../lib/i18n.js"; import { useAsync, useGround, useStepFocus } from "../lib/hooks.js";
@@ -12,9 +13,8 @@ const toPractice = () => { location.hash = "#app/practice"; };
 
 export default function Test() {
   const draft = useMemo(savedTest, []), [use, setUse] = useState(draft ? "ask" : "new"), saved = use === "resume" ? draft : null, s = useAsync(() => (use === "new" ? api("/decks") : Promise.resolve(null)), [use]);
-  if (use === "ask") return (<div className="stack" style={{ maxWidth: 560 }}><Flag tone="amber">{t("Test in progress")}</Flag><h1 className="H h1" style={sz(40, 72)}>{t("A paper is waiting")}</h1><p className="sub">{resumeLine(draft)}</p>
-    <div className="row"><div className="tk-wrap" style={{ flex: "1 1 260px" }}><Ticket onClick={() => setUse("resume")}>{t("Resume test")}</Ticket></div><button type="button" className="lk" onClick={() => { clearSavedTest(); setUse("new"); }}>{t("Discard it and start a new test")}</button></div>
-    <p className="help">{t("Your answers stay on this device until you submit the paper or discard it.")}</p></div>);
+  if (use === "ask") return (<Screen ground="crimson" title={t("Mock test")}><StateCard where={t("Practice")} icon="resume" title={t("You left a test halfway")} text={resumeLine(draft)} action={<><Go tone="amber" onClick={() => setUse("resume")}>{t("Resume test")}</Go><button type="button" className="lk" onClick={() => { clearSavedTest(); setUse("new"); }}>{t("Discard it and start a new test")}</button></>}>
+    <p className="help">{t("Your answers stay on this device until you submit the paper or discard it.")}</p></StateCard></Screen>);
   if (!saved && !s.error && (s.loading || !s.data)) return <p role="status" className="sub">{t("Loading questions…")}</p>;
   if (!saved && s.error) return <Fail m={s.error} retry={s.retry} />;
   const qs = saved ? saved.qs : s.data.filter(d => d.status === "ready").flatMap(d => (d.mcqs || []).map((m, i) => ({ ...m, deck: d._id, i }))).filter(m => !m.hidden).slice(0, 10);

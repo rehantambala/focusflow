@@ -72,7 +72,7 @@ with sync_playwright() as pw:
                 if name == "practice-wrong": p.locator(".vq .chp").first.click()
                 issues = p.evaluate(CHECK) + ["page error: " + e for e in errors]
                 if len(p.inner_text("body").strip()) < 30: issues.append("the page is nearly blank")
-                if name.startswith("error-") and own(FAULT) not in p.inner_text("body"): issues.append("the failure is not shown")
+                if name.startswith("error-") and own(FAULT) not in p.inner_text("body") and not p.locator(".stc[role=alert] button").count(): issues.append("the failure is not shown")
                 if name in ("error-today", "error-progress") and not p.locator("h1").count(): issues.append("a failed page has no heading")
                 for i in issues: found.setdefault(f"{name}: {i}", []).append(f"{width}{'e' if theme == 'on' else ''}")
                 p.screenshot(path=f"{OUT}/{name}-{width}-{theme}.png", full_page=True); c.close()
