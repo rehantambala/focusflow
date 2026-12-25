@@ -794,7 +794,18 @@ async function runJob(deck, job, release, work) {
   try { await work(); } catch (e) { await (e instanceof LimitError ? pauseDeck(deck, job, e) : failDeck(deck, job, e)); } finally { running.delete(deck.id); live.delete(deck.id); release(); }
 }
 
-app.post("/api/upload", uploadByIp, guard, uploadLimit, upload.single("file"), async (q, r) => {
+// Multer holds a file in memory while it arrives, so what can be refused without the body is refused before multer runs: a body declared too large (a
+// megabyte is left for the form around the file), a second file while the same account is still sending one, and more files than the server receives at a
+// time. The two places are given back when the response ends or the connection is lost. They are counted in this process only (core/limits.js); the
+// limit on files being worked on is a separate one, checked below.
+const FORM_BYTES = 1024 * 1024, sending = places(1), arriving = places(whole(process.env.MAX_UPLOADS_IN_FLIGHT, 1, 1000, 4));
+const sizeDeclared = (q, r, n) => (+q.headers["content-length"] > LIMITS.uploadMb * 1024 * 1024 + FORM_BYTES ? r.status(413).json({ error: tooLarge() }) : n());
+const uploadPlace = (q, r, n) => {
+  if (q.socket.destroyed) return; // gone before its turn: no end of the response would give the places back
+  const own = sending.take(q.uid); if (!own) return r.status(429).json({ error: "A file is still being sent. Wait until it has arrived, then add the next." });
+  const any = arriving.take("all"); if (!any) { own(); return r.status(429).json({ error: "Many files are being sent at the moment. Try again in a minute." }); }
+  r.once("close", () => { own(); any(); }); n(); };
+app.post("/api/upload", uploadByIp, guard, uploadLimit, sizeDeclared, uploadPlace, upload.single("file"), async (q, r) => {
   // Everything that can be refused is refused here, before a job exists.
   const file = q.file ? checkFile(q.file.originalname, q.file.buffer) : null;
   const link = q.file ? null : youtubeUrl(q.body.url), video = link ? videoLink(link) : null, url = video?.url, pasted = q.file ? "" : str(q.body.text, 100000);

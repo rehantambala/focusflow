@@ -638,6 +638,8 @@ export default {
 "Topics to work on first": "पहले जिन विषयों पर काम करना है",
 "Try again": "फिर कोशिश करें",
 "Two files are still being read. Wait until one is ready, then add the next.": "दो फ़ाइलें अभी पढ़ी जा रही हैं। एक के तैयार होने तक रुकें, फिर अगली जोड़ें।",
+"A file is still being sent. Wait until it has arrived, then add the next.": "एक फ़ाइल अभी भेजी जा रही है। उसके पहुँचने तक रुकें, फिर अगली जोड़ें।",
+"Many files are being sent at the moment. Try again in a minute.": "इस समय बहुत सी फ़ाइलें भेजी जा रही हैं। एक मिनट बाद फिर कोशिश करें।",
 "Two files are still being read. Wait until one is ready, then try again.": "दो फ़ाइलें अभी पढ़ी जा रही हैं। एक के तैयार होने तक रुकें, फिर कोशिश करें।",
 "Two in three to four in five": "तीन में दो से पाँच में चार तक",
 "Type your answer first": "पहले अपना उत्तर लिखें",

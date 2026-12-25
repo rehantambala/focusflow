@@ -638,6 +638,8 @@ export default {
 "Topics to work on first": "Topics to work on first",
 "Try again": "Try again",
 "Two files are still being read. Wait until one is ready, then add the next.": "Two files are still being read. Wait until one is ready, then add the next.",
+"A file is still being sent. Wait until it has arrived, then add the next.": "A file is still being sent. Wait until it has arrived, then add the next.",
+"Many files are being sent at the moment. Try again in a minute.": "Many files are being sent at the moment. Try again in a minute.",
 "Two files are still being read. Wait until one is ready, then try again.": "Two files are still being read. Wait until one is ready, then try again.",
 "Two in three to four in five": "Two in three to four in five",
 "Type your answer first": "Type your answer first",

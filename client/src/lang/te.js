@@ -638,6 +638,8 @@ export default {
 "Topics to work on first": "ముందుగా పని చేయాల్సిన విషయాలు",
 "Try again": "మళ్లీ ప్రయత్నించండి",
 "Two files are still being read. Wait until one is ready, then add the next.": "రెండు ఫైళ్లు ఇంకా చదవబడుతున్నాయి. ఒకటి సిద్ధమయ్యే వరకు ఆగి, తర్వాతిది జోడించండి.",
+"A file is still being sent. Wait until it has arrived, then add the next.": "ఒక ఫైల్ ఇంకా పంపబడుతోంది. అది చేరే వరకు ఆగి, తర్వాతిది జోడించండి.",
+"Many files are being sent at the moment. Try again in a minute.": "ప్రస్తుతం చాలా ఫైళ్లు పంపబడుతున్నాయి. ఒక నిమిషం తర్వాత మళ్లీ ప్రయత్నించండి.",
 "Two files are still being read. Wait until one is ready, then try again.": "రెండు ఫైళ్లు ఇంకా చదవబడుతున్నాయి. ఒకటి సిద్ధమయ్యే వరకు ఆగి, మళ్లీ ప్రయత్నించండి.",
 "Two in three to four in five": "మూడులో రెండు నుండి ఐదులో నాలుగు వరకు",
 "Type your answer first": "ముందుగా మీ సమాధానం టైప్ చేయండి",
