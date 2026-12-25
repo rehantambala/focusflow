@@ -210,6 +210,8 @@ Confirm on localhost: send the same `POST /api/results` without `attempt` twice;
 
 Fix: require an attempt id, refuse answers to questions that are not in the account's materials, and cap rows per account per day. Count with an aggregation in MongoDB instead of loading rows.
 
+Status: fixed in dbb3f7e
+
 ### S-10 Medium: no index on the user in six collections
 
 `server/index.js:87`, `:92`, `:107`, `:110`, `:113`, `:119`
@@ -225,6 +227,8 @@ Confirmed by listing the indexes of a database made by the current schemas.
 Confirm on localhost: `mongosh focusflow --eval 'db.attempts.getIndexes()'` shows no `user` key.
 
 Fix: add `{user, at}` on `Attempt`, `Score` and `AgentCall`, `{user, status}` on `Deck`, `{user, hash}` on `AgentCall`, and `{user, deck}` on `Material` and `Report`. Check that production builds them.
+
+Status: fixed in 6f7851c
 
 ### S-11 Medium: the API listens on every interface
 
@@ -357,6 +361,8 @@ The export holds the account, materials, extracted text, answers, scores, result
 Confirm on localhost: `curl -s localhost:4000/api/me/export -H "authorization: Bearer $T" | node -pe 'Object.keys(JSON.parse(require("fs").readFileSync(0)))'`
 
 Fix: add the call records and a way to download the originals. Until then, list in the file what is left out.
+
+Status: fixed in a7abcd0
 
 ## Results by area
 
