@@ -1,5 +1,5 @@
 // Sessions, the password and Google accounts, against the real routes and a temporary MongoDB. Google's check of its own token is a stand-in; google.test.mjs tests that check itself.
-import test, { before, after } from "node:test"; import assert from "node:assert/strict";
+import test, { before, after } from "node:test"; import assert from "node:assert/strict"; import jwt from "jsonwebtoken"; import { io as connect } from "socket.io-client";
 import { spawn, spawnSync } from "node:child_process"; import { mkdtemp, rm } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path";
 
 const skip = spawnSync("mongod", ["--version"]).status === 0 ? false : "mongod is not installed", PORT = 26800 + (process.pid % 90), SECRET = "test-secret-".repeat(4);
@@ -34,4 +34,31 @@ test("no sign-in answer holds the session token unless the caller asks for it by
 test("a profile change never returns a token, even when asked", { skip }, async () => {
   const { jar } = await person();
   for (const who of [{ jar }, { token: jar }]) for (const headers of [{}, { "x-want-token": "1" }]) { const r = await call("PATCH", "/me", { ...who, headers, json: { language: "Hindi" } }); assert.equal(r.s, 200); assert.equal(r.d.user.language, "Hindi"); assert.equal("token" in r.d, false); assert.doesNotMatch(JSON.stringify(r.d), /eyJ/); }
+});
+
+// ---- S-05: a session ends, however often it is used
+const DAY = 86400, now = () => Math.floor(Date.now() / 1000), hand = (u, claims) => jwt.sign({ uid: u.id, v: u.tokenVersion || 0, ...claims }, SECRET, { algorithm: "HS256", expiresIn: 7 * DAY });
+const socket = token => new Promise(res => { const s = connect(base.slice(0, -4), { auth: { token }, transports: ["websocket"], reconnection: false, forceNew: true }); s.on("connect", () => { s.close(); res("connected"); }); s.on("connect_error", e => { s.close(); res(e.message); }); });
+test("a session that began more than 30 days ago is refused and its cookie cleared, though its token is in date", { skip }, async () => {
+  const { u } = await person();
+  for (const [name, claims] of [["31 days", { st: now() - 31 * DAY }], ["1970", { st: 1, iat: now() - 2 * DAY }]]) {
+    const old = hand(u, claims), r = await call("GET", "/me", { jar: old }); assert.equal(r.s, 401, name); assert.match(r.set, /ff_session=;/, "the cookie is cleared"); assert.equal(r.d.error, "Sign in to continue.");
+    const b = await call("GET", "/me", { token: old }); assert.equal(b.s, 401); assert.equal(b.renewed, null); assert.equal(await socket(old), "auth", "a socket is refused as well");
+  }
+  const young = hand(u, { st: now() - 29 * DAY }); assert.equal((await call("GET", "/me", { jar: young })).s, 200); assert.equal(await socket(young), "connected");
+});
+test("a renewal and a profile change keep the start of the session, so neither extends its life", { skip }, async () => {
+  const { u } = await person(), st = now() - 29 * DAY, r = await call("GET", "/me", { jar: hand(u, { st, iat: now() - 2 * DAY }) });
+  assert.equal(r.s, 200); const next = jwt.decode(r.jar); assert.equal(next.st, st); assert.ok(next.iat >= now() - 60);
+  assert.equal(jwt.decode((await call("PATCH", "/me", { jar: r.jar, json: { language: "Telugu" } })).jar).st, st);
+  assert.equal((await call("GET", "/me", { jar: hand(u, { iat: next.iat, st: st - 2 * DAY }) })).s, 401);
+});
+test("a socket is closed when its session reaches the limit, before its token expires", { skip }, async () => {
+  const { u } = await person(), s = connect(base.slice(0, -4), { auth: { token: hand(u, { st: now() - 30 * DAY + 3 }) }, transports: ["websocket"], reconnection: false, forceNew: true });
+  const closed = new Promise(r => s.on("disconnect", r)); await new Promise((res, rej) => { s.on("connect", res); s.on("connect_error", rej); });
+  assert.equal(await Promise.race([closed, new Promise(r => setTimeout(() => r("still open"), 6000))]), "io server disconnect"); s.close();
+});
+test("SESSION_MAX_DAYS sets the limit, and an empty or unreadable value means 30", () => {
+  const run = v => spawnSync(process.execPath, ["--input-type=module", "-e", 'const { SESSION_MAX } = await import("./index.js"); console.log("max=" + SESSION_MAX); process.exit(0)'], { cwd: new URL("..", import.meta.url), env: { PATH: process.env.PATH, FOCUSFLOW_TEST: "1", JWT_SECRET: SECRET, SESSION_MAX_DAYS: v }, encoding: "utf8", timeout: 20000 }).stdout.match(/max=(.*)/)?.[1];
+  assert.deepEqual(["7", "", "soon"].map(run), [7, 30, 30].map(d => String(d * DAY)));
 });

@@ -167,6 +167,8 @@ const readAnswers = async uid => { const rows = await Attempt.find({ user: uid }
 // A script or a test may send it as "Authorization: Bearer <token>" instead. The token carries the account's token version, so it stops working when the account signs out,
 // when its password is removed after a Google sign-in, or when the account is deleted. It also carries the time of the sign-in (st), which a renewal keeps unchanged.
 const COOKIE = "ff_session", WEEK = 7 * 86400, now_s = () => Math.floor(Date.now() / 1000);
+// However often it is renewed, a session ends this long after its sign-in, and the person signs in again.
+const SESSION_MAX = whole(process.env.SESSION_MAX_DAYS || undefined, 1, 3650, 30) * 86400;
 const COOKIE_OPTIONS = { httpOnly: true, sameSite: "strict", secure: prod, path: "/" };
 const sign = (id, v, st) => jwt.sign({ uid: String(id), v: v || 0, st: st || now_s() }, SECRET, { algorithm: "HS256", expiresIn: WEEK });
 const profile = u => ({ email: u.email, name: u.name, examDate: u.examDate, planStart: firstDay(u) || null, exam: u.exam, language: u.language, timezone: u.timezone, rolloverHour: u.rolloverHour ?? DEFAULT_ROLLOVER, stopHour: u.stopHour ?? DEFAULT_STOP, preferences: prefsOf(u), hasPassword: !!u.hash, scoring: (({ id, label, line, provisional, note }) => ({ id, label, line, provisional, note }))(ruleFor(u.exam)) });
@@ -176,7 +178,9 @@ const signedIn = (q, r, u, st) => { const { token, user } = issue(r, u, st); ret
 async function who(raw) { const p = jwt.verify(String(raw || ""), SECRET, { algorithms: ["HS256"] });
   if (p.aud) throw Object.assign(new Error("not a session"), { name: "JsonWebTokenError" }); // a room ticket is not a sign-in
   const u = oid(p.uid) ? await User.findById(p.uid).select("tokenVersion").lean() : null;
-  if (!u || (u.tokenVersion || 0) !== (p.v || 0)) throw new Error("revoked"); return { uid: p.uid, iat: p.iat, exp: p.exp, st: p.st || p.iat, v: u.tokenVersion || 0 }; }
+  if (!u || (u.tokenVersion || 0) !== (p.v || 0)) throw new Error("revoked");
+  const st = p.st || p.iat, ends = st + SESSION_MAX; if (now_s() >= ends) throw new Error("revoked");
+  return { uid: p.uid, iat: p.iat, exp: Math.min(p.exp, ends), st, v: u.tokenVersion || 0 }; }
 const auth = async (req, res, next) => {
   try {
     const header = req.headers.authorization, b = bearer(header);
@@ -1313,7 +1317,7 @@ async function housekeeping() {
   } catch (e) { fault("Upload clean-up skipped:", e, "warn"); }
 }
 
-export { app, server, io, known, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, Mistake, Study, AgentCall, Allowance, keyOfPerson, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeAnswers, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
+export { SESSION_MAX, app, server, io, known, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, Mistake, Study, AgentCall, Allowance, keyOfPerson, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeAnswers, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
 if (!TEST) {
   if (prod) { const bad = productionProblems(process.env); if (bad.length) { console.error("Production start-up refused:\n - " + bad.join("\n - ")); process.exit(1); } }
   server.listen(PORT, () => console.log("API on " + PORT));
