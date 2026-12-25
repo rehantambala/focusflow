@@ -89,7 +89,7 @@ test("the built client is served with the same headers", { skip: !existsSync(new
 test("registration normalises the address and checks the password", async () => {
   reset();
   const ok = await call("POST", "/api/auth/register", { json: { email: "  New.Student@Example.COM ", password: "river-lantern-47", name: " Asha \u0007 Reddy " } });
-  assert.equal(ok.status, 200); assert.ok(ok.body.token); assert.equal(ok.body.user.email, "new.student@example.com");
+  assert.equal(ok.status, 200); assert.equal(ok.body.token, undefined); assert.equal(ok.body.user.email, "new.student@example.com");
   assert.equal(seen("User.create")[0].args[0].email, "new.student@example.com"); assert.equal(seen("User.create")[0].args[0].name, "Asha Reddy"); assert.match(seen("User.create")[0].args[0].hash, /^\$2[aby]\$12\$/);
   assert.ok(!("emailVerified" in seen("User.create")[0].args[0]), "a password account is not marked verified");
   const dup = await call("POST", "/api/auth/register", { json: { email: "NEW.student@example.com", password: "another-long-one-9" } });
@@ -104,7 +104,7 @@ test("registration normalises the address and checks the password", async () => 
 
 test("sign-in: no operator injection, one message for every failure, and unknown addresses cost a password check", async () => {
   const u = makeUser({ email: "login@example.com" }); const bcrypt = (await import("bcryptjs")).default; u.hash = await bcrypt.hash("river-lantern-47", 4); reset();
-  const good = await call("POST", "/api/auth/login", { json: { email: "LOGIN@example.com ", password: "river-lantern-47" } }); assert.equal(good.status, 200); assert.ok(good.body.token);
+  const good = await call("POST", "/api/auth/login", { json: { email: "LOGIN@example.com ", password: "river-lantern-47" } }); assert.equal(good.status, 200); assert.equal(good.body.token, undefined);
   const wrong = await call("POST", "/api/auth/login", { json: { email: "login@example.com", password: "nope-nope-nope" } });
   const t0 = Date.now(); const unknown = await call("POST", "/api/auth/login", { json: { email: "nobody@example.com", password: "nope-nope-nope" } }); const took = Date.now() - t0;
   assert.equal(wrong.status, 401); assert.equal(unknown.status, 401); assert.deepEqual(unknown.body, wrong.body); assert.ok(took >= 60, `an unknown address answered in ${took} ms, which suggests no hash was compared`);
@@ -255,7 +255,7 @@ test("Google sign-in", async () => {
   const created = [...users.values()].find(x => x.email === "student@example.com"); assert.equal(created.emailVerified, true); assert.ok(!created.hash);
   // an account made with a password by someone who had not proved the address: the password is removed and earlier sessions end
   const squat = makeUser({ email: "owner@example.com", hash: "$2a$12$somehash", emailVerified: false, tokenVersion: 3, name: undefined }); const old = sign(squat);
-  googleReply = { ...sub, email: "owner@example.com" }; r = await call("POST", "/api/auth/google", { json: { credential: "x" } }); assert.equal(r.status, 200);
+  googleReply = { ...sub, email: "owner@example.com" }; r = await call("POST", "/api/auth/google", { json: { credential: "x" }, headers: { "x-want-token": "1" } }); assert.equal(r.status, 200);
   assert.equal(squat.hash, undefined); assert.equal(squat.emailVerified, true); assert.equal(squat.tokenVersion, 4); assert.equal(squat.name, "Asha Reddy");
   assert.equal((await call("GET", "/api/decks", { token: old })).status, 401, "the squatter's session ends"); assert.equal((await call("GET", "/api/decks", { token: r.body.token })).status, 200);
   // an account Google already verified is left as it is
