@@ -1248,7 +1248,9 @@ const number = (v, lo, hi) => typeof v === "number" && v >= lo && v <= hi;
 const ratingList = v => { if (v === undefined) return null; if (!v || typeof v !== "object" || Array.isArray(v)) return false;
   const list = Object.entries(v); return list.length > 200 || list.some(([k, x]) => k.length > 120 || reserved(k) || ![0, 1, 2, 3].includes(x)) ? false : list; };
 const BAD_RATING = { error: "Rate each chapter from 0 to 3." };
-const addRatings = (me, list) => { me.selfRatings = [...new Map([...(me.selfRatings || []), ...list])]; };
+// A chapter has one rating, and a new one replaces it, so only the number of chapters can grow. The longest syllabus here has fewer than 100; 500 leaves room for a learner's own topics.
+const MAX_RATINGS = whole(process.env.MAX_SELF_RATINGS, 1, 1e5, 500), FULL_RATINGS = { error: `Your account can keep ratings for up to ${MAX_RATINGS} chapters, so these were not saved.`, code: "full" };
+const addRatings = (me, list) => { const old = me.selfRatings || [], next = [...new Map([...old, ...list])]; if (next.length > MAX_RATINGS && next.length > old.length) return false; me.selfRatings = next; return true; };
 app.post("/api/plan/rebuild", guard, rebuildLimit, async (q, r) => { const { within, at, hoursPerDay, hoursPerTopic, syllabus, selfRatings } = q.body;
   if (syllabus !== undefined && !["material", "none", ...SYLLABUS_IDS].includes(syllabus)) return r.status(400).json({ error: "Choose one of the listed syllabuses." });
   if (hoursPerDay !== undefined && !number(hoursPerDay, 0.5, 16)) return r.status(400).json({ error: "Give between half an hour and 16 hours a day." });
@@ -1260,7 +1262,7 @@ app.post("/api/plan/rebuild", guard, rebuildLimit, async (q, r) => { const { wit
     if (within !== undefined) { const x = resolveDeadline({ within }, new Date()); deadline = { at: x.at.toISOString(), hourly: x.hourly }; }
     else if (at !== undefined) { const x = resolveDeadline(String(at), new Date()); if (x.at <= new Date()) return r.status(400).json({ error: "Choose a date and time that are still to come." }); deadline = { at: x.at.toISOString(), hourly: false }; }
     if (!deadline && !me.examDate) return r.status(400).json(NO_DEADLINE);
-    if (ratings) addRatings(me, ratings);
+    if (ratings && !addRatings(me, ratings)) return r.status(409).json(FULL_RATINGS);
     me.planSettings = { syllabus, hoursPerDay, hoursPerTopic, deadline, within: within ?? null, at: at ?? null };
     const next = await replan(me, { syllabus, hoursPerDay, hoursPerTopic, deadline, studied: me.plan?.source === "planner" ? me.plan.input?.studied : [] });
     if (!next.feasibility.topics) return r.status(400).json({ error: "Add some study material first, so the plan has topics to schedule." });
@@ -1271,7 +1273,7 @@ app.get("/api/plan/settings", guard, async (q, r) => { const me = await User.fin
   r.json({ syllabus: s.syllabus || SYLLABUS_FOR[me.exam] || "none", within: s.within || null, at: s.at || null, hoursPerDay: s.hoursPerDay || DEFAULTS.hoursPerDay, hoursPerTopic: s.hoursPerTopic || DEFAULTS.hoursPerTopic,
     defaults: { hoursPerDay: DEFAULTS.hoursPerDay, hoursPerTopic: DEFAULTS.hoursPerTopic }, ratings: table(me.selfRatings || []), syllabuses: SYLLABUS_IDS.map(id => ({ id, label: `${loadSyllabus(id).exam} ${loadSyllabus(id).year}` })) }); });
 app.put("/api/plan/ratings", guard, async (q, r) => { const ratings = ratingList(q.body.ratings); if (!ratings) return r.status(400).json(BAD_RATING);
-  const me = await User.findById(q.uid); addRatings(me, ratings); await me.save(); r.json({ ok: true }); });
+  const me = await User.findById(q.uid); if (!addRatings(me, ratings)) return r.status(409).json(FULL_RATINGS); await me.save(); r.json({ ok: true }); });
 app.get("/api/syllabus/:id", guard, async (q, r) => { if (!SYLLABUS_IDS.includes(q.params.id)) return r.sendStatus(404);
   const s = loadSyllabus(q.params.id); r.json({ id: q.params.id, exam: s.exam, subjects: s.subjects, units: s.units.map(u => ({ id: u.id, subject: u.subject, title: u.title })) }); });
 app.get("/api/plan/feasibility", guard, async (q, r) => { const me = await User.findById(q.uid);

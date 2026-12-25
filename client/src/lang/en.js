@@ -639,6 +639,7 @@ export default {
 "Your account has reached the limit of {s1} stored sessions, so this one could not be saved.": "Your account has reached the limit of {s1} stored sessions, so this one could not be saved.",
 "Many uploads were filed again in the last hour. Try again later.": "Many uploads were filed again in the last hour. Try again later.",
 "This question is not due yet, so this answer does not count towards clearing it.": "This question is not due yet, so this answer does not count towards clearing it.",
+"Your account can keep ratings for up to {s1} chapters, so these were not saved.": "Your account can keep ratings for up to {s1} chapters, so these were not saved.",
 "Too many requests. Wait a moment, then try again.": "Too many requests. Wait a moment, then try again.",
 "Topic": "Topic",
 "Topics left out ({length})": "Topics left out ({length})",

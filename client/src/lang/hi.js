@@ -639,6 +639,7 @@ export default {
 "Your account has reached the limit of {s1} stored sessions, so this one could not be saved.": "आपके खाते में सहेजे गए सत्रों की सीमा ({s1}) पूरी हो गई है, इसलिए यह सत्र सहेजा नहीं जा सका।",
 "Many uploads were filed again in the last hour. Try again later.": "पिछले एक घंटे में कई अपलोड दोबारा वर्गीकृत किए गए। बाद में फिर कोशिश करें।",
 "This question is not due yet, so this answer does not count towards clearing it.": "यह प्रश्न अभी दोहराने के लिए नियत नहीं है, इसलिए यह उत्तर इसे हटाने में नहीं गिना जाएगा।",
+"Your account can keep ratings for up to {s1} chapters, so these were not saved.": "आपका खाता अधिकतम {s1} अध्यायों की रेटिंग रख सकता है, इसलिए ये सहेजी नहीं गईं।",
 "Too many requests. Wait a moment, then try again.": "बहुत अधिक अनुरोध हुए। थोड़ा रुककर फिर कोशिश करें।",
 "Topic": "विषय",
 "Topics left out ({length})": "छूटे हुए विषय ({length})",
