@@ -88,6 +88,38 @@ print(json.dumps([ok.status_code, len(ok.json()["pages"]), deck.status_code, dec
         self.assertIn("larger than 50 MB", r[7])
         self.assertEqual(r[8:], [401, 0])
 
+    def test_one_account_cannot_hold_both_reading_slots(self):
+        """Two files from one account and one from another, each held open in the reader. The names are read in the order in which reading began."""
+        r = run(PROD, SETUP + """
+import httpx
+began, doors = [], {}
+async def reader(ext, path, job, *rest):
+    name = open(path).read(); began.append(name); await doors[name].wait()
+    return {"unit": "page", "pages": [], "routes": {}, "failed": 0}
+service.read_file_pages = reader
+async def main():
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=service.app), base_url="http://agents") as h:
+        def send(name, account):
+            doors[name] = asyncio.Event()
+            return asyncio.create_task(h.post("/extract?ext=csv", content=name.encode(), headers={"x-agents-token": "test-agents-token-12345", **({"x-account": account} if account else {})}))
+        one, two = send("a1", "a" * 32), None
+        await asyncio.sleep(.1); two = send("a2", "a" * 32)
+        await asyncio.sleep(.1); other = send("b1", "b" * 32)
+        await asyncio.sleep(.2); together = list(began)
+        doors["b1"].set(); served = (await asyncio.wait_for(other, 2)).status_code if "b1" in began else None
+        doors["a1"].set(); await one; await asyncio.sleep(.1); after = list(began)
+        doors["a2"].set(); doors["b1"].set(); codes = [(await t).status_code for t in (one, two, other)]
+        gone = send("c1", "c" * 32); await asyncio.sleep(.1); waiting = send("c2", "c" * 32); await asyncio.sleep(.1)
+        waiting.cancel(); await asyncio.sleep(.1); doors["c1"].set(); await gone
+        plain = [send("d1", None), send("d2", None)]; await asyncio.sleep(.1); unnamed = began[-2:]
+        doors["d1"].set(); doors["d2"].set(); await asyncio.gather(*plain)
+        print(json.dumps([together, served, after, codes, unnamed, len(getattr(service, "READERS", {}))]))
+asyncio.run(main())
+""")
+        self.assertEqual(r[0], ["a1", "b1"], "the second file of one account waits, and another account is served")
+        self.assertEqual(r[1:4], [200, ["a1", "b1", "a2"], [200, 200, 200]])
+        self.assertEqual(r[4:], [["d1", "d2"], 0], "a caller that names no account is served as before, and nothing is left behind")
+
     def test_weak_pages_are_read_in_one_call_and_the_uploaded_file_is_deleted(self):
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, "scan.pdf"), "wb") as f:

@@ -265,6 +265,8 @@ const noteUsage = (deck, path, rows) => {
   Deck.updateOne({ _id: deck }, { $inc: Object.fromEntries([["calls", rows.length], ...Object.entries(sum)].map(([k, n]) => [`usage.${stage}.${k}`, n])) }).catch(e => fault("token use not recorded:", e));
 };
 // raw: the file itself is the body; such answers are large and are not kept. free: no model call, so no limit and no record.
+// The agents service reads one file at a time for each account. It is told which requests belong together, not whose they are.
+const accountKey = uid => crypto.createHash("sha256").update("reader:" + uid).digest("hex").slice(0, 32);
 const agents = async (path, body, { uid, retrying, deck, progress, raw, free } = {}) => {
   // The same request from the same person is answered from the stored result: no call, and nothing counted against the day.
   const hash = crypto.createHash("sha256").update(path + "\n" + JSON.stringify(body)).digest("hex");
@@ -283,7 +285,7 @@ const agents = async (path, body, { uid, retrying, deck, progress, raw, free } =
     // partial: the model call failed and only what was done without it came back, so it is neither counted as completed nor reused
     return AgentCall.create({ user: uid, job, route: path, ok: !!output && !output.partial, ...(typeof body?.text === "string" && { chars: body.text.length }), calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ...(cost.cut && { cut: cost.cut }), ...(attempts && { attempts }), ms: Date.now() - began, hash, deck, cached: false, status: r?.status, ...((r?.headers.get("x-agent-limit") || cost.limit) && { limit: r.headers.get("x-agent-limit") || cost.limit }), output: raw ? undefined : output }).catch(e => fault("agent call not recorded:", e)); };
   try {
-    try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": raw ? "application/octet-stream" : "application/json", "x-job-id": job, ...agentHeaders() }, body: raw || JSON.stringify(body), signal: AbortSignal.timeout(path.startsWith("/extract") ? READ_MS : path === "/summarise" ? WRITE_MS : 180000) }); }
+    try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": raw ? "application/octet-stream" : "application/json", "x-job-id": job, ...(uid && { "x-account": accountKey(uid) }), ...agentHeaders() }, body: raw || JSON.stringify(body), signal: AbortSignal.timeout(path.startsWith("/extract") ? READ_MS : path === "/summarise" ? WRITE_MS : 180000) }); }
     catch (e) { throw lose(e); }
     finally { stop?.(); }
     if (r.status === 401) { console.warn("The agents service refused the request. Check that AGENTS_TOKEN is the same in the API and the agents service."); throw new ConfigError(); }
