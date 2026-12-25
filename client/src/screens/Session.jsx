@@ -65,13 +65,17 @@ function Run({ init, resumed }) {
     if (!answered(item, pick) || step !== "ask") return; const right = judge(item, pick);
     setLevel(l); setStep("review"); setLog([...log, { topic: item.topic, level: l, right, kind: "mixed", deck: item.deck, i: item.i, chosen: pick, type: kindOf(item) }]);
     inTurn(async () => {
-      await api("/answers", { method: "POST", json: { attempt, deck: item.deck, i: item.i, chosen: kindOf(item) === "nat" ? Number(pick) : pick, level: l } }).catch(e => { if (!item.mistake) throw e; });
-      if (item.mistake) return redone(right); if (right) return null;
+      if (item.mistake) return redone(l);
+      await keepAnswer(l); if (right) return null;
       const { mistake } = await api("/mistakes", { method: "POST", json: { questionId: `${item.deck}:${item.i}` } }); return { retryAt: mistake.retryAt };
     }).then(got => { if (got?.failed && !right && !item.mistake) tag(n, { late: true }); });
   }
-  // A redo is counted in the notebook as soon as it is marked. The id makes a repeat harmless.
-  const redone = async right => { setErr(""); try { const { mistake: m } = await api(`/mistakes/${item.mistake}/attempt`, { method: "POST", json: { correct: right, id: `${attempt}:${n}` } }); return right ? { cleared: !!m.clearedAt, streak: m.correctStreak, retryAt: m.retryAt } : { retryAt: m.retryAt }; } catch (e) { setErr(e.message); return null; } };
+  const chosen = () => (kindOf(item) === "nat" ? Number(pick) : pick), keepAnswer = l => api("/answers", { method: "POST", json: { attempt, deck: item.deck, i: item.i, chosen: chosen(), level: l } });
+  // A redo: the server marks what was chosen and changes the notebook, so it goes before the answer itself is kept. The id makes a repeat harmless. One that is not due yet is only kept as an answer.
+  const redone = async l => { let got; setErr("");
+    try { const { mistake: m, right } = await api(`/mistakes/${item.mistake}/attempt`, { method: "POST", json: { chosen: chosen(), id: `${attempt}-${n}` } }); got = right ? { cleared: !!m.clearedAt, streak: m.correctStreak, retryAt: m.retryAt } : { retryAt: m.retryAt }; }
+    catch (e) { if (e.code !== "early") { setErr(e.message); return null; } got = { why: e.message }; }
+    await keepAnswer(l).catch(() => {}); return got; };
   // The cause and the note of a wrong answer. What cannot be sent now is sent once the session is stored.
   function name(more) {
     const k = n; tag(k, { ...more, ...(more.cause && { errorType: CAUSES.find(c => c.id === more.cause).type }) });
@@ -110,5 +114,5 @@ function Run({ init, resumed }) {
   }
 
   return (<><Question key={n} item={item} pick={pick} level={step === "review" ? level : 0} n={n} total={queue.length} left={left} last={n + 1 === queue.length} headRef={head} exit={step === "review" ? leave(exitChecked) : exit} book={book} cause={log[n]?.cause}
-    onPick={setPick} onLevel={check} onCause={cause => name({ cause })} onNote={text => name({ note: text })} onNext={next} />{step === "review" && err && <Fail m={err} retry={() => inTurn(() => redone(judge(item, pick)))} />}</>);
+    onPick={setPick} onLevel={check} onCause={cause => name({ cause })} onNote={text => name({ note: text })} onNext={next} />{step === "review" && err && <Fail m={err} retry={() => inTurn(() => redone(level))} />}</>);
 }

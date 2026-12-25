@@ -166,10 +166,12 @@ async function notebook(paper, id) {
   const wrong = new Set(paper.filter(a => !a.right).map(a => `${id}:${a.i}`)), read = async (q = "", as = token) => (await api("/mistakes" + q, { as })).d, all = await read();
   row("wrong answers are in the mistake notebook", all?.items?.length === wrong.size && all.items.every(x => wrong.has(x.questionId) && x.certainty === 3) && all.counts.open === wrong.size, `${all?.items?.length} entries for ${wrong.size} wrong answers`);
   const one = all?.items?.[0]; if (!one) return;
-  const tried = second && await api(`/mistakes/${one.id}/attempt`, { method: "POST", json: { correct: true }, as: second.token }), seen = second && await read("", second.token);
+  const tried = second && await api(`/mistakes/${one.id}/attempt`, { method: "POST", json: { chosen: 0, id: "qa-0" }, as: second.token }), seen = second && await read("", second.token);
   row("another account cannot read or change the notebook", tried?.s === 404 && !seen.items.some(x => x.id === one.id), `status ${tried?.s}`);
-  const named = await api("/mistakes", { method: "POST", json: { questionId: one.questionId, cause: "concept", note: "A QA note." } }), right = k => api(`/mistakes/${one.id}/attempt`, { method: "POST", json: { correct: true, id: k } });
-  const a = await right("qa-1"), b = await right("qa-2"), done = await read("?status=cleared");
+  const named = await api("/mistakes", { method: "POST", json: { questionId: one.questionId, cause: "concept", note: "A QA note." } }), key = one.type === "nat" ? one.answer.min : one.answer, right = k => api(`/mistakes/${one.id}/attempt`, { method: "POST", json: { chosen: key, id: k } });
+  const early = await right("qa-1"), kept = (await read()).items.find(x => x.id === one.id); row("a redo before its day is refused", early.s === 409 && kept.correctStreak === 0, `status ${early.s}`); if (!db) return;
+  const due = () => db.collection("mistakes").updateOne({ _id: new ObjectId(one.id) }, { $set: { retryAt: new Date(Date.now() - 1000) } }); // its day has come
+  await due(); const a = await right("qa-1"); await due(); const b = await right("qa-2"), done = await read("?status=cleared");
   row("a cause is saved, and right twice in a row clears an entry", named.d?.mistake?.cause === "concept" && a.d?.mistake?.correctStreak === 1 && !!b.d?.mistake?.clearedAt && done.items.length === 1, `streak ${a.d?.mistake?.correctStreak}, then cleared ${!!b.d?.mistake?.clearedAt}`);
 }
 // The weak topics and the days are worked out in code; only the note comes from the model, and the plan does not depend on it.

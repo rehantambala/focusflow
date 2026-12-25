@@ -22,6 +22,7 @@ const Q = (q, answer = 0, topic = "Heat", more = {}) => ({ topic, q, options: ["
 const deckOf = (who, mcqs = [Q("one"), Q("two", 1, "Waves"), Q("three", 2)]) => app.Deck.create({ user: who.id, title: "Notes", status: "ready", mcqs, cards: [] });
 const row = (d, i, chosen, more = {}) => ({ topic: d.mcqs[i].topic, deck: d.id, i, chosen, level: 3, right: false, kind: "mixed", type: d.mcqs[i].type || "mcq", ...more });
 const answer = (who, attempt, ...answers) => call(who, "POST", "/results", { attempt, topics: [{ topic: "Heat", correct: 0, total: answers.length }], answers });
+const due = id => app.Mistake.updateOne({ _id: id }, { $set: { retryAt: new Date(Date.now() - 1000) } }); // its day has come
 const wrongOne = async () => { const who = await person(), d = await deckOf(who); await answer(who, "s1", row(d, 0, 3)); const id = (await call(who, "GET", "/mistakes")).d.items[0].id; return { who, d, id, questionId: `${d.id}:0` }; };
 
 test("a wrong answer enters the notebook with what the server holds, and a right or blank one does not", { skip }, async () => {
@@ -47,20 +48,20 @@ test("a value of the wrong kind, a long note or a cause outside the list is refu
   const bad = [{}, { questionId: 5 }, { questionId: { $ne: null } }, { questionId: "a:1" }, { questionId, cause: "bored" }, { questionId, cause: ["concept"] }, { questionId, cause: null }, { questionId, cause: "" }, { questionId, note: "x".repeat(201) }, { questionId, note: 5 }, { questionId, note: { a: 1 } }];
   for (const b of bad) assert.equal((await call(who, "POST", "/mistakes", b)).s, 400, JSON.stringify(b).slice(0, 80));
   assert.equal((await call(who, "POST", "/mistakes", { questionId, note: "x".repeat(200) })).s, 200);
-  for (const correct of [undefined, "true", 1, null, {}]) assert.equal((await call(who, "POST", `/mistakes/${id}/attempt`, { correct })).s, 400, String(correct));
+  for (const chosen of [undefined, "true", -1, null, {}]) assert.equal((await call(who, "POST", `/mistakes/${id}/attempt`, { chosen, id: "k" })).s, 400, String(chosen));
   for (const q of ["cause=bored", "status=all", "cause=concept&cause=formula", "status[$ne]=open"]) assert.equal((await call(who, "GET", "/mistakes?" + q)).s, 400, q);
   await assert.rejects(app.Mistake.create({ userId: who.id, questionId: "q", materialId: "m", retryAt: new Date(), note: "x".repeat(201) })); await assert.rejects(app.Mistake.create({ userId: who.id, questionId: "q", materialId: "m", retryAt: new Date(), cause: "bored" }));
 });
 test("another account's entry, question and list are out of reach: 404, and nothing changes", { skip }, async () => {
   const a = await wrongOne(), b = await person(), was = JSON.stringify(await app.Mistake.findById(a.id).lean());
-  assert.equal((await call(b, "POST", `/mistakes/${a.id}/attempt`, { correct: true })).s, 404); assert.equal((await call(b, "POST", "/mistakes", { questionId: a.questionId, cause: "concept" })).s, 404);
+  assert.equal((await call(b, "POST", `/mistakes/${a.id}/attempt`, { chosen: 0, id: "k" })).s, 404); assert.equal((await call(b, "POST", "/mistakes", { questionId: a.questionId, cause: "concept" })).s, 404);
   assert.equal((await call(b, "GET", "/mistakes")).d.items.length, 0); assert.equal((await call(b, "GET", `/session?only=mistakes&mistake=${a.id}`)).d.mixed.length, 0);
-  assert.equal((await call(b, "POST", "/mistakes/not-an-id/attempt", { correct: true })).s, 404); assert.equal((await call(b, "POST", `/mistakes/${"a".repeat(24)}/attempt`, { correct: true })).s, 404);
+  assert.equal((await call(b, "POST", "/mistakes/not-an-id/attempt", { chosen: 0, id: "k" })).s, 404); assert.equal((await call(b, "POST", `/mistakes/${"a".repeat(24)}/attempt`, { chosen: 0, id: "k" })).s, 404);
   assert.equal(JSON.stringify(await app.Mistake.findById(a.id).lean()), was);
   for (const [m, p] of [["GET", "/mistakes"], ["POST", "/mistakes"], ["POST", `/mistakes/${a.id}/attempt`], ["GET", "/mistakes/topics"]]) assert.equal((await call(null, m, p, m === "POST" ? {} : undefined)).s, 401, p);
 });
 test("right twice in a row clears an entry; a wrong answer starts it again; a repeat counts once", { skip }, async () => {
-  const { who, d, id } = await wrongOne(), go = (correct, k) => call(who, "POST", `/mistakes/${id}/attempt`, { correct, id: k });
+  const { who, d, id } = await wrongOne(), go = async (right, k) => { await due(id); return call(who, "POST", `/mistakes/${id}/attempt`, { chosen: right ? 0 : 1, id: k }); };
   const one = (await go(true, "t1")).d.mistake; assert.equal(one.correctStreak, 1); const days = (Date.parse(one.retryAt) - Date.now()) / 864e5; assert.ok(days > 2 && days < 3, "three study days on");
   assert.equal((await go(true, "t1")).d.mistake.correctStreak, 1, "a double click"); assert.equal((await go(false, "t2")).d.mistake.correctStreak, 0);
   await go(true, "t3"); const two = (await go(true, "t4")).d.mistake; assert.equal(two.correctStreak, 2); assert.ok(two.clearedAt);
@@ -71,7 +72,7 @@ test("right twice in a row clears an entry; a wrong answer starts it again; a re
 test("the list is sorted by when each comes back, filtered by cause, and the redo session holds those questions", { skip }, async () => {
   const who = await person(), d = await deckOf(who, [Q("one"), Q("two"), Q("pick", [0, 2], "Heat", { type: "msq" }), Q("num", 9.8, "Heat", { type: "nat", options: undefined })]);
   await answer(who, "s1", row(d, 0, 3), row(d, 1, 3), row(d, 2, [0, 1]), row(d, 3, 5)); const all = (await call(who, "GET", "/mistakes")).d; assert.equal(all.items.length, 4);
-  const first = all.items.find(x => x.question === "one"); await call(who, "POST", `/mistakes/${first.id}/attempt`, { correct: true }); await call(who, "POST", "/mistakes", { questionId: `${d.id}:1`, cause: "careless" });
+  const first = all.items.find(x => x.question === "one"); await due(first.id); await call(who, "POST", `/mistakes/${first.id}/attempt`, { chosen: 0, id: "f1" }); await call(who, "POST", "/mistakes", { questionId: `${d.id}:1`, cause: "careless" });
   const now = (await call(who, "GET", "/mistakes?status=open")).d; assert.equal(now.items.at(-1).question, "one"); assert.deepEqual((await call(who, "GET", "/mistakes?cause=careless")).d.items.map(x => x.question), ["two"]);
   const s = (await call(who, "GET", "/session?only=mistakes")).d; assert.equal(s.mixed.length, 4); assert.equal(s.recall.length, 0); assert.ok(s.mixed.every(m => m.mistake && m.deck === d.id && m.answer !== undefined));
   const solo = (await call(who, "GET", `/session?only=mistakes&mistake=${first.id}`)).d; assert.deepEqual(solo.mixed.map(m => m.q), ["one"]);

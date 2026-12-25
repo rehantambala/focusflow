@@ -308,6 +308,8 @@ Confirm on localhost: send the request twice with ids `x1` and `x2`.
 
 Fix: accept the chosen answer and mark it on the server, as `POST /api/answers` does. Do not raise the streak before `retryAt`.
 
+Status: fixed in a3705fe
+
 ### S-16 Low: unchecked values on the account record
 
 `server/index.js:1154`, `:1141`
@@ -322,6 +324,8 @@ me.selfRatings = [...new Map([...(me.selfRatings || []), ...list])];
 Confirm on localhost: send `within` and an object as `at` to `POST /api/plan/rebuild`, then read `GET /api/plan/settings`.
 
 Fix: store `at` only as the parsed date. Keep only ratings for known topics, or at most 500.
+
+Status: partly fixed in 1e9edbb: the merged list of ratings is capped at 500 (`MAX_SELF_RATINGS`). The check on `at` is open: `at` is the date of a future exam, so the range that was asked for (one year ago to five minutes ahead) would refuse every valid one. It waits for the owner's decision.
 
 ### S-17 Low: Python packages and CI actions are not fixed
 
