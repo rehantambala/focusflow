@@ -203,9 +203,13 @@ finally {
   if (second) { const r = await api("/me", { method: "DELETE", json: { password: second.password }, as: second.token }); row("delete the second account through the app", r.s === 200, `status ${r.s}`); }
   if (token) { const none = await api("/me", { method: "DELETE" }), wrong = await api("/me", { method: "DELETE", json: { password: "not-the-password" } });
     row("deleting the account without or with a wrong password is refused", none.s === 403 && wrong.s === 403, `${none.s}, ${wrong.s}`);
-    const r = await api("/me", { method: "DELETE", json: { password } });
+    const used = (await api("/allowance")).d?.used, r = await api("/me", { method: "DELETE", json: { password } });
     let left = 0; if (db && uid) for (const c of ["decks", "results", "attempts", "scores", "agentcalls"]) left += await db.collection(c).countDocuments({ user: uid }); if (db && uid) for (const c of ["mistakes", "studies"]) left += await db.collection(c).countDocuments({ userId: uid });
-    row("delete the account through the app", r.s === 200 && r.d?.filesNotRemoved === 0 && !left, `filesNotRemoved ${r.d?.filesNotRemoved}${db ? `, ${left} records left` : ""}`); }
+    row("delete the account through the app", r.s === 200 && r.d?.filesNotRemoved === 0 && !left, `filesNotRemoved ${r.d?.filesNotRemoved}${db ? `, ${left} records left` : ""}`);
+    // The day's count of model calls stays, so registering the same address again gives no fresh allowance.
+    const again = await api("/auth/register", { method: "POST", json: { email, password, name: "QA Learner" }, as: "" }), as = again.d?.token, now = as ? (await api("/allowance", { as })).d?.used : null;
+    row("a deleted account registered again keeps the day's count of model calls", used > 0 && now === used, `${used} before, ${now} after`);
+    if (as) row("delete the account registered again", (await api("/me", { method: "DELETE", json: { password }, as })).s === 200); }
   console.log(rows.join("\n"));
   process.exit(rows.some(r => r.startsWith("FAIL")) ? 1 : 0);
 }

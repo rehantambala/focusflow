@@ -2,7 +2,7 @@
 import test, { before, after } from "node:test"; import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process"; import { mkdtemp, readdir, rm } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { request } from "node:http";
 import { LIMITS, chunkPages, partsOf, stripRepeated, videoLink, transcriptProblem, estimateCalls } from "../intake/ingest.js";
-import { plan, resolveDeadline } from "../study/planner.js"; import { loadSyllabus, SYLLABUS_IDS } from "../study/syllabus.js";
+import { dayBounds } from "../../shared/studyday.js"; import { plan, resolveDeadline } from "../study/planner.js"; import { loadSyllabus, SYLLABUS_IDS } from "../study/syllabus.js";
 
 const DAY = 864e5, HOUR = 36e5, MONGOD = spawnSync("mongod", ["--version"]).status === 0, PORT = 27300 + (process.pid % 500);
 const skip = MONGOD ? false : "mongod is not installed";
@@ -269,7 +269,8 @@ test("deleting the account removes everything, files and caches included", { ski
   const bcrypt = (await import("bcryptjs")).default, who = await person({ hash: await bcrypt.hash("river-lantern-47", 4) });
   await upload(who, file("gone.txt", "A long file about rates of reaction. ".repeat(600)));
   assert.equal((await call(who, "DELETE", "/me", { password: "river-lantern-47" })).s, 200);
-  for (const name of Object.keys(mongoose.models).filter(x => x !== "User")) assert.equal(await mongoose.models[name].countDocuments({ user: who.u._id }), 0, name);
+  for (const name of Object.keys(mongoose.models).filter(x => !["User", "Allowance"].includes(x))) assert.equal(await mongoose.models[name].countDocuments({ user: who.u._id }), 0, name);
+  assert.ok(await app.Allowance.exists({ _id: app.keyOfPerson(who.u.email) }), "only the day's count stays, under a hash of the address");
   assert.equal(await app.User.findById(who.u._id), null); assert.ok(!(await readdir(uploads)).includes(who.u.id));
 });
 
@@ -322,7 +323,7 @@ test("the data export holds the person's own records and no secrets", { skip }, 
 });
 
 // ---------- the day's allowance ----------
-const spend = (u, calls, ok = true) => app.AgentCall.create({ user: u._id, route: "/summarise", ok, calls, cached: false });
+const spend = (u, calls, ok = true) => app.Allowance.updateOne({ _id: app.keyOfPerson(u.email) }, { $inc: { used: ok ? calls : 0, tried: calls }, $setOnInsert: { resetAt: new Date(dayBounds(Date.now(), u.timezone).reset), startedAt: new Date() } }, { upsert: true });
 test("only completed calls use the allowance, and the count is shown", { skip }, async () => {
   const p = await person(); await spend(p.u, 100, false); await spend(p.u, 7);
   const a = (await call(p, "GET", "/allowance")).d; assert.equal(a.left, 53); assert.equal(a.total, 60);
@@ -335,15 +336,15 @@ test("a job stopped by our limit is paused, kept, and read again after the reset
   assert.ok(!calls.includes("/summarise"), "no model call was made");
   assert.equal((await call(p, "POST", `/decks/${d._id}/retry`, {})).s, 409, "Try again is refused until the reset");
   assert.equal((await call(p, "GET", "/decks")).d[0].status, "paused", "a visit before the reset does not start it");
-  // The reset: the day's calls are yesterday's, and the pause has run out.
-  await app.AgentCall.updateMany({ user: p.u._id }, { $set: { at: new Date(Date.now() - 2 * DAY) } }); await app.Deck.updateOne({ _id: d._id }, { $set: { pausedUntil: new Date(Date.now() - 1000) } });
+  // The reset: the counted day is over, and the pause has run out.
+  await app.Allowance.updateOne({ _id: app.keyOfPerson(p.u.email) }, { $set: { resetAt: new Date(Date.now() - 1000) } }); await app.Deck.updateOne({ _id: d._id }, { $set: { pausedUntil: new Date(Date.now() - 1000) } });
   await call(p, "GET", "/decks"); const again = await done(d._id);
   assert.equal(again.status, "ready"); assert.equal(again.pausedUntil, undefined); assert.ok(calls.includes("/summarise"));
 });
 test("the five-minute sweep also resumes a paused file once its time has passed", { skip }, async () => {
   const p = await person(); await spend(p.u, 60); const d = await upload(p, file("sweep.txt"));
   assert.equal(d.status, "paused");
-  await app.AgentCall.deleteMany({ user: p.u._id }); await app.Deck.updateOne({ _id: d._id }, { $set: { pausedUntil: new Date(Date.now() - 1000) } });
+  await app.Allowance.deleteOne({ _id: app.keyOfPerson(p.u.email) }); await app.Deck.updateOne({ _id: d._id }, { $set: { pausedUntil: new Date(Date.now() - 1000) } });
   await app.resumePaused(); assert.equal((await done(d._id)).status, "ready");
 });
 test("Gemini's daily quota pauses the file until midnight Pacific time", { skip }, async () => {

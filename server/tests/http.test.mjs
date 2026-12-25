@@ -6,8 +6,9 @@ process.env.UPLOAD_DIR = new URL("../.test-uploads", import.meta.url).pathname;
 import test, { before, after } from "node:test"; import assert from "node:assert/strict"; import jwt from "jsonwebtoken"; import mongoose from "mongoose"; import { existsSync } from "node:fs";
 import { OAuth2Client } from "google-auth-library"; import { io as connect } from "socket.io-client"; import fs from "node:fs/promises";
 
+import { standInCounters } from "./counters.mjs";
 let googleReply = null; OAuth2Client.prototype.verifyIdToken = async () => { if (!googleReply) throw new Error("bad token"); return { getPayload: () => googleReply }; };
-const { removeUnderPrefix, storage, server, io, User, Deck, Result, Attempt, Score, AgentCall, Material, ChunkNote, housekeeping } = await import("../index.js");
+const { removeUnderPrefix, storage, server, io, User, Deck, Result, Attempt, Score, AgentCall, Allowance, keyOfPerson, Material, ChunkNote, housekeeping } = await import("../index.js"); const counters = standInCounters(Allowance);
 const COOKIE = "ff_session";
 // The agents service's limit on the cards of one /tag call, which the API asks of its /health.
 const netFetch = globalThis.fetch;
@@ -738,8 +739,8 @@ test("when the model fails after local filing, those cards are saved, the answer
 }));
 
 test("with the allowance used up, cards are still filed locally and no model step is asked for", () => unfiled(100, all, async ({ post, sent }) => {
-  const find = AgentCall.find; AgentCall.find = () => ({ select: () => ({ lean: async () => [{ ok: true, calls: 1000 }] }) });
-  try { assert.deepEqual((await post()).body, { filed: 100, unfiled: 0 }); assert.deepEqual(sent.map(b => b.localOnly), [true, true]); } finally { AgentCall.find = find; }
+  for (const u of users.values()) counters.spend(keyOfPerson(u.email), 1000);
+  try { assert.deepEqual((await post()).body, { filed: 100, unfiled: 0 }); assert.deepEqual(sent.map(b => b.localOnly), [true, true]); } finally { counters.rows.clear(); }
 }));
 
 test("the profile is the caller's own, whatever id is sent", async () => {
