@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import no_telemetry  # before anything that loads CrewAI
 from fastapi.testclient import TestClient
 from google.genai import errors, models, files, types
 import fixtures

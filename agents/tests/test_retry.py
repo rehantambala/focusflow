@@ -6,6 +6,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from types import SimpleNamespace
+import no_telemetry  # before anything that loads CrewAI
 import httpx
 from google.genai import errors
 import retry
