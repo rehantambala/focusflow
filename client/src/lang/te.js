@@ -633,6 +633,7 @@ export default {
 "Too many attempts. Wait a few minutes, then try again.": "చాలా ప్రయత్నాలు జరిగాయి. కొన్ని నిమిషాలు ఆగి మళ్లీ ప్రయత్నించండి.",
 "Too many connections are open for this account. Close another tab, then reload this page.": "ఈ ఖాతాకు చాలా కనెక్షన్లు తెరిచి ఉన్నాయి. మరొక ట్యాబ్‌ను మూసివేసి, ఈ పేజీని మళ్లీ లోడ్ చేయండి.",
 "Too many connections are open from this network. Try again in a few minutes.": "ఈ నెట్‌వర్క్ నుండి చాలా కనెక్షన్లు తెరిచి ఉన్నాయి. కొన్ని నిమిషాల తర్వాత మళ్లీ ప్రయత్నించండి.",
+"Your account has reached the limit of {s1} stored answers. Delete an upload to remove the answers given to it, then try again.": "మీ ఖాతాలో భద్రపరిచిన సమాధానాల పరిమితి ({s1}) చేరుకుంది. ఒక అప్‌లోడ్‌ను తొలగిస్తే దానికి ఇచ్చిన సమాధానాలు కూడా తొలగుతాయి; తర్వాత మళ్లీ ప్రయత్నించండి.",
 "Too many requests. Wait a moment, then try again.": "చాలా అభ్యర్థనలు వచ్చాయి. కాసేపు ఆగి మళ్లీ ప్రయత్నించండి.",
 "Topic": "విషయం",
 "Topics left out ({length})": "వదిలేసిన విషయాలు ({length})",

@@ -6,7 +6,7 @@ process.env.UPLOAD_DIR = new URL("../.test-uploads", import.meta.url).pathname;
 import test, { before, after } from "node:test"; import assert from "node:assert/strict"; import jwt from "jsonwebtoken"; import mongoose from "mongoose"; import { existsSync } from "node:fs";
 import { OAuth2Client } from "google-auth-library"; import { io as connect } from "socket.io-client"; import fs from "node:fs/promises";
 
-import { standInCounters } from "./counters.mjs";
+import { standInAnswers, standInCounters } from "./counters.mjs";
 let googleReply = null; OAuth2Client.prototype.verifyIdToken = async () => { if (!googleReply) throw new Error("bad token"); return { getPayload: () => googleReply }; };
 const { removeUnderPrefix, storage, server, io, User, Deck, Result, Attempt, Score, AgentCall, Allowance, keyOfPerson, Material, ChunkNote, housekeeping } = await import("../index.js"); const counters = standInCounters(Allowance);
 const COOKIE = "ff_session";
@@ -40,7 +40,7 @@ let storedAttempts = new Set(), slow = 0, insertFails = null;
 Result.exists = async f => { rec("Result.exists", f); if (slow) await new Promise(r => setTimeout(r, slow)); return storedAttempts.has(f.attempt) ? { _id: 1 } : null; };
 Result.insertMany = async l => { rec("Result.insertMany", l); if (insertFails) throw insertFails; l.forEach(x => storedAttempts.add(x.attempt)); }; Attempt.insertMany = async l => rec("Attempt.insertMany", l);
 Result.createIndexes = async () => rec("Result.createIndexes"); let planned = new Set(); Score.updateOne = async (...a) => { rec("Score.updateOne", ...a); if (a[1]?.$set?.planned) planned.add(a[0].attempt); }; Score.exists = async f => (planned.has(f.attempt) ? { _id: 1 } : null);
-Attempt.find = () => q([]); Result.aggregate = async () => [];
+Attempt.find = () => q([]); standInAnswers(Attempt, Result);
 const { Report, Mistake, Study } = await import("../index.js"); Study.updateOne = async () => ({}); Study.find = () => q([]); Study.deleteMany = async f => rec("Study.deleteMany", f); Mistake.find = () => q([]); Mistake.deleteMany = async f => rec("Mistake.deleteMany", f);
 for (const M of [Material, ChunkNote, Report]) { M.updateOne = async () => ({}); M.deleteMany = async () => ({}); M.find = () => ({ lean: async () => [] }); M.findOne = () => ({ lean: async () => null }); }
 Result.find = () => q([]); Score.find = () => q([]); Result.updateOne = async () => ({}); AgentCall.create = async d => rec("AgentCall.create", d); AgentCall.findOne = () => ({ sort: () => ({ lean: async () => null }) }); AgentCall.find = () => ({ select: () => ({ lean: async () => [] }) }); AgentCall.updateMany = async () => ({}); AgentCall.deleteMany = async f => rec("AgentCall.deleteMany", f); Score.deleteMany = async f => rec("Score.deleteMany", f);

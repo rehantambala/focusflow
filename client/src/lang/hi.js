@@ -633,6 +633,7 @@ export default {
 "Too many attempts. Wait a few minutes, then try again.": "बहुत अधिक प्रयास हुए। कुछ मिनट रुककर फिर कोशिश करें।",
 "Too many connections are open for this account. Close another tab, then reload this page.": "इस खाते के लिए बहुत से कनेक्शन खुले हैं। कोई दूसरा टैब बंद करें, फिर यह पेज दोबारा लोड करें।",
 "Too many connections are open from this network. Try again in a few minutes.": "इस नेटवर्क से बहुत से कनेक्शन खुले हैं। कुछ मिनट बाद फिर कोशिश करें।",
+"Your account has reached the limit of {s1} stored answers. Delete an upload to remove the answers given to it, then try again.": "आपके खाते में सहेजे गए उत्तरों की सीमा ({s1}) पूरी हो गई है। किसी अपलोड को हटाएँ, ताकि उससे जुड़े उत्तर भी हट जाएँ, फिर कोशिश करें।",
 "Too many requests. Wait a moment, then try again.": "बहुत अधिक अनुरोध हुए। थोड़ा रुककर फिर कोशिश करें।",
 "Topic": "विषय",
 "Topics left out ({length})": "छूटे हुए विषय ({length})",

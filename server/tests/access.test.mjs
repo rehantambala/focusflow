@@ -27,7 +27,7 @@ Deck.find = () => q([]);
 Deck.findOneAndDelete = f => { const d = decks.find(x => matches(x, f)); if (d) { writes.push("Deck.delete"); decks = decks.filter(x => x !== d); } return q(d ?? null); };
 Deck.updateOne = async (f, upd) => { const d = decks.find(x => matches(x, f)); if (d) { writes.push("Deck.updateOne"); d.touched = upd; } return {}; };
 Material.findOne = f => q(materials.find(m => same(m.user, f.user) && same(m.deck, f.deck)) ?? null);
-Result.exists = async () => null; Result.insertMany = async () => {}; Attempt.insertMany = async () => {}; Result.createIndexes = async () => {}; Score.updateOne = async () => {}; Score.exists = async () => null; Result.find = () => q([]); Attempt.find = () => q([]); Result.aggregate = async () => [];
+Result.exists = async () => null; Attempt.countDocuments = Result.countDocuments = async () => 0; Result.insertMany = async () => {}; Attempt.insertMany = async () => {}; Result.createIndexes = async () => {}; Score.updateOne = async () => {}; Score.exists = async () => null; Result.find = () => q([]); Attempt.find = () => q([]); Result.aggregate = async () => [];
 for (const M of [Report, Material, ChunkNote, AgentCall, Result, Attempt, Mistake, Study]) M.deleteMany = async () => ({}); AgentCall.updateMany = async () => ({});
 AgentCall.find = () => q([]); Report.create = async () => { writes.push("Report.create"); }; Report.countDocuments = async () => 0;
 

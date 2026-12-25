@@ -2,11 +2,11 @@ import dotenv from "dotenv"; import { fileURLToPath } from "url"; dotenv.config(
 import express from "express"; import "express-async-errors"; import http from "http"; import cors from "cors"; import multer from "multer";
 import { Server } from "socket.io"; import mongoose from "mongoose"; import jwt from "jsonwebtoken"; import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript } from "youtube-transcript";
-import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./study/planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./study/fsrs.js"; import { PROFILES, RULES, isCorrect, ruleFor, ruleIdFor, scoreTest } from "./study/exams.js"; import { answersToDrop } from "./study/answers.js"; import { CAUSES, CAUSE_OF_TAG, NOTE_MAX, afterAnswer, isDue, questionAt, questionIdOf, readNote, readQuestionId, retryAt, weekStart } from "./study/mistakes.js"; import { roomCodes } from "./core/roomcodes.js"; import { confidenceSummary, isLevel } from "./study/confidence.js";
+import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./study/planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./study/fsrs.js"; import { PROFILES, RULES, isCorrect, ruleFor, ruleIdFor, scoreTest } from "./study/exams.js"; import { answersToDrop } from "./study/answers.js"; import { CAUSES, CAUSE_OF_TAG, NOTE_MAX, afterAnswer, isDue, questionAt, questionIdOf, readNote, readQuestionId, retryAt, weekStart } from "./study/mistakes.js"; import { roomCodes } from "./core/roomcodes.js"; import { confidenceSummary } from "./study/confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, reserved, sameSecret, str, table, validEmail, whole, youtubeUrl } from "./core/security.js";
-import { MongoStore } from "./core/ratestore.js"; import { places, rate } from "./core/limits.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
-const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem } from "./intake/ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
+import { MongoStore } from "./core/ratestore.js"; import { places, rate } from "./core/limits.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { randomUUID } from "node:crypto"; import { Readable } from "node:stream"; import { pipeline as sendAll } from "node:stream/promises"; import { createRequire } from "node:module";
+const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem } from "./intake/ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { answerTotals, certaintyTotals, topicTotals } from "./study/tallies.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
 const prod = process.env.NODE_ENV === "production", TEST = process.env.FOCUSFLOW_TEST === "1"; // TEST: tests import the app without a port or a database
@@ -160,11 +160,11 @@ async function scoreAnswers(me, answers) {
   mixed.forEach(([, i], k) => { const x = score.questions[k]; extra[i] = { outcome: x.outcome, right: x.outcome === "correct", marks: x.net, penalty: x.penalty }; });
   return { list, score, extra, rule };
 }
-// Accuracy at each certainty level, and error types, from stored answers.
-const readAnswers = async uid => { const rows = await Attempt.find({ user: uid }).lean(), by = [1, 2, 3].map(l => ({ level: l, n: 0, right: 0 })), topics = new Map();
-  rows.filter(x => isLevel(x.certainty)).forEach(x => { const b = by[x.certainty - 1]; b.n++; b.right += x.right ? 1 : 0; const t = topics.get(x.topic) || { errorTypes: table(), byCertainty: [0, 0, 0].map(() => ({ n: 0, right: 0 })) }; topics.set(x.topic, t);
-    t.byCertainty[x.certainty - 1].n++; t.byCertainty[x.certainty - 1].right += x.right ? 1 : 0; if (!x.right && x.errorType) t.errorTypes[x.errorType] = (t.errorTypes[x.errorType] || 0) + 1; });
-  return { by, topics }; };
+const accountId = uid => new mongoose.Types.ObjectId(String(uid)); // an aggregation does not turn a string into an id, as a query does
+// How many answers one account may keep, and as many topic totals. The count is read before the write, so requests at the same moment can pass it by one batch each.
+const MAX_ANSWERS = whole(process.env.MAX_STORED_ANSWERS, 1, 1e7, 50_000);
+const FULL_ANSWERS = { error: `Your account has reached the limit of ${MAX_ANSWERS} stored answers. Delete an upload to remove the answers given to it, then try again.`, code: "full" };
+const roomForAnswers = async (uid, answers, totals = 0) => (await Promise.all([[Attempt, answers], [Result, totals]].map(([M, n]) => !n || M.countDocuments({ user: uid }, { limit: MAX_ANSWERS }).then(held => held + n <= MAX_ANSWERS)))).every(Boolean);
 
 // A sign-in lasts seven days. It is kept in a cookie that the page cannot read (HttpOnly, SameSite=Strict, Secure in production) and is renewed once it is a day old.
 // A script or a test may send it as "Authorization: Bearer <token>" instead. The token carries the account's token version, so it stops working when the account signs out,
@@ -354,9 +354,9 @@ const filingFor = me => { const id = me?.planSettings?.syllabus || SYLLABUS_FOR[
 const materialTopics = decks => [...new Set(decks.flatMap(d => d.cards.map(c => c.topic)))].filter(Boolean).map(t => ({ id: t, name: t, weight: null }));
 // What the stored answers say (analyst.js), under the units of one syllabus where the cards are tagged.
 async function analysisFor(me, syllabus) {
-  const units = SYLLABUS_IDS.includes(syllabus) ? loadSyllabus(syllabus).units : [];
-  const [answers, decks] = await Promise.all([Attempt.find({ user: me._id }).select("topic right certainty at errorType").lean(), units.length ? Deck.find({ user: me._id, status: "ready" }) : []]);
-  return { units, ...analyse(answers, new Date(), unitsByName(decks, new Set(units.map(u => u.id)))) };
+  const units = SYLLABUS_IDS.includes(syllabus) ? loadSyllabus(syllabus).units : [], now = new Date();
+  const [answers, decks] = await Promise.all([Attempt.aggregate(answerTotals(accountId(me._id), now)), units.length ? Deck.find({ user: me._id, status: "ready" }) : []]);
+  return { units, ...analyse(answers, now, unitsByName(decks, new Set(units.map(u => u.id)))) };
 }
 const masteryRows = list => list.map(t => ({ topic: t.id, correct: t.accuracy * t.attempts, total: t.attempts }));
 const syllabusOf = me => me.planSettings?.syllabus || SYLLABUS_FOR[me.exam] || "material";
@@ -490,9 +490,13 @@ const rebuildLimit = limiter(60 * 60e3, 30, "The plan was rebuilt many times in 
 const exportLimit = limiter(60 * 60e3, 10, "The data was downloaded many times in the last hour. Try again later.", byUser);
 app.get("/api/me/export", guard, exportLimit, async (q, r) => {
   const own = M => M.find({ user: q.uid }).select("-__v -user -fileKey -fileHash -failure.last -pausedModels").lean();
-  const [account, materials, texts, attempts, scores, results, reports, mistakes, studyTimes] = await Promise.all([
-    User.findById(q.uid).select("-_id -hash -__v -tokenVersion -googleId").lean(), own(Deck), own(Material), own(Attempt), own(Score), own(Result), own(Report), Mistake.find({ userId: q.uid }).select("-__v -userId -lastTry").lean(), Study.find({ userId: q.uid }).select("-_id -__v -userId").lean()]);
-  r.set("content-disposition", 'attachment; filename="focusflow-data.json"').json({ exportedAt: new Date().toISOString(), account, materials, extractedText: texts, attempts, scores, results, reports, mistakes, studyTimes }); });
+  const [account, materials, texts, scores, reports, mistakes, studyTimes] = await Promise.all([
+    User.findById(q.uid).select("-_id -hash -__v -tokenVersion -googleId").lean(), own(Deck), own(Material), own(Score), own(Report), Mistake.find({ userId: q.uid }).select("-__v -userId -lastTry").lean(), Study.find({ userId: q.uid }).select("-_id -__v -userId").lean()]);
+  const rest = { exportedAt: new Date().toISOString(), account, materials, extractedText: texts, scores, reports, mistakes, studyTimes };
+  // The answers and results may be many thousands, so they are written one after another and never held together.
+  async function* parts() { yield JSON.stringify(rest).slice(0, -1);
+    for (const [name, M] of [["attempts", Attempt], ["results", Result]]) { yield `,"${name}":[`; let comma = ""; for await (const x of own(M).cursor()) { yield comma + JSON.stringify(x); comma = ","; } yield "]"; } yield "}"; }
+  r.set("content-disposition", 'attachment; filename="focusflow-data.json"').type("json"); await sendAll(Readable.from(parts()), r).catch(e => fault("export not finished:", e, "warn")); });
 app.delete("/api/me", guard, deleteLimit, async (q, r) => {
   const me = await User.findById(q.uid).select("hash").lean(); if (!me) return r.sendStatus(401);
   if (me.hash) { const pw = typeof q.body?.password === "string" ? q.body.password : ""; if (!pw || !(await bcrypt.compare(pw.length <= 200 ? pw : "", me.hash))) return r.status(403).json({ error: "That password is not correct.", code: "password" }); }
@@ -932,8 +936,11 @@ async function removeDeck(d) {
 // apply: false only reports what would change. scripts/sweep_orphans.mjs runs this for decks deleted earlier.
 async function removeAnswers(user, deck, { apply = true, legacy = true } = {}) {
   const ids = list => mongoose.trusted({ $in: list });
-  const [decks, attempts, results, scores] = await Promise.all([Deck.find({ user }).select("cards.topic mcqs.topic mcqs.marks").lean(),
-    Attempt.find({ user }).select("attempt topic deck qIndex right certainty kind outcome marks penalty").lean(), Result.find({ user }).select("attempt topic").lean(), Score.find({ user }).select("attempt rule").lean()]);
+  // Only what the deletion can touch is read: the answers to this deck (and older ones that name no deck), then everything else of the same attempts.
+  const none = legacy ? [null, ""] : [], fields = "attempt topic deck qIndex right certainty kind outcome marks penalty", own = await Attempt.find({ user, deck: ids([deck, ...none].flat()) }).select(fields).lean();
+  const touched = [...new Set(own.map(a => a.attempt).filter(Boolean))], [decks, rest, results, scores] = await Promise.all([Deck.find({ user }).select("cards.topic mcqs.topic mcqs.marks").lean(),
+    Attempt.find({ user, attempt: ids(touched) }).select(fields).lean(), Result.find({ user, attempt: ids([...touched, ...none]) }).select("attempt topic").lean(), Score.find({ user, attempt: ids(touched) }).select("attempt rule").lean()]);
+  const attempts = [...new Map([...own, ...rest].map(a => [String(a._id), a])).values()];
   const out = answersToDrop({ deck, attempts, results, scores, decks, legacy });
   if (!apply) return out;
   if (out.uncorrected.length) fault("scores not corrected: a rule that is no longer known", new Error("unknown rule"), "warn");
@@ -1049,8 +1056,9 @@ app.get("/api/session", guard, async (q, r) => { const now = new Date();
 // is running here, and a unique index on (user, attempt, topic) covers requests that reach different API processes.
 const inFlight = new Set();
 const claim = (route, uid, attempt) => { if (!attempt) return () => {}; const k = `${route}:${uid}:${attempt}`; if (inFlight.has(k)) return null; inFlight.add(k); return () => inFlight.delete(k); };
-async function storeAttempt(uid, attempt, topics, answers, extra) { // "stored", or "duplicate" if this attempt is already there
+async function storeAttempt(uid, attempt, topics, answers, extra) { // "stored", "duplicate" if this attempt is already there, or "full" if the account may keep no more
   if (attempt && await Result.exists({ user: uid, attempt })) return "duplicate";
+  if (!(await roomForAnswers(uid, cleanAnswers(answers).length, cleanTopics(topics).length))) return "full";
   try { await Result.insertMany(cleanTopics(topics).map(t => ({ ...t, user: uid, attempt }))); } catch (e) { if (attempt && dup(e)) return "duplicate"; throw e; }
   // An answer kept as it was given (POST /api/answers) stays as it is; only the learner's tag can be newer.
   const kept = new Set((attempt ? await Attempt.find({ user: uid, attempt, kind: "mixed" }).select("deck qIndex").lean() : []).map(a => `${a.deck}:${a.qIndex}`)), list = Array.isArray(answers) ? answers : [], is = a => a && a.kind !== "recall" && kept.has(`${a.deck}:${a.i}`);
@@ -1061,7 +1069,7 @@ const BUSY_ATTEMPT = { error: "That submission is already being saved." }, SUBMI
 const seconds = v => (Number.isFinite(v) && v >= 0 && v <= 86400 ? Math.floor(v) : undefined); // time spent on a paper, at most a day
 app.post("/api/results", guard, async (q, r) => { const attempt = str(q.body.attempt, 60), release = claim("results", q.uid, attempt);
   if (!release) return r.status(409).json(BUSY_ATTEMPT);
-  try { if (await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers) === "duplicate") return r.json({ ok: true, duplicate: true });
+  try { const kept = await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers); if (kept === "full") return r.status(409).json(FULL_ANSWERS); if (kept === "duplicate") return r.json({ ok: true, duplicate: true });
     const spent = seconds(q.body.elapsed); if (attempt && spent) await Study.updateOne({ userId: q.uid, attempt }, { $setOnInsert: { seconds: spent, at: new Date() } }, { upsert: true }).catch(e => fault("time not stored:", e));
     await Promise.all((Array.isArray(q.body.seen) ? q.body.seen : []).slice(0, 50).filter(x => x && oid(x.deck) && Number.isInteger(x.i) && x.i >= 0).map(x => Deck.updateOne({ _id: x.deck, user: q.uid, [`mcqs.${x.i}`]: mongoose.trusted({ $exists: true }) }, { $set: { [`mcqs.${x.i}.seenAt`]: new Date() } }).catch(() => {})));
     r.json({ ok: true }); } finally { release(); } });
@@ -1074,6 +1082,7 @@ app.post("/api/answers", guard, async (q, r) => { const attempt = str(q.body.att
   const release = claim("answer", q.uid, `${attempt}:${deck}:${i}`); if (!release) return r.status(409).json({ error: "That answer is already being saved." });
   try {
     const old = await Attempt.findOne({ user: q.uid, attempt, deck: a.deck, qIndex: i, kind: "mixed" }).lean(); if (old) return r.json({ right: old.right, repeat: true });
+    if (!(await roomForAnswers(q.uid, 1))) return r.status(409).json(FULL_ANSWERS);
     const right = !wrongOn(m, a.chosen); await saveAnswers(q.uid, attempt, [{ ...a, i, level, right }]);
     if (!right) await noteWrong(q.uid, [{ ...a, i, level }]).catch(e => fault("notebook not updated:", e));
     r.json({ right });
@@ -1087,10 +1096,9 @@ app.post("/api/me/look-back", guard, reflectLimit, async (q, r) => { const { wor
   const old = await User.updateOne({ _id: q.uid, "lookBacks.date": lookBack.date }, { $set: { "lookBacks.$": lookBack } }); if (!old.matchedCount) await User.updateOne({ _id: q.uid }, { $push: { lookBacks: { $each: [lookBack], $slice: -60 } } }); r.json({ lookBack }); });
 app.post("/api/me/step", guard, reflectLimit, async (q, r) => { const { step } = q.body; if (!STEPS.includes(step)) return r.status(400).json(BAD_CHOICE);
   const me = await User.findById(q.uid).select("timezone rolloverHour").lean(); if (!me) return r.sendStatus(401); await User.updateOne({ _id: q.uid }, { $set: { step: { week: studyDate(weekStart(Date.now(), me), me.timezone, me.rolloverHour ?? undefined), id: step } } }); r.json({ ok: true }); });
-app.get("/api/progress", guard, async (q, r) => { const rows = await Result.find({ user: q.uid }).lean(), by = new Map(), now = Date.now();
+app.get("/api/progress", guard, async (q, r) => { const rows = await Result.aggregate(topicTotals(accountId(q.uid), new Date())), by = new Map();
   rows.forEach(x => { const o = by.get(x.topic) || { topic: x.topic, correct: 0, total: 0, confidentWrong: 0, last: null, weeks: Array.from({ length: 8 }, () => ({ correct: 0, total: 0 })) }; by.set(x.topic, o);
-    o.correct += x.correct; o.total += x.total; o.confidentWrong += x.confidentWrong || 0; if (!o.last || x.at > o.last) o.last = x.at;
-    const w = Math.floor((now - +x.at) / (7 * 864e5)); if (w >= 0 && w < 8) { o.weeks[w].correct += x.correct; o.weeks[w].total += x.total; } }); // weeks[0] is the last seven days
+    o.correct += x.correct; o.total += x.total; o.confidentWrong += x.confidentWrong || 0; if (!o.last || x.last > o.last) o.last = x.last; if (x.week >= 0) o.weeks[x.week] = { correct: x.correct, total: x.total }; }); // weeks[0] is the last seven days
   r.json([...by.values()].sort((a, b) => a.topic.localeCompare(b.topic))); });
 
 // The last eight sessions or papers with questions, oldest first, and the certainty marks of this week's answers.
@@ -1184,7 +1192,8 @@ app.post("/api/mistakes/:id/attempt", guard, async (q, r) => { const { correct }
 // The Analyst's count of the learner's own tags, topic by topic.
 app.get("/api/mistakes/topics", guard, async (q, r) => { const me = await User.findById(q.uid), found = await analysisFor(me, syllabusOf(me));
   r.json(found.topics.filter(t => Object.keys(t.mistakes).length).map(t => ({ topic: found.units.find(u => u.id === t.id)?.title || t.id, mistakes: t.mistakes }))); });
-app.get("/api/calibration", guard, async (q, r) => r.json((await readAnswers(q.uid)).by));
+app.get("/api/calibration", guard, async (q, r) => { const rows = await Attempt.aggregate(certaintyTotals(accountId(q.uid))), count = f => rows.filter(f).reduce((s, x) => s + x.n, 0);
+  r.json([1, 2, 3].map(level => ({ level, n: count(x => x.certainty === level), right: count(x => x.certainty === level && x.right) }))); });
 app.get("/api/plan", guard, async (q, r) => { const me = await User.findById(q.uid); await currentPlan(me); r.json(me.plan || null); });
 // Every unit of the syllabus with its figures (accuracy is null where nothing has been answered), then any topic filed under no unit.
 app.get("/api/analysis", guard, async (q, r) => { const me = await User.findById(q.uid), id = syllabusOf(me), found = await analysisFor(me, id), by = new Map(found.topics.map(t => [t.id, t]));
@@ -1255,7 +1264,7 @@ app.post("/api/test/submit", modelByIp, guard, planLimit, async (q, r) => { cons
     // A paper whose plan was built is finished: sending it again is refused. One whose plan failed can be sent again, to build the plan.
     if (attempt && await Score.exists({ user: me._id, attempt, planned: true })) return r.status(409).json(SUBMITTED);
     const marked = await scoreAnswers(me, q.body.answers);
-    const stored = await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers, marked.extra);
+    const stored = await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers, marked.extra); if (stored === "full") return r.status(409).json(FULL_ANSWERS);
     const { questions: _perQuestion, ...total } = marked.score;
     if (stored === "stored") await Score.updateOne({ user: me._id, attempt }, { $setOnInsert: { ...total, exam: me.exam, user: me._id, attempt, seconds: seconds(q.body.elapsed), at: new Date() } }, { upsert: true });
     const found = await analysisFor(me, syllabusOf(me)), weak = found.weak.map(t => evidence(t, found.units));
