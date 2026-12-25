@@ -113,7 +113,7 @@ Limits: the checker is the same configured model as the writer, so both can make
 - **When it is spent:** the call is refused. An upload pauses and starts again after the reset (`:706`, `:730`).
 - **Not counted:** reading a file locally (`/extract`), and tagging that uses only the local model.
 - **Other limits:** about 12 calls for one upload (`server/intake/ingest.js:7`), 15 uploads an hour (`:56`), two files at once (`:60`), and two model jobs at once for everyone (`agents/service.py:42`).
-- **Known weaknesses:** calls are counted when they finish, so parallel requests can pass the limit; and deleting the account removes the records, so registering again gives a new allowance. Both were confirmed in the security audit, which is on branch `chore/security-audit` and is not merged. No daily limit for all users together is set by default.
+- **Known weaknesses:** calls are counted when they finish, so parallel requests can pass the limit; and deleting the account removes the records, so registering again gives a new allowance. Both were confirmed in `docs/security-audit.md` (S-02). No daily limit for all users together is set by default.
 
 ## 7. Routes
 
