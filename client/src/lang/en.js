@@ -629,6 +629,8 @@ export default {
 "Too many at once. Wait a few seconds and try again.": "Too many at once. Wait a few seconds and try again.",
 "Too many attempts to delete the account. Try again later.": "Too many attempts to delete the account. Try again later.",
 "Too many attempts. Wait a few minutes, then try again.": "Too many attempts. Wait a few minutes, then try again.",
+"Too many connections are open for this account. Close another tab, then reload this page.": "Too many connections are open for this account. Close another tab, then reload this page.",
+"Too many connections are open from this network. Try again in a few minutes.": "Too many connections are open from this network. Try again in a few minutes.",
 "Too many requests. Wait a moment, then try again.": "Too many requests. Wait a moment, then try again.",
 "Topic": "Topic",
 "Topics left out ({length})": "Topics left out ({length})",

@@ -629,6 +629,8 @@ export default {
 "Too many at once. Wait a few seconds and try again.": "ఒకేసారి చాలా ఎక్కువ. కొన్ని క్షణాలు ఆగి మళ్లీ ప్రయత్నించండి.",
 "Too many attempts to delete the account. Try again later.": "ఖాతాను తొలగించడానికి చాలా ప్రయత్నాలు జరిగాయి. తర్వాత మళ్లీ ప్రయత్నించండి.",
 "Too many attempts. Wait a few minutes, then try again.": "చాలా ప్రయత్నాలు జరిగాయి. కొన్ని నిమిషాలు ఆగి మళ్లీ ప్రయత్నించండి.",
+"Too many connections are open for this account. Close another tab, then reload this page.": "ఈ ఖాతాకు చాలా కనెక్షన్లు తెరిచి ఉన్నాయి. మరొక ట్యాబ్‌ను మూసివేసి, ఈ పేజీని మళ్లీ లోడ్ చేయండి.",
+"Too many connections are open from this network. Try again in a few minutes.": "ఈ నెట్‌వర్క్ నుండి చాలా కనెక్షన్లు తెరిచి ఉన్నాయి. కొన్ని నిమిషాల తర్వాత మళ్లీ ప్రయత్నించండి.",
 "Too many requests. Wait a moment, then try again.": "చాలా అభ్యర్థనలు వచ్చాయి. కాసేపు ఆగి మళ్లీ ప్రయత్నించండి.",
 "Topic": "విషయం",
 "Topics left out ({length})": "వదిలేసిన విషయాలు ({length})",

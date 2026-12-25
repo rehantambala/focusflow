@@ -1,4 +1,4 @@
-// Checks study rooms against a running API: presence, a message, the shared timer, leaving, the message limit and the room size cap.
+// Checks study rooms against a running API: presence, a message, the shared timer, leaving, the message limit and the limit on connections.
 // It makes two throw-away accounts (qa-...@example.com) and removes them with the app's own account deletion.
 //   BASE=http://localhost:4000 node scripts/rooms_check.mjs
 import { createRequire } from "node:module"; import { randomBytes } from "node:crypto";
@@ -37,14 +37,12 @@ try {
   for (let i = 0; i < 20; i++) b.emit("room:message", room, "again " + i);
   await limited; await new Promise(r => setTimeout(r, 600)); a.off("room:message", count);
   check(passed === 8, `the message limit lets 8 of 20 through (let ${passed})`);
-  // The cap is 40 people: two are in, thirty-eight more fit and the next does not.
-  const more = [];
-  for (let i = 0; i < 38; i++) { const s = await open(cookies[i % 2]); s.emit("room:join", tickets[i % 2]); more.push(next(s, "room:state")); }
-  await Promise.all(more);
-  const late = await open(cookies[0]); let admitted = false; late.on("room:state", () => { admitted = true; }); late.emit("room:join", tickets[0]);
-  await new Promise(r => setTimeout(r, 800)); check(!admitted, "the forty-first is not admitted");
-  got = next(a, "room:state", s => !s.members.some(m => m.name === "Room check two") || s.members.length < 40); b.disconnect();
-  check((await got).members.length === 39, "leaving is seen by the others");
+  // Five connections for each account by default (SOCKETS_PER_ACCOUNT): one is open, four more fit and the next does not. The cap of 40 people is covered by server/tests/http.test.mjs.
+  for (let i = 0; i < 4; i++) { const s = await open(cookies[0]); const joined = next(s, "room:state"); s.emit("room:join", tickets[0]); await joined; }
+  const late = io(BASE, { extraHeaders: { cookie: cookies[0], origin: BASE }, transports: ["websocket"], forceNew: true, reconnection: false }); sockets.push(late);
+  check(/Too many connections/.test((await next(late, "connect_error")).message), "a sixth connection for one account is refused");
+  got = next(a, "room:state", s => !s.members.some(m => m.name === "Room check two")); b.disconnect();
+  check((await got).members.length === 5, "leaving is seen by the others");
 } catch (e) { check(false, e.message); }
 finally {
   sockets.forEach(s => s.disconnect());

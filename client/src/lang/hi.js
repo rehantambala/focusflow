@@ -629,6 +629,8 @@ export default {
 "Too many at once. Wait a few seconds and try again.": "एक साथ बहुत अधिक। कुछ सेकंड रुकें और फिर कोशिश करें।",
 "Too many attempts to delete the account. Try again later.": "खाता हटाने के बहुत अधिक प्रयास हुए। बाद में फिर कोशिश करें।",
 "Too many attempts. Wait a few minutes, then try again.": "बहुत अधिक प्रयास हुए। कुछ मिनट रुककर फिर कोशिश करें।",
+"Too many connections are open for this account. Close another tab, then reload this page.": "इस खाते के लिए बहुत से कनेक्शन खुले हैं। कोई दूसरा टैब बंद करें, फिर यह पेज दोबारा लोड करें।",
+"Too many connections are open from this network. Try again in a few minutes.": "इस नेटवर्क से बहुत से कनेक्शन खुले हैं। कुछ मिनट बाद फिर कोशिश करें।",
 "Too many requests. Wait a moment, then try again.": "बहुत अधिक अनुरोध हुए। थोड़ा रुककर फिर कोशिश करें।",
 "Topic": "विषय",
 "Topics left out ({length})": "छूटे हुए विषय ({length})",
