@@ -1,6 +1,6 @@
 import { useState } from "react"; import { api, session } from "../lib/api.js"; import { list, said, t, tn } from "../lib/i18n.js"; import { useAsync, useGround } from "../lib/hooks.js"; import { useNow, viewNow } from "../lib/now.js";
 import { dayLetter, dayName, daysBetween, examFlag, longDay, weekdayWord } from "../lib/dates.js"; import { fmt, signed, whyToday } from "../lib/session.js"; import { verdict } from "../lib/planform.js"; import { Count, Flag, Ticket } from "../ui/ui.jsx"; import { Empty, Failed, KIND, Load, Title } from "../ui/shellkit.jsx";
-import { Fail } from "../ui/parts.jsx"; import { Chip, Go, Screen, Stats } from "../ui/screen.jsx"; import { clearSavedSession, savedSession } from "./Session.jsx";
+import { Fail } from "../ui/parts.jsx"; import { Chip, Go, Screen, Stats } from "../ui/screen.jsx"; import { LookBack, SmallStep } from "../ui/EndOfDay.jsx"; import { isOn } from "../lib/methods.js"; import { clearSavedSession, savedSession } from "./Session.jsx";
 
 const TEN = "#app/session?new=1&only=short";
 // Monday to Sunday as it went: done, rest, today, or still to come. The sentence is made from the same counts.
@@ -13,12 +13,12 @@ const Short = () => (<section className="short"><div><h2 className="lab acc">{t(
 const Coming = ({ next, today, plan, children }) => (<section className="box"><h2 className="lab acc">{next ? daysBetween(today, next.date) === 1 ? t("Tomorrow, about {n} min", { n: next.minutes }) : t("{day}, about {n} min", { day: weekdayWord(next.date), n: next.minutes }) : t("Next")}</h2>
   {next ? <ul className="tasks">{next.tasks.map((x, i) => <li key={i}><b>{said(x.topic)}</b> <span>{said(x.reason) || (KIND[x.kind] ? t(KIND[x.kind]) : "")}</span></li>)}</ul> : <p>{plan ? t("No later day with a session is planned.") : t("Your timetable appears here once it is built.")} <a className="lk" href="#app/plan">{t("Open the plan")}</a></p>}{children}</section>);
 // Every task of today's plan is finished.
-function Done({ w, day, next, today, plan, opens }) {
+function Done({ w, onSaved, day, next, today, plan, opens }) {
   const [shut, setShut] = useState(() => { try { return localStorage.getItem("ff.closed") === today; } catch { return false; } }), now = w?.days.find(d => d.isToday), quiz = w?.lastQuiz;
   const close = () => { try { localStorage.setItem("ff.closed", today); } catch { /* shown until the page is left */ } setShut(true); };
-  return (<Screen ground="teal" title={t("Done")} chips={<Chip tone="amber">{t("Study day complete")}</Chip>} note={t("The next study day opens at {rolloverAt}.", { rolloverAt: opens })}>
+  return (<Screen ground="teal" title={t("Done")} method={isOn("lookBack") || isOn("smallStep") ? "done" : undefined} chips={<Chip tone="amber">{t("Study day complete")}</Chip>} note={t("The next study day opens at {rolloverAt}.", { rolloverAt: opens })}>
     <Stats items={[{ value: t("{n} of {total}", { n: day.tasks.length, total: day.tasks.length }), label: t("tasks finished") }, ...(now ? [{ value: now.minutes, label: t("minutes studied, goal {goal}", { goal: w.goalMinutes }) }] : []), ...(quiz ? [{ value: signed(quiz.marks), label: t("marks on the last quiz, of {n}", { n: fmt(quiz.possible) }) }] : [])]} />
-    {w && <Week w={w} />}<Coming next={next} today={today} plan={plan}>{shut ? <p role="status"><b>{t("Closed for today.")}</b></p> : <div className="row"><Go tone="amber" onClick={close}>{t("Close for today")}</Go><Go href={TEN}>{t("Ten more minutes today")}</Go></div>}</Coming></Screen>);
+    {w && <Week w={w} />}{w && isOn("smallStep") && <SmallStep key={w.step?.id} step={w.step} onSaved={onSaved} />}{w && isOn("lookBack") && <LookBack saved={w.lookBack} />}<Coming next={next} today={today} plan={plan}>{shut ? <p role="status"><b>{t("Closed for today.")}</b></p> : <div className="row"><Go tone="amber" onClick={close}>{t("Close for today")}</Go><Go href={TEN}>{t("Ten more minutes today")}</Go></div>}</Coming></Screen>);
 }
 export default function Today() {
   // What shows is a pure function of the exam date, the time now, the learner's time zone, rollover hour and stop time (shared/studyday.js).
@@ -44,7 +44,7 @@ export default function Today() {
         {v.timeline.map(x => { const [head, text] = { review: [recall.length ? t("Light review, {n} min", { n: m }) : t("Light review, none"), recall.length ? t("Only the answers you were sure about and got wrong") : t("No answer is waiting to be rechecked, so there is nothing to review")], prepare: [t("Prepare, 5 min"), t("Admit card, pens, route to the centre")], stop: [t("Stop"), t("Put the books away for the night")] }[x.key];
           return <div key={x.key} className="eve-row" data-state={x.state} aria-current={x.state === "now" ? "time" : undefined}><div className="N big">{x.at}</div><div><div className="N t">{head} <span className="E">{{ past: t("Past"), now: t("Now"), next: t("Next") }[x.state]}</span></div><div style={{ fontSize: "1rem" }}>{text}</div></div></div>; })}</div>
         {recall.length > 0 && <div className="tk-wrap" style={{ marginTop: 24 }}><Ticket href="#app/session?mode=recall&minutes=25&only=returning">{t("Begin light review")}</Ticket></div>}</section></div>); }
-  const w = week.data; if (dayPlan?.status === "done" && dayPlan.tasks?.length) return <Done w={w} day={dayPlan} next={next} today={today} plan={plan} opens={v.rolloverAt} />;
+  const w = week.data; if (dayPlan?.status === "done" && dayPlan.tasks?.length) return <Done w={w} onSaved={() => setTick(tick + 1)} day={dayPlan} next={next} today={today} plan={plan} opens={v.rolloverAt} />;
   const topics = [...new Set((planned ? planned.tasks : [...recall, ...mixed]).map(x => x.topic))].slice(0, 3), title = topics.length ? list(topics.map(said)) : t("Today’s practice");
   const reason = whyToday({ returning, dueCount, mixed: mixed.length, mode }), planReason = said(dayPlan?.tasks?.[0]?.reason);
   const finish = async () => { setErr(""); try { await api("/plan/day", { method: "PATCH", json: { date: today, action: "complete" } }); setTick(tick + 1); } catch (e) { setErr(e.message); } };

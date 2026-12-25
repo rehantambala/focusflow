@@ -1,4 +1,4 @@
-import test from "node:test"; import assert from "node:assert/strict"; import { readPreferences, shortDay, weekView } from "../study/week.js";
+import test from "node:test"; import assert from "node:assert/strict"; import { METHODS, prefsOf, readPreferences, shortDay, stepKept, weekView } from "../study/week.js";
 const me = (restDay = "none", more) => ({ timezone: "Asia/Kolkata", rolloverHour: 4, preferences: { restDay }, ...more }), THU = Date.parse("2026-12-24T06:30:00Z"); // Thursday noon in India
 const states = v => v.days.map(d => d.state).join(" ");
 test("a week runs from Monday to Sunday on the learner's own clock", () => {
@@ -22,4 +22,13 @@ test("the ten-minute day: due mistakes first, then cards, then one mixed questio
   const full = shortDay({ mistakes: q(9), cards: c(9), pool: q(20) }); assert.deepEqual(size(full), [4, 0, 1]); assert.equal(full.mixed[0].i, 4, "not a question that is already in it");
   assert.deepEqual(size(shortDay({ mistakes: q(2), cards: c(9), pool: q(20) })), [2, 5, 1]); assert.deepEqual(size(shortDay({ mistakes: [], cards: c(30), pool: q(1) })), [0, 10, 1]); assert.deepEqual(size(shortDay({ mistakes: [], cards: c(30), pool: [] })), [0, 12, 0]); assert.deepEqual(size(shortDay({ mistakes: [], cards: [], pool: [] })), [0, 0, 0]);
   for (let m = 0; m < 7; m++) for (let k = 0; k < 15; k++) assert.ok(time(shortDay({ mistakes: q(m), cards: c(k), pool: q(9) })) <= 10.001);
+});
+test("methods, the reminder and the timer: named, typed and defaulted", () => {
+  assert.deepEqual(readPreferences({ methods: { redSheet: false, focusTimer: true }, reminderTime: "07:05", reminderEnabled: true, focusTimerMinutes: 25 }).set, { "preferences.methods.redSheet": false, "preferences.methods.focusTimer": true, "preferences.reminderTime": "07:05", "preferences.reminderEnabled": true, "preferences.focusTimerMinutes": 25 });
+  for (const bad of [{ methods: {} }, { methods: [] }, { methods: null }, { methods: { redSheet: 1 } }, { methods: { other: true } }, { methods: { redSheet: true, "x.y": true } }, { reminderTime: "7:05" }, { reminderTime: "24:00" }, { reminderTime: "10:00\n" }, { reminderTime: ["10:00"] }, { reminderEnabled: "true" }, { focusTimerMinutes: 10 }]) assert.ok(readPreferences(bad).error, JSON.stringify(bad));
+  const p = prefsOf({}); assert.deepEqual(p.methods, METHODS); assert.equal(Object.keys(METHODS).length, 9); assert.deepEqual([p.reminderEnabled, p.reminderTime, p.focusTimerMinutes, p.restDay], [false, "18:00", 0, "none"]); assert.equal(prefsOf({ preferences: { methods: { redSheet: false } } }).methods.redSheet, false);
+});
+test("the small step is counted over the study days of the week only", () => {
+  const who = me("none", { stopHour: 21 }), at = (d, h) => `2026-12-${d}T${h}:00:00Z`, logs = [{ at: at(21, "05"), seconds: 3600 }, { at: at(22, "05"), seconds: 600 }], view = weekView({ now: THU, me: who, logs }), attempts = [{ at: at(21, "05"), kind: "recall" }, { at: at(22, "05"), kind: "mixed" }, { at: at(22, "16"), kind: "mixed" }, { at: at(23, "05"), kind: "recall" }];
+  const of = step => { const s = stepKept({ step, view, attempts, me: who }); return [s.kept, s.of]; }; assert.deepEqual([of("cards"), of("mixed"), of("goal"), of("stop")], [[1, 2], [1, 2], [1, 2], [1, 2]]); assert.deepEqual(stepKept({ step: "stop", view, attempts, me: who }).days, [true, false], "21:30 is after the stop time");
 });

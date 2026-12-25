@@ -6,7 +6,7 @@ import datetime as dt, json, pathlib, sys
 from playwright.sync_api import sync_playwright
 from render_screens import BASE, OUT, T, fixtures, iso, launch, user
 
-ROUTES = ("today", "plan", "progress", "materials", "learn", "practice", "rooms", "settings", "help", "length", "notebook", "red-sheet", "session", "test")
+ROUTES = ("today", "plan", "progress", "materials", "learn", "practice", "rooms", "settings", "help", "length", "notebook", "red-sheet", "methods", "session", "test")
 failures, ran = [], 0
 def check(ok, what):
     global ran; ran += 1
@@ -77,7 +77,7 @@ with sync_playwright() as pw:
         check(got == order, f"{width}: tab order {got}")
         for how in ("Escape", "scrim", "Close"):
             p.locator("header .ib").focus(); p.keyboard.press("Enter"); d = p.locator("dialog.sheet"); d.wait_for(); p.wait_for_timeout(60)
-            check(d.locator(".ops a").all_inner_texts() and [x.lower() for x in d.locator(".ops a").all_text_contents()] == ["learn", "practice", "red sheet", "notebook", "materials", "rooms", "settings", "help"], f"{width}: menu entries")
+            check(d.locator(".ops a").all_inner_texts() and [x.lower() for x in d.locator(".ops a").all_text_contents()] == ["learn", "practice", "red sheet", "notebook", "materials", "methods", "settings", "help"], f"{width}: menu entries")
             if how == "Escape": p.screenshot(path=f"{OUT}/shell-{width}-menu.png"); p.keyboard.press("Escape")
             elif how == "scrim": p.mouse.click(8, 300)
             else: d.get_by_role("button", name="Close").click()

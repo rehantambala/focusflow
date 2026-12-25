@@ -948,6 +948,16 @@ html.fx :is(.vq.ok,.vq.no){animation:pr-band .28s var(--e-out)}
 .wkb-g{position:absolute;inset:auto 0 calc(26px + var(--y)*160px);border-top:2px dashed var(--ln);opacity:.7}.wkb-g em{position:absolute;right:0;bottom:4px;font-style:normal;font-size:.875rem}
 .mx{width:100%;border-collapse:collapse}.mx :is(th,td){padding:10px 14px;border:2px solid var(--ln);text-align:left}.mx th{background:var(--sf);font-family:var(--f-barlow);letter-spacing:.06em;text-transform:uppercase}
 .mx tbody td{font-family:var(--f-archivo);font-stretch:62%;font-weight:900;font-size:2.5rem;line-height:1}.mx [data-top] td{background:var(--teal);color:var(--cream)}.mx [data-top] td:last-child{background:var(--crimson)}
+/* Methods, Settings and the end of the day */
+.mg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:30px}.hb>.mg-say{min-height:1.5em;margin:-20px 0 10px}
+.mc{display:flex;flex-direction:column;gap:10px}.mc h2{margin:0;font-family:var(--f-archivo);font-stretch:125%;font-weight:900;font-size:1.25rem;line-height:1.15;text-transform:uppercase}
+.mc-from{align-self:flex-start;padding:2px 10px;background:var(--crimson);color:var(--cream);font-weight:700;font-size:.9375rem}.mc-from[data-from="ed"]{background:var(--teal)}.mc-from[data-from="ot"]{background:var(--amber);color:var(--oxblood)}
+.mc-ev,.set-why{padding:8px 12px;border-left:6px solid var(--amber);background:var(--sf);font-size:1rem}.mc-ft,.set-row{display:flex;align-items:center;justify-content:space-between;gap:12px}.mc-ft{margin-top:auto;padding-top:6px}
+.sw{flex:none;display:flex;align-items:center;justify-content:space-between;gap:6px;width:84px;height:44px;padding:0 8px;border:2px solid var(--ln);background:var(--ground);color:var(--ink);font-family:var(--f-barlow);font-weight:700;text-transform:uppercase}
+.sw i{width:26px;height:26px;background:currentColor}.sw[aria-checked="true"]{flex-direction:row-reverse;border-color:var(--teal);background:var(--teal);color:var(--cream)}
+.set{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:44px 56px;align-items:start}.set-end{grid-column:1/-1}.hb>.set-say{min-height:24px;margin-bottom:10px}@media (max-width:860px){.set{grid-template-columns:minmax(0,1fr)}}
+.kz{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:16px 20px;border-left:8px solid var(--amber);background:var(--sf)}.kz-w{flex:1 1 100%}.kz-w p{margin-bottom:10px}.kz-d{display:flex;gap:6px}.kz-d i{width:24px;height:24px;border:2px solid var(--ln);background:var(--ground)}.kz-d [data-on]{background:var(--teal)}
+.box h3{margin:18px 0 8px;font-weight:700;font-size:1.0625rem}
 @keyframes hero-grow{from{transform:scaleY(0)}}
 html.fx:where(:not([data-settled])) .hero-t b{animation:hero-grow var(--d-slow) var(--e-spring) calc(var(--i)*var(--step)) backwards}
 @media (max-width:860px){.hero{padding:18px 16px 48px}html[data-theme="evening"] .page .hero::before{display:none}.hb{padding:28px 16px 110px}.ne{flex-direction:column-reverse;gap:0}.stats{gap:18px}}
@@ -955,20 +965,20 @@ html.fx:where(:not([data-settled])) .hero-t b{animation:hero-grow var(--d-slow) 
 
 /* ---------- (m) Press, hover and focus, the same everywhere. Movement and timing need html.fx, so reduced motion keeps the colour change alone, at once. The lift uses `translate`
    and the press `transform`, so each keeps its own time. Hover needs a device that can hover. Disabled and busy controls do not answer. ---------- */
-html.fx :is(.tk,.in,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.chp,a.tile,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a,input[type="checkbox"]){transition:transform var(--dur-enter) var(--ease-spring),translate var(--dur-hover) var(--ease-out),background-color var(--dur-hover) var(--ease-out),color var(--dur-hover) var(--ease-out),border-color var(--dur-hover) var(--ease-out)}
-html.fx :is(.tk,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.chp,a.tile,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,input[type="checkbox"]):not([disabled],[aria-disabled="true"],[aria-busy="true"]):active{transform:scale(.97);transition-duration:var(--dur-press);transition-timing-function:var(--ease-out)}
+html.fx :is(.tk,.in,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.chp,.sw,a.tile,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a,input[type="checkbox"]){transition:transform var(--dur-enter) var(--ease-spring),translate var(--dur-hover) var(--ease-out),background-color var(--dur-hover) var(--ease-out),color var(--dur-hover) var(--ease-out),border-color var(--dur-hover) var(--ease-out)}
+html.fx :is(.tk,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.chp,.sw,a.tile,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,input[type="checkbox"]):not([disabled],[aria-disabled="true"],[aria-busy="true"]):active{transform:scale(.97);transition-duration:var(--dur-press);transition-timing-function:var(--ease-out)}
 html.fx :is(a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a):not([disabled],[aria-disabled="true"],[aria-busy="true"]):active{transform:scale(.985);transition-duration:var(--dur-press);transition-timing-function:var(--ease-out)}
 @media (hover:hover){
   .tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{filter:none;background-color:color-mix(in srgb,var(--action) 82%,var(--oxblood))}
   .danger.tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{background-color:color-mix(in srgb,var(--error) 82%,var(--oxblood))}
   .tk-stub .tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{background-color:var(--action)}
-  :is(.lk,.brand,.rl>a,.rl>button,.rate button,.chp,a.tile,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a):not([disabled],[aria-disabled="true"],[aria-busy="true"]):not([aria-pressed="true"],[aria-current="page"],td[aria-selected="true"]>*):hover{background-color:color-mix(in srgb,currentColor 10%,transparent)}
+  :is(.lk,.brand,.rl>a,.rl>button,.rate button,.chp,.sw,a.tile,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a):not([disabled],[aria-disabled="true"],[aria-busy="true"]):not([aria-pressed="true"],[aria-current="page"],td[aria-selected="true"]>*):hover{background-color:color-mix(in srgb,currentColor 10%,transparent)}
   .skip:hover{background-color:var(--amber)}
   .in:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{border-color:var(--accent)}
   html.fx :is(.wk-pick,.op.big):not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{translate:0 -2px}}
 /* Older hover underlines are not behind a hover query: without a pointer that hovers, a tap must not leave them on. */
 @media (hover:none){:is(.op:hover .t,.rl>*:hover .lb,dialog.sheet .ops a:hover){text-decoration:none}}
-:is(.in,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.chp,a.tile,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a,input[type="checkbox"]):focus-visible,label.pick:focus-within{outline:2px solid var(--ring,var(--ink,currentColor));outline-offset:2px}
+:is(.in,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.chp,.sw,a.tile,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a,input[type="checkbox"]):focus-visible,label.pick:focus-within{outline:2px solid var(--ring,var(--ink,currentColor));outline-offset:2px}
 .tk:focus-visible{outline:2px solid var(--on-action);outline-offset:-4px} /* inside the edge: the mask that cuts the notches would hide a ring outside it */
 html:not(.fx) :is(.tk,.tk .st,.tk .st svg),.tk[aria-busy="true"],.tk[aria-busy="true"] .st{transform:none!important}
 

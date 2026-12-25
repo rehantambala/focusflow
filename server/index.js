@@ -5,7 +5,7 @@ import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript }
 import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./study/planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./study/fsrs.js"; import { PROFILES, RULES, isCorrect, ruleFor, ruleIdFor, scoreTest } from "./study/exams.js"; import { answersToDrop } from "./study/answers.js"; import { CAUSES, CAUSE_OF_TAG, NOTE_MAX, afterAnswer, isDue, questionAt, questionIdOf, readNote, readQuestionId, retryAt, weekStart } from "./study/mistakes.js"; import { roomCodes } from "./core/roomcodes.js"; import { confidenceSummary, isLevel } from "./study/confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./core/security.js";
-import { MongoStore } from "./core/ratestore.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { interleaveTopics } from "./study/order.js"; import { DAILY_GOALS, DEFAULT_GOAL, REST_DAYS, readPreferences, shortDay, weekView } from "./study/week.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
+import { MongoStore } from "./core/ratestore.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
 const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem } from "./intake/ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
@@ -77,7 +77,9 @@ const s3 = S3_BUCKET ? new S3Client({ region: process.env.AWS_REGION || "ap-sout
 const userSchema = new mongoose.Schema({ email: { type: String, unique: true, required: true, lowercase: true, trim: true }, hash: String,
   emailVerified: { type: Boolean, default: false }, tokenVersion: { type: Number, default: 0 }, // emailVerified: set only when Google has confirmed the address
   name: String, examDate: Date, exam: String, selfRatings: Array, planSettings: Object, language: { type: String, default: "English" }, plan: Object, planStart: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ }, timezone: String, rolloverHour: Number, stopHour: Number,
-  preferences: { restDay: { type: String, enum: REST_DAYS, default: "none" }, dailyGoalMinutes: { type: Number, enum: DAILY_GOALS, default: DEFAULT_GOAL } }, reflections: [{ text: String, at: { type: Date, default: Date.now } }] });
+  preferences: { restDay: { type: String, enum: REST_DAYS, default: "none" }, dailyGoalMinutes: { type: Number, enum: DAILY_GOALS, default: DEFAULT_GOAL }, focusTimerMinutes: { type: Number, enum: FOCUS_MINUTES, default: 0 },
+    reminderEnabled: { type: Boolean, default: false }, reminderTime: { type: String, match: /^([01]\d|2[0-3]):[0-5]\d$/, default: "18:00" }, methods: Object.fromEntries(Object.entries(METHODS).map(([k, on]) => [k, { type: Boolean, default: on }])) },
+  lookBacks: [{ _id: false, date: String, worked: { type: String, enum: WORKED }, change: { type: String, enum: CHANGE } }], step: { type: new mongoose.Schema({ week: String, id: { type: String, enum: STEPS } }, { _id: false }), default: undefined }, reflections: [{ text: String, at: { type: Date, default: Date.now } }] });
 // The day the learner's first plan began. A plan is made again each day from today, so its own first day moves; this date does not. An account from before this field uses the plan it has.
 const firstDay = me => me?.planStart || me?.plan?.days?.[0]?.date || undefined;
 userSchema.pre("validate", function () { if (!this.planStart) this.planStart = firstDay(this); });
@@ -163,7 +165,7 @@ const readAnswers = async uid => { const rows = await Attempt.find({ user: uid }
 const COOKIE = "ff_session", WEEK = 7 * 86400, now_s = () => Math.floor(Date.now() / 1000);
 const COOKIE_OPTIONS = { httpOnly: true, sameSite: "strict", secure: prod, path: "/" };
 const sign = (id, v, st) => jwt.sign({ uid: String(id), v: v || 0, st: st || now_s() }, SECRET, { algorithm: "HS256", expiresIn: WEEK });
-const profile = u => ({ email: u.email, name: u.name, examDate: u.examDate, planStart: firstDay(u) || null, exam: u.exam, language: u.language, timezone: u.timezone, rolloverHour: u.rolloverHour ?? DEFAULT_ROLLOVER, stopHour: u.stopHour ?? DEFAULT_STOP, preferences: { restDay: u.preferences?.restDay ?? "none", dailyGoalMinutes: u.preferences?.dailyGoalMinutes ?? DEFAULT_GOAL }, hasPassword: !!u.hash, scoring: (({ id, label, line, provisional, note }) => ({ id, label, line, provisional, note }))(ruleFor(u.exam)) });
+const profile = u => ({ email: u.email, name: u.name, examDate: u.examDate, planStart: firstDay(u) || null, exam: u.exam, language: u.language, timezone: u.timezone, rolloverHour: u.rolloverHour ?? DEFAULT_ROLLOVER, stopHour: u.stopHour ?? DEFAULT_STOP, preferences: prefsOf(u), hasPassword: !!u.hash, scoring: (({ id, label, line, provisional, note }) => ({ id, label, line, provisional, note }))(ruleFor(u.exam)) });
 const issue = (res, u, st) => { const t = sign(u.id, u.tokenVersion, st); res.cookie(COOKIE, t, { ...COOKIE_OPTIONS, maxAge: WEEK * 1000 }); return { token: t, user: profile(u) }; };
 async function who(raw) { const p = jwt.verify(String(raw || ""), SECRET, { algorithms: ["HS256"] });
   if (p.aud) throw Object.assign(new Error("not a session"), { name: "JsonWebTokenError" }); // a room ticket is not a sign-in
@@ -425,11 +427,13 @@ async function lastQuizzes(uid, count, since) {
   return rows.map(x => { const mine = list.filter(a => a.attempt === x._id && a.certainty > 0); return { at: x.at, questions: mine.length, marks: mine.reduce((s, a) => s + (a.right ? right : wrong)[a.certainty], 0), possible: mine.length * most }; }).filter(x => x.questions).slice(0, count);
 }
 app.get("/api/me/week", guard, async (q, r) => {
-  const now = Date.now(), me = await User.findById(q.uid).select("timezone rolloverHour preferences plan.days").lean(); if (!me) return r.sendStatus(401);
+  const now = Date.now(), me = await User.findById(q.uid).select("timezone rolloverHour stopHour preferences plan.days lookBacks step").lean(); if (!me) return r.sendStatus(401);
   const since = weekStart(now, me), from = mongoose.trusted({ $gte: since });
   const [results, times, papers, [last]] = await Promise.all([Result.find({ user: q.uid, at: from }).select("attempt at").lean(), Study.find({ userId: q.uid, at: from }).lean(), Score.find({ user: q.uid, at: from }).select("attempt seconds at").lean(), lastQuizzes(q.uid, 1, since)]);
   const by = new Map(); for (const x of [...results, ...times, ...papers]) { const key = x.attempt || `at:${+x.at}`, old = by.get(key); by.set(key, { at: old?.at || x.at, seconds: old?.seconds || x.seconds || 0 }); }
-  r.json({ ...weekView({ logs: [...by.values()], finished: (me.plan?.days || []).filter(d => d.status === "done").map(d => d.date), now, me }), lastQuiz: last || null }); });
+  const view = weekView({ logs: [...by.values()], finished: (me.plan?.days || []).filter(d => d.status === "done").map(d => d.date), now, me }), chosen = me.step?.week === view.days[0].date ? me.step.id : null;
+  const step = chosen && stepKept({ step: chosen, view, attempts: await Attempt.find({ user: q.uid, at: from }).select("at kind").lean(), me });
+  r.json({ ...view, lastQuiz: last || null, lookBack: me.lookBacks?.find(x => x.date === view.today) || null, step: step || null }); });
 // Removes everything held for the account: decks, the uploaded files, results, every recorded answer, and the account. Open connections are closed.
 // A password account must give its password. An account without one (Google) must have signed in within the last ten minutes.
 // Everything kept about one person, as one file. Password hashes, file store keys and working notes are left out.
@@ -1016,6 +1020,13 @@ app.post("/api/answers", guard, async (q, r) => { const attempt = str(q.body.att
   } finally { release(); } });
 app.post("/api/reflections", guard, reflectLimit, async (q, r) => { const text = plain(q.body.text, 500); if (!text) return r.status(400).json({ error: "Write a sentence first." });
   await User.findByIdAndUpdate(q.uid, { $push: { reflections: { $each: [{ text }], $slice: -50 } } }); r.json({ ok: true }); });
+// The look back on this study day, and the small step of this week. A second answer replaces the first.
+const BAD_CHOICE = { error: "Choose one of the listed answers." };
+app.post("/api/me/look-back", guard, reflectLimit, async (q, r) => { const { worked, change } = q.body; if (!WORKED.includes(worked) || !CHANGE.includes(change)) return r.status(400).json(BAD_CHOICE);
+  const me = await User.findById(q.uid).select("timezone rolloverHour").lean(); if (!me) return r.sendStatus(401); const lookBack = { date: studyDate(Date.now(), me.timezone, me.rolloverHour ?? undefined), worked, change };
+  const old = await User.updateOne({ _id: q.uid, "lookBacks.date": lookBack.date }, { $set: { "lookBacks.$": lookBack } }); if (!old.matchedCount) await User.updateOne({ _id: q.uid }, { $push: { lookBacks: { $each: [lookBack], $slice: -60 } } }); r.json({ lookBack }); });
+app.post("/api/me/step", guard, reflectLimit, async (q, r) => { const { step } = q.body; if (!STEPS.includes(step)) return r.status(400).json(BAD_CHOICE);
+  const me = await User.findById(q.uid).select("timezone rolloverHour").lean(); if (!me) return r.sendStatus(401); await User.updateOne({ _id: q.uid }, { $set: { step: { week: studyDate(weekStart(Date.now(), me), me.timezone, me.rolloverHour ?? undefined), id: step } } }); r.json({ ok: true }); });
 app.get("/api/progress", guard, async (q, r) => { const rows = await Result.find({ user: q.uid }).lean(), by = {}, now = Date.now();
   rows.forEach(x => { const o = (by[x.topic] = by[x.topic] || { topic: x.topic, correct: 0, total: 0, confidentWrong: 0, last: null, weeks: Array.from({ length: 8 }, () => ({ correct: 0, total: 0 })) });
     o.correct += x.correct; o.total += x.total; o.confidentWrong += x.confidentWrong || 0; if (!o.last || x.at > o.last) o.last = x.at;

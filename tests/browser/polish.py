@@ -21,7 +21,7 @@ def own(key):
         if line.startswith(json.dumps(key) + ":"): return json.loads(line.split(":", 1)[1].strip().rstrip(","))
     raise SystemExit(f"no {LANGUAGE} string for {key!r}")
 
-APP = ["today", "length", "practice", "plan", "materials", "learn", "progress", "rooms", "settings", "help", "notebook", "red-sheet", "session?new=1&minutes=25&mode=both", "test"]
+APP = ["today", "length", "practice", "plan", "materials", "learn", "progress", "rooms", "settings", "help", "notebook", "red-sheet", "methods", "session?new=1&minutes=25&mode=both", "test"]
 CHECK = """() => { const vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && !e.closest('dialog:not([open]), .vh, .skip'); };
   const name = e => (e.tagName + ' ' + (e.innerText || e.getAttribute('aria-label') || e.id || '')).replace(/\\s+/g, ' ').slice(0, 40);
   const out = [];

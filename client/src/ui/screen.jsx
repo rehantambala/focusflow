@@ -25,3 +25,5 @@ export function Rail() {
   return (<div className="hroad" style={{ "--p": at }}><i />{stops.map(p => <span key={p} className="hroad-m" style={{ left: `${p}%` }} data-at={p}>{t("Day {n}", { n: Math.round(days * p / 100) + 1 })}</span>)}
     <span className="hroad-pin" data-side={at < .12 ? "start" : at > .72 ? "end" : undefined}><b>{t("Today")}</b></span>{at <= .72 && <span className="hroad-end">{t("Exam")}</span>}</div>);
 }
+// On or off, with the word in the control. The change is reported by the page once it is saved.
+export const Switch = ({ on, label, onChange }) => <button type="button" role="switch" className="sw" aria-checked={!!on} aria-label={label} onClick={() => onChange(!on)}><i aria-hidden="true" /><span aria-hidden="true">{on ? t("On") : t("Off")}</span></button>;
