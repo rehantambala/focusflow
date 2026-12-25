@@ -4,6 +4,7 @@ import { table } from "../core/security.js";
 export class PlannerError extends Error {}
 
 const DAY_MS = 864e5, HOUR_MS = 36e5;
+export const MAX_DAYS_AHEAD = 1830; // the furthest goal or exam date a plan is made for
 // Our own starting figures, not taken from any study of how long a topic needs. Every one can be changed through settings.
 export const DEFAULTS = Object.freeze({
   hoursPerDay: 3, hoursPerTopic: 3, revisionShare: 0.2, // a topic known perfectly still gets this share of its hours, for revision
@@ -17,7 +18,7 @@ export const phaseOf = daysLeft => (daysLeft > 90 ? "build" : daysLeft >= 30 ? "
 // so the daily limit does not apply to it; a goal in days or an exam date is shared out at hoursPerDay.
 export function resolveDeadline(deadline, now) {
   if (deadline?.within) {
-    const { value, unit } = deadline.within, limit = new Map([["hours", 720], ["days", 1830]]).get(unit);
+    const { value, unit } = deadline.within, limit = new Map([["hours", 720], ["days", MAX_DAYS_AHEAD]]).get(unit);
     if (!limit || !Number.isFinite(value) || value <= 0 || value > limit) throw new PlannerError("Give the goal as a number of hours (up to 720) or days (up to 1830).");
     return { at: new Date(+now + value * (unit === "hours" ? HOUR_MS : DAY_MS)), hourly: unit === "hours" };
   }

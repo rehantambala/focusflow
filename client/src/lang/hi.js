@@ -85,7 +85,7 @@ export default {
 "Chapter": "अध्याय",
 "Choose English, Hindi or Telugu.": "अंग्रेज़ी, हिन्दी या तेलुगु चुनें।",
 "Choose a date": "तारीख़ चुनें",
-"Choose a date and time that are still to come.": "ऐसी तारीख़ और समय चुनें जो अभी आने वाले हों।",
+"Choose an exam date no earlier than yesterday.": "परीक्षा की तारीख़ बीते कल से पहले की न चुनें।",
 "Choose a date from the calendar": "कैलेंडर से तारीख़ चुनें",
 "Choose a date from {from} to {to}.": "{from} से {to} के बीच की तारीख़ चुनें।",
 "Choose a different length.": "दूसरी अवधि चुनें।",

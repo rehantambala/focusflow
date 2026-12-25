@@ -6,7 +6,7 @@ import { S3Client, GetObjectCommand, HeadObjectCommand, PutObjectCommand, Delete
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, reserved, sameSecret, str, table, validEmail, whole, youtubeUrl } from "./core/security.js";
 import { MongoStore } from "./core/ratestore.js"; import { places, rate } from "./core/limits.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { randomUUID } from "node:crypto"; import { Readable } from "node:stream"; import { pipeline as sendAll } from "node:stream/promises"; import { createRequire } from "node:module";
-const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem } from "./intake/ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { answerTotals, certaintyTotals, topicTotals } from "./study/tallies.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
+const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem } from "./intake/ingest.js"; import { DEFAULTS, MAX_DAYS_AHEAD, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { answerTotals, certaintyTotals, topicTotals } from "./study/tallies.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
 const HOST = process.env.HOST || "127.0.0.1"; // the address to listen on: this machine only, unless the host sends its traffic to another one (docs/DEPLOY.md)
@@ -1266,19 +1266,26 @@ const BAD_RATING = { error: "Rate each chapter from 0 to 3." };
 // A chapter has one rating, and a new one replaces it, so only the number of chapters can grow. The longest syllabus here has fewer than 100; 500 leaves room for a learner's own topics.
 const MAX_RATINGS = whole(process.env.MAX_SELF_RATINGS, 1, 1e5, 500), FULL_RATINGS = { error: `Your account can keep ratings for up to ${MAX_RATINGS} chapters, so these were not saved.`, code: "full" };
 const addRatings = (me, list) => { const old = me.selfRatings || [], next = [...new Map([...old, ...list])]; if (next.length > MAX_RATINGS && next.length > old.length) return false; me.selfRatings = next; return true; };
+// The exam date sent with a rebuild: a day, or the moment the date picker sends, read as the learner's calendar date. Only the day is kept.
+const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z$/;
+const examDay = (v, zone) => { if (typeof v !== "string" || !MOMENT.test(v)) return isoDate(v);
+  const moment = new Date(v); return isoDate(v.slice(0, 10)) && !isNaN(moment) ? isoDate(calendarDate(moment, zone)) : null; };
 app.post("/api/plan/rebuild", guard, rebuildLimit, async (q, r) => { const { within, at, hoursPerDay, hoursPerTopic, syllabus, selfRatings } = q.body;
   if (syllabus !== undefined && !["material", "none", ...SYLLABUS_IDS].includes(syllabus)) return r.status(400).json({ error: "Choose one of the listed syllabuses." });
   if (hoursPerDay !== undefined && !number(hoursPerDay, 0.5, 16)) return r.status(400).json({ error: "Give between half an hour and 16 hours a day." });
   if (hoursPerTopic !== undefined && !number(hoursPerTopic, 0.5, 50)) return r.status(400).json({ error: "Give between half an hour and 50 hours a topic." });
   const ratings = ratingList(selfRatings); if (ratings === false) return r.status(400).json(BAD_RATING);
-  const me = await User.findById(q.uid), was = filingFor(me);
+  const me = await User.findById(q.uid), was = filingFor(me); let day = null;
+  if (at !== undefined) { day = examDay(at, me.timezone); if (!day) return r.status(400).json({ error: "Enter the exam date as a real day (year, month, day)." });
+    const ahead = (day - isoDate(calendarDate(Date.now(), me.timezone))) / 864e5; // from yesterday, so that a date still current in another time zone is not refused
+    if (ahead < -1) return r.status(400).json({ error: "Choose an exam date no earlier than yesterday." }); if (ahead > MAX_DAYS_AHEAD) return r.status(400).json({ error: "Choose an exam date within the next five years." }); }
   try {
     let deadline = null;
     if (within !== undefined) { const x = resolveDeadline({ within }, new Date()); deadline = { at: x.at.toISOString(), hourly: x.hourly }; }
-    else if (at !== undefined) { const x = resolveDeadline(String(at), new Date()); if (x.at <= new Date()) return r.status(400).json({ error: "Choose a date and time that are still to come." }); deadline = { at: x.at.toISOString(), hourly: false }; }
+    else if (day) deadline = { at: day.toISOString(), hourly: false };
     if (!deadline && !me.examDate) return r.status(400).json(NO_DEADLINE);
     if (ratings && !addRatings(me, ratings)) return r.status(409).json(FULL_RATINGS);
-    me.planSettings = { syllabus, hoursPerDay, hoursPerTopic, deadline, within: within ?? null, at: at ?? null };
+    me.planSettings = { syllabus, hoursPerDay, hoursPerTopic, deadline, within: within ?? null, at: day && day.toISOString().slice(0, 10) };
     const next = await replan(me, { syllabus, hoursPerDay, hoursPerTopic, deadline, studied: me.plan?.source === "planner" ? me.plan.input?.studied : [] });
     if (!next.feasibility.topics) return r.status(400).json({ error: "Add some study material first, so the plan has topics to schedule." });
     me.plan = next; await me.save(); r.json({ days: next.days, feasibility: next.feasibility, refile: !!filingFor(me) && filingFor(me) !== was });

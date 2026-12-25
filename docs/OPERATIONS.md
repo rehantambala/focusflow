@@ -8,6 +8,7 @@ Start the agents with `python -m uvicorn service:app --host 127.0.0.1 --port 800
 The rate limits and the duplicate-submit guard are held in the memory of one API process. With more than one process, set `RATE_LIMIT_STORE=mongo` to share the rate limits through MongoDB, and note that the duplicate guard is then backed only by the unique index on results (built at start-up; a warning is logged if it cannot be built because duplicates already exist). Run `cd server && MONGODB_URI=... npm run probe` against your database first: it checks the shared store and the index in a scratch database and removes it afterwards.
 Signing in sets an `HttpOnly`, `SameSite=Strict` cookie (`Secure` in production); the browser app keeps no sign-in secret in `localStorage`. Scripts may still send `Authorization: Bearer <token>`. Use fresh values for `JWT_SECRET` (32 or more characters) and `AGENTS_TOKEN` (16 or more); production refuses to start with shorter ones.
 `PWNED_CHECK=true` refuses passwords that appear in published breaches (five characters of a hash are sent to haveibeenpwned.com). Run `npm audit` in `server` and `client` and `pip-audit -r agents/requirements.txt` before each release.
+Monthly review: look at every advisory ignored in `.github/workflows/ci.yml` (`--ignore-vuln`). At present there is one, CVE-2026-137940 in Pillow, ignored since 25 December 2026 because `ImageMath` is not used and no fixed version exists. When there is a fixed version, upgrade and remove the flag; if any code begins to use `ImageMath`, remove the flag at once.
 
 
 ## One API process

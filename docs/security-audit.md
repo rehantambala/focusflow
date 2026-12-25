@@ -329,7 +329,7 @@ Confirm on localhost: send `within` and an object as `at` to `POST /api/plan/reb
 
 Fix: store `at` only as the parsed date. Keep only ratings for known topics, or at most 500.
 
-Status: partly fixed in 1e9edbb: the merged list of ratings is capped at 500 (`MAX_SELF_RATINGS`). The check on `at` is open: `at` is the date of a future exam, so the range that was asked for (one year ago to five minutes ahead) would refuse every valid one. It waits for the owner's decision.
+Status: fixed in 82a514f
 
 ### S-17 Low: Python packages and CI actions are not fixed
 

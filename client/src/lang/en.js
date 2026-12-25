@@ -85,7 +85,7 @@ export default {
 "Chapter": "Chapter",
 "Choose English, Hindi or Telugu.": "Choose English, Hindi or Telugu.",
 "Choose a date": "Choose a date",
-"Choose a date and time that are still to come.": "Choose a date and time that are still to come.",
+"Choose an exam date no earlier than yesterday.": "Choose an exam date no earlier than yesterday.",
 "Choose a date from the calendar": "Choose a date from the calendar",
 "Choose a date from {from} to {to}.": "Choose a date from {from} to {to}.",
 "Choose a different length.": "Choose a different length.",
