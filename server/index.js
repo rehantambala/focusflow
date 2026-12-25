@@ -77,6 +77,7 @@ const s3 = S3_BUCKET ? new S3Client({ region: process.env.AWS_REGION || "ap-sout
 // Spaced repetition: FSRS (ts-fsrs), scheduled in whole days. The target retention is in fsrs.js: the library default, rising towards the exam.
 
 const userSchema = new mongoose.Schema({ email: { type: String, unique: true, required: true, lowercase: true, trim: true }, hash: String,
+  googleId: { type: String, unique: true, sparse: true }, // Google's fixed id for the person (sub). It is absent, never null, on an account that has not signed in with Google
   emailVerified: { type: Boolean, default: false }, tokenVersion: { type: Number, default: 0 }, // emailVerified: set only when Google has confirmed the address
   name: String, examDate: Date, exam: String, selfRatings: Array, planSettings: Object, language: { type: String, default: "English" }, plan: Object, planStart: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ }, timezone: String, rolloverHour: Number, stopHour: Number,
   preferences: { restDay: { type: String, enum: REST_DAYS, default: "none" }, dailyGoalMinutes: { type: Number, enum: DAILY_GOALS, default: DEFAULT_GOAL }, focusTimerMinutes: { type: Number, enum: FOCUS_MINUTES, default: 0 },
@@ -167,7 +168,7 @@ const readAnswers = async uid => { const rows = await Attempt.find({ user: uid }
 
 // A sign-in lasts seven days. It is kept in a cookie that the page cannot read (HttpOnly, SameSite=Strict, Secure in production) and is renewed once it is a day old.
 // A script or a test may send it as "Authorization: Bearer <token>" instead. The token carries the account's token version, so it stops working when the account signs out,
-// when its password is removed after a Google sign-in, or when the account is deleted. It also carries the time of the sign-in (st), which a renewal keeps unchanged.
+// when its password is changed, or when the account is deleted. It also carries the time of the sign-in (st), which a renewal keeps unchanged.
 const COOKIE = "ff_session", WEEK = 7 * 86400, now_s = () => Math.floor(Date.now() / 1000);
 // However often it is renewed, a session ends this long after its sign-in, and the person signs in again.
 const SESSION_MAX = whole(process.env.SESSION_MAX_DAYS || undefined, 1, 3650, 30) * 86400;
@@ -418,11 +419,19 @@ app.post("/api/auth/login", signInByIp, signInByAccount, async (q, r) => {
 app.post("/api/auth/google", signInByIp, async (q, r) => {
   if (!googleClient) return r.status(501).json({ error: "Google sign-in is not set up on this server." });
   let p; try { p = (await googleClient.verifyIdToken({ idToken: str(q.body.credential, 4000), audience: GOOGLE_CLIENT_ID })).getPayload(); } catch { p = null; }
-  const email = normEmail(p?.email); if (!p?.email_verified || !validEmail(email)) return r.status(401).json({ error: "Google sign-in could not be verified." });
-  let u = await User.findOne({ email });
-  if (!u) { try { u = await User.create({ email, name: plain(p.name, 80) || undefined, emailVerified: true }); } catch (e) { if (!dup(e)) throw e; u = await User.findOne({ email }); if (!u) throw e; } } // two first sign-ins at once: the second finds the first
-  if (!u.emailVerified) { // Someone registered this address with a password before its owner proved it. Google has now proved it, so that password is removed and earlier sign-ins end.
-    if (u.hash) { u.tokenVersion = (u.tokenVersion || 0) + 1; io.in(String(u.id)).disconnectSockets(true); } u.hash = undefined; u.emailVerified = true; if (!u.name) u.name = plain(p.name, 80) || undefined; await u.save(); }
+  const email = normEmail(p?.email), sub = typeof p?.sub === "string" && p.sub.length <= 255 ? p.sub : "", refused = (error = "Google sign-in could not be verified.") => r.status(401).json({ error });
+  if (!sub || !p.email_verified || !validEmail(email)) return refused();
+  // The account is the one that holds Google's fixed id. An address can pass to another person, so it is looked at only when no account holds the id.
+  const find = async () => (await User.findOne({ googleId: sub })) || User.findOne({ email });
+  let u = await find();
+  if (!u) { try { u = await User.create({ email, googleId: sub, name: plain(p.name, 80) || undefined, emailVerified: true }); } catch (e) { if (!dup(e)) throw e; u = await find(); if (!u) throw e; } } // two first sign-ins at once: the second finds the first
+  if (u.googleId !== sub) {
+    if (u.googleId) return refused();
+    if (!u.emailVerified) return refused("This address already has an account with a password. Sign in with your password instead."); // nobody has proved that the address is theirs, so the two are not joined
+    // An account from before the id was kept: it takes the id if it still has none.
+    try { u = await User.findOneAndUpdate({ _id: u._id, googleId: null }, { $set: { googleId: sub } }, { returnDocument: "after" }); } catch (e) { if (!dup(e)) throw e; u = null; }
+    u ||= await User.findOne({ googleId: sub }); if (!u) return refused(); // another sign-in linked it first
+  }
   r.json(signedIn(q, r, u)); });
 app.post("/api/auth/logout", auth, async (q, r) => { await User.findByIdAndUpdate(q.uid, { $inc: { tokenVersion: 1 } }); r.clearCookie(COOKIE, COOKIE_OPTIONS);
   io.in(q.uid).disconnectSockets(true); r.json({ ok: true }); }); // signs this account out on every device, and closes its open connections

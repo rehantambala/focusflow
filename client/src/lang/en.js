@@ -611,6 +611,7 @@ export default {
 "These figures are calculated from your own answers.": "These figures are calculated from your own answers.",
 "This day is already as short as it goes: 10 minutes.": "This day is already as short as it goes: 10 minutes.",
 "This account signs in with Google and has no password to change.": "This account signs in with Google and has no password to change.",
+"This address already has an account with a password. Sign in with your password instead.": "This address already has an account with a password. Sign in with your password instead.",
 "This email address cannot be used to register. If it is yours, sign in instead.": "This email address cannot be used to register. If it is yours, sign in instead.",
 "This file could not be processed. Remove it and try a smaller or clearer file.": "This file could not be processed. Remove it and try a smaller or clearer file.",
 "This file is too long to read in one go. Choose the chapters you need first.": "This file is too long to read in one go. Choose the chapters you need first.",

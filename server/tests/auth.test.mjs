@@ -97,3 +97,35 @@ test("password changes are limited for each account, wherever they come from, an
   const many = []; for (let i = 0; i < 5; i++) many.push(...await Promise.all(Array.from({ length: 20 }, () => change({}, "x", NEXT, "10.8.0.1")))); assert.ok(many.every(r => r.s === 401));
   assert.equal((await change({ jar: q.jar }, PASSWORD, NEXT, "10.8.0.1")).s, 429); assert.equal((await change({ jar: q.jar }, PASSWORD, NEXT, "10.8.0.2")).s, 200, "another address is not held back");
 });
+
+// ---- S-14: a Google account is known by Google's fixed id, not by its address
+const byGoogle = (sub, email, more = {}) => { google = { sub, email, email_verified: true, name: "QA Google", ...more }; return call("POST", "/auth/google", { json: { credential: "x" }, ip: address() }); };
+const REFUSED = "Google sign-in could not be verified.", fresh = () => `qa-auth-${++n}@example.com`;
+test("the first Google sign-in stores the id, and later ones find the account by it, even after its address has changed", { skip }, async () => {
+  const email = fresh(), a = await byGoogle("sub-1", email); assert.equal(a.s, 200); const u = await app.User.findOne({ email }).lean(); assert.equal(u.googleId, "sub-1"); assert.equal(u.emailVerified, true);
+  const b = await byGoogle("sub-1", fresh()); assert.equal(b.s, 200); assert.equal(b.d.user.email, email, "the same account"); assert.equal(await app.User.countDocuments({ googleId: "sub-1" }), 1);
+  assert.ok(!JSON.stringify([a.d, b.d, (await call("GET", "/me/export", { jar: a.jar })).d]).includes("sub-1"), "the id is not sent out");
+});
+test("an address that has passed to another Google account does not open the old one", { skip }, async () => {
+  const email = fresh(); await byGoogle("sub-2", email); const r = await byGoogle("sub-3", email); assert.equal(r.s, 401); assert.equal(r.d.error, REFUSED); assert.equal(r.jar, undefined);
+  assert.equal((await app.User.findOne({ email }).lean()).googleId, "sub-2"); assert.equal(await app.User.countDocuments({ googleId: "sub-3" }), 0);
+});
+test("an account from before the id was kept is linked only if its address was verified", { skip }, async () => {
+  const old = await person({ emailVerified: true }), r = await byGoogle("sub-4", old.email); assert.equal(r.s, 200); assert.equal((await app.User.findById(old.u._id).lean()).googleId, "sub-4"); assert.equal((await byGoogle("sub-5", old.email)).s, 401);
+  const p = await withPassword(), no = await byGoogle("sub-6", p.email); assert.equal(no.s, 401); assert.match(no.d.error, /already has an account with a password/); assert.equal(no.jar, undefined);
+  const after = await app.User.findById(p.u._id).lean(); assert.deepEqual([after.hash, after.tokenVersion, after.emailVerified, after.googleId], [p.u.hash, 0, false, undefined], "nothing about it has changed"); assert.equal((await call("GET", "/me", { jar: p.jar })).s, 200);
+});
+test("a Google token without a usable id is refused", { skip }, async () => {
+  for (const sub of [undefined, "", 7, { $ne: 1 }, "x".repeat(256)]) { const email = fresh(); assert.equal((await byGoogle(sub, email)).s, 401, String(sub)); assert.equal(await app.User.countDocuments({ email }), 0); }
+});
+test("sign-ins at the same moment make one account, and link an older one to one id only", { skip }, async () => {
+  const email = fresh(); google = { sub: "sub-7", email, email_verified: true }; const go = () => call("POST", "/auth/google", { json: { credential: "x" }, ip: address() });
+  assert.deepEqual((await Promise.all([go(), go(), go()])).map(r => r.s), [200, 200, 200]); assert.equal(await app.User.countDocuments({ email }), 1);
+  const old = await person({ emailVerified: true }); let k = 0;
+  const { OAuth2Client } = await import("google-auth-library"), was = OAuth2Client.prototype.verifyIdToken; OAuth2Client.prototype.verifyIdToken = async () => { const p = { sub: `race-${++k}`, email: old.email, email_verified: true }; return { getPayload: () => p }; };
+  try { assert.deepEqual((await Promise.all([go(), go(), go()])).map(r => r.s).sort(), [200, 401, 401]); } finally { OAuth2Client.prototype.verifyIdToken = was; }
+});
+test("the id is unique in the database, and accounts without one do not clash", { skip }, async () => {
+  const at = (await app.User.collection.indexes()).find(i => i.key.googleId); assert.deepEqual([at?.unique, at?.sparse], [true, true]); await person(); await person();
+  await person({ googleId: "sub-8" }); await assert.rejects(person({ googleId: "sub-8" }), e => e.code === 11000);
+});
