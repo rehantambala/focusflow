@@ -6,7 +6,7 @@ export default function Privacy() {
     <h1>{t("Privacy notice (draft)")}</h1>
     <p><strong>{t("This is a draft that the owner of FocusFlow has not yet reviewed.")}</strong></p>
     <h2>{t("What is kept")}</h2>
-    <p>{t("Your email address, your name if you give one, a one-way hash of your password, your exam and language settings, the material you add (files or text, and the text read from them), cards, questions, answers, scores, plans, reflections and reports of questions.")}</p>
+    <p>{t("Your email address, your name if you give one, a one-way hash of your password, your exam and language settings, the material you add (files or text, and the text read from them), cards, questions, answers, scores, plans, your mistake notebook and the notes in it, reflections and reports of questions.")}</p>
     <h2>{t("Who else receives it")}</h2>
     <p>{t("To make summaries, cards and questions, and to read pages that are pictures, the text or page images of your material are sent to Google’s Gemini service. YouTube is asked for a transcript when you add a video address. If you sign in with Google, Google learns that you did. No advertising or analytics service is used by the app.")}</p>
     <h2>{t("Study rooms")}</h2>

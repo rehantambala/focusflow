@@ -65,6 +65,6 @@ test("only a swap between main pages arrives without the page's entrance", () =>
 });
 test("the style sheet holds the entrances back on a settled page, and only those", () => {
   const css = fs.readFileSync(new URL("../src/style.css", import.meta.url), "utf8"), lines = css.split("\n").filter(l => l.includes("data-settled]"));
-  for (const name of ["ff-wipe var(--d-slow)", "ff-rise var(--d-slow)", "ff-day var(--d-slow)", "ff-rise var(--d-base)"]) assert.ok(lines.some(l => l.startsWith("html.fx:where(:not([data-settled])) ") && l.includes(`animation:${name}`)), name);
-  assert.ok(lines.some(l => l.startsWith('html[data-settled] .page [style*="ff-rise"]{animation:none!important}'))); assert.equal(lines.length, 5);
+  for (const name of ["ff-wipe var(--d-slow)", "ff-rise var(--d-slow)", "ff-day var(--d-slow)", "ff-rise var(--d-base)", "hero-grow var(--d-slow)"]) assert.ok(lines.some(l => l.startsWith("html.fx:where(:not([data-settled])) ") && l.includes(`animation:${name}`)), name);
+  assert.ok(lines.some(l => l.startsWith('html[data-settled] .page [style*="ff-rise"]{animation:none!important}'))); assert.equal(lines.length, 6, "the five entrances and the letters of a screen's title");
 });

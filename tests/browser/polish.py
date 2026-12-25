@@ -6,8 +6,9 @@ errors, and saves a screenshot of each under OUT.
 import json, os, sys
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from render_screens import BASE, OUT, PRACTICE, check_answer, fixtures, user as _user
+from render_screens import BASE, OUT, PRACTICE, check_answer, fixtures, notebook, user as _user
 
+WIDTHS, THEMES = [int(w) for w in os.getenv("WIDTHS", "320 390 768 1280").split()], os.getenv("THEMES", "off on").split()  # one of each at a time, to run parts side by side
 LANGUAGE = os.getenv("LANGUAGE", "English")  # English, Hindi or Telugu
 FILE = {"Hindi": "hi", "Telugu": "te"}.get(LANGUAGE)
 FAULT = "Something went wrong on the server. Try again."  # the key; the screen shows the language's own string for it
@@ -20,7 +21,7 @@ def own(key):
         if line.startswith(json.dumps(key) + ":"): return json.loads(line.split(":", 1)[1].strip().rstrip(","))
     raise SystemExit(f"no {LANGUAGE} string for {key!r}")
 
-APP = ["today", "length", "practice", "plan", "materials", "learn", "progress", "rooms", "settings", "help", "session?new=1&minutes=25&mode=both", "test"]
+APP = ["today", "length", "practice", "plan", "materials", "learn", "progress", "rooms", "settings", "help", "notebook", "session?new=1&minutes=25&mode=both", "test"]
 CHECK = """() => { const vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && !e.closest('dialog:not([open]), .vh, .skip'); };
   const name = e => (e.tagName + ' ' + (e.innerText || e.getAttribute('aria-label') || e.id || '')).replace(/\\s+/g, ' ').slice(0, 40);
   const out = [];
@@ -38,7 +39,8 @@ new = dict(user()); new.pop("examDate")
 
 def empty(route, req):
     u = req.url.split("/api", 1)[1].split("?")[0]
-    if u in ("/decks", "/progress", "/calibration", "/mistakes"): return route.fulfill(json=[])
+    if u in ("/decks", "/progress", "/calibration", "/mistakes/topics"): return route.fulfill(json=[])
+    if u == "/mistakes": return route.fulfill(json=notebook([]))
     if u == "/session": return route.fulfill(json={"recall": [], "mixed": [], "due": 0})
     return fixtures(route, req)
 
@@ -50,13 +52,13 @@ found = {}
 os.makedirs(OUT, exist_ok=True)
 with sync_playwright() as pw:
     browser = pw.chromium.launch()
-    for width in (320, 390, 768, 1280):
-        for theme in ("off", "on"):
+    for width in WIDTHS:
+        for theme in THEMES:
             screens = [("landing", "", None, fixtures), ("privacy", "#privacy", None, fixtures), ("setup", "", new, fixtures)]
             screens += [(h.split("?")[0], "#app/" + h, user(), fixtures) for h in APP]
             screens += [(n, "#app/session", user(), fixtures) for n in ("practice-answer", "practice-ready", "practice-wrong", "practice-right")]
-            screens += [("empty-" + h, "#app/" + h, user(), empty) for h in ("today", "materials", "learn", "progress")]
-            screens += [("error-" + h, "#app/" + h, user(), broken) for h in ("today", "materials", "progress")]
+            screens += [("empty-" + h, "#app/" + h, user(), empty) for h in ("today", "materials", "learn", "progress", "notebook")]
+            screens += [("error-" + h, "#app/" + h, user(), broken) for h in ("today", "materials", "progress", "notebook")]
             for name, path, who, api in screens:
                 c = browser.new_context(viewport={"width": width, "height": 800}, reduced_motion="reduce", has_touch=width < 500)
                 c.add_init_script(f"localStorage.setItem('ff.evening','{theme}');" + (f"localStorage.setItem('ff.user',{json.dumps(json.dumps(who))});" if who else "") + (PRACTICE if name.startswith("practice-") else ""))

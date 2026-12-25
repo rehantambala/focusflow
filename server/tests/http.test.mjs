@@ -40,7 +40,7 @@ Result.exists = async f => { rec("Result.exists", f); if (slow) await new Promis
 Result.insertMany = async l => { rec("Result.insertMany", l); if (insertFails) throw insertFails; l.forEach(x => storedAttempts.add(x.attempt)); }; Attempt.insertMany = async l => rec("Attempt.insertMany", l);
 Result.createIndexes = async () => rec("Result.createIndexes"); let planned = new Set(); Score.updateOne = async (...a) => { rec("Score.updateOne", ...a); if (a[1]?.$set?.planned) planned.add(a[0].attempt); }; Score.exists = async f => (planned.has(f.attempt) ? { _id: 1 } : null);
 Attempt.find = () => q([]); Result.aggregate = async () => [];
-const { Report } = await import("../index.js");
+const { Report, Mistake } = await import("../index.js"); Mistake.find = () => q([]); Mistake.deleteMany = async f => rec("Mistake.deleteMany", f);
 for (const M of [Material, ChunkNote, Report]) { M.updateOne = async () => ({}); M.deleteMany = async () => ({}); M.find = () => ({ lean: async () => [] }); M.findOne = () => ({ lean: async () => null }); }
 Result.find = () => q([]); Score.find = () => q([]); Result.updateOne = async () => ({}); AgentCall.create = async d => rec("AgentCall.create", d); AgentCall.findOne = () => ({ sort: () => ({ lean: async () => null }) }); AgentCall.find = () => ({ select: () => ({ lean: async () => [] }) }); AgentCall.updateMany = async () => ({}); AgentCall.deleteMany = async f => rec("AgentCall.deleteMany", f); Score.deleteMany = async f => rec("Score.deleteMany", f);
 const reset = () => { planned = new Set(); calls.length = 0; googleReply = null; storedAttempts = new Set(); slow = 0; insertFails = null; };
@@ -559,7 +559,7 @@ test("the server's own query operators survive the filter sanitising", async () 
   await call("POST", "/api/test/submit", { token: t, json: { attempt: "cast-1", topics: [], answers: [{ topic: "T", deck, i: 0, chosen: 1, level: 2, kind: "mixed" }] } });
   Attempt.find = find;
   filters.push(...seen("Deck.find").map(c => [Deck, c.args[0]]).filter(([, f]) => f._id));
-  assert.equal(filters.filter(([m]) => m === Deck).length, 1); assert.ok(filters.some(([, f]) => f.at), "the confidence filter was recorded");
+  assert.equal(filters.filter(([m]) => m === Deck).length, 2, "the marking and the notebook each look up the decks"); assert.ok(filters.some(([, f]) => f.at), "the confidence filter was recorded");
   for (const [model, f] of filters) { const x = mongoose.Model.find.call(model, f); x._castConditions(); assert.ok(!x.error(), `${model.modelName} ${String(x.error()?.message)}`); }
 });
 

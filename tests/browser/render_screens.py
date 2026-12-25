@@ -63,6 +63,15 @@ EXAM_SUMMARY = {"JEE": paper("JEE_MAIN", "JEE Main", 300, [("Mathematics", 100),
     "GATE": paper("GATE", "GATE", 100, [("General Aptitude", 15), ("Engineering Mathematics", 13), ("Computer Science", 72)], (5.3333, 10, 6, 2, 2)),
     "University": paper("generic", "University semester", None, [], (9, 30, 5, 3, 2))}
 
+# The mistake notebook: GET /mistakes. Each entry carries its question's options and key, as the server sends them.
+note = lambda i, topic, q, options, chosen, answer, sure, cause, text, days, cleared=False: {"id": f"{i:024x}", "questionId": f"{'d' * 24}:{i}", "topic": topic, "question": q, "type": "mcq", "options": options, "chosenAnswer": chosen, "answer": answer, "certainty": sure, "cause": cause, "note": text, "correctStreak": 2 if cleared else 0,
+    "retryAt": (NOW + dt.timedelta(days=days)).isoformat(), "clearedAt": NOW.isoformat() if cleared else None, "createdAt": NOW.isoformat(), "due": days <= 0 and not cleared}
+MISTAKES = [note(1, "Deadlocks", "Which condition is not necessary for deadlock?", ["Mutual exclusion", "Hold and wait", "Pre-emption of resources", "Circular wait"], 0, 2, 3, "concept", "Deadlock needs no pre-emption, so allowing it prevents one.", 0),
+    note(2, "Process scheduling", "Three jobs of 5, 3 and 8 ms arrive together. What is the mean waiting time under shortest job first?", ["3.67 ms", "5.33 ms", "8 ms", "11 ms"], 1, 0, 2, "careless", "", 1), note(3, "Memory management", "What does a page fault mean?", ["The page is not in memory", "The page is corrupt", "The address is invalid", "The disk is full"], 1, 0, 1, None, "", 3),
+    note(4, "Networking layers", "Which layer routes packets?", ["Link", "Network", "Transport", "Session"], 2, 1, 2, "misread", "I read “segments” for “packets”.", 0, True)]
+def notebook(items=MISTAKES): return {"items": items, "counts": {"total": len(items), "open": sum(not x["clearedAt"] for x in items), "due": sum(x["due"] for x in items), "clearedThisWeek": sum(bool(x["clearedAt"]) for x in items), "byCause": {c: sum(x["cause"] == c for x in items) for c in ("concept", "formula", "careless", "misread")}}}
+REDO = {**SESSION, "recall": [], "dueCount": 0, "returning": 0, "mixed": [m | {"mistake": f"{i + 1:024x}"} for i, m in enumerate(SESSION["mixed"])]}
+
 def user(exam_in=40, lang="English"): return {"name": "Rehan", "email": "student@example.com", "exam": "GATE", "language": lang, "timezone": NOON, "examDate": iso(T + dt.timedelta(days=exam_in)), "planStart": iso(T - dt.timedelta(days=30))}
 
 def fixtures(route, req):
@@ -70,7 +79,9 @@ def fixtures(route, req):
     j = lambda d, s=200: route.fulfill(status=s, content_type="application/json", body=json.dumps(d))
     if u == "/decks" and m == "GET": return j(DECKS)
     if u.startswith("/decks/") and m == "DELETE": return route.fulfill(status=204)
-    if u == "/session": return j(SESSION)
+    if u == "/session": return j({**REDO, "mixed": REDO["mixed"][:1]} if "mistake=" in req.url else REDO if "only=mistakes" in req.url else SESSION)
+    if u == "/mistakes" and m == "GET": return j(notebook())
+    if u == "/mistakes" or u.startswith("/mistakes/") and u.endswith("/attempt"): return j({"mistake": MISTAKES[0]})
     if u == "/plan": return j(PLAN)
     if u == "/today": return j({"day": PLAN["days"][0], "due": [], "source": "starter", "feasibility": None})
     if u == "/plan/settings": return j({"syllabus": "none", "within": None, "at": None, "hoursPerDay": 3, "hoursPerTopic": 3, "defaults": {"hoursPerDay": 3, "hoursPerTopic": 3}, "ratings": {}, "syllabuses": [{"id": "gate_cs.2027", "label": "GATE CS 2027"}]})
@@ -81,7 +92,7 @@ def fixtures(route, req):
     if u == "/progress/exam": return j(EXAM_SUMMARY[os.getenv("EXAM", "GATE")])
     if u == "/calibration": return j(CAL)
     if u == "/confidence": return j({"days": 7, "stated": 12, "answers": 14, "certainMisses": 1, "sureMisses": 2})
-    if u == "/mistakes": return j([{"topic": "Operating System", "mistakes": {"misread": 2, "slip": 1}}])
+    if u == "/mistakes/topics": return j([{"topic": "Operating System", "mistakes": {"misread": 2, "slip": 1}}])
     if u in ("/results", "/review", "/reflections"): return j({"ok": True})
     if u == "/me": return j({"user": user(), "token": "t"})
     if u == "/auth/login" or u == "/auth/register": return j({"token": "t", "user": {"name": "Rehan", "email": "student@example.com", "language": "English"}})
@@ -120,7 +131,7 @@ def main(mode):
         c, p = ctx(auth=False); p.add_init_script("localStorage.setItem('ff.user',JSON.stringify({name:'Rehan',email:'s@example.com'}))"); p.goto(BASE); shot(p, "03-setup"); c.close()
         # day theme
         c, p = ctx(evening="off"); p.goto(BASE + "#app/today"); shot(p, "04-today")
-        for name, h in [("05-length", "#app/length"), ("06-practice", "#app/practice"), ("07-plan", "#app/plan"), ("08-materials", "#app/materials"), ("09-learn", "#app/learn"), ("10-progress", "#app/progress"), ("11-rooms", "#app/rooms"), ("12-settings", "#app/settings"), ("13-help", "#app/help")]:
+        for name, h in [("05-length", "#app/length"), ("06-practice", "#app/practice"), ("07-plan", "#app/plan"), ("08-materials", "#app/materials"), ("09-learn", "#app/learn"), ("10-progress", "#app/progress"), ("11-rooms", "#app/rooms"), ("12-settings", "#app/settings"), ("13-help", "#app/help"), ("13b-notebook", "#app/notebook")]:
             go(p, h); shot(p, name)
         # plan: open a day
         go(p, "#app/plan"); p.wait_for_timeout(300)

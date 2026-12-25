@@ -50,3 +50,11 @@ export function dayBounds(now, zone) {
   const n = +now, { minutes } = localClock(n, zone), start = n - minutes * 60_000 - (n % 60_000);
   return { start, reset: start + 864e5 };
 }
+
+// The instant at which a study day opens: its date at the rollover hour, on the learner's own clock. The offset is read twice, because a clock change may fall between.
+export function studyDayStart(date, zone, rollover = DEFAULT_ROLLOVER) {
+  const local = utc(date) + hourOf(rollover, DEFAULT_ROLLOVER, 0, 12) * 36e5;
+  const shown = at => { const c = localClock(at, zone); return utc(c.date) + c.minutes * 60_000; };
+  let at = local; for (let i = 0; i < 2; i++) at -= shown(at) - local;
+  return at;
+}

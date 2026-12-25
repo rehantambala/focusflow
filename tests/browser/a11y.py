@@ -13,7 +13,7 @@ RUN = """async src => { (0, eval)(src); const a = await axe.run(document, { runO
 new = dict(user()); new.pop("examDate")
 SCREENS = [("landing", "", None, ".land"), ("onboarding", "", new, "form"), ("today", "#app/today", user(), ".sess"), ("session", "#app/session?new=1&minutes=25&mode=both", user(), ".cert"),
            ("answer", "#app/session", user(), ".sure"), ("result", "#app/session", user(), ".sure"),
-           ("test", "#app/test", user(), ".ops"), ("heatmap", "#app/progress", user(), ".heat"), ("settings", "#app/settings", user(), "h1")]
+           ("test", "#app/test", user(), ".ops"), ("heatmap", "#app/progress", user(), ".heat"), ("settings", "#app/settings", user(), "h1"), ("notebook", "#app/notebook", user(), ".ne")]
 failed = 0
 with sync_playwright() as pw:
     browser = pw.chromium.launch()

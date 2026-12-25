@@ -12,6 +12,7 @@ const utc = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
 export const addDays = (s, n) => new Date(utc(s) + n * 864e5).toISOString().slice(0, 10);
 // Whole days from `from` to the exam date; 0 on the day, negative after it.
 export const daysLeft = (examDate, from = calendarToday()) => (examDate ? Math.round((utc(String(examDate).slice(0, 10)) - utc(from)) / 864e5) : null);
+export const daysBetween = (from, to) => Math.round((utc(to) - utc(from)) / 864e5);
 // Monday to Sunday around a date.
 export const weekOf = s => { const dow = (new Date(utc(s)).getUTCDay() + 6) % 7, start = addDays(s, -dow); return Array.from({ length: 7 }, (_, i) => addDays(start, i)); };
 const shown = (s, o) => new Date(utc(s)).toLocaleDateString(locale(), { ...o, timeZone: "UTC" });

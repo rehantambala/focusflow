@@ -23,10 +23,11 @@ import Progress from "./screens/Progress.jsx";
 import Rooms from "./screens/Rooms.jsx";
 import Settings from "./screens/Settings.jsx";
 import Help from "./screens/Help.jsx";
+import Notebook from "./screens/Notebook.jsx";
 
 const NAV = [["today", "Today"], ["plan", "Plan"], ["progress", "Progress"], ["materials", "Materials"]];
-const MENU = [["learn", "Learn"], ["practice", "Practice"], ["materials", "Materials"], ["rooms", "Rooms"], ["settings", "Settings"], ["help", "Help"]];
-const TITLES = { today: "Today", length: "How long today?", plan: "Plan", progress: "Progress", materials: "Materials", learn: "Learn", practice: "Practice", rooms: "Rooms", settings: "Settings", help: "Help", session: "Practice session", test: "Mock test" };
+const MENU = [["learn", "Learn"], ["practice", "Practice"], ["notebook", "Notebook"], ["materials", "Materials"], ["rooms", "Rooms"], ["settings", "Settings"], ["help", "Help"]];
+const TITLES = { today: "Today", length: "How long today?", plan: "Plan", progress: "Progress", materials: "Materials", learn: "Learn", practice: "Practice", rooms: "Rooms", settings: "Settings", help: "Help", notebook: "Notebook", session: "Practice session", test: "Mock test" };
 const parse = () => location.hash.replace(/^#app\/?/, "").split("?")[0] || "today";
 
 // The menu. Close, Escape and a press outside it return the focus to the button that opened it; a link moves on to its page instead.
@@ -161,7 +162,7 @@ export default function Shell({ onSignOut }) {
     addEventListener("hashchange", h); return () => { removeEventListener("hashchange", h); manualScroll(false); }; }, []);
   useEffect(() => { document.documentElement.dataset.text = localStorage.getItem("ff.text") || ""; document.documentElement.dataset.motion = localStorage.getItem("ff.motion") || ""; }, []);
   useEffect(() => { document.title = `${t(TITLES[r] || "Today")} · FocusFlow`; }, [r]);
-  const V = { today: Today, length: Length, learn: Learn, practice: Practice, plan: Plan, materials: Materials, progress: Progress, rooms: Rooms, settings: Settings, help: Help, session: Session, test: Test }[r] || Today;
+  const V = { today: Today, length: Length, learn: Learn, practice: Practice, plan: Plan, materials: Materials, progress: Progress, rooms: Rooms, settings: Settings, help: Help, notebook: Notebook, session: Session, test: Test }[r] || Today;
   const ground = over || GROUND_OF[r] || "cream";
   return <GroundCtx.Provider value={setOver}><Frame route={r} ground={ground} onSignOut={onSignOut}><V key={r} /></Frame></GroundCtx.Provider>;
 }
