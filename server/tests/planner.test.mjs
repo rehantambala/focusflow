@@ -72,9 +72,17 @@ test("phases change at 90, 30 and 7 days", () => {
 
 test("mastery comes from tagged attempts, then the learner's rating, then nothing", () => {
   const topics = [{ id: "a", name: "Optics" }, { id: "b", name: "Waves" }, { id: "c", name: "Heat" }];
-  assert.deepEqual(masteryFrom(topics, [{ topic: "optics", correct: 1, total: 4 }], { a: 3, b: 2 }), { a: 0.25, b: 2 / 3, c: 0 });
+  assert.deepEqual({ ...masteryFrom(topics, [{ topic: "optics", correct: 1, total: 4 }], { a: 3, b: 2 }) }, { a: 0.25, b: 2 / 3, c: 0 });
 });
 
 test("the same input gives the same plan", () => {
   assert.deepEqual(plan(UNITS, {}, NOW, inDays(100)), plan(UNITS, {}, NOW, inDays(100)));
+});
+
+test("topics named after an object's own parts are planned like any other", () => {
+  const names = ["__proto__", "constructor", "prototype", "toString"], list = names.map(id => ({ id, name: id })), mastery = masteryFrom(list);
+  for (const id of names) assert.equal(mastery[id], 0, id);
+  const out = plan(list, mastery, new Date("2026-12-01T00:00:00Z"), "2026-12-11T00:00:00Z", { studied: {} });
+  assert.equal(out.feasibility.hoursNeeded, 12); assert.deepEqual(new Set(out.days.flatMap(d => d.tasks).map(t => t.topicId).filter(Boolean)), new Set(names)); assert.equal({}.minutes, undefined);
+  for (const unit of ["constructor", "__proto__", { toString: null }]) assert.throws(() => resolveDeadline({ within: { value: 5, unit } }, new Date()), PlannerError);
 });

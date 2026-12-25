@@ -40,11 +40,11 @@ async function main() {
 
   // The topic with the most questions is answered wrongly every time, the others correctly. The Analyst ranks a topic from three answers,
   // so a topic with fewer questions than that is practised first.
-  const count = {}; deck.mcqs.forEach(m => count[m.topic] = (count[m.topic] || 0) + 1);
+  const count = Object.create(null); deck.mcqs.forEach(m => count[m.topic] = (count[m.topic] || 0) + 1);
   const target = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
   const answer = (m, i) => { const miss = m.topic === target, chosen = miss ? (m.answer + 1) % m.options.length : m.answer;
     return { topic: m.topic, deck: id, i, chosen, right: !miss, level: miss ? 3 : 2, kind: "mixed" }; };
-  const paper = deck.mcqs.map(answer), totals = list => Object.values(list.reduce((t, a) => { const o = t[a.topic] ||= { topic: a.topic, correct: 0, total: 0, confidentWrong: 0 }; o.total++; o.correct += a.right ? 1 : 0; o.confidentWrong += !a.right && a.level >= 2 ? 1 : 0; return t; }, {}));
+  const paper = deck.mcqs.map(answer), totals = list => Object.values(list.reduce((t, a) => { const o = t[a.topic] ||= { topic: a.topic, correct: 0, total: 0, confidentWrong: 0 }; o.total++; o.correct += a.right ? 1 : 0; o.confidentWrong += !a.right && a.level >= 2 ? 1 : 0; return t; }, Object.create(null)));
   const practice = Array.from({ length: Math.max(0, 3 - count[target]) }, () => paper.find(a => a.topic === target));
   if (practice.length) must(await api("/results", { method: "POST", json: { attempt: "qa-practice", topics: totals(practice), answers: practice } }), "practice");
   const missed = count[target] + practice.length;

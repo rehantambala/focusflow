@@ -71,6 +71,11 @@ export function youtubeUrl(v) {
 // ---- Rooms and model-written text never reach a page as HTML; this keeps names short and free of control characters.
 export const plain = (v, max) => str(v, max * 2).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
+// ---- Names given by a learner (a topic, a chapter) as keys. In a plain object "__proto__" is the prototype every object shares, so such a table is a Map or one of these, which have none.
+export const table = (entries = []) => { const o = Object.create(null); for (const [k, v] of entries) o[k] = v; return o; };
+const RESERVED = new Set(["__proto__", "constructor", "prototype"]);
+export const reserved = name => RESERVED.has(name); // refused as a topic as well, as a second barrier
+
 // ---- Headers. The built client is served by this server in production, so the policy lives here.
 // Scripts only from this origin (and Google's sign-in script when configured). Inline styles are allowed because React sets style attributes.
 export function contentSecurityPolicy({ google = false } = {}) {

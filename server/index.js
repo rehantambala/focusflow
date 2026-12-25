@@ -4,7 +4,7 @@ import { Server } from "socket.io"; import mongoose from "mongoose"; import jwt 
 import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript } from "youtube-transcript";
 import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./study/planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./study/fsrs.js"; import { PROFILES, RULES, isCorrect, ruleFor, ruleIdFor, scoreTest } from "./study/exams.js"; import { answersToDrop } from "./study/answers.js"; import { CAUSES, CAUSE_OF_TAG, NOTE_MAX, afterAnswer, isDue, questionAt, questionIdOf, readNote, readQuestionId, retryAt, weekStart } from "./study/mistakes.js"; import { roomCodes } from "./core/roomcodes.js"; import { confidenceSummary, isLevel } from "./study/confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
-import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./core/security.js";
+import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, reserved, sameSecret, str, table, validEmail, whole, youtubeUrl } from "./core/security.js";
 import { MongoStore } from "./core/ratestore.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
 const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem } from "./intake/ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
 
@@ -141,7 +141,7 @@ const cleanResponse = a => {
 };
 const cleanAnswers = list => (Array.isArray(list) ? list : []).slice(0, 200).filter(a => a && typeof a === "object").map(a => ({ topic: plain(a.topic, 120), deck: str(a.deck, 40),
   qIndex: Number.isFinite(+a.i) ? Math.floor(+a.i) : -1, ...cleanResponse(a), right: !!a.right,
-  certainty: [1, 2, 3].includes(+a.level) ? +a.level : 0, errorType: ERROR_TYPES.includes(a.errorType) ? a.errorType : undefined, kind: a.kind === "recall" ? "recall" : "mixed" })).filter(a => a.topic); // certainty 0 is kept: the learner chose not to say how sure they were
+  certainty: [1, 2, 3].includes(+a.level) ? +a.level : 0, errorType: ERROR_TYPES.includes(a.errorType) ? a.errorType : undefined, kind: a.kind === "recall" ? "recall" : "mixed" })).filter(a => a.topic && !reserved(a.topic)); // certainty 0 is kept: the learner chose not to say how sure they were
 const saveAnswers = (uid, attempt, list, extra = []) => Attempt.insertMany(cleanAnswers(list).map((a, i) => ({ ...a, ...(extra[i] || {}), user: uid, attempt })));
 // Marks a paper under the learner's exam rule. The right answer is read from the learner's own decks, not from what the browser says it was.
 async function scoreAnswers(me, answers) {
@@ -158,8 +158,8 @@ async function scoreAnswers(me, answers) {
   return { list, score, extra, rule };
 }
 // Accuracy at each certainty level, and error types, from stored answers.
-const readAnswers = async uid => { const rows = await Attempt.find({ user: uid }).lean(), by = [1, 2, 3].map(l => ({ level: l, n: 0, right: 0 })), topics = {};
-  rows.filter(x => isLevel(x.certainty)).forEach(x => { const b = by[x.certainty - 1]; b.n++; b.right += x.right ? 1 : 0; const t = (topics[x.topic] = topics[x.topic] || { errorTypes: {}, byCertainty: [0, 0, 0].map(() => ({ n: 0, right: 0 })) });
+const readAnswers = async uid => { const rows = await Attempt.find({ user: uid }).lean(), by = [1, 2, 3].map(l => ({ level: l, n: 0, right: 0 })), topics = new Map();
+  rows.filter(x => isLevel(x.certainty)).forEach(x => { const b = by[x.certainty - 1]; b.n++; b.right += x.right ? 1 : 0; const t = topics.get(x.topic) || { errorTypes: table(), byCertainty: [0, 0, 0].map(() => ({ n: 0, right: 0 })) }; topics.set(x.topic, t);
     t.byCertainty[x.certainty - 1].n++; t.byCertainty[x.certainty - 1].right += x.right ? 1 : 0; if (!x.right && x.errorType) t.errorTypes[x.errorType] = (t.errorTypes[x.errorType] || 0) + 1; });
   return { by, topics }; };
 
@@ -190,7 +190,7 @@ const guard = [auth, perUser];
 // The study date: the learner's calendar date, except that the hours before their rollover hour still belong to the day before.
 const localDate = (me, now = Date.now()) => studyDate(now, me?.timezone, me?.rolloverHour);
 const cleanTopics = list => (Array.isArray(list) ? list : []).slice(0, 50).filter(t => t && typeof t === "object").map(t => { const total = Math.min(200, Math.max(1, Math.floor(+t.total || 0))), correct = Math.min(total, Math.max(0, Math.floor(+t.correct || 0))), cw = Math.min(total, Math.max(0, Math.floor(+t.confidentWrong || 0)));
-  return { topic: plain(t.topic, 120), correct, total, confidentWrong: cw }; }).filter(t => t.topic);
+  return { topic: plain(t.topic, 120), correct, total, confidentWrong: cw }; }).filter(t => t.topic && !reserved(t.topic));
 // A message written for the learner. Any other error is logged and the learner sees a general one, so database or library text never reaches the screen.
 class UserError extends Error {}
 // The file itself cannot be read, or holds nothing to study. Only this blames the file on screen.
@@ -354,8 +354,8 @@ async function draft(me, input = {}) {
   const syllabus = input.syllabus || SYLLABUS_FOR[me.exam] || "material", timezone = me.timezone || "Asia/Kolkata";
   const topics = syllabus === "material" || syllabus === "none" ? materialTopics(await Deck.find({ user: me._id, status: "ready" })) : loadSyllabus(syllabus).units;
   const deadline = input.deadline || me.examDate; if (!deadline) return null;
-  const mastery = masteryFrom(topics, masteryRows((await analysisFor(me, syllabus)).topics), Object.fromEntries(me.selfRatings || []));
-  return buildPlan(topics, mastery, new Date(), deadline, { timezone, startDate: localDate(me), studied: Object.fromEntries(input.studied || []), ...(input.hoursPerDay && { hoursPerDay: input.hoursPerDay }), ...(input.hoursPerTopic && { hoursPerTopic: input.hoursPerTopic }) });
+  const mastery = masteryFrom(topics, masteryRows((await analysisFor(me, syllabus)).topics), table(me.selfRatings || []));
+  return buildPlan(topics, mastery, new Date(), deadline, { timezone, startDate: localDate(me), studied: table(input.studied || []), ...(input.hoursPerDay && { hoursPerDay: input.hoursPerDay }), ...(input.hoursPerTopic && { hoursPerTopic: input.hoursPerTopic }) });
 }
 // A plan made again from what remains. Days marked complete count as studied; a change the learner made to today or a later day is kept;
 // an earlier day that was not completed is simply planned again, so nothing is ever shown as overdue.
@@ -1046,11 +1046,11 @@ app.post("/api/me/look-back", guard, reflectLimit, async (q, r) => { const { wor
   const old = await User.updateOne({ _id: q.uid, "lookBacks.date": lookBack.date }, { $set: { "lookBacks.$": lookBack } }); if (!old.matchedCount) await User.updateOne({ _id: q.uid }, { $push: { lookBacks: { $each: [lookBack], $slice: -60 } } }); r.json({ lookBack }); });
 app.post("/api/me/step", guard, reflectLimit, async (q, r) => { const { step } = q.body; if (!STEPS.includes(step)) return r.status(400).json(BAD_CHOICE);
   const me = await User.findById(q.uid).select("timezone rolloverHour").lean(); if (!me) return r.sendStatus(401); await User.updateOne({ _id: q.uid }, { $set: { step: { week: studyDate(weekStart(Date.now(), me), me.timezone, me.rolloverHour ?? undefined), id: step } } }); r.json({ ok: true }); });
-app.get("/api/progress", guard, async (q, r) => { const rows = await Result.find({ user: q.uid }).lean(), by = {}, now = Date.now();
-  rows.forEach(x => { const o = (by[x.topic] = by[x.topic] || { topic: x.topic, correct: 0, total: 0, confidentWrong: 0, last: null, weeks: Array.from({ length: 8 }, () => ({ correct: 0, total: 0 })) });
+app.get("/api/progress", guard, async (q, r) => { const rows = await Result.find({ user: q.uid }).lean(), by = new Map(), now = Date.now();
+  rows.forEach(x => { const o = by.get(x.topic) || { topic: x.topic, correct: 0, total: 0, confidentWrong: 0, last: null, weeks: Array.from({ length: 8 }, () => ({ correct: 0, total: 0 })) }; by.set(x.topic, o);
     o.correct += x.correct; o.total += x.total; o.confidentWrong += x.confidentWrong || 0; if (!o.last || x.at > o.last) o.last = x.at;
     const w = Math.floor((now - +x.at) / (7 * 864e5)); if (w >= 0 && w < 8) { o.weeks[w].correct += x.correct; o.weeks[w].total += x.total; } }); // weeks[0] is the last seven days
-  r.json(Object.values(by).sort((a, b) => a.topic.localeCompare(b.topic))); });
+  r.json([...by.values()].sort((a, b) => a.topic.localeCompare(b.topic))); });
 
 // The last eight sessions or papers with questions, oldest first, and the certainty marks of this week's answers.
 app.get("/api/progress/sessions", guard, async (q, r) => {
@@ -1155,7 +1155,7 @@ const NO_DEADLINE = { error: "Set your exam date first, or give a goal such as 6
 // The planner's routes. No model is called, so a rebuild costs nothing beyond the ordinary request limit.
 const number = (v, lo, hi) => typeof v === "number" && v >= lo && v <= hi;
 const ratingList = v => { if (v === undefined) return null; if (!v || typeof v !== "object" || Array.isArray(v)) return false;
-  const list = Object.entries(v); return list.length > 200 || list.some(([k, x]) => k.length > 120 || ![0, 1, 2, 3].includes(x)) ? false : list; };
+  const list = Object.entries(v); return list.length > 200 || list.some(([k, x]) => k.length > 120 || reserved(k) || ![0, 1, 2, 3].includes(x)) ? false : list; };
 const BAD_RATING = { error: "Rate each chapter from 0 to 3." };
 const addRatings = (me, list) => { me.selfRatings = [...new Map([...(me.selfRatings || []), ...list])]; };
 app.post("/api/plan/rebuild", guard, rebuildLimit, async (q, r) => { const { within, at, hoursPerDay, hoursPerTopic, syllabus, selfRatings } = q.body;
@@ -1178,7 +1178,7 @@ app.post("/api/plan/rebuild", guard, rebuildLimit, async (q, r) => { const { wit
 // What Settings shows: the saved choices, the syllabuses there are, and our default estimates.
 app.get("/api/plan/settings", guard, async (q, r) => { const me = await User.findById(q.uid), s = me.planSettings || {};
   r.json({ syllabus: s.syllabus || SYLLABUS_FOR[me.exam] || "none", within: s.within || null, at: s.at || null, hoursPerDay: s.hoursPerDay || DEFAULTS.hoursPerDay, hoursPerTopic: s.hoursPerTopic || DEFAULTS.hoursPerTopic,
-    defaults: { hoursPerDay: DEFAULTS.hoursPerDay, hoursPerTopic: DEFAULTS.hoursPerTopic }, ratings: Object.fromEntries(me.selfRatings || []), syllabuses: SYLLABUS_IDS.map(id => ({ id, label: `${loadSyllabus(id).exam} ${loadSyllabus(id).year}` })) }); });
+    defaults: { hoursPerDay: DEFAULTS.hoursPerDay, hoursPerTopic: DEFAULTS.hoursPerTopic }, ratings: table(me.selfRatings || []), syllabuses: SYLLABUS_IDS.map(id => ({ id, label: `${loadSyllabus(id).exam} ${loadSyllabus(id).year}` })) }); });
 app.put("/api/plan/ratings", guard, async (q, r) => { const ratings = ratingList(q.body.ratings); if (!ratings) return r.status(400).json(BAD_RATING);
   const me = await User.findById(q.uid); addRatings(me, ratings); await me.save(); r.json({ ok: true }); });
 app.get("/api/syllabus/:id", guard, async (q, r) => { if (!SYLLABUS_IDS.includes(q.params.id)) return r.sendStatus(404);

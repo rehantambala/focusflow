@@ -1,5 +1,6 @@
 // The timetable, worked out in code: no model is called and the same input always gives the same plan.
 // plan(topics, mastery, now, deadline, settings) returns { days, feasibility }. It reads no clock, file or database.
+import { table } from "../core/security.js";
 export class PlannerError extends Error {}
 
 const DAY_MS = 864e5, HOUR_MS = 36e5;
@@ -16,7 +17,7 @@ export const phaseOf = daysLeft => (daysLeft > 90 ? "build" : daysLeft >= 30 ? "
 // so the daily limit does not apply to it; a goal in days or an exam date is shared out at hoursPerDay.
 export function resolveDeadline(deadline, now) {
   if (deadline?.within) {
-    const { value, unit } = deadline.within, limit = { hours: 720, days: 1830 }[unit];
+    const { value, unit } = deadline.within, limit = new Map([["hours", 720], ["days", 1830]]).get(unit);
     if (!limit || !Number.isFinite(value) || value <= 0 || value > limit) throw new PlannerError("Give the goal as a number of hours (up to 720) or days (up to 1830).");
     return { at: new Date(+now + value * (unit === "hours" ? HOUR_MS : DAY_MS)), hourly: unit === "hours" };
   }
@@ -28,10 +29,10 @@ export function resolveDeadline(deadline, now) {
 
 // Mastery from 0 to 1 per topic: marked answers tagged with the topic if there are any, else the learner's own rating from 0 to 3, else 0.
 export function masteryFrom(topics, attempts = [], ratings = {}) {
-  const key = s => String(s ?? "").trim().toLowerCase(), seen = new Map();
+  const key = s => String(s ?? "").trim().toLowerCase(), seen = new Map(), rated = new Map(Object.entries(ratings));
   for (const a of attempts) { const o = seen.get(key(a.topic)) || { correct: 0, total: 0 }; o.correct += a.correct; o.total += a.total; seen.set(key(a.topic), o); }
-  return Object.fromEntries(topics.map(t => { const hit = seen.get(key(t.id)) || seen.get(key(t.name));
-    const value = hit?.total ? hit.correct / hit.total : (ratings[t.id] ?? 0) / 3;
+  return table(topics.map(t => { const hit = seen.get(key(t.id)) || seen.get(key(t.name));
+    const value = hit?.total ? hit.correct / hit.total : (rated.get(t.id) ?? 0) / 3;
     return [t.id, Math.min(1, Math.max(0, value))]; }));
 }
 
@@ -52,10 +53,11 @@ export function plan(topics, mastery, now, deadline, settings = {}) {
   }
   const available = slots.reduce((n, d) => n + d.capacity - d.mock, 0);
 
+  const known = new Map(Object.entries(mastery)), studied = new Map(Object.entries(s.studied || {})); // by topic, which may be the learner's own words
   const all = topics.map((t, order) => {
-    const m = mastery[t.id] ?? 0, weight = t.weight ?? 1; // topics without a published weight count as equal
+    const m = known.get(t.id) ?? 0, weight = t.weight ?? 1; // topics without a published weight count as equal
     const full = s.hoursPerTopic * 60 * weight * (s.revisionShare + (1 - s.revisionShare) * (1 - m));
-    return { ...t, order, m, weight, need: Math.max(0, Math.round(full - (s.studied?.[t.id] || 0))) };
+    return { ...t, order, m, weight, need: Math.max(0, Math.round(full - (studied.get(t.id) || 0))) };
   });
   const needed = all.reduce((n, t) => n + t.need, 0);
 
@@ -68,7 +70,7 @@ export function plan(topics, mastery, now, deadline, settings = {}) {
   }
 
   // Least known first, then heaviest; among equals the subjects take turns.
-  const turn = {}, ranked = all.map(t => ({ ...t, turn: (turn[t.subject] = (turn[t.subject] || 0) + 1) }))
+  const turn = table(), ranked = all.map(t => ({ ...t, turn: (turn[t.subject] = (turn[t.subject] || 0) + 1) }))
     .sort((a, b) => a.m - b.m || b.weight - a.weight || a.turn - b.turn || a.order - b.order);
   const keptIds = new Set([...kept].map(t => t.id)), putOff = new Set(deferred.map(t => t.id));
   let queue = ranked.filter(t => keptIds.has(t.id)).map(t => ({ t, left: t.need, again: false }));
