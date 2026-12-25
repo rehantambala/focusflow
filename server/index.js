@@ -1168,7 +1168,8 @@ async function noteWrong(uid, answers) { // every wrong answer of a stored sessi
 }
 // The learner's entries with the question each is about. One whose question is gone is left out.
 async function notebookOf(uid) {
-  const [me, rows, decks] = await Promise.all([User.findById(uid).select("timezone rolloverHour stopHour").lean(), Mistake.find({ userId: uid }).sort({ clearedAt: 1, retryAt: 1 }).lean(), Deck.find({ user: uid }).select("mcqs").lean()]);
+  const [me, rows] = await Promise.all([User.findById(uid).select("timezone rolloverHour stopHour").lean(), Mistake.find({ userId: uid }).sort({ clearedAt: 1, retryAt: 1 }).lean()]);
+  const named = [...new Set(rows.map(e => e.materialId))].filter(oid), decks = named.length ? await Deck.find({ user: uid, _id: mongoose.trusted({ $in: named }) }).select("mcqs").lean() : []; // only the materials the entries are about
   const by = new Map(decks.map(d => [String(d._id), d.mcqs || []])), now = Date.now();
   const entries = rows.flatMap(e => { const list = by.get(e.materialId), i = questionAt(list, Number(e.questionId.split(":")[1]), e.question); return i === null ? [] : [{ e, m: list[i], i, due: isDue(e, now, me) }]; });
   return { me, entries };
