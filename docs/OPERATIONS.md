@@ -3,7 +3,7 @@
 Moved from the README. Read with `docs/CONNECTIONS.md`.
 
 ## Putting it online
-Set `NODE_ENV=production`. The API then refuses to start unless `JWT_SECRET`, `AGENTS_TOKEN`, `RATE_LIMIT_STORE=mongo`, `TRUST_PROXY` and a `MONGO_URL` that carries a user name and password are all set (the message names what is missing, never a value), and so does the agents service without `AGENTS_TOKEN`. Build the client (`cd client && npm run build`) and the API serves it, with a content security policy, from the same address as `/api`, so no CORS setting is needed.
+Set `NODE_ENV=production`. The API then refuses to start unless `JWT_SECRET`, `AGENTS_TOKEN`, `ALLOWANCE_SALT`, `RATE_LIMIT_STORE=mongo`, `TRUST_PROXY` and a `MONGO_URL` that carries a user name and password are all set (the message names what is missing, never a value), and so does the agents service without `AGENTS_TOKEN`. Build the client (`cd client && npm run build`) and the API serves it, with a content security policy, from the same address as `/api`, so no CORS setting is needed.
 Start the agents with `python -m uvicorn service:app --host 127.0.0.1 --port 8001` (never on a public address), put the API behind HTTPS, and set `TRUST_PROXY` to the number of proxies in front of it (production refuses to start without it; see below).
 The rate limits and the duplicate-submit guard are held in the memory of one API process. With more than one process, set `RATE_LIMIT_STORE=mongo` to share the rate limits through MongoDB, and note that the duplicate guard is then backed only by the unique index on results (built at start-up; a warning is logged if it cannot be built because duplicates already exist). Run `cd server && MONGODB_URI=... npm run probe` against your database first: it checks the shared store and the index in a scratch database and removes it afterwards.
 Signing in sets an `HttpOnly`, `SameSite=Strict` cookie (`Secure` in production); the browser app keeps no sign-in secret in `localStorage`. Scripts may still send `Authorization: Bearer <token>`. Use fresh values for `JWT_SECRET` (32 or more characters) and `AGENTS_TOKEN` (16 or more); production refuses to start with shorter ones.
@@ -18,6 +18,76 @@ Production refuses to start unless `TRUST_PROXY` is a whole number of 1 or more 
 - Too low: every visitor appears with the proxy's address, so one person's failed sign-ins and uploads count against everyone.
 - Too high: the API trusts an address the visitor wrote, so a visitor can choose a new address on every request and the per-address limits stop working.
 - Check, with two requests from one machine and a made-up address in the header each time: `curl -si -X POST https://HOST/api/auth/login -H 'content-type: application/json' -H 'X-Forwarded-For: 203.0.113.1' -d '{"email":"qa@example.com","password":"x"}'`, then the same with `203.0.113.2`. Read the `RateLimit` header of each. If the second request shows one fewer left than the first, the forged address is ignored and the number is right. If the second request shows the full allowance again, the number is too high by one. A single request cannot show this, because the API has no page that returns the address it saw. UNVERIFIED: this check has not been run against a real proxy.
+
+## Settings
+Every setting that the API (`server/`) and the agents service (`agents/`) read. "Yes" under Required means that production needs it: the service refuses to start, or cannot do its work, without it. A setting left out has the default shown.
+
+| Setting | Service | Required in production | Meaning |
+|---|---|---|---|
+| `NODE_ENV` | both | Yes: `production` | Turns on the production checks, secure cookies and strict origins |
+| `MONGO_URL` | API | Yes | Address of the database, with a user name and password |
+| `JWT_SECRET` | API | Yes, 32 characters or more | Signs the sign-in cookie; changing it signs everyone out |
+| `AGENTS_TOKEN` | both | Yes, 16 characters or more | Shared secret between the API and the agents service; the same value in both |
+| `ALLOWANCE_SALT` | API | Yes, 16 characters or more, random | Mixed into the one-way hash of an email address under which the daily count of model calls is kept; changing it starts every count again |
+| `TRUST_PROXY` | API | Yes, 1 or more | Number of proxies in front of the API (see above) |
+| `RATE_LIMIT_STORE` | API | Yes: `mongo` | Keeps the rate limits in the database |
+| `GEMINI_API_KEY` | agents | Yes | Key for the Gemini service |
+| `GOOGLE_API_KEY` | agents | No | Used as the Gemini key when `GEMINI_API_KEY` is not set |
+| `AGENTS_URL` | API | Yes, unless both run on one machine | Address of the agents service (default `http://127.0.0.1:8001`) |
+| `HOST` | API | Only where traffic comes from outside the machine | Address the API listens on (default `127.0.0.1`); a host such as Render needs `0.0.0.0` |
+| `PORT` | API | No | Port the API listens on (default 4000) |
+| `CORS_ORIGIN` | API | No | Other addresses whose pages may call the API, separated by commas |
+| `SERVE_CLIENT` | API | No | `true` serves the built client outside production; production always does |
+| `GOOGLE_CLIENT_ID` | API | Only for Google sign-in | The OAuth client that sign-in tokens must name |
+| `PWNED_CHECK` | API | No | `true` refuses passwords found in published breaches |
+| `SESSION_MAX_DAYS` | API | No | Longest time a sign-in can be renewed before the password is asked again (default 30) |
+| `UPLOAD_DIR` | API | No | Folder for uploaded files when no bucket is set (default `./uploads`) |
+| `S3_BUCKET` | API | Only for file storage in a bucket | Name of the private bucket |
+| `S3_ENDPOINT` | API | No | Address of an S3-compatible store that is not Amazon's |
+| `AWS_REGION` | API | No | Region of the bucket (default `ap-south-1`) |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | API | Only with `S3_BUCKET`, unless the host supplies credentials | Keys for the bucket, read by the AWS library |
+| `AI_DAILY_GLOBAL_LIMIT` | API | No | Most model calls the whole service makes in a day, for all accounts together (default 2000) |
+| `AGENTS_DAILY_CALLS` | API | No | Model calls one person may use in a day (default 60) |
+| `AGENTS_DAILY_ATTEMPTS` | API | No | Attempts one person may use in a day, failed ones included (default three times `AGENTS_DAILY_CALLS`) |
+| `AGENTS_REFILE_PER_HOUR` | API | No | Times an hour one account may file its uploads again (default 10) |
+| `AGENTS_POLL_MS` | API | No | How often the API asks the agents service about a job, in milliseconds (default 1000) |
+| `WRITES_PER_MINUTE` | API | No | Small writes a minute for one account: answers, notebook, preferences, look back, step (default 60) |
+| `ATTEMPTS_PER_DAY` | API | No | Sessions and papers one account may begin in 24 hours (default 200) |
+| `MAX_STORED_ANSWERS` | API | No | Answers one account may keep (default 50000) |
+| `MAX_MISTAKES` | API | No | Notebook entries one account may keep (default 5000) |
+| `MAX_STUDY_TIMES` | API | No | Study times one account may keep (default 5000) |
+| `MAX_SELF_RATINGS` | API | No | Chapter ratings one account may keep (default 500) |
+| `SOCKETS_PER_ACCOUNT`, `SOCKETS_PER_ADDRESS` | API | No | Open live connections for one account (default 5) and one address (default 20) |
+| `ROOM_PROGRESS_PER_MINUTE` | API | No | Progress messages a minute from one member of a room (default 30) |
+| `SOCKET_MAX_BYTES` | API | No | Largest message on a live connection (default 10000) |
+| `MAX_UPLOAD_MB` | both | No | Largest file, in MB (default 50) |
+| `MAX_PAGES` | both | No | Most pages in one file (default 300) |
+| `MAX_CHARS` | API | No | Most characters of text kept from one file (default 1500000) |
+| `MAX_UPLOAD_CALLS` | API | No | Model calls one upload may make (default 12) |
+| `MAX_UPLOAD_JOBS` | API | No | Uploads worked on at once (default 8) |
+| `MAX_UPLOADS_IN_FLIGHT` | API | No | Files being received at once (default 4) |
+| `GROUP_CHARS` | API | No | Characters of text sent in one writing call (default 40000) |
+| `CARDS_PER_CALL` | API | No | Cards asked for in one writing call, at most 20 (default 8) |
+| `EXTRACT_SECONDS` | both | No | Seconds allowed for reading a whole file (default 300; 60 in the agents service's plain text route) |
+| `PAGE_SECONDS` | agents | No | Seconds allowed for reading one page (default 30) |
+| `EXTRACT_MEMORY_MB` | agents | No | Memory at which the process that reads a file is ended (default 1536) |
+| `MAX_UNZIPPED_MB`, `MAX_ZIP_ENTRIES` | agents | No | Largest unpacked size (default 200) and most parts (default 2000) of an Office file |
+| `DOC_ENGINE` | agents | No | `light` reads the text layer and pictures only; `deep` also reads the page layout (default `deep`) |
+| `TEXT_MIN`, `OCR_MIN` | agents | No | Lowest confidence at which text read here is kept: text layer (default 0.35), pictures (default 0.80) |
+| `LOCAL_TAGGER`, `LOCAL_TAGGER_SECONDS` | agents | No | `off` stops the local topic tagger; seconds it may take (default 45) |
+| `HF_HOME` | agents | No | Folder where the topic tagger's model is kept; read by its library |
+| `FOCUSFLOW_MODEL`, `FOCUSFLOW_FALLBACK_MODEL` | agents | No | The main model, and the one used when it cannot answer |
+| `FOCUSFLOW_MAX_ATTEMPTS` | agents | No | Attempts on the main model, 1 to 4 (default 4) |
+| `GEMINI_VERTEX_EXPRESS` | agents | No | `true` for a key that works only on Vertex AI Express mode |
+| `GEMINI_TIMEOUT_MS` | agents | No | Longest time for one model call, in milliseconds (default 90000; writing calls are given more or less by the length of the text) |
+| `GEMINI_RETRY_BASE_MS` | agents | No | First wait before a retry, in milliseconds (default 4000) |
+| `AGENTS_JOB_TIMEOUT` | agents | No | Longest time for one job, in seconds (default 170) |
+| `AGENTS_CONCURRENCY` | agents | No | Jobs worked on at once (default 2) |
+| `AGENTS_MAX_WAITING` | agents | No | Jobs that may wait; the next is refused (default 50) |
+| `AGENTS_LIVE_CALL_LIMIT`, `AGENTS_LIVE_ATTEMPT_LIMIT` | agents | No | Most completed calls and most attempts the process will make, for live checks (default no limit; 20 attempts when the first is set) |
+| `CREWAI_DISABLE_TELEMETRY`, `OTEL_SDK_DISABLED` | agents | No: `service.py` sets both to `true` | Stop CrewAI and OpenTelemetry sending reports |
+| `LANGSMITH_TRACING`, `LANGCHAIN_TRACING_V2` | API | No: the API sets both to `false` | Stop LangChain sending reports |
+| `FOCUSFLOW_TEST`, `EXTRACT_FAULT`, `GEMINI_API_BASE` | both | Must not be set | For the tests: start without a port, make a page fail, use a stand-in for Gemini |
 
 ## S3 checklist
 The API never sets an ACL, never makes a presigned link and reads every file itself. It assumes a private bucket and does not check one. Before the first upload:
