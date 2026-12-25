@@ -2,11 +2,11 @@ import dotenv from "dotenv"; import { fileURLToPath } from "url"; dotenv.config(
 import express from "express"; import "express-async-errors"; import http from "http"; import cors from "cors"; import multer from "multer";
 import { Server } from "socket.io"; import mongoose from "mongoose"; import jwt from "jsonwebtoken"; import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript } from "youtube-transcript";
-import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./study/planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./study/fsrs.js"; import { PROFILES, RULES, isCorrect, ruleFor, ruleIdFor, scoreTest } from "./study/exams.js"; import { answersToDrop } from "./study/answers.js"; import { CAUSES, CAUSE_OF_TAG, NOTE_MAX, afterAnswer, isDue, questionAt, questionIdOf, readNote, readQuestionId, retryAt, weekStart } from "./study/mistakes.js"; import { roomCodes } from "./core/roomcodes.js"; import { confidenceSummary, isLevel } from "./study/confidence.js";
+import { S3Client, GetObjectCommand, HeadObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./study/planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./study/fsrs.js"; import { PROFILES, RULES, isCorrect, ruleFor, ruleIdFor, scoreTest } from "./study/exams.js"; import { answersToDrop } from "./study/answers.js"; import { CAUSES, CAUSE_OF_TAG, NOTE_MAX, afterAnswer, isDue, questionAt, questionIdOf, readNote, readQuestionId, retryAt, weekStart } from "./study/mistakes.js"; import { roomCodes } from "./core/roomcodes.js"; import { confidenceSummary } from "./study/confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, reserved, sameSecret, str, table, validEmail, whole, youtubeUrl } from "./core/security.js";
-import { MongoStore } from "./core/ratestore.js"; import { places, rate } from "./core/limits.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
-const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem } from "./intake/ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
+import { MongoStore } from "./core/ratestore.js"; import { places, rate } from "./core/limits.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { randomUUID } from "node:crypto"; import { Readable } from "node:stream"; import { pipeline as sendAll } from "node:stream/promises"; import { createRequire } from "node:module";
+const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem } from "./intake/ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { answerTotals, certaintyTotals, topicTotals } from "./study/tallies.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
 const prod = process.env.NODE_ENV === "production", TEST = process.env.FOCUSFLOW_TEST === "1"; // TEST: tests import the app without a port or a database
@@ -53,6 +53,9 @@ const registerByIp = limiter(60 * 60e3, 20, "Many accounts were created from thi
 const WORK = "Many files or requests came from this connection in the last hour. Try again later.";
 const uploadByIp = limiter(60 * 60e3, 120, WORK, byIp), modelByIp = limiter(60 * 60e3, 120, WORK, byIp);
 const perUser = limiter(15 * 60e3, 900, "Too many requests. Wait a moment, then try again.", byUser);
+// The small writes of a study session (answers, notebook, preferences, look back, step) share one count for each person.
+const writeLimit = limiter(60e3, whole(process.env.WRITES_PER_MINUTE, 1, 10000, 60), "Too many changes were sent in the last minute. Wait a moment, then try again.", byUser);
+const refileLimit = limiter(60 * 60e3, whole(process.env.AGENTS_REFILE_PER_HOUR, 1, 10000, 10), "Many uploads were filed again in the last hour. Try again later.", byUser);
 const uploadLimit = limiter(60 * 60e3, 15, "You have added many files in the last hour. Try again later.", byUser);
 const planLimit = limiter(60 * 60e3, 12, "The plan was rebuilt many times in the last hour. Try again later.", byUser); // each rebuild is a paid model call
 const explainLimit = limiter(60 * 60e3, 10, "The plan was explained many times in the last hour. Try again later.", byUser);
@@ -87,12 +90,17 @@ const userSchema = new mongoose.Schema({ email: { type: String, unique: true, re
 const firstDay = me => me?.planStart || me?.plan?.days?.[0]?.date || undefined;
 userSchema.pre("validate", function () { if (!this.planStart) this.planStart = firstDay(this); });
 const User = mongoose.model("User", userSchema);
-const Deck = mongoose.model("Deck", new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
+// Every collection of a person's rows has an index that starts with the person, and one for each query that filters or sorts further (tests/indexes.test.mjs).
+const deckSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
   outline: Array, mcqs: Array, status: String, refile: Boolean, /* cards are still to be filed under the syllabus */ pausedUntil: Date, pausedBy: String, pausedModels: [String], fileKey: String, coverage: Object, progress: Object, failure: Object, ext: String, usage: Object, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, everyPage: Boolean, agreed: Boolean, ask: Object, solver: Object, tree: Array, prequestions: Array,
   cards: [{ topic: String, q: String, a: String, topicId: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
-    due: { type: Date, default: Date.now }, recheck: Date, memory: Object, src: Object, lastReview: String }] }));
+    due: { type: Date, default: Date.now }, recheck: Date, memory: Object, src: Object, lastReview: String }] });
+deckSchema.index({ user: 1, status: 1 });
+const Deck = mongoose.model("Deck", deckSchema);
 // The text of one uploaded file, page by page, with the route each page took: "local" (read from the file), "model" or "failed".
-const Material = mongoose.model("Material", new mongoose.Schema({ user: mongoose.Types.ObjectId, deck: { type: String, index: true }, unit: String, pages: Array, total: Number })); // total: the file's own number of pages, when only some chapters were chosen
+const materialSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, deck: { type: String, index: true }, unit: String, pages: Array, total: Number }); // total: the file's own number of pages, when only some chapters were chosen
+materialSchema.index({ user: 1, deck: 1 });
+const Material = mongoose.model("Material", materialSchema);
 // What the model has already read or noted for this person, by the hash of what was sent, so that it is never paid for twice.
 const noteSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, deck: String, hash: String, notes: String });
 noteSchema.index({ user: 1, hash: 1 });
@@ -102,20 +110,26 @@ const resultSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, topic:
 // One row per topic of one attempt. This is what stops two requests in two processes from both storing the same submission. It is built in housekeeping()
 // (not automatically) so that rows duplicated before this index existed produce a clear warning instead of a silent failure.
 resultSchema.index({ user: 1, attempt: 1, topic: 1 }, { unique: true, partialFilterExpression: { attempt: { $gt: "" } } });
+resultSchema.index({ user: 1, at: 1 }); // the one above leaves out rows without an attempt
 const Result = mongoose.model("Result", resultSchema);
 
 // One row per answered question: what was chosen, how sure the student was, and the error type the student confirmed.
 // The learner's own tag on a wrong answer. The last two are older tags still held in stored answers.
 const ERROR_TYPES = ["did-not-know", "misread", "slip", "guess", "formula", "misconception", "missing-knowledge"];
-const Attempt = mongoose.model("Attempt", new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, topic: String, deck: String, qIndex: Number,
-  chosen: mongoose.Schema.Types.Mixed, right: Boolean, certainty: Number, errorType: String, kind: String, outcome: String, marks: Number, penalty: Number, at: { type: Date, default: Date.now } }));
+const attemptSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, topic: String, deck: String, qIndex: Number,
+  chosen: mongoose.Schema.Types.Mixed, right: Boolean, certainty: Number, errorType: String, kind: String, outcome: String, marks: Number, penalty: Number, at: { type: Date, default: Date.now } });
+attemptSchema.index({ user: 1, at: 1 }); attemptSchema.index({ user: 1, attempt: 1 }); attemptSchema.index({ user: 1, deck: 1, qIndex: 1 });
+const Attempt = mongoose.model("Attempt", attemptSchema);
 // The marks of one paper under the learner's exam rule. One document per attempt; written with an upsert, so a repeat changes nothing.
-const Score = mongoose.model("Score", new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, rule: String, exam: String, marks: Number, penalty: Number, net: Number, maxMarks: Number,
-  correct: Number, wrong: Number, unattempted: Number, seconds: Number, planned: { type: Boolean, default: false }, at: { type: Date, default: Date.now } }));
+const scoreSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, rule: String, exam: String, marks: Number, penalty: Number, net: Number, maxMarks: Number,
+  correct: Number, wrong: Number, unattempted: Number, seconds: Number, planned: { type: Boolean, default: false }, at: { type: Date, default: Date.now } });
+scoreSchema.index({ user: 1, at: 1 }); scoreSchema.index({ user: 1, attempt: 1 });
+const Score = mongoose.model("Score", scoreSchema);
 // What each job sent to the agents cost: model calls, retries, and whether the fallback model was used.
 const agentCallSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, job: String, route: String, ok: Boolean, chars: Number, calls: Number, retries: Number, fallback: Boolean, model: String, ms: Number, status: Number, limit: String, cut: Number, // cut: answers that stopped at the output limit
   attempts: { type: [{ _id: false, seconds: Number, outcome: String, model: String }], default: undefined }, // one for each attempt: how long it waited, its HTTP status, "timeout" or "empty", and the model asked
   hash: String, deck: String, cached: Boolean, output: Object, at: { type: Date, default: Date.now } });
+agentCallSchema.index({ user: 1, at: 1 }); agentCallSchema.index({ user: 1, hash: 1 }); agentCallSchema.index({ user: 1, deck: 1 });
 agentCallSchema.index({ at: 1 }, { expireAfterSeconds: 90 * 86400 }); // kept for 90 days
 const AgentCall = mongoose.model("AgentCall", agentCallSchema); // hash and output: the same material is not sent to the model twice; deck: what each upload cost
 // The day's count of model calls (core/allowance.js). It holds no address and no account id, and it is neither deleted with an account nor part of the export: it lapses after 48 hours.
@@ -123,7 +137,9 @@ const allowanceSchema = new mongoose.Schema({ _id: String, used: Number, tried: 
 allowanceSchema.index({ startedAt: 1 }, { expireAfterSeconds: 48 * 3600 });
 const Allowance = mongoose.model("Allowance", allowanceSchema);
 // A question reported as wrong or unclear. After two reports it is left out of new tests; scripts/reports.mjs lists them.
-const Report = mongoose.model("Report", new mongoose.Schema({ user: mongoose.Types.ObjectId, deck: String, qIndex: Number, question: String, reason: String, at: { type: Date, default: Date.now } }));
+const reportSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, deck: String, qIndex: Number, question: String, reason: String, at: { type: Date, default: Date.now } });
+reportSchema.index({ user: 1, deck: 1 });
+const Report = mongoose.model("Report", reportSchema);
 const HIDE_AFTER = 2;
 // The mistake notebook: one entry for each question answered wrongly. question: its words, so that it is still found if a file is read again and its questions move.
 // certainty is the level stored with the answer (1 to 3, or 0 when it was not said). lastTry: the id of the last redo, so that a double click counts once.
@@ -160,11 +176,11 @@ async function scoreAnswers(me, answers) {
   mixed.forEach(([, i], k) => { const x = score.questions[k]; extra[i] = { outcome: x.outcome, right: x.outcome === "correct", marks: x.net, penalty: x.penalty }; });
   return { list, score, extra, rule };
 }
-// Accuracy at each certainty level, and error types, from stored answers.
-const readAnswers = async uid => { const rows = await Attempt.find({ user: uid }).lean(), by = [1, 2, 3].map(l => ({ level: l, n: 0, right: 0 })), topics = new Map();
-  rows.filter(x => isLevel(x.certainty)).forEach(x => { const b = by[x.certainty - 1]; b.n++; b.right += x.right ? 1 : 0; const t = topics.get(x.topic) || { errorTypes: table(), byCertainty: [0, 0, 0].map(() => ({ n: 0, right: 0 })) }; topics.set(x.topic, t);
-    t.byCertainty[x.certainty - 1].n++; t.byCertainty[x.certainty - 1].right += x.right ? 1 : 0; if (!x.right && x.errorType) t.errorTypes[x.errorType] = (t.errorTypes[x.errorType] || 0) + 1; });
-  return { by, topics }; };
+const accountId = uid => new mongoose.Types.ObjectId(String(uid)); // an aggregation does not turn a string into an id, as a query does
+// How many answers one account may keep, and as many topic totals. The count is read before the write, so requests at the same moment can pass it by one batch each.
+const MAX_ANSWERS = whole(process.env.MAX_STORED_ANSWERS, 1, 1e7, 50_000);
+const FULL_ANSWERS = { error: `Your account has reached the limit of ${MAX_ANSWERS} stored answers. Delete an upload to remove the answers given to it, then try again.`, code: "full" };
+const roomForAnswers = async (uid, answers, totals = 0) => (await Promise.all([[Attempt, answers], [Result, totals]].map(([M, n]) => !n || M.countDocuments({ user: uid }, { limit: MAX_ANSWERS }).then(held => held + n <= MAX_ANSWERS)))).every(Boolean);
 
 // A sign-in lasts seven days. It is kept in a cookie that the page cannot read (HttpOnly, SameSite=Strict, Secure in production) and is renewed once it is a day old.
 // A script or a test may send it as "Authorization: Bearer <token>" instead. The token carries the account's token version, so it stops working when the account signs out,
@@ -354,9 +370,9 @@ const filingFor = me => { const id = me?.planSettings?.syllabus || SYLLABUS_FOR[
 const materialTopics = decks => [...new Set(decks.flatMap(d => d.cards.map(c => c.topic)))].filter(Boolean).map(t => ({ id: t, name: t, weight: null }));
 // What the stored answers say (analyst.js), under the units of one syllabus where the cards are tagged.
 async function analysisFor(me, syllabus) {
-  const units = SYLLABUS_IDS.includes(syllabus) ? loadSyllabus(syllabus).units : [];
-  const [answers, decks] = await Promise.all([Attempt.find({ user: me._id }).select("topic right certainty at errorType").lean(), units.length ? Deck.find({ user: me._id, status: "ready" }) : []]);
-  return { units, ...analyse(answers, new Date(), unitsByName(decks, new Set(units.map(u => u.id)))) };
+  const units = SYLLABUS_IDS.includes(syllabus) ? loadSyllabus(syllabus).units : [], now = new Date();
+  const [answers, decks] = await Promise.all([Attempt.aggregate(answerTotals(accountId(me._id), now)), units.length ? Deck.find({ user: me._id, status: "ready" }) : []]);
+  return { units, ...analyse(answers, now, unitsByName(decks, new Set(units.map(u => u.id)))) };
 }
 const masteryRows = list => list.map(t => ({ topic: t.id, correct: t.accuracy * t.attempts, total: t.attempts }));
 const syllabusOf = me => me.planSettings?.syllabus || SYLLABUS_FOR[me.exam] || "material";
@@ -466,7 +482,7 @@ app.patch("/api/me", guard, async (q, r) => { const { examDate, exam, language, 
   const planReset = changed && !!before?.examDate && before.plan?.source !== undefined && (await refreshStarter(q.uid, { force: true })); if (changed && !planReset) await refreshStarter(q.uid);
   r.json({ user: issue(r, u, q.st).user, planReset, refile: !!exam && !!filingFor(u) && filingFor(u) !== was }); }); // planReset: the exam date moved, so the timetable was rebuilt for the new date
 // How the learner likes to study. Only the listed fields can be sent; anything else refuses the whole request.
-app.patch("/api/me/preferences", guard, async (q, r) => { const { set, error } = readPreferences(q.body); if (error) return r.status(400).json({ error });
+app.patch("/api/me/preferences", guard, writeLimit, async (q, r) => { const { set, error } = readPreferences(q.body); if (error) return r.status(400).json({ error });
   const u = await User.findByIdAndUpdate(q.uid, { $set: set }, { returnDocument: "after", runValidators: true }); if (!u) return r.sendStatus(401); r.json({ preferences: profile(u).preferences }); });
 // The last finished practice sessions and papers that had questions, newest first: when, the certainty marks earned, and the most they could have been.
 async function lastQuizzes(uid, count, since) {
@@ -488,11 +504,22 @@ app.get("/api/me/week", guard, async (q, r) => {
 const reportLimit = limiter(60 * 60e3, 30, "Many reports were sent in the last hour. Try again later.", byUser), reflectLimit = limiter(60 * 60e3, 20, "Many notes were saved in the last hour. Try again later.", byUser);
 const rebuildLimit = limiter(60 * 60e3, 30, "The plan was rebuilt many times in the last hour. Try again later.", byUser); // no model call: the timetable is built in code, so this only bounds the work
 const exportLimit = limiter(60 * 60e3, 10, "The data was downloaded many times in the last hour. Try again later.", byUser);
+// The size of a stored file as the store gives it, or null when the file cannot be found.
+const sizeOf = async key => { try { return s3 ? (await s3.send(new HeadObjectCommand({ Bucket: S3_BUCKET, Key: key }))).ContentLength ?? null : (await fs.stat(path.join(UPLOAD_DIR, key))).size; } catch { return null; } };
+const EXPORT_NOTES = ["The original files themselves are not in this JSON file. They are listed under \"files\", with the SHA-256 of each, and the text read from them is under \"extractedText\".",
+  "FocusFlow has no page for downloading the original files yet. To have them, ask the owner of FocusFlow and give the names listed under \"files\".",
+  "The records under \"agentCalls\" leave out the text that came back, because it is already in your materials. They are kept for 90 days."];
 app.get("/api/me/export", guard, exportLimit, async (q, r) => {
   const own = M => M.find({ user: q.uid }).select("-__v -user -fileKey -fileHash -failure.last -pausedModels").lean();
-  const [account, materials, texts, attempts, scores, results, reports, mistakes, studyTimes] = await Promise.all([
-    User.findById(q.uid).select("-_id -hash -__v -tokenVersion -googleId").lean(), own(Deck), own(Material), own(Attempt), own(Score), own(Result), own(Report), Mistake.find({ userId: q.uid }).select("-__v -userId -lastTry").lean(), Study.find({ userId: q.uid }).select("-_id -__v -userId").lean()]);
-  r.set("content-disposition", 'attachment; filename="focusflow-data.json"').json({ exportedAt: new Date().toISOString(), account, materials, extractedText: texts, attempts, scores, results, reports, mistakes, studyTimes }); });
+  const [account, materials, texts, scores, reports, mistakes, studyTimes, agentCalls, stored] = await Promise.all([
+    User.findById(q.uid).select("-_id -hash -__v -tokenVersion -googleId").lean(), own(Deck), own(Material), own(Score), own(Report), Mistake.find({ userId: q.uid }).select("-__v -userId -lastTry").lean(), Study.find({ userId: q.uid }).select("-_id -__v -userId").lean(),
+    AgentCall.find({ user: q.uid }).select("-_id -__v -user -hash -output").sort("at").lean(), Deck.find({ user: q.uid }).select("title ext fileKey fileHash").sort("_id").lean()]);
+  const files = await Promise.all(stored.filter(d => d.fileKey).map(async d => ({ material: String(d._id), name: d.title, type: d.ext || null, size: await sizeOf(d.fileKey), sha256: d.fileHash || null, uploadedAt: d._id.getTimestamp() })));
+  const rest = { exportedAt: new Date().toISOString(), notes: EXPORT_NOTES, account, files, materials, extractedText: texts, scores, reports, mistakes, studyTimes, agentCalls };
+  // The answers and results may be many thousands, so they are written one after another and never held together.
+  async function* parts() { yield JSON.stringify(rest).slice(0, -1);
+    for (const [name, M] of [["attempts", Attempt], ["results", Result]]) { yield `,"${name}":[`; let comma = ""; for await (const x of own(M).cursor()) { yield comma + JSON.stringify(x); comma = ","; } yield "]"; } yield "}"; }
+  r.set("content-disposition", 'attachment; filename="focusflow-data.json"').type("json"); await sendAll(Readable.from(parts()), r).catch(e => fault("export not finished:", e, "warn")); });
 app.delete("/api/me", guard, deleteLimit, async (q, r) => {
   const me = await User.findById(q.uid).select("hash").lean(); if (!me) return r.sendStatus(401);
   if (me.hash) { const pw = typeof q.body?.password === "string" ? q.body.password : ""; if (!pw || !(await bcrypt.compare(pw.length <= 200 ? pw : "", me.hash))) return r.status(403).json({ error: "That password is not correct.", code: "password" }); }
@@ -932,8 +959,11 @@ async function removeDeck(d) {
 // apply: false only reports what would change. scripts/sweep_orphans.mjs runs this for decks deleted earlier.
 async function removeAnswers(user, deck, { apply = true, legacy = true } = {}) {
   const ids = list => mongoose.trusted({ $in: list });
-  const [decks, attempts, results, scores] = await Promise.all([Deck.find({ user }).select("cards.topic mcqs.topic mcqs.marks").lean(),
-    Attempt.find({ user }).select("attempt topic deck qIndex right certainty kind outcome marks penalty").lean(), Result.find({ user }).select("attempt topic").lean(), Score.find({ user }).select("attempt rule").lean()]);
+  // Only what the deletion can touch is read: the answers to this deck (and older ones that name no deck), then everything else of the same attempts.
+  const none = legacy ? [null, ""] : [], fields = "attempt topic deck qIndex right certainty kind outcome marks penalty", own = await Attempt.find({ user, deck: ids([deck, ...none].flat()) }).select(fields).lean();
+  const touched = [...new Set(own.map(a => a.attempt).filter(Boolean))], [decks, rest, results, scores] = await Promise.all([Deck.find({ user }).select("cards.topic mcqs.topic mcqs.marks").lean(),
+    Attempt.find({ user, attempt: ids(touched) }).select(fields).lean(), Result.find({ user, attempt: ids([...touched, ...none]) }).select("attempt topic").lean(), Score.find({ user, attempt: ids(touched) }).select("attempt rule").lean()]);
+  const attempts = [...new Map([...own, ...rest].map(a => [String(a._id), a])).values()];
   const out = answersToDrop({ deck, attempts, results, scores, decks, legacy });
   if (!apply) return out;
   if (out.uncorrected.length) fault("scores not corrected: a rule that is no longer known", new Error("unknown rule"), "warn");
@@ -969,7 +999,7 @@ async function refileDeck(uid, d) {
   if (failure && !filed && !exhausted) throw failure;
   return { filed, unfiled, ...(unfiled && { partial: true }), ...(unfiled && exhausted && { exhausted }) };
 }
-app.post("/api/decks/:id/refile", modelByIp, guard, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
+app.post("/api/decks/:id/refile", modelByIp, guard, refileLimit, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
   const d = await Deck.findOne({ _id: q.params.id, user: q.uid, status: "ready" }); if (!d) return r.sendStatus(404);
   const deck = String(d._id); if (refiling.has(deck)) return r.status(409).json({ error: "This upload is already being filed." });
   refiling.add(deck);
@@ -1049,31 +1079,36 @@ app.get("/api/session", guard, async (q, r) => { const now = new Date();
 // is running here, and a unique index on (user, attempt, topic) covers requests that reach different API processes.
 const inFlight = new Set();
 const claim = (route, uid, attempt) => { if (!attempt) return () => {}; const k = `${route}:${uid}:${attempt}`; if (inFlight.has(k)) return null; inFlight.add(k); return () => inFlight.delete(k); };
-async function storeAttempt(uid, attempt, topics, answers, extra) { // "stored", or "duplicate" if this attempt is already there
+async function storeAttempt(uid, attempt, topics, answers, extra) { // "stored", "duplicate" if this attempt is already there, or "full" if the account may keep no more
   if (attempt && await Result.exists({ user: uid, attempt })) return "duplicate";
+  if (!(await roomForAnswers(uid, cleanAnswers(answers).length, cleanTopics(topics).length))) return "full";
   try { await Result.insertMany(cleanTopics(topics).map(t => ({ ...t, user: uid, attempt }))); } catch (e) { if (attempt && dup(e)) return "duplicate"; throw e; }
   // An answer kept as it was given (POST /api/answers) stays as it is; only the learner's tag can be newer.
   const kept = new Set((attempt ? await Attempt.find({ user: uid, attempt, kind: "mixed" }).select("deck qIndex").lean() : []).map(a => `${a.deck}:${a.qIndex}`)), list = Array.isArray(answers) ? answers : [], is = a => a && a.kind !== "recall" && kept.has(`${a.deck}:${a.i}`);
   for (const a of cleanAnswers(list.filter(is))) if (a.errorType) await Attempt.updateOne({ user: uid, attempt, deck: a.deck, qIndex: a.qIndex, kind: "mixed" }, { $set: { errorType: a.errorType } });
   const rest = kept.size ? list.filter(a => !is(a)) : answers;
   await saveAnswers(uid, attempt, rest, extra); await noteWrong(uid, rest).catch(e => fault("notebook not updated:", e)); return "stored"; }
+const MAX_STUDY = whole(process.env.MAX_STUDY_TIMES, 1, 1e6, 5000), FULL_STUDY = { error: `Your account has reached the limit of ${MAX_STUDY} stored sessions, so this one could not be saved.`, code: "full" };
 const BUSY_ATTEMPT = { error: "That submission is already being saved." }, SUBMITTED = { error: "That paper has already been submitted.", submitted: true };
 const seconds = v => (Number.isFinite(v) && v >= 0 && v <= 86400 ? Math.floor(v) : undefined); // time spent on a paper, at most a day
 app.post("/api/results", guard, async (q, r) => { const attempt = str(q.body.attempt, 60), release = claim("results", q.uid, attempt);
   if (!release) return r.status(409).json(BUSY_ATTEMPT);
-  try { if (await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers) === "duplicate") return r.json({ ok: true, duplicate: true });
-    const spent = seconds(q.body.elapsed); if (attempt && spent) await Study.updateOne({ userId: q.uid, attempt }, { $setOnInsert: { seconds: spent, at: new Date() } }, { upsert: true }).catch(e => fault("time not stored:", e));
+  try { const spent = seconds(q.body.elapsed);
+    if (attempt && spent && await Study.countDocuments({ userId: q.uid }, { limit: MAX_STUDY }) >= MAX_STUDY && !(await Study.exists({ userId: q.uid, attempt })) && !(await Result.exists({ user: q.uid, attempt }))) return r.status(409).json(FULL_STUDY);
+    const kept = await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers); if (kept === "full") return r.status(409).json(FULL_ANSWERS); if (kept === "duplicate") return r.json({ ok: true, duplicate: true });
+    if (attempt && spent) await Study.updateOne({ userId: q.uid, attempt }, { $setOnInsert: { seconds: spent, at: new Date() } }, { upsert: true }).catch(e => fault("time not stored:", e));
     await Promise.all((Array.isArray(q.body.seen) ? q.body.seen : []).slice(0, 50).filter(x => x && oid(x.deck) && Number.isInteger(x.i) && x.i >= 0).map(x => Deck.updateOne({ _id: x.deck, user: q.uid, [`mcqs.${x.i}`]: mongoose.trusted({ $exists: true }) }, { $set: { [`mcqs.${x.i}.seenAt`]: new Date() } }).catch(() => {})));
     r.json({ ok: true }); } finally { release(); } });
 // One answer of a practice session, kept when it is given, so that a wrong one is in the notebook at once. It is marked here from the learner's own material.
 // The first answer to a question in an attempt is the one that stands: a repeat, or a second try after the explanation was read, changes nothing.
-app.post("/api/answers", guard, async (q, r) => { const attempt = str(q.body.attempt, 60), { deck, i, level } = q.body, BAD = { error: "That answer could not be read." };
+app.post("/api/answers", guard, writeLimit, async (q, r) => { const attempt = str(q.body.attempt, 60), { deck, i, level } = q.body, BAD = { error: "That answer could not be read." };
   if (!attempt || !oid(deck) || !Number.isInteger(i) || i < 0 || ![1, 2, 3].includes(level)) return r.status(400).json(BAD);
   const m = (await Deck.findOne({ _id: deck, user: q.uid }).select("mcqs").lean())?.mcqs?.[i]; if (!m) return r.sendStatus(404);
   const [a] = cleanAnswers([{ topic: m.topic || "Other", deck: String(deck), i, level, kind: "mixed", type: m.type || "mcq", chosen: q.body.chosen }]); if (!a || left(a.chosen) || (a.type === "mcq" && (!Number.isInteger(q.body.chosen) || a.chosen >= (m.options || []).length))) return r.status(400).json(BAD);
   const release = claim("answer", q.uid, `${attempt}:${deck}:${i}`); if (!release) return r.status(409).json({ error: "That answer is already being saved." });
   try {
     const old = await Attempt.findOne({ user: q.uid, attempt, deck: a.deck, qIndex: i, kind: "mixed" }).lean(); if (old) return r.json({ right: old.right, repeat: true });
+    if (!(await roomForAnswers(q.uid, 1))) return r.status(409).json(FULL_ANSWERS);
     const right = !wrongOn(m, a.chosen); await saveAnswers(q.uid, attempt, [{ ...a, i, level, right }]);
     if (!right) await noteWrong(q.uid, [{ ...a, i, level }]).catch(e => fault("notebook not updated:", e));
     r.json({ right });
@@ -1082,15 +1117,14 @@ app.post("/api/reflections", guard, reflectLimit, async (q, r) => { const text =
   await User.findByIdAndUpdate(q.uid, { $push: { reflections: { $each: [{ text }], $slice: -50 } } }); r.json({ ok: true }); });
 // The look back on this study day, and the small step of this week. A second answer replaces the first.
 const BAD_CHOICE = { error: "Choose one of the listed answers." };
-app.post("/api/me/look-back", guard, reflectLimit, async (q, r) => { const { worked, change } = q.body; if (!WORKED.includes(worked) || !CHANGE.includes(change)) return r.status(400).json(BAD_CHOICE);
+app.post("/api/me/look-back", guard, writeLimit, reflectLimit, async (q, r) => { const { worked, change } = q.body; if (!WORKED.includes(worked) || !CHANGE.includes(change)) return r.status(400).json(BAD_CHOICE);
   const me = await User.findById(q.uid).select("timezone rolloverHour").lean(); if (!me) return r.sendStatus(401); const lookBack = { date: studyDate(Date.now(), me.timezone, me.rolloverHour ?? undefined), worked, change };
   const old = await User.updateOne({ _id: q.uid, "lookBacks.date": lookBack.date }, { $set: { "lookBacks.$": lookBack } }); if (!old.matchedCount) await User.updateOne({ _id: q.uid }, { $push: { lookBacks: { $each: [lookBack], $slice: -60 } } }); r.json({ lookBack }); });
-app.post("/api/me/step", guard, reflectLimit, async (q, r) => { const { step } = q.body; if (!STEPS.includes(step)) return r.status(400).json(BAD_CHOICE);
+app.post("/api/me/step", guard, writeLimit, reflectLimit, async (q, r) => { const { step } = q.body; if (!STEPS.includes(step)) return r.status(400).json(BAD_CHOICE);
   const me = await User.findById(q.uid).select("timezone rolloverHour").lean(); if (!me) return r.sendStatus(401); await User.updateOne({ _id: q.uid }, { $set: { step: { week: studyDate(weekStart(Date.now(), me), me.timezone, me.rolloverHour ?? undefined), id: step } } }); r.json({ ok: true }); });
-app.get("/api/progress", guard, async (q, r) => { const rows = await Result.find({ user: q.uid }).lean(), by = new Map(), now = Date.now();
+app.get("/api/progress", guard, async (q, r) => { const rows = await Result.aggregate(topicTotals(accountId(q.uid), new Date())), by = new Map();
   rows.forEach(x => { const o = by.get(x.topic) || { topic: x.topic, correct: 0, total: 0, confidentWrong: 0, last: null, weeks: Array.from({ length: 8 }, () => ({ correct: 0, total: 0 })) }; by.set(x.topic, o);
-    o.correct += x.correct; o.total += x.total; o.confidentWrong += x.confidentWrong || 0; if (!o.last || x.at > o.last) o.last = x.at;
-    const w = Math.floor((now - +x.at) / (7 * 864e5)); if (w >= 0 && w < 8) { o.weeks[w].correct += x.correct; o.weeks[w].total += x.total; } }); // weeks[0] is the last seven days
+    o.correct += x.correct; o.total += x.total; o.confidentWrong += x.confidentWrong || 0; if (!o.last || x.last > o.last) o.last = x.last; if (x.week >= 0) o.weeks[x.week] = { correct: x.correct, total: x.total }; }); // weeks[0] is the last seven days
   r.json([...by.values()].sort((a, b) => a.topic.localeCompare(b.topic))); });
 
 // The last eight sessions or papers with questions, oldest first, and the certainty marks of this week's answers.
@@ -1125,10 +1159,13 @@ app.post("/api/report", guard, reportLimit, async (q, r) => {
 // ---- The mistake notebook. Whether an answer was wrong is decided here, from the stored answer and the key in the learner's own material, never from what the browser says.
 const keyed = m => ({ type: m.type || "mcq", answer: m.answer }), wrongOn = (m, chosen) => !isCorrect(keyed(m).type, m.answer, chosen);
 const left = chosen => chosen == null || chosen === -1 || (Array.isArray(chosen) && !chosen.length); // a question left blank is not a mistake
-// Adds an entry, or starts an old one again. A cause or note the learner gave stays unless a new one comes with the answer.
+// How many entries one notebook may hold, and how many study times one account may have. An entry or a time that is already there can still change.
+const MAX_MISTAKES = whole(process.env.MAX_MISTAKES, 1, 1e6, 5000), FULL_BOOK = { error: `Your mistake notebook is full: it holds ${MAX_MISTAKES} entries. Delete an upload to remove the entries made from it, then try again.`, code: "full" };
+// Adds an entry, or starts an old one again; null when the notebook is full. A cause or note the learner gave stays unless a new one comes with the answer.
 async function keepWrong(me, { deck, i, m, chosen, certainty, wrongAt, cause, note }) {
   const entry = { userId: me._id, questionId: questionIdOf(deck, i) }, given = { ...(cause && { cause }), ...(note !== undefined && { note }) };
   const set = { materialId: deck, topic: plain(m.topic, 120), question: String(m.q ?? "").slice(0, 600), chosenAnswer: chosen, certainty, wrongAt, correctStreak: 0, clearedAt: null, retryAt: retryAt(0, Date.now(), me), ...given };
+  if (!(await Mistake.exists(entry)) && await Mistake.countDocuments({ userId: me._id }, { limit: MAX_MISTAKES }) >= MAX_MISTAKES) return null;
   const write = () => Mistake.findOneAndUpdate(entry, { $set: set, $setOnInsert: { createdAt: new Date() } }, { upsert: true, returnDocument: "after", runValidators: true }).lean();
   try { return await write(); } catch (e) { if (dup(e)) return write(); throw e; } // two requests made the same entry at once: the second updates it
 }
@@ -1140,7 +1177,8 @@ async function noteWrong(uid, answers) { // every wrong answer of a stored sessi
 }
 // The learner's entries with the question each is about. One whose question is gone is left out.
 async function notebookOf(uid) {
-  const [me, rows, decks] = await Promise.all([User.findById(uid).select("timezone rolloverHour stopHour").lean(), Mistake.find({ userId: uid }).sort({ clearedAt: 1, retryAt: 1 }).lean(), Deck.find({ user: uid }).select("mcqs").lean()]);
+  const [me, rows] = await Promise.all([User.findById(uid).select("timezone rolloverHour stopHour").lean(), Mistake.find({ userId: uid }).sort({ clearedAt: 1, retryAt: 1 }).lean()]);
+  const named = [...new Set(rows.map(e => e.materialId))].filter(oid), decks = named.length ? await Deck.find({ user: uid, _id: mongoose.trusted({ $in: named }) }).select("mcqs").lean() : []; // only the materials the entries are about
   const by = new Map(decks.map(d => [String(d._id), d.mcqs || []])), now = Date.now();
   const entries = rows.flatMap(e => { const list = by.get(e.materialId), i = questionAt(list, Number(e.questionId.split(":")[1]), e.question); return i === null ? [] : [{ e, m: list[i], i, due: isDue(e, now, me) }]; });
   return { me, entries };
@@ -1154,7 +1192,7 @@ async function redoSession(uid, id) {
   return { recall: [], mixed, dueCount: 0, returning: 0, minutes: Math.max(1, mixed.length * 2) };
 }
 const NOT_WRONG = { error: "There is no wrong answer to that question on record." }, BAD_MISTAKE = { error: "That notebook entry could not be read." };
-app.post("/api/mistakes", guard, async (q, r) => { const id = readQuestionId(q.body.questionId), { cause } = q.body, note = readNote(q.body.note);
+app.post("/api/mistakes", guard, writeLimit, async (q, r) => { const id = readQuestionId(q.body.questionId), { cause } = q.body, note = readNote(q.body.note);
   if (!id || (cause !== undefined && !CAUSES.includes(cause))) return r.status(400).json(BAD_MISTAKE);
   if (note === null) return r.status(400).json({ error: "A note can have up to 200 characters." });
   const m = (await Deck.findOne({ _id: id.deck, user: q.uid }).select("mcqs").lean())?.mcqs?.[id.i]; if (!m) return r.sendStatus(404);
@@ -1165,14 +1203,14 @@ app.post("/api/mistakes", guard, async (q, r) => { const id = readQuestionId(q.b
   // Naming the cause of an answer already in the notebook changes only the cause and the note.
   const e = newer ? await keepWrong({ ...me, _id: q.uid }, { deck: id.deck, i: id.i, m, chosen: last.chosen, certainty: last.certainty, wrongAt: last.at, ...given })
     : Object.keys(given).length ? await Mistake.findOneAndUpdate({ _id: old._id, userId: q.uid }, { $set: given }, { returnDocument: "after", runValidators: true }).lean() : old;
-  if (!e) return r.sendStatus(404); r.json({ mistake: shownMistake(e, isDue(e, Date.now(), me)) }); });
+  if (!e) return newer ? r.status(409).json(FULL_BOOK) : r.sendStatus(404); r.json({ mistake: shownMistake(e, isDue(e, Date.now(), me)) }); });
 app.get("/api/mistakes", guard, async (q, r) => { const { cause, status } = q.query;
   if ((cause !== undefined && !CAUSES.includes(cause)) || (status !== undefined && !["open", "cleared"].includes(status))) return r.status(400).json(BAD_MISTAKE);
   const { me, entries } = await notebookOf(q.uid), week = weekStart(Date.now(), me), n = f => entries.filter(f).length;
   // The counts are of the whole notebook, whatever the filter.
   const counts = { total: entries.length, open: n(x => !x.e.clearedAt), due: n(x => x.due), clearedThisWeek: n(x => x.e.clearedAt && x.e.clearedAt >= week), byCause: Object.fromEntries(CAUSES.map(c => [c, n(x => x.e.cause === c)])) };
   r.json({ counts, items: entries.filter(({ e }) => (!cause || e.cause === cause) && (!status || !!e.clearedAt === (status === "cleared"))).map(({ e, m, due }) => ({ ...shownMistake(e, due), type: m.type || "mcq", options: m.options, answer: m.answer })) }); });
-app.post("/api/mistakes/:id/attempt", guard, async (q, r) => { const { correct } = q.body, tryId = str(q.body.id, 80);
+app.post("/api/mistakes/:id/attempt", guard, writeLimit, async (q, r) => { const { correct } = q.body, tryId = str(q.body.id, 80);
   if (!oid(q.params.id)) return r.sendStatus(404); if (typeof correct !== "boolean") return r.status(400).json(BAD_MISTAKE);
   const release = claim("mistake", q.uid, q.params.id); if (!release) return r.status(409).json({ error: "That answer is already being saved." });
   try {
@@ -1184,7 +1222,8 @@ app.post("/api/mistakes/:id/attempt", guard, async (q, r) => { const { correct }
 // The Analyst's count of the learner's own tags, topic by topic.
 app.get("/api/mistakes/topics", guard, async (q, r) => { const me = await User.findById(q.uid), found = await analysisFor(me, syllabusOf(me));
   r.json(found.topics.filter(t => Object.keys(t.mistakes).length).map(t => ({ topic: found.units.find(u => u.id === t.id)?.title || t.id, mistakes: t.mistakes }))); });
-app.get("/api/calibration", guard, async (q, r) => r.json((await readAnswers(q.uid)).by));
+app.get("/api/calibration", guard, async (q, r) => { const rows = await Attempt.aggregate(certaintyTotals(accountId(q.uid))), count = f => rows.filter(f).reduce((s, x) => s + x.n, 0);
+  r.json([1, 2, 3].map(level => ({ level, n: count(x => x.certainty === level), right: count(x => x.certainty === level && x.right) }))); });
 app.get("/api/plan", guard, async (q, r) => { const me = await User.findById(q.uid); await currentPlan(me); r.json(me.plan || null); });
 // Every unit of the syllabus with its figures (accuracy is null where nothing has been answered), then any topic filed under no unit.
 app.get("/api/analysis", guard, async (q, r) => { const me = await User.findById(q.uid), id = syllabusOf(me), found = await analysisFor(me, id), by = new Map(found.topics.map(t => [t.id, t]));
@@ -1255,7 +1294,7 @@ app.post("/api/test/submit", modelByIp, guard, planLimit, async (q, r) => { cons
     // A paper whose plan was built is finished: sending it again is refused. One whose plan failed can be sent again, to build the plan.
     if (attempt && await Score.exists({ user: me._id, attempt, planned: true })) return r.status(409).json(SUBMITTED);
     const marked = await scoreAnswers(me, q.body.answers);
-    const stored = await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers, marked.extra);
+    const stored = await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers, marked.extra); if (stored === "full") return r.status(409).json(FULL_ANSWERS);
     const { questions: _perQuestion, ...total } = marked.score;
     if (stored === "stored") await Score.updateOne({ user: me._id, attempt }, { $setOnInsert: { ...total, exam: me.exam, user: me._id, attempt, seconds: seconds(q.body.elapsed), at: new Date() } }, { upsert: true });
     const found = await analysisFor(me, syllabusOf(me)), weak = found.weak.map(t => evidence(t, found.units));

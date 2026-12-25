@@ -38,7 +38,7 @@ function Run({ init, resumed }) {
   const head = useStepFocus(`${n}-${item?.kind === "recall" ? step : ""}-${finished}`); // marking a question leaves the focus where it is: the verdict is announced
   const left = Math.max(1, Math.round(queue.slice(n).reduce((s, x) => s + (x.kind === "recall" ? .8 : 2), 0)));
   const next = () => { setN(n + 1); setStep("ask"); setMine(""); setLevel(0); setPick(null); setErr(""); setBook(null); }; at.current = n;
-  const post = () => api("/results", { method: "POST", json: { attempt, elapsed: clock(), topics: byTopic(log), answers: log, seen: queue.filter(x => x.kind === "mixed").map(x => ({ deck: x.deck, i: x.i })) } }).then(() => { setStored("ok"); return sendLate(); }, e => setStored(e.status === 409 ? "ok" : "failed")); // 409: this same submission is already being saved
+  const post = () => api("/results", { method: "POST", json: { attempt, elapsed: clock(), topics: byTopic(log), answers: log, seen: queue.filter(x => x.kind === "mixed").map(x => ({ deck: x.deck, i: x.i })) } }).then(() => { setStored("ok"); return sendLate(); }, e => { if (e.code === "full") setErr(e.message); setStored(e.status === 409 && e.code !== "full" ? "ok" : "failed"); }); // 409: this same submission is already being saved, unless the account is full
   useEffect(() => { share(Math.min(n, queue.length), queue.length); }, [n]); // shared only with a study room the learner has joined
   useEffect(() => { // autosave after every finished item
     try { if (finished) localStorage.removeItem(key); else { keep({ n, log }); setStatus(t("Saved on this device just now.")); } }
@@ -59,7 +59,7 @@ function Run({ init, resumed }) {
   const reveal = l => (typeFirst && !mine.trim() ? setErr(t("Type your answer first, or untick the box.")) : recallLevel(l));
   // Saying how sure marks the answer. It is kept on the server at once, and a wrong one enters the notebook without a cause; the learner may name one after.
   // What is sent about one answer goes in order, and what comes back is shown only while its question is on the page.
-  const inTurn = job => { const k = n; chain.current = chain.current.then(async () => { const got = await job().catch(() => ({ failed: true })); if (got && at.current === k) setBook(got); return got; }); return chain.current; };
+  const inTurn = job => { const k = n; chain.current = chain.current.then(async () => { const got = await job().catch(e => ({ failed: true, why: e.code === "full" ? e.message : "" })); if (got && at.current === k) setBook(got); return got; }); return chain.current; };
   const tag = (k, more) => setLog(l => l.map((x, i) => (i === k ? { ...x, ...more } : x)));
   function check(l) { clock();
     if (!answered(item, pick) || step !== "ask") return; const right = judge(item, pick);
@@ -87,7 +87,7 @@ function Run({ init, resumed }) {
 
   if (finished) {
     const last = localStorage.getItem("ff.note");
-    return (<Result log={log.filter(x => x.kind === "mixed")} cards={log.filter(x => x.kind === "recall")} headRef={head} stored={stored} onRetry={() => { setStored("pending"); post(); }}>
+    return (<Result log={log.filter(x => x.kind === "mixed")} cards={log.filter(x => x.kind === "recall")} headRef={head} stored={stored} onRetry={() => { setErr(""); setStored("pending"); post(); }}>{err && <Fail m={err} />}
       <section className="box"><label className="lab acc" htmlFor="note">{t("What was hardest today, and what will you change next?")}</label><textarea id="note" className="in" value={note} onChange={e => { setNote(e.target.value); setSaved(false); }} />
         <div><button type="button" className="lk" onClick={saveNote} disabled={!note.trim()} style={{ opacity: note.trim() ? 1 : .5 }}>{t("Save reflection")}</button>{saved && <span role="status" className="small"> {t("Saved.")}</span>}</div>
         {last && <p className="small">{t("Last time you wrote: {note}", { note: last })}</p>}</section>

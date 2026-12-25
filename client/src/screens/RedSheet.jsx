@@ -25,7 +25,7 @@ function Cards({ queue, due, again }) {
     catch (e) { setErr({ m: e.message, grade }); } setBusy(false);
   }
   // A finished round is stored as the cards of a session are, so that it counts in Progress and in the week.
-  const store = () => api("/results", { method: "POST", json: { attempt: run.current, elapsed: clock(), topics: byTopic(done), answers: done } }).then(() => setLost(false), e => setLost(e.status !== 409));
+  const store = () => api("/results", { method: "POST", json: { attempt: run.current, elapsed: clock(), topics: byTopic(done), answers: done } }).then(() => setLost(false), e => setLost(e.status !== 409 || e.code === "full"));
   useEffect(() => { if (total && n === total) store(); }, [n]);
   const next = () => { clock(); setN(n + 1); setOpen(false); setRated(null); setErr(null); };
   const frame = (chips, body) => <Screen ground="crimson" title={t("Red sheet")} method="redsheet" chips={chips} note={t("Think first. Then lift the sheet.")}>{body}</Screen>;

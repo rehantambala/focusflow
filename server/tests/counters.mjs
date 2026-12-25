@@ -13,3 +13,9 @@ export function standInCounters(Allowance) {
   // spend: sets a person's day as if these calls had been made.
   return { rows, spend: (key, used, tried = used) => rows.set(key, { _id: key, used, tried, resetAt: new Date(Date.now() + 36e5), startedAt: new Date() }) };
 }
+// The totals the database counts from stored answers (study/tallies.js), made here from the rows a test's own find() gives: one group for each row. storedanswers.test.mjs checks the real ones.
+export function standInAnswers(Attempt, Result) {
+  const DAY = 864e5; Attempt.countDocuments = Result.countDocuments = async () => 0;
+  Attempt.aggregate = async () => (await Attempt.find({})).map(a => ({ topic: a.topic, right: a.right, certainty: a.certainty, errorType: a.errorType, n: 1, weight: 0.5 ** ((Date.now() - +(a.at ?? Date.now())) / (14 * DAY)) }));
+  Result.aggregate = async stages => (!stages.some(s => s.$set?.week) ? [] : (await Result.find({})).map(x => ({ topic: x.topic, correct: x.correct, total: x.total, confidentWrong: x.confidentWrong, last: x.at, week: Math.floor((Date.now() - +x.at) / (7 * DAY)) })));
+}

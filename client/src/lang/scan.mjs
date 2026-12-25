@@ -80,7 +80,7 @@ export function scan(file) {
 }
 // Words the screens look up by a value that is not written out where it is used.
 const BY_VALUE = ["Analyst", "Planner", "All topics", "Pasted text", "hours", "days", "page", "pages", "slide", "slides", "sheet", "sheets", "part", "parts", "section", "sections", "picture", "pictures", ...STEPS.flat()];
-const NOT_SHOWN = /agents token|No such job|^Ask for|log\.$|^\{s1\} took/;   // between the server and the agents, never to a learner
+const NOT_SHOWN = /agents token|No such job|^Ask for|log\.$|^\{s1\} took|JSON file\. They are listed|has no page for downloading|^The records under "agentCalls"/;   // between the server and the agents, or in the notes inside the downloaded JSON file: never on a screen
 // Sentences the server and the agents send to the screen. Values become {s1}, {s2}..., which is how said() in i18n.js finds them.
 export function serverText() {
   const out = new Set(), dir = new URL("../../../server/", import.meta.url), sentenceLike = /^[A-Z][^\n]*\s[^\n]*\.$/;
