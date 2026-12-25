@@ -116,6 +116,28 @@ test("only a member of a room can write to it", async () => {
   member.close(); outsider.close();
 });
 
+test("a malformed payload in any room event is dropped, and the server and the socket stay usable", async () => {
+  const u = makeUser(), { code, ticket } = await makeRoom(u, "Physics"), s = await open(sign(u)), heard = []; s.on("room:message", m => heard.push(m.text));
+  assert.equal(await outcome(s, ticket), "joined");
+  const bad = [null, 7, -1, true, [], [[null]], {}, { toString: null }, { toString: null, valueOf: null }, "x".repeat(200_000)];
+  for (const b of bad) {
+    for (const e of ["room:join", "room:leave", "room:progress", "room:message", "room:timer"]) { s.emit(e, b); s.emit(e, b, b); s.emit(e); }
+    s.emit("room:progress", code, b); s.emit("room:progress", code, { done: b, total: b }); s.emit("room:message", code, b); s.emit("room:timer", code, b);
+  }
+  await wait(300); assert.ok(s.connected, "the socket is still connected"); assert.deepEqual(heard, [], "nothing malformed reached the room");
+  const state = new Promise(r => s.once("room:state", r)); s.emit("room:progress", code, { done: 2, total: 5 });
+  const [me] = (await state).members; assert.deepEqual([me.done, me.total], [2, 5], "the same socket still works");
+  assert.equal((await call("GET", "/api/health")).status, 200, "the server still answers"); s.close();
+});
+
+test("an error inside a socket handler is logged with the socket's id and drops only that event", async () => {
+  const u = makeUser(), { code, ticket } = await makeRoom(u), s = await open(sign(u)), lines = [], error = console.error, joined = known.joined;
+  console.error = (...a) => lines.push(a.join(" ")); known.joined = () => { throw new TypeError("private words"); };
+  try { s.emit("room:join", ticket); await wait(200); } finally { console.error = error; known.joined = joined; }
+  assert.equal(lines.length, 1); assert.ok(lines[0].includes(s.id) && lines[0].includes("room:join") && lines[0].includes("TypeError"), lines[0]); assert.ok(!lines[0].includes("private words"), "the message of the error is not logged");
+  s.emit("room:leave", code); await wait(50); assert.ok(s.connected); assert.equal(await outcome(s, ticket), "joined"); s.close();
+});
+
 test("the registry is told when a room fills and when it empties", async () => {
   const U = makeUser(), { code, ticket } = await makeRoom(U), s = await open(sign(U));
   assert.equal(typeof known.get(code).emptySince, "number", "empty since it was made");

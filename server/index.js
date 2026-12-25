@@ -1252,24 +1252,28 @@ const ROOM_NAME = new RegExp(`^[${CODE_CHARS}]{${CODE_LENGTH}}$`), MAX_MEMBERS =
 io.use(async (s, n) => { try { const given = s.handshake.auth?.token, w = await who(typeof given === "string" && given ? given : cookie(s.handshake.headers.cookie, COOKIE)); s.uid = w.uid; s.exp = w.exp;
   const u = await User.findById(s.uid).select("name").lean(); s.display = plain(u?.name, 40) || "Student"; n(); } catch { n(new Error("auth")); } }); // never an email address: a member without a name is shown as "Student"
 const alive = s => { if (now_s() < s.exp) return true; s.disconnect(true); return false; };
-io.on("connection", s => { s.join(s.uid); const timer = setTimeout(() => s.disconnect(true), Math.min(Math.max(0, s.exp * 1000 - Date.now()), 2 ** 31 - 1)); s.on("disconnect", () => clearTimeout(timer));
-  s.on("room:join", ticket => { if (!alive(s)) return; const room = redeem(s, ticket); if (!room) return void s.emit("room:refused");
+// What a browser sends over a socket is untrusted: each value has its type and length checked before use, and anything else is dropped without an answer.
+const text = (v, max) => typeof v === "string" && v.length <= max, isRoom = v => text(v, CODE_LENGTH) && ROOM_NAME.test(v), count = v => v === undefined || Number.isFinite(v);
+io.on("connection", s => {
+  // Every handler is registered here. Express does not see an error thrown in one, and Node would end the process: it is logged with the socket's id, and only that event is lost.
+  const on = (event, f) => s.on(event, (...args) => { try { f(...args); } catch (e) { fault(`socket ${s.id} ${event}`, e); } });
+  s.join(s.uid); const timer = setTimeout(() => s.disconnect(true), Math.min(Math.max(0, s.exp * 1000 - Date.now()), 2 ** 31 - 1)); on("disconnect", () => clearTimeout(timer));
+  on("room:join", ticket => { if (!text(ticket, 2000) || !alive(s)) return; const room = redeem(s, ticket); if (!room) return void s.emit("room:refused");
     const members = rooms.get(room), mine = [...s.rooms].filter(x => x.startsWith("room:")).length;
     if (!members && rooms.size >= MAX_ROOMS) return;           // a limit on rooms
     if (members && !members.has(s.id) && members.size >= MAX_MEMBERS) return; // a limit on people in one room
     if (!s.rooms.has("room:" + room) && mine >= MAX_ROOMS_EACH) return;       // a limit on rooms one connection can hold
     if (!members) rooms.set(room, new Map());
     rooms.get(room).set(s.id, { k: s.id.slice(0, 8), name: s.display, done: 0, total: 0 }); s.join("room:" + room); known.joined(room); announce(room); });
-  s.on("room:leave", room => leave(s, String(room)));
-  s.on("room:progress", (room, p) => { if (!alive(s)) return; room = String(room); const me = rooms.get(room)?.get(s.id); if (!me || !p || typeof p !== "object") return;
-    me.done = Math.min(1000, Math.max(0, Math.floor(+p.done || 0))); me.total = Math.min(1000, Math.max(me.done, Math.floor(+p.total || 0))); announce(room); });
+  on("room:leave", room => { if (isRoom(room)) leave(s, room); });
+  on("room:progress", (room, p) => { if (!isRoom(room) || !p || typeof p !== "object" || !count(p.done) || !count(p.total) || !alive(s)) return; const me = rooms.get(room)?.get(s.id); if (!me) return;
+    me.done = Math.min(1000, Math.max(0, Math.floor(p.done || 0))); me.total = Math.min(1000, Math.max(me.done, Math.floor(p.total || 0))); announce(room); });
   // A short message to the room. It is passed on and not stored.
-  s.on("room:message", (room, text) => { if (!alive(s)) return; room = String(room); const me = rooms.get(room)?.get(s.id); if (!me || typeof text !== "string") return;
-    const said = plain(text, 200); if (!said || !within(s)) return; io.to("room:" + room).emit("room:message", { room, k: me.k, name: me.name, text: said }); });
+  on("room:message", (room, words) => { if (!isRoom(room) || !text(words, 2000) || !alive(s)) return; const me = rooms.get(room)?.get(s.id); if (!me) return;
+    const said = plain(words, 200); if (!said || !within(s)) return; io.to("room:" + room).emit("room:message", { room, k: me.k, name: me.name, text: said }); });
   // One timer for the room: 1 to 90 minutes, or 0 to stop it. Anyone in the room may set it.
-  s.on("room:timer", (room, minutes) => { if (!alive(s)) return; room = String(room); if (!rooms.get(room)?.has(s.id)) return;
-    const m = Number(minutes); if (!Number.isInteger(m) || m < 0 || m > 90 || !within(s)) return; if (m) timers.set(room, Date.now() + m * 60_000); else timers.delete(room); announce(room); });
-  s.on("disconnecting", () => { for (const r of s.rooms) if (r.startsWith("room:")) leave(s, r.slice(5)); }); });
+  on("room:timer", (room, m) => { if (!isRoom(room) || !Number.isInteger(m) || m < 0 || m > 90 || !alive(s)) return; if (!rooms.get(room)?.has(s.id) || !within(s)) return; if (m) timers.set(room, Date.now() + m * 60_000); else timers.delete(room); announce(room); });
+  on("disconnecting", () => { for (const r of s.rooms) if (r.startsWith("room:")) leave(s, r.slice(5)); }); });
 
 // Housekeeping once the database is connected. No step stops the server from starting.
 async function housekeeping() {
