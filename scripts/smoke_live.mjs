@@ -36,7 +36,7 @@ let token = "", failed = 0;
 const password = randomBytes(12).toString("base64url"), email = `qa-smoke-${Date.now()}@example.com`;
 const say = (ok, step, note = "") => { if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"}  ${step}${note ? `  (${note})` : ""}`); };
 async function api(path, { method = "GET", json, form } = {}) {
-  const r = await fetch(BASE + path, { method, headers: { ...(json && { "content-type": "application/json" }), ...(token && { authorization: "Bearer " + token }) }, body: json ? JSON.stringify(json) : form });
+  const r = await fetch(BASE + path, { method, headers: { "x-want-token": "1", ...(json && { "content-type": "application/json" }), ...(token && { authorization: "Bearer " + token }) }, body: json ? JSON.stringify(json) : form });
   const d = await r.json().catch(() => null);
   if (!r.ok) throw new Error(`${method} ${path} answered ${r.status}: ${d?.error || "no reason given"}`);
   return d;

@@ -253,7 +253,7 @@ test("a second submission of the same paper is refused", { skip }, async () => {
 
 // ---------- accounts and data ----------
 test("there is no password reset, and it is recorded as missing", { skip }, async () => {
-  for (const p of ["/auth/reset", "/auth/forgot", "/auth/password"]) assert.equal((await real(base + p, { method: "POST", headers: { "x-requested-with": "focusflow" } })).status, 404, p);
+  for (const p of ["/auth/reset", "/auth/forgot"]) assert.equal((await real(base + p, { method: "POST", headers: { "x-requested-with": "focusflow" } })).status, 404, p);
   assert.match((await (await import("node:fs/promises")).readFile(new URL("../../docs/STATUS.md", import.meta.url), "utf8")), /[Pp]assword reset.*(missing|not built)/);
 });
 test("signing out ends every sign-in", { skip }, async () => {

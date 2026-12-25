@@ -109,6 +109,8 @@ Fix: build both tables with `new Map()`, as `analyst.js` already does. Refuse th
 
 ### S-04 Medium: the session token is readable by scripts
 
+Status: fixed in cd7bf0c
+
 `server/index.js:169`
 
 ```js
@@ -125,6 +127,8 @@ Fix: leave `token` out of the body unless the caller asks for it with a header t
 
 ### S-05 Medium: a sign-in never has to end
 
+Status: fixed in b9f8b6f
+
 `server/index.js:182`
 
 ```js
@@ -140,6 +144,8 @@ Confirm on localhost: sign a token with the local test secret, `st: 1` and an `i
 Fix: in `who()`, refuse a session whose `st` is older than a chosen limit, for example 30 days. Apply the same limit to socket connections, which already use `who()`.
 
 ### S-06 Medium: no password change, reset or verified address
+
+Status: fixed in 2fa4d88 (password change only; reset and address verification are still open)
 
 `server/index.js`: the list of 53 routes holds no such route. `docs/DEPLOY.md` step 12 already notes that there is no reset.
 
@@ -264,6 +270,8 @@ Confirm on localhost: register the same address twice.
 Fix: this can be closed only by answering the same way in both cases and sending the result by email. Until there is an email service, keep the limit.
 
 ### S-14 Low: Google accounts are matched by address
+
+Status: fixed in 1e884e6 (fixed id only; the nonce is still open)
 
 `server/index.js:394`, `:396`
 

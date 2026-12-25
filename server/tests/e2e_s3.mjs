@@ -12,7 +12,7 @@ let fail = 0; const ok = (name, cond, note = "") => { console.log(`${cond ? "PAS
 await s3.send(new CreateBucketCommand({ Bucket })).catch(e => { if (!/BucketAlready/.test(e.name)) throw e; });
 const db = (await mongoose.createConnection(MONGO_URL).asPromise()).db;
 const password = randomBytes(12).toString("base64url"); let token = "";
-const api = async (path, { method = "GET", json, form } = {}) => { const r = await fetch(API_URL + "/api" + path, { method, headers: { ...(json && { "content-type": "application/json" }), ...(token && { authorization: "Bearer " + token }) }, body: json ? JSON.stringify(json) : form }); return { s: r.status, d: await r.json().catch(() => null) }; };
+const api = async (path, { method = "GET", json, form } = {}) => { const r = await fetch(API_URL + "/api" + path, { method, headers: { "x-want-token": "1", ...(json && { "content-type": "application/json" }), ...(token && { authorization: "Bearer " + token }) }, body: json ? JSON.stringify(json) : form }); return { s: r.status, d: await r.json().catch(() => null) }; };
 const keys = async () => ((await s3.send(new ListObjectsV2Command({ Bucket }))).Contents || []).map(o => o.Key);
 const pdf = await readFile(new URL("./sample.pdf", import.meta.url));
 async function upload() {

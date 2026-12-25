@@ -11,7 +11,7 @@ let token = "";
 // A time zone in which it is now about noon: after the learner's stop time Today offers no tasks, so a fixed zone would fail every evening.
 const ahead = new Date().getUTCHours() - 12, NOON = `Etc/GMT${ahead < 0 ? "" : "+"}${ahead}`;
 async function api(path, { method = "GET", json, form, as = token } = {}) {
-  const r = await fetch(B + path, { method, headers: { ...(json && { "content-type": "application/json" }), ...(as && { authorization: "Bearer " + as }) }, body: json ? JSON.stringify(json) : form });
+  const r = await fetch(B + path, { method, headers: { "x-want-token": "1", ...(json && { "content-type": "application/json" }), ...(as && { authorization: "Bearer " + as }) }, body: json ? JSON.stringify(json) : form });
   return { s: r.status, d: await r.json().catch(() => null) };
 }
 const must = (r, what) => { if (r.s >= 300) throw new Error(`${what}: ${r.s} ${r.d?.error || ""}`); return r.d; };
@@ -141,7 +141,7 @@ async function cookieAndRooms() {
   if (!second) return row("cookie, sign-out and rooms", false, "no second account");
   const { io } = createRequire(new URL("../server/package.json", import.meta.url))("socket.io-client"), base = B.slice(0, -4), wait = ms => new Promise(r => setTimeout(r, ms));
   const open = t => new Promise((res, rej) => { const s = io(base, { transports: ["websocket"], reconnection: false, forceNew: true, ...(t !== undefined && { auth: { token: t } }) }); s.on("connect", () => res(s)); s.on("connect_error", e => { s.close(); rej(e); }); });
-  const login = () => fetch(B + "/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: second.email, password: second.password }) });
+  const login = () => fetch(B + "/auth/login", { method: "POST", headers: { "x-want-token": "1", "content-type": "application/json" }, body: JSON.stringify({ email: second.email, password: second.password }) });
   const sc = (await login()).headers.get("set-cookie") || "", cookie = sc.split(";")[0], post = h => fetch(B + "/reflections", { method: "POST", headers: { cookie, "content-type": "application/json", ...h }, body: JSON.stringify({ text: "A short note." }) });
   row("sign-in sets an HttpOnly, SameSite session cookie", /ff_session=/.test(sc) && /HttpOnly/i.test(sc) && /SameSite=Strict/i.test(sc));
   const bare = await post({}), guarded = await post({ "x-requested-with": "focusflow" });

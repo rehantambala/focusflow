@@ -22,7 +22,7 @@ after(async () => { if (skip) return; globalThis.fetch = real; app.io.close(); a
 beforeEach(async () => { if (skip) return; sent = []; mode = "ok"; await mongoose.connection.collection("allowances").deleteMany({}); });
 
 let n = 0; const PASSWORD = "a long enough phrase 7";
-const call = async (method, path, { json, token } = {}) => { const r = await real(base + path, { method, headers: { ...(json && { "content-type": "application/json" }), ...(token && { authorization: "Bearer " + token }) }, body: json && JSON.stringify(json) }); return { s: r.status, d: await r.json().catch(() => null) }; };
+const call = async (method, path, { json, token } = {}) => { const r = await real(base + path, { method, headers: { "x-want-token": "1", ...(json && { "content-type": "application/json" }), ...(token && { authorization: "Bearer " + token }) }, body: json && JSON.stringify(json) }); return { s: r.status, d: await r.json().catch(() => null) }; };
 const register = async (email = `qa-allow-${++n}@example.com`) => { const r = await call("POST", "/auth/register", { json: { email, password: PASSWORD } }); assert.equal(r.s, 200, JSON.stringify(r.d)); const u = await app.User.findOne({ email: email.trim().toLowerCase() }).lean(); return { email, token: r.d.token, uid: String(u._id) }; };
 const ask = (p, text) => app.agents("/explain", { text }, { uid: p.uid }).then(() => "ok", e => e);
 const left = async p => (await call("GET", "/allowance", { token: p.token })).d.left;

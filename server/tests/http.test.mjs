@@ -23,7 +23,7 @@ const rec = (name, ...args) => calls.push({ name, args });
 const seen = name => calls.filter(c => c.name === name);
 const makeUser = (o = {}) => { const id = hex(); const u = { _id: id, id, email: `u${id.slice(-6)}@example.com`, tokenVersion: 0, emailVerified: false, language: "English", save: async () => {}, ...o }; users.set(id, u); return u; };
 User.findById = id => (rec("User.findById", id), q(users.get(String(id)) ?? null));
-User.findOne = f => { rec("User.findOne", f); return q([...users.values()].find(u => typeof f.email === "string" && u.email === f.email) ?? null); };
+User.findOne = f => { rec("User.findOne", f); return q([...users.values()].find(u => ["email", "googleId"].some(k => typeof f[k] === "string" && u[k] === f[k])) ?? null); };
 User.create = async d => { rec("User.create", d); if ([...users.values()].some(u => u.email === d.email)) throw Object.assign(new Error("dup"), { code: 11000 }); return makeUser(d); };
 User.findByIdAndUpdate = (id, upd, opts) => { rec("User.findByIdAndUpdate", id, upd, opts); const u = users.get(String(id)); if (u && upd.$inc?.tokenVersion) u.tokenVersion += upd.$inc.tokenVersion; if (u && !upd.$inc && !upd.$push) Object.assign(u, upd); return q(u ?? null); };
 User.findByIdAndDelete = id => { rec("User.findByIdAndDelete", id); users.delete(String(id)); return q(null); };
@@ -89,7 +89,7 @@ test("the built client is served with the same headers", { skip: !existsSync(new
 test("registration normalises the address and checks the password", async () => {
   reset();
   const ok = await call("POST", "/api/auth/register", { json: { email: "  New.Student@Example.COM ", password: "river-lantern-47", name: " Asha \u0007 Reddy " } });
-  assert.equal(ok.status, 200); assert.ok(ok.body.token); assert.equal(ok.body.user.email, "new.student@example.com");
+  assert.equal(ok.status, 200); assert.equal(ok.body.token, undefined); assert.equal(ok.body.user.email, "new.student@example.com");
   assert.equal(seen("User.create")[0].args[0].email, "new.student@example.com"); assert.equal(seen("User.create")[0].args[0].name, "Asha Reddy"); assert.match(seen("User.create")[0].args[0].hash, /^\$2[aby]\$12\$/);
   assert.ok(!("emailVerified" in seen("User.create")[0].args[0]), "a password account is not marked verified");
   const dup = await call("POST", "/api/auth/register", { json: { email: "NEW.student@example.com", password: "another-long-one-9" } });
@@ -104,7 +104,7 @@ test("registration normalises the address and checks the password", async () => 
 
 test("sign-in: no operator injection, one message for every failure, and unknown addresses cost a password check", async () => {
   const u = makeUser({ email: "login@example.com" }); const bcrypt = (await import("bcryptjs")).default; u.hash = await bcrypt.hash("river-lantern-47", 4); reset();
-  const good = await call("POST", "/api/auth/login", { json: { email: "LOGIN@example.com ", password: "river-lantern-47" } }); assert.equal(good.status, 200); assert.ok(good.body.token);
+  const good = await call("POST", "/api/auth/login", { json: { email: "LOGIN@example.com ", password: "river-lantern-47" } }); assert.equal(good.status, 200); assert.equal(good.body.token, undefined);
   const wrong = await call("POST", "/api/auth/login", { json: { email: "login@example.com", password: "nope-nope-nope" } });
   const t0 = Date.now(); const unknown = await call("POST", "/api/auth/login", { json: { email: "nobody@example.com", password: "nope-nope-nope" } }); const took = Date.now() - t0;
   assert.equal(wrong.status, 401); assert.equal(unknown.status, 401); assert.deepEqual(unknown.body, wrong.body); assert.ok(took >= 60, `an unknown address answered in ${took} ms, which suggests no hash was compared`);
@@ -245,7 +245,7 @@ test("start-up clean-up lower-cases old addresses and fails uploads left running
 });
 
 test("Google sign-in", async () => {
-  const sub = { email: "Student@Example.com", email_verified: true, name: "Asha Reddy" };
+  const sub = { sub: "g-1", email: "Student@Example.com", email_verified: true, name: "Asha Reddy" };
   googleReply = null; assert.equal((await call("POST", "/api/auth/google", { json: { credential: "x" } })).status, 401, "a token that fails verification");
   googleReply = { ...sub, email_verified: false }; assert.equal((await call("POST", "/api/auth/google", { json: { credential: "x" } })).status, 401, "an address Google has not verified");
   googleReply = { ...sub, email: undefined }; assert.equal((await call("POST", "/api/auth/google", { json: { credential: "x" } })).status, 401);
@@ -253,15 +253,14 @@ test("Google sign-in", async () => {
   // a new account
   googleReply = sub; let r = await call("POST", "/api/auth/google", { json: { credential: "x" } }); assert.equal(r.status, 200); assert.equal(r.body.user.email, "student@example.com");
   const created = [...users.values()].find(x => x.email === "student@example.com"); assert.equal(created.emailVerified, true); assert.ok(!created.hash);
-  // an account made with a password by someone who had not proved the address: the password is removed and earlier sessions end
-  const squat = makeUser({ email: "owner@example.com", hash: "$2a$12$somehash", emailVerified: false, tokenVersion: 3, name: undefined }); const old = sign(squat);
-  googleReply = { ...sub, email: "owner@example.com" }; r = await call("POST", "/api/auth/google", { json: { credential: "x" } }); assert.equal(r.status, 200);
-  assert.equal(squat.hash, undefined); assert.equal(squat.emailVerified, true); assert.equal(squat.tokenVersion, 4); assert.equal(squat.name, "Asha Reddy");
-  assert.equal((await call("GET", "/api/decks", { token: old })).status, 401, "the squatter's session ends"); assert.equal((await call("GET", "/api/decks", { token: r.body.token })).status, 200);
-  // an account Google already verified is left as it is
-  const again = await call("POST", "/api/auth/google", { json: { credential: "x" } }); assert.equal(again.status, 200); assert.equal(squat.tokenVersion, 4);
+  // an account made with a password, whose address nobody has proved, is neither joined to the Google account nor changed
+  const mine = makeUser({ email: "owner@example.com", hash: "$2a$12$somehash", emailVerified: false, tokenVersion: 3 }), held = sign(mine);
+  googleReply = { ...sub, sub: "g-2", email: "owner@example.com" }; r = await call("POST", "/api/auth/google", { json: { credential: "x" } }); assert.equal(r.status, 401); assert.equal(r.headers.get("set-cookie"), null);
+  assert.deepEqual([mine.hash, mine.emailVerified, mine.tokenVersion, mine.googleId], ["$2a$12$somehash", false, 3, undefined]); assert.equal((await call("GET", "/api/decks", { token: held })).status, 200);
+  // the account made above is found again and left as it is
+  googleReply = sub; const again = await call("POST", "/api/auth/google", { json: { credential: "x" } }); assert.equal(again.status, 200); assert.equal(again.body.user.email, "student@example.com"); assert.equal(created.tokenVersion, 0);
   // a verified account cannot sign in with a password it does not have
-  assert.equal((await call("POST", "/api/auth/login", { json: { email: "owner@example.com", password: "river-lantern-47" } })).status, 401);
+  assert.equal((await call("POST", "/api/auth/login", { json: { email: "student@example.com", password: "river-lantern-47" } })).status, 401);
 });
 
 test("rooms: sign-in is checked, and the size of a room is limited", async () => {

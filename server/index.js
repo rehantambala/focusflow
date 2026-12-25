@@ -57,6 +57,8 @@ const uploadLimit = limiter(60 * 60e3, 15, "You have added many files in the las
 const planLimit = limiter(60 * 60e3, 12, "The plan was rebuilt many times in the last hour. Try again later.", byUser); // each rebuild is a paid model call
 const explainLimit = limiter(60 * 60e3, 10, "The plan was explained many times in the last hour. Try again later.", byUser);
 const deleteLimit = limiter(60 * 60e3, 8, "Too many attempts to delete the account. Try again later.", byUser, { skipSuccessfulRequests: true });
+// The same figures as a sign-in from one address, and as the password asked for when an account is deleted.
+const passwordByIp = limiter(15 * 60e3, 100, WAIT, byIp, { skipSuccessfulRequests: true }), passwordLimit = limiter(60 * 60e3, 8, WAIT, byUser, { skipSuccessfulRequests: true });
 const MAX_DECKS = 40, MAX_BUSY = 2, MIN_TEXT = 200;
 
 // Who is asking. A health check from the machine itself (outside production), or one that carries the agents token, gets the detail; anyone else gets only "ok".
@@ -75,6 +77,7 @@ const s3 = S3_BUCKET ? new S3Client({ region: process.env.AWS_REGION || "ap-sout
 // Spaced repetition: FSRS (ts-fsrs), scheduled in whole days. The target retention is in fsrs.js: the library default, rising towards the exam.
 
 const userSchema = new mongoose.Schema({ email: { type: String, unique: true, required: true, lowercase: true, trim: true }, hash: String,
+  googleId: { type: String, unique: true, sparse: true }, // Google's fixed id for the person (sub). It is absent, never null, on an account that has not signed in with Google
   emailVerified: { type: Boolean, default: false }, tokenVersion: { type: Number, default: 0 }, // emailVerified: set only when Google has confirmed the address
   name: String, examDate: Date, exam: String, selfRatings: Array, planSettings: Object, language: { type: String, default: "English" }, plan: Object, planStart: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ }, timezone: String, rolloverHour: Number, stopHour: Number,
   preferences: { restDay: { type: String, enum: REST_DAYS, default: "none" }, dailyGoalMinutes: { type: Number, enum: DAILY_GOALS, default: DEFAULT_GOAL }, focusTimerMinutes: { type: Number, enum: FOCUS_MINUTES, default: 0 },
@@ -165,16 +168,22 @@ const readAnswers = async uid => { const rows = await Attempt.find({ user: uid }
 
 // A sign-in lasts seven days. It is kept in a cookie that the page cannot read (HttpOnly, SameSite=Strict, Secure in production) and is renewed once it is a day old.
 // A script or a test may send it as "Authorization: Bearer <token>" instead. The token carries the account's token version, so it stops working when the account signs out,
-// when its password is removed after a Google sign-in, or when the account is deleted. It also carries the time of the sign-in (st), which a renewal keeps unchanged.
+// when its password is changed, or when the account is deleted. It also carries the time of the sign-in (st), which a renewal keeps unchanged.
 const COOKIE = "ff_session", WEEK = 7 * 86400, now_s = () => Math.floor(Date.now() / 1000);
+// However often it is renewed, a session ends this long after its sign-in, and the person signs in again.
+const SESSION_MAX = whole(process.env.SESSION_MAX_DAYS || undefined, 1, 3650, 30) * 86400;
 const COOKIE_OPTIONS = { httpOnly: true, sameSite: "strict", secure: prod, path: "/" };
 const sign = (id, v, st) => jwt.sign({ uid: String(id), v: v || 0, st: st || now_s() }, SECRET, { algorithm: "HS256", expiresIn: WEEK });
 const profile = u => ({ email: u.email, name: u.name, examDate: u.examDate, planStart: firstDay(u) || null, exam: u.exam, language: u.language, timezone: u.timezone, rolloverHour: u.rolloverHour ?? DEFAULT_ROLLOVER, stopHour: u.stopHour ?? DEFAULT_STOP, preferences: prefsOf(u), hasPassword: !!u.hash, scoring: (({ id, label, line, provisional, note }) => ({ id, label, line, provisional, note }))(ruleFor(u.exam)) });
 const issue = (res, u, st) => { const t = sign(u.id, u.tokenVersion, st); res.cookie(COOKIE, t, { ...COOKIE_OPTIONS, maxAge: WEEK * 1000 }); return { token: t, user: profile(u) }; };
+// The answer to a sign-in. The token is in the cookie, which no script on the page can read, and stays out of the body: only a script or test that sends this header is given it.
+const signedIn = (q, r, u, st) => { const { token, user } = issue(r, u, st); return { user, ...(q.get("x-want-token") === "1" && { token }) }; };
 async function who(raw) { const p = jwt.verify(String(raw || ""), SECRET, { algorithms: ["HS256"] });
   if (p.aud) throw Object.assign(new Error("not a session"), { name: "JsonWebTokenError" }); // a room ticket is not a sign-in
   const u = oid(p.uid) ? await User.findById(p.uid).select("tokenVersion").lean() : null;
-  if (!u || (u.tokenVersion || 0) !== (p.v || 0)) throw new Error("revoked"); return { uid: p.uid, iat: p.iat, exp: p.exp, st: p.st || p.iat, v: u.tokenVersion || 0 }; }
+  if (!u || (u.tokenVersion || 0) !== (p.v || 0)) throw new Error("revoked");
+  const st = p.st || p.iat, ends = st + SESSION_MAX; if (now_s() >= ends) throw new Error("revoked");
+  return { uid: p.uid, iat: p.iat, exp: Math.min(p.exp, ends), st, v: u.tokenVersion || 0 }; }
 const auth = async (req, res, next) => {
   try {
     const header = req.headers.authorization, b = bearer(header);
@@ -399,25 +408,44 @@ app.post("/api/auth/register", registerByIp, async (q, r) => {
   if (!validEmail(email)) return r.status(400).json({ error: "Enter a valid email address." });
   const bad = passwordProblem(password, email); if (bad) return r.status(400).json({ error: bad });
   if (PWNED && await isPwned(password)) return r.status(400).json({ error: "That password appears in published data breaches. Choose a different one." });
-  try { r.json(issue(r, await User.create({ email, name, hash: await bcrypt.hash(password, COST) }))); }
+  try { r.json(signedIn(q, r, await User.create({ email, name, hash: await bcrypt.hash(password, COST) }))); }
   catch (e) { if (e?.code === 11000) return r.status(409).json({ error: "This email address cannot be used to register. If it is yours, sign in instead." }); throw e; } });
 app.post("/api/auth/login", signInByIp, signInByAccount, async (q, r) => {
   const email = normEmail(q.body.email), password = typeof q.body.password === "string" ? q.body.password : "";
   const u = validEmail(email) ? await User.findOne({ email }) : null;
   const ok = await bcrypt.compare(password.length <= 200 ? password : "", u?.hash || DUMMY); // an unknown address costs the same time as a wrong password
   if (!u || !u.hash || !ok) return r.status(401).json({ error: "The email address or password is incorrect." });
-  r.json(issue(r, u)); });
+  r.json(signedIn(q, r, u)); });
 app.post("/api/auth/google", signInByIp, async (q, r) => {
   if (!googleClient) return r.status(501).json({ error: "Google sign-in is not set up on this server." });
   let p; try { p = (await googleClient.verifyIdToken({ idToken: str(q.body.credential, 4000), audience: GOOGLE_CLIENT_ID })).getPayload(); } catch { p = null; }
-  const email = normEmail(p?.email); if (!p?.email_verified || !validEmail(email)) return r.status(401).json({ error: "Google sign-in could not be verified." });
-  let u = await User.findOne({ email });
-  if (!u) { try { u = await User.create({ email, name: plain(p.name, 80) || undefined, emailVerified: true }); } catch (e) { if (!dup(e)) throw e; u = await User.findOne({ email }); if (!u) throw e; } } // two first sign-ins at once: the second finds the first
-  if (!u.emailVerified) { // Someone registered this address with a password before its owner proved it. Google has now proved it, so that password is removed and earlier sign-ins end.
-    if (u.hash) { u.tokenVersion = (u.tokenVersion || 0) + 1; io.in(String(u.id)).disconnectSockets(true); } u.hash = undefined; u.emailVerified = true; if (!u.name) u.name = plain(p.name, 80) || undefined; await u.save(); }
-  r.json(issue(r, u)); });
+  const email = normEmail(p?.email), sub = typeof p?.sub === "string" && p.sub.length <= 255 ? p.sub : "", refused = (error = "Google sign-in could not be verified.") => r.status(401).json({ error });
+  if (!sub || !p.email_verified || !validEmail(email)) return refused();
+  // The account is the one that holds Google's fixed id. An address can pass to another person, so it is looked at only when no account holds the id.
+  const find = async () => (await User.findOne({ googleId: sub })) || User.findOne({ email });
+  let u = await find();
+  if (!u) { try { u = await User.create({ email, googleId: sub, name: plain(p.name, 80) || undefined, emailVerified: true }); } catch (e) { if (!dup(e)) throw e; u = await find(); if (!u) throw e; } } // two first sign-ins at once: the second finds the first
+  if (u.googleId !== sub) {
+    if (u.googleId) return refused();
+    if (!u.emailVerified) return refused("This address already has an account with a password. Sign in with your password instead."); // nobody has proved that the address is theirs, so the two are not joined
+    // An account from before the id was kept: it takes the id if it still has none.
+    try { u = await User.findOneAndUpdate({ _id: u._id, googleId: null }, { $set: { googleId: sub } }, { returnDocument: "after" }); } catch (e) { if (!dup(e)) throw e; u = null; }
+    u ||= await User.findOne({ googleId: sub }); if (!u) return refused(); // another sign-in linked it first
+  }
+  r.json(signedIn(q, r, u)); });
 app.post("/api/auth/logout", auth, async (q, r) => { await User.findByIdAndUpdate(q.uid, { $inc: { tokenVersion: 1 } }); r.clearCookie(COOKIE, COOKIE_OPTIONS);
   io.in(q.uid).disconnectSockets(true); r.json({ ok: true }); }); // signs this account out on every device, and closes its open connections
+// A new password, for someone who knows the present one. Every other sign-in ends; this one goes on with a new cookie and keeps its start.
+app.post("/api/auth/password", passwordByIp, guard, passwordLimit, async (q, r) => {
+  const me = await User.findById(q.uid).select("email hash").lean(); if (!me) return r.sendStatus(401);
+  if (!me.hash) return r.status(409).json({ error: "This account signs in with Google and has no password to change." });
+  const current = typeof q.body.current === "string" && q.body.current.length <= 200 ? q.body.current : "", password = q.body.password, wrong = () => r.status(403).json({ error: "That password is not correct.", code: "password" });
+  if (!(await bcrypt.compare(current, me.hash))) return wrong();
+  const bad = passwordProblem(password, me.email); if (bad) return r.status(400).json({ error: bad });
+  if (PWNED && await isPwned(password)) return r.status(400).json({ error: "That password appears in published data breaches. Choose a different one." });
+  // Only while the password is still the one just checked, so that of two changes at once one is refused.
+  const u = await User.findOneAndUpdate({ _id: q.uid, hash: me.hash }, { $set: { hash: await bcrypt.hash(password, COST) }, $inc: { tokenVersion: 1 } }, { returnDocument: "after" }); if (!u) return wrong();
+  io.in(q.uid).disconnectSockets(true); r.json(signedIn(q, r, u, q.st)); });
 app.get("/api/me", guard, async (q, r) => { const u = await User.findById(q.uid); if (!u) return r.sendStatus(401); r.json({ user: profile(u) }); }); // the caller's own profile; no id is taken
 app.patch("/api/me", guard, async (q, r) => { const { examDate, exam, language, timezone, rolloverHour, stopHour } = q.body;
   // "Today" is the learner's calendar date, not the server's: at 01:45 in India the server's UTC date is still yesterday.
@@ -434,7 +462,7 @@ app.patch("/api/me", guard, async (q, r) => { const { examDate, exam, language, 
   if (changed && before?.examDate && before.examDate < today) set.planStart = calendarDate(Date.now(), zone); // the last exam is over: the way to the next one starts today
   const u = await User.findByIdAndUpdate(q.uid, set, { returnDocument: "after" }); if (!u) return r.sendStatus(401);
   const planReset = changed && !!before?.examDate && before.plan?.source !== undefined && (await refreshStarter(q.uid, { force: true })); if (changed && !planReset) await refreshStarter(q.uid);
-  r.json({ ...issue(r, u, q.st), planReset, refile: !!exam && !!filingFor(u) && filingFor(u) !== was }); }); // planReset: the exam date moved, so the timetable was rebuilt for the new date
+  r.json({ user: issue(r, u, q.st).user, planReset, refile: !!exam && !!filingFor(u) && filingFor(u) !== was }); }); // planReset: the exam date moved, so the timetable was rebuilt for the new date
 // How the learner likes to study. Only the listed fields can be sent; anything else refuses the whole request.
 app.patch("/api/me/preferences", guard, async (q, r) => { const { set, error } = readPreferences(q.body); if (error) return r.status(400).json({ error });
   const u = await User.findByIdAndUpdate(q.uid, { $set: set }, { returnDocument: "after", runValidators: true }); if (!u) return r.sendStatus(401); r.json({ preferences: profile(u).preferences }); });
@@ -1311,7 +1339,7 @@ async function housekeeping() {
   } catch (e) { fault("Upload clean-up skipped:", e, "warn"); }
 }
 
-export { app, server, io, known, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, Mistake, Study, AgentCall, Allowance, keyOfPerson, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeAnswers, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
+export { SESSION_MAX, app, server, io, known, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, Mistake, Study, AgentCall, Allowance, keyOfPerson, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeAnswers, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
 if (!TEST) {
   if (prod) { const bad = productionProblems(process.env); if (bad.length) { console.error("Production start-up refused:\n - " + bad.join("\n - ")); process.exit(1); } }
   server.listen(PORT, () => console.log("API on " + PORT));
