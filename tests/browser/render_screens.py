@@ -94,7 +94,8 @@ def fixtures(route, req):
     if u == "/calibration": return j(CAL)
     if u == "/confidence": return j({"days": 7, "stated": 12, "answers": 14, "certainMisses": 1, "sureMisses": 2})
     if u == "/mistakes/topics": return j([{"topic": "Operating System", "mistakes": {"misread": 2, "slip": 1}}])
-    if u in ("/results", "/review", "/reflections"): return j({"ok": True})
+    if u == "/review": g = json.loads(req.post_data or "{}").get("grade", 0); return j({"due": (NOW + dt.timedelta(days=(1, 2, 9, 20)[g])).isoformat(), "confidentError": False})
+    if u in ("/results", "/reflections"): return j({"ok": True})
     if u == "/me": return j({"user": user(), "token": "t"})
     if u == "/auth/login" or u == "/auth/register": return j({"token": "t", "user": {"name": "Rehan", "email": "student@example.com", "language": "English"}})
     return j({"error": "no fixture for " + u}, 404)
@@ -132,7 +133,7 @@ def main(mode):
         c, p = ctx(auth=False); p.add_init_script("localStorage.setItem('ff.user',JSON.stringify({name:'Rehan',email:'s@example.com'}))"); p.goto(BASE); shot(p, "03-setup"); c.close()
         # day theme
         c, p = ctx(evening="off"); p.goto(BASE + "#app/today"); shot(p, "04-today")
-        for name, h in [("05-length", "#app/length"), ("06-practice", "#app/practice"), ("07-plan", "#app/plan"), ("08-materials", "#app/materials"), ("09-learn", "#app/learn"), ("10-progress", "#app/progress"), ("11-rooms", "#app/rooms"), ("12-settings", "#app/settings"), ("13-help", "#app/help"), ("13b-notebook", "#app/notebook")]:
+        for name, h in [("05-length", "#app/length"), ("06-practice", "#app/practice"), ("07-plan", "#app/plan"), ("08-materials", "#app/materials"), ("09-learn", "#app/learn"), ("10-progress", "#app/progress"), ("11-rooms", "#app/rooms"), ("12-settings", "#app/settings"), ("13-help", "#app/help"), ("13b-notebook", "#app/notebook"), ("13c-red-sheet", "#app/red-sheet")]:
             go(p, h); shot(p, name)
         # plan: open a day
         go(p, "#app/plan"); p.wait_for_timeout(300)

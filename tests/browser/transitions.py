@@ -29,15 +29,15 @@ AT = """t => { window.__vt.forEach(a => { a.currentTime = t; }); const cs = n =>
 DIR = "document.documentElement.dataset.nav"
 # Names of the animations that start in the page, kept from the first moment of the document.
 WATCH = "window.__started = []; document.addEventListener('animationstart', e => { if (e.target.closest?.('.page,.land')) window.__started.push(e.animationName); }, true);"
-ENTRANCES = {"ff-wipe", "ff-rise", "ff-day"}
+ENTRANCES = {"ff-wipe", "ff-rise", "ff-day", "hero-grow"}
 # Goes to a page and follows its title and content, frame by frame, for 1.2 s: any transform or clip, and any change of place once drawn.
 FOLLOW = """async h => { window.__started = []; const at = new Map(), moved = new Set(); let frames = 0; const ready = document.querySelector('main').firstElementChild; location.hash = h;
   while (document.querySelector('main').firstElementChild === ready) await new Promise(r => requestAnimationFrame(r));
   for (const t0 = performance.now(); performance.now() - t0 < 1200; frames++) {
-    for (const e of document.querySelectorAll('main .h1, main section > *, main aside > *, main .pg > *, main .stack > *, main .ops > *, main .kp li, main .wk-day')) { const s = getComputedStyle(e), r = e.getBoundingClientRect(), k = r.left + scrollX + ',' + (e.matches('.h1') ? r.top + scrollY : 0), n = e.tagName + '.' + e.className;
-      if (e.matches('.note,.stamp')) continue; if (s.transform !== 'none') moved.add(n + ' transform ' + s.transform); if (s.clipPath !== 'none' && e.matches('.h1')) moved.add(n + ' clip'); if (at.has(e) && at.get(e) !== k) moved.add(n + ' moved ' + at.get(e) + ' to ' + k); at.set(e, k); }
+    for (const e of document.querySelectorAll('main .h1, main .hero-t, main .hero-t b, main .hb > *, main section > *, main aside > *, main .pg > *, main .stack > *, main .ops > *, main .kp li, main .wk-day')) { const s = getComputedStyle(e), r = e.getBoundingClientRect(), k = r.left + scrollX + ',' + (e.matches('.h1') ? r.top + scrollY : 0), n = e.tagName + '.' + e.className;
+      if (e.matches('.note,.stamp')) continue; if (s.transform !== 'none' && !(e.matches('.hero-t') && s.transform === 'matrix(1, 0, 0, 1.3, 0, 0)')) moved.add(n + ' transform ' + s.transform); if (s.clipPath !== 'none' && e.matches('.h1')) moved.add(n + ' clip'); if (at.has(e) && at.get(e) !== k) moved.add(n + ' moved ' + at.get(e) + ' to ' + k); at.set(e, k); }
     await new Promise(r => requestAnimationFrame(r)); }
-  return { frames, seen: at.size, title: [...at.keys()].some(e => e.matches('.h1')), moved: [...moved].slice(0, 4), started: [...new Set(window.__started)] }; }"""
+  return { frames, seen: at.size, title: [...at.keys()].some(e => e.matches('.h1,.hero-t')), moved: [...moved].slice(0, 4), started: [...new Set(window.__started)] }; }"""
 FAST, BASE_MS = 180, 280  # --d-fast and --d-base
 
 def main(mode):

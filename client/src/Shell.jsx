@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useReducer, useRef, useState } from "react";
 import { manualScroll, pageChanged, stamp } from "./lib/nav.js";
 import ThemeToggle from "./ui/ThemeToggle.jsx";
 import { api, session } from "./lib/api.js";
@@ -7,7 +7,7 @@ import { useAsync, GroundCtx, useGround } from "./lib/hooks.js";
 import Logo from "./ui/Logo.jsx";
 import { Count, Flag, Ticket } from "./ui/ui.jsx";
 import Session, { clearSavedSession, savedSession } from "./screens/Session.jsx";
-import Test, { savedTest } from "./screens/Test.jsx";
+import Test from "./screens/Test.jsx";
 import { GROUND_OF } from "./theme/tokens.js";
 import { nextChange, todayView } from "../../shared/studyday.js";
 import { dayName, examFlag, longDay, weekOf, weekdayWord } from "./lib/dates.js";
@@ -18,16 +18,18 @@ import { Title, Empty, Failed, Load, KIND } from "./ui/shellkit.jsx";
 import Length from "./screens/Length.jsx";
 import Plan from "./screens/Plan.jsx";
 import Materials from "./screens/Materials.jsx";
-import Learn from "./screens/Learn.jsx";
 import Progress from "./screens/Progress.jsx";
-import Rooms from "./screens/Rooms.jsx";
-import Settings from "./screens/Settings.jsx";
-import Help from "./screens/Help.jsx";
 import Notebook from "./screens/Notebook.jsx";
+import PracticeMenu from "./screens/PracticeMenu.jsx";
+
+// Screens that are opened less often are fetched after the first page is shown, so that they do not hold it back and still open at once.
+const LATER = { learn: () => import("./screens/Learn.jsx"), rooms: () => import("./screens/Rooms.jsx"), settings: () => import("./screens/Settings.jsx"), help: () => import("./screens/Help.jsx"), "red-sheet": () => import("./screens/RedSheet.jsx") };
+const [Learn, Rooms, Settings, Help, RedSheet] = Object.values(LATER).map(f => lazy(f));
+const fetchLater = () => { for (const f of Object.values(LATER)) f().catch(() => { /* asked for again when the page is opened */ }); };
 
 const NAV = [["today", "Today"], ["plan", "Plan"], ["progress", "Progress"], ["materials", "Materials"]];
-const MENU = [["learn", "Learn"], ["practice", "Practice"], ["notebook", "Notebook"], ["materials", "Materials"], ["rooms", "Rooms"], ["settings", "Settings"], ["help", "Help"]];
-const TITLES = { today: "Today", length: "How long today?", plan: "Plan", progress: "Progress", materials: "Materials", learn: "Learn", practice: "Practice", rooms: "Rooms", settings: "Settings", help: "Help", notebook: "Notebook", session: "Practice session", test: "Mock test" };
+const MENU = [["learn", "Learn"], ["practice", "Practice"], ["red-sheet", "Red sheet"], ["notebook", "Notebook"], ["materials", "Materials"], ["rooms", "Rooms"], ["settings", "Settings"], ["help", "Help"]];
+const TITLES = { today: "Today", length: "How long today?", plan: "Plan", progress: "Progress", materials: "Materials", learn: "Learn", practice: "Practice", rooms: "Rooms", settings: "Settings", help: "Help", notebook: "Notebook", "red-sheet": "Red sheet", session: "Practice session", test: "Mock test" };
 const parse = () => location.hash.replace(/^#app\/?/, "").split("?")[0] || "today";
 
 // The menu. Close, Escape and a press outside it return the focus to the button that opened it; a link moves on to its page instead.
@@ -134,26 +136,6 @@ function Today() {
 
 
 /* ---------- Practice chooser ---------- */
-function Practice() {
-  const s = useAsync(() => api("/session?minutes=25"), []), tst = savedTest();
-  if (s.loading) return <Load>{t("Loading practice…")}</Load>; if (s.error) return <Failed title={t("Practice")} s={s} />;
-  const { recall, mixed, dueCount } = s.data;
-  const Row = ({ href, n, head, text, off }) => off ? <div className="op big" style={{ opacity: .7 }}><b className="l">{n}</b><span className="t"><b>{head}</b> <span className="small">{text}</span></span></div>
-    : <a className="op big" href={href} style={{ textDecoration: "none" }}><b className="l">{n}</b><span className="t"><b>{head}</b> <span className="small">{text}</span></span></a>;
-  return (<div className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }}><section><Title m={44} x={76}>{t("Practice")}</Title><p className="sub" style={{ marginTop: 16, maxWidth: 430 }}>{t("Choose a useful session. Each one asks for your answer, and how sure you are, before it shows the explanation.")}</p></section>
-    <section style={{ paddingTop: 20 }}><div className="ops">
-      <Row n="1" head={t("Review due cards")} off={!dueCount} href="#app/session?mode=recall&minutes=25" text={dueCount ? tn(dueCount, "{n} concept due, about {minutes} min", "{n} concepts due, about {minutes} min", { minutes: Math.max(1, Math.round(recall.length * .8)) }) : t("No cards are due right now")} />
-      <Row n="2" head={t("Mixed practice")} off={!mixed.length} href="#app/session?mode=mixed&minutes=25" text={mixed.length ? tn(mixed.length, "{n} question, about {minutes} min", "{n} questions, about {minutes} min", { minutes: mixed.length * 2 }) : t("Add study material to create questions")} />
-      <Row n="3" head={t("Mock test")} href="#app/test" text={(tst ? t("Up to 10 questions from your material, each with a certainty level. A paper is waiting for you to resume.") : t("Up to 10 questions from your material, each with a certainty level. A practice simulation, not an exam replica."))} /></div></section></div>);
-}
-
-
-
-
-
-
-
-
 export default function Shell({ onSignOut }) {
   const [r, setR] = useState(parse()), [over, setOver] = useState(null), at = useRef(r);
   // A change of address moves between pages with a short fade, and a direction where the depth changes (see nav.js); the browser's own scroll restoring is replaced by nav.js, which knows when the new page is in place.
@@ -161,8 +143,9 @@ export default function Shell({ onSignOut }) {
     const h = () => { if (!location.hash.startsWith("#app")) return; const to = parse(), from = at.current; at.current = to; pageChanged(from, to, () => setR(to)); };
     addEventListener("hashchange", h); return () => { removeEventListener("hashchange", h); manualScroll(false); }; }, []);
   useEffect(() => { document.documentElement.dataset.text = localStorage.getItem("ff.text") || ""; document.documentElement.dataset.motion = localStorage.getItem("ff.motion") || ""; }, []);
+  useEffect(() => { const id = setTimeout(fetchLater, 1200); return () => clearTimeout(id); }, []);
   useEffect(() => { document.title = `${t(TITLES[r] || "Today")} · FocusFlow`; }, [r]);
-  const V = { today: Today, length: Length, learn: Learn, practice: Practice, plan: Plan, materials: Materials, progress: Progress, rooms: Rooms, settings: Settings, help: Help, notebook: Notebook, session: Session, test: Test }[r] || Today;
+  const V = { today: Today, length: Length, learn: Learn, practice: PracticeMenu, plan: Plan, materials: Materials, progress: Progress, rooms: Rooms, settings: Settings, help: Help, notebook: Notebook, "red-sheet": RedSheet, session: Session, test: Test }[r] || Today;
   const ground = over || GROUND_OF[r] || "cream";
-  return <GroundCtx.Provider value={setOver}><Frame route={r} ground={ground} onSignOut={onSignOut}><V key={r} /></Frame></GroundCtx.Provider>;
+  return <GroundCtx.Provider value={setOver}><Frame route={r} ground={ground} onSignOut={onSignOut}><Suspense fallback={<Load>{t("Loading…")}</Load>}><V key={r} /></Suspense></Frame></GroundCtx.Provider>;
 }
