@@ -9,6 +9,7 @@ const GOOD = {
   RATE_LIMIT_STORE: "mongo",
   AGENTS_TOKEN: "sentinel-agents-token-0123456789",
   JWT_SECRET: "sentinel-jwt-secret-0123456789-abcdefghij",
+  ALLOWANCE_SALT: "sentinel-salt-0123456789",
   MONGO_URL: "mongodb://sentinel-user:sentinel-pass@sentinel-host.invalid:27017/sentinel",
 };
 const CASES = [
@@ -18,6 +19,8 @@ const CASES = [
   ["RATE_LIMIT_STORE", { RATE_LIMIT_STORE: "" }],
   ["AGENTS_TOKEN", { AGENTS_TOKEN: "" }],
   ["JWT_SECRET", { JWT_SECRET: "" }],
+  ["ALLOWANCE_SALT", { ALLOWANCE_SALT: "" }],
+  ["ALLOWANCE_SALT", { ALLOWANCE_SALT: "sentinel" }],
   ["MONGO_URL", { MONGO_URL: "mongodb://sentinel-host.invalid:27017/sentinel" }],
 ];
 

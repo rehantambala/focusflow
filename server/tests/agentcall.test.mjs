@@ -1,15 +1,17 @@
 // What the API does around one job for the agents: it records the cost and passes on "retrying". The agents service is a stand-in on a local port.
 import http from "node:http"; import test, { before, after } from "node:test"; import assert from "node:assert/strict";
+import { standInCounters } from "./counters.mjs";
 const seen = []; let status = { status: "running" }, answer = { code: 200, cost: { calls: 3, retries: 2, fallback: false, model: "main" } };
 const fake = http.createServer((q, r) => { seen.push({ url: q.url, job: q.headers["x-job-id"], token: q.headers["x-agents-token"] });
   const send = (code, body, headers = {}) => { r.writeHead(code, { "content-type": "application/json", ...headers }); r.end(JSON.stringify(body)); };
   if (q.url.startsWith("/jobs/")) return send(200, status);
   setTimeout(() => send(answer.code, answer.code === 200 ? answer.body || { ok: 1 } : { detail: "It failed." }, { "x-agent-call": JSON.stringify(answer.cost), ...(answer.limit && { "x-agent-limit": answer.limit }) }), 120); });
-let agents, AgentCall, Deck; const rows = [];
+let agents, AgentCall, Deck, User, Allowance, keyOfPerson, counters; const rows = [];
 before(async () => { await new Promise(r => fake.listen(0, "127.0.0.1", r));
   Object.assign(process.env, { FOCUSFLOW_TEST: "1", JWT_SECRET: "test-secret-".repeat(4), AGENTS_TOKEN: "test-agents-token-12345", AGENTS_URL: `http://127.0.0.1:${fake.address().port}`, AGENTS_POLL_MS: "20" });
-  ({ agents, AgentCall, Deck } = await import("../index.js")); AgentCall.create = async d => { rows.push(d); };
+  ({ agents, AgentCall, Deck, User, Allowance, keyOfPerson } = await import("../index.js")); counters = standInCounters(Allowance); AgentCall.create = async d => { rows.push(d); };
   const q = v => { const o = { sort: () => o, select: () => o, lean: async () => v() }; return o; };
+  User.findById = id => q(() => ({ _id: id, email: `${id}@example.com` }));
   AgentCall.findOne = f => q(() => rows.filter(x => x.user === f.user && x.hash === f.hash && x.ok && x.cached === false).at(-1) || null);
   AgentCall.find = f => q(() => rows.filter(x => x.user === f.user)); });
 after(() => new Promise(r => fake.close(r)));
@@ -47,13 +49,13 @@ test("a failed job is not kept and does not use the allowance; completed calls d
   assert.equal(rows.at(-1).output, undefined);
   answer = { code: 200, cost: { calls: 1 } }; // the failure above does not count towards the 60 completed calls
   assert.deepEqual(await agents("/summarise", { text: "four" }, { uid: "u5" }), { ok: 1 });
-  rows.push({ user: "u5", ok: true, calls: 59, cached: false }); // 60 completed today
+  assert.deepEqual((({ used, tried }) => [used, tried])(counters.rows.get(keyOfPerson("u5@example.com"))), [1, 61]); counters.spend(keyOfPerson("u5@example.com"), 60); // 60 completed today
   const sent = seen.filter(x => x.url === "/summarise").length;
   const e = await agents("/summarise", { text: "five" }, { uid: "u5" }).catch(x => x);
   assert.match(e.message, /Today's allowance for the study agents is used up/); assert.equal(e.by, "ours"); assert.ok(e.resetAt > new Date());
   assert.equal(seen.filter(x => x.url === "/summarise").length, sent);
   assert.equal(rows.at(-1).limit, "ours");
-  rows.push(...Array.from({ length: 3 }, () => ({ user: "u6", ok: false, calls: 60, cached: false }))); // 180 failed attempts, none completed
+  counters.spend(keyOfPerson("u6@example.com"), 0, 180); // 180 failed attempts, none completed
   await assert.rejects(agents("/summarise", { text: "six" }, { uid: "u6" }), /allowance/);
 });
 

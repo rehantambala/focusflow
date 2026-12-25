@@ -1,4 +1,5 @@
 // Upload rules and the path from a file to cards, with the database and the agents replaced by stand-ins.
+import { standInCounters } from "./counters.mjs";
 import test, { before, after } from "node:test"; import assert from "node:assert/strict";
 import { LIMITS, checkFile, chunkPages, chaptersOf, estimateCalls, groupChunks, partsOf, gapCost, accountOf } from "../intake/ingest.js";
 
@@ -14,7 +15,7 @@ before(async () => {
   app = await import("../index.js"); server = app.server; const mongoose = (await import("mongoose")).default;
   Object.defineProperty(mongoose.connection, "readyState", { get: () => 1 });
   const me = { _id: UID, id: UID, tokenVersion: 0, exam: "Other", language: "English", plan: { source: "planner", builtOn: "2999-01-01", days: [] }, save: async () => {} };
-  app.User.findById = () => q(me);
+  app.User.findById = () => q(me); standInCounters(app.Allowance);
   app.Deck.countDocuments = async () => decks.length;
   app.Deck.find = () => q([]);
   app.Deck.create = async d => { const deck = { ...d, _id: { getTimestamp: () => new Date() }, id: String(decks.length + 1).padStart(24, "0"), chapters: [], save: async () => {} }; decks.push(deck); return deck; };

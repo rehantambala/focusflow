@@ -49,6 +49,8 @@ export T
 
 ### S-01 High: one socket event stops the API
 
+Status: fixed in 8d40b75
+
 `server/index.js:1263` (also `:1264`, `:1267`, `:1270`)
 
 ```js
@@ -64,6 +66,8 @@ Confirm on localhost (this stops the API): `cd server && node -e 'const s=requir
 Fix: return at once in each handler unless `typeof room === "string"`, and check `p.done` and `p.total` as numbers in `room:progress`. Register handlers through one wrapper that catches and logs any error, and run the API under a supervisor that restarts it.
 
 ### S-02 High: the model allowance can be passed, and there is no total cap
+
+Status: fixed in cb58b20
 
 `server/index.js:255`
 
@@ -85,6 +89,8 @@ Confirm on localhost: use up the allowance of a test account, delete it, registe
 Fix: reserve calls with one atomic update of a per-day counter before sending, and correct it afterwards; key a copy of the counter by a hash of the address so that it outlives the account for the day. Add a daily cap for the whole service, and give `refile` the limits of the other model routes.
 
 ### S-03 Medium: prototype pollution through a topic name
+
+Status: fixed in 5bf4661
 
 `server/index.js:1031`
 

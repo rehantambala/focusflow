@@ -106,3 +106,6 @@ assert.equal(stoppedBySetup({ progress: { failed: [{ error: "The study agents ar
   near(breakEven(3), 4 / 5); near(breakEven(2), 2 / 3); assert.equal(breakEven(1), null);
   const other = { 1: [1, 0], 2: [3, -1], 4: [5, -7] }; near(breakEven(2, other), 1 / 3); near(breakEven(4, other), 6 / 8); assert.equal(breakEven(3, other), null);
   assert.equal(mostMarks(10), 30); assert.equal(certainCost([{ level: 3, right: true }, { level: 2, right: false }]), null); assert.deepEqual(certainCost([{ level: 3, right: false }, { level: 3, right: true }]), { n: 1, cost: 6, without: 3 }); }
+// A topic is the learner's own text: one named after a part of every object is counted like any other, and changes no other object.
+assert.deepEqual(byTopic(["__proto__", "constructor", "__proto__"].map(topic => ({ topic, level: 3, right: false }))), [{ topic: "__proto__", correct: 0, total: 2, confidentWrong: 2 }, { topic: "constructor", correct: 0, total: 1, confidentWrong: 1 }]);
+assert.deepEqual([{}.total, {}.confidentWrong], [undefined, undefined]);

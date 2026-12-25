@@ -6,8 +6,9 @@ process.env.UPLOAD_DIR = new URL("../.test-uploads", import.meta.url).pathname;
 import test, { before, after } from "node:test"; import assert from "node:assert/strict"; import jwt from "jsonwebtoken"; import mongoose from "mongoose"; import { existsSync } from "node:fs";
 import { OAuth2Client } from "google-auth-library"; import { io as connect } from "socket.io-client"; import fs from "node:fs/promises";
 
+import { standInCounters } from "./counters.mjs";
 let googleReply = null; OAuth2Client.prototype.verifyIdToken = async () => { if (!googleReply) throw new Error("bad token"); return { getPayload: () => googleReply }; };
-const { removeUnderPrefix, storage, server, io, User, Deck, Result, Attempt, Score, AgentCall, Material, ChunkNote, housekeeping } = await import("../index.js");
+const { removeUnderPrefix, storage, server, io, User, Deck, Result, Attempt, Score, AgentCall, Allowance, keyOfPerson, Material, ChunkNote, housekeeping } = await import("../index.js"); const counters = standInCounters(Allowance);
 const COOKIE = "ff_session";
 // The agents service's limit on the cards of one /tag call, which the API asks of its /health.
 const netFetch = globalThis.fetch;
@@ -738,8 +739,8 @@ test("when the model fails after local filing, those cards are saved, the answer
 }));
 
 test("with the allowance used up, cards are still filed locally and no model step is asked for", () => unfiled(100, all, async ({ post, sent }) => {
-  const find = AgentCall.find; AgentCall.find = () => ({ select: () => ({ lean: async () => [{ ok: true, calls: 1000 }] }) });
-  try { assert.deepEqual((await post()).body, { filed: 100, unfiled: 0 }); assert.deepEqual(sent.map(b => b.localOnly), [true, true]); } finally { AgentCall.find = find; }
+  for (const u of users.values()) counters.spend(keyOfPerson(u.email), 1000);
+  try { assert.deepEqual((await post()).body, { filed: 100, unfiled: 0 }); assert.deepEqual(sent.map(b => b.localOnly), [true, true]); } finally { counters.rows.clear(); }
 }));
 
 test("the profile is the caller's own, whatever id is sent", async () => {
@@ -751,4 +752,22 @@ test("the start of the plan cannot be sent, and moves only when the last exam is
   const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), start = day(-40);
   const a = sessionFor({ planStart: start, examDate: new Date(day(20) + "T00:00:00Z") }); await call("PATCH", "/api/me", { token: a.t, json: { examDate: day(30), planStart: "2020-01-01" } }); assert.equal(a.u.planStart, start, "an exam that moves keeps the start");
   const b = sessionFor({ planStart: start, examDate: new Date(day(-5) + "T00:00:00Z") }); await call("PATCH", "/api/me", { token: b.t, json: { examDate: day(60) } }); assert.ok(b.u.planStart >= day(-1), "the next exam starts a new road");
+});
+
+// ---- A topic is the learner's own text, so it is never the key of a plain object.
+const RESERVED = ["__proto__", "constructor", "prototype"];
+test("a topic named __proto__ changes nothing on Object.prototype, and the app still works", async () => {
+  const { t } = sessionFor(), clean = Object.getOwnPropertyNames(Object.prototype).sort(), at = new Date(), saved = { results: Result.find, attempts: Attempt.find };
+  const same = () => { const now = Object.getOwnPropertyNames(Object.prototype).sort(), extra = now.filter(k => !clean.includes(k)); extra.forEach(k => { delete Object.prototype[k]; }); return assert.deepEqual(extra, [], "added to Object.prototype"); };
+  try {
+    // Rows with such a topic may have been stored before the names were refused.
+    Result.find = () => q([...RESERVED, "Optics"].map(topic => ({ topic, correct: 1, total: 2, confidentWrong: 1, at }))); Attempt.find = () => q([...RESERVED, "Optics"].map(topic => ({ topic, certainty: 3, right: false, errorType: "slip", at })));
+    const p = await call("GET", "/api/progress", { token: t }); same(); assert.equal(p.status, 200); assert.deepEqual(p.body.map(x => [x.topic, x.correct, x.total, x.confidentWrong]).sort(), [...RESERVED, "Optics"].map(x => [x, 1, 2, 1]).sort());
+    const c = await call("GET", "/api/calibration", { token: t }); same(); assert.equal(c.status, 200); assert.deepEqual(c.body[2], { level: 3, n: 4, right: 0 });
+  } finally { Result.find = saved.results; Attempt.find = saved.attempts; }
+  reset(); const names = [...RESERVED, " __proto__ ", "Optics"];
+  const r = await call("POST", "/api/results", { token: t, json: { attempt: "proto-1", topics: names.map(topic => ({ topic, total: 5, correct: 5 })), answers: names.map(topic => ({ topic, right: true, level: 1, kind: "recall" })) } }); same(); assert.equal(r.status, 200);
+  for (const n of ["Result.insertMany", "Attempt.insertMany"]) assert.deepEqual(seen(n)[0].args[0].map(x => x.topic), ["Optics"], n);
+  for (const key of RESERVED) assert.equal((await call("PUT", "/api/plan/ratings", { token: t, headers: { "content-type": "application/json" }, body: `{"ratings":{"${key}":3}}` })).status, 400, key);
+  same(); assert.equal((await call("GET", "/api/progress", { token: t })).status, 200);
 });

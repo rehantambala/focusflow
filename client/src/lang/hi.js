@@ -621,6 +621,8 @@ export default {
 "To make summaries, cards and questions, and to read pages that are pictures, the text or page images of your material are sent to Google’s Gemini service. YouTube is asked for a transcript when you add a video address. If you sign in with Google, Google learns that you did. No advertising or analytics service is used by the app.": "सारांश, कार्ड और प्रश्न बनाने के लिए, और जो पृष्ठ चित्र हैं उन्हें पढ़ने के लिए, आपकी सामग्री का पाठ या पृष्ठों के चित्र Google की Gemini सेवा को भेजे जाते हैं। जब आप वीडियो का पता जोड़ते हैं, तो YouTube से उसकी प्रतिलिपि माँगी जाती है। यदि आप Google से साइन इन करते हैं, तो Google को इसका पता चलता है। ऐप किसी विज्ञापन या विश्लेषण सेवा का उपयोग नहीं करता।",
 "To revisit": "फिर देखना है",
 "Today": "आज",
+"FocusFlow has reached its limit of model calls for today. Reviews, your plan and tests already made still work.": "FocusFlow की आज की मॉडल कॉल की सीमा पूरी हो गई है। पुनरावृत्ति, आपकी योजना और पहले से बनी परीक्षाएँ अब भी चलती हैं।",
+"So that deleting an account does not reset the daily limit on study agent calls, a short-lived abuse counter is kept for 48 hours under a one-way hash of your email address, even after the account is deleted.": "खाता हटाने से अध्ययन एजेंटों की दैनिक सीमा फिर से शुरू न हो, इसके लिए दुरुपयोग रोकने वाली एक अल्पकालिक गिनती आपके ईमेल पते के एकतरफ़ा हैश के साथ 48 घंटे तक रखी जाती है, खाता हटाने के बाद भी।",
 "Today's allowance for the study agents is used up. Reviews, your plan and tests already made still work.": "अध्ययन एजेंटों की आज की सीमा पूरी हो गई है। पुनरावृत्ति, आपकी योजना और पहले से बनी परीक्षाएँ अब भी चलती हैं।",
 "Today’s practice": "आज का अभ्यास",
 "Tonight is for calm": "आज की रात शांति के लिए है",

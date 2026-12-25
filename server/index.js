@@ -4,8 +4,8 @@ import { Server } from "socket.io"; import mongoose from "mongoose"; import jwt 
 import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript } from "youtube-transcript";
 import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./study/planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./study/fsrs.js"; import { PROFILES, RULES, isCorrect, ruleFor, ruleIdFor, scoreTest } from "./study/exams.js"; import { answersToDrop } from "./study/answers.js"; import { CAUSES, CAUSE_OF_TAG, NOTE_MAX, afterAnswer, isDue, questionAt, questionIdOf, readNote, readQuestionId, retryAt, weekStart } from "./study/mistakes.js"; import { roomCodes } from "./core/roomcodes.js"; import { confidenceSummary, isLevel } from "./study/confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
-import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, sameSecret, str, validEmail, whole, youtubeUrl } from "./core/security.js";
-import { MongoStore } from "./core/ratestore.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
+import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, reserved, sameSecret, str, table, validEmail, whole, youtubeUrl } from "./core/security.js";
+import { MongoStore } from "./core/ratestore.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { randomUUID } from "node:crypto"; import { createRequire } from "node:module";
 const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem } from "./intake/ingest.js"; import { DEFAULTS, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
@@ -115,6 +115,10 @@ const agentCallSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, job
   hash: String, deck: String, cached: Boolean, output: Object, at: { type: Date, default: Date.now } });
 agentCallSchema.index({ at: 1 }, { expireAfterSeconds: 90 * 86400 }); // kept for 90 days
 const AgentCall = mongoose.model("AgentCall", agentCallSchema); // hash and output: the same material is not sent to the model twice; deck: what each upload cost
+// The day's count of model calls (core/allowance.js). It holds no address and no account id, and it is neither deleted with an account nor part of the export: it lapses after 48 hours.
+const allowanceSchema = new mongoose.Schema({ _id: String, used: Number, tried: Number, resetAt: Date, startedAt: Date });
+allowanceSchema.index({ startedAt: 1 }, { expireAfterSeconds: 48 * 3600 });
+const Allowance = mongoose.model("Allowance", allowanceSchema);
 // A question reported as wrong or unclear. After two reports it is left out of new tests; scripts/reports.mjs lists them.
 const Report = mongoose.model("Report", new mongoose.Schema({ user: mongoose.Types.ObjectId, deck: String, qIndex: Number, question: String, reason: String, at: { type: Date, default: Date.now } }));
 const HIDE_AFTER = 2;
@@ -137,7 +141,7 @@ const cleanResponse = a => {
 };
 const cleanAnswers = list => (Array.isArray(list) ? list : []).slice(0, 200).filter(a => a && typeof a === "object").map(a => ({ topic: plain(a.topic, 120), deck: str(a.deck, 40),
   qIndex: Number.isFinite(+a.i) ? Math.floor(+a.i) : -1, ...cleanResponse(a), right: !!a.right,
-  certainty: [1, 2, 3].includes(+a.level) ? +a.level : 0, errorType: ERROR_TYPES.includes(a.errorType) ? a.errorType : undefined, kind: a.kind === "recall" ? "recall" : "mixed" })).filter(a => a.topic); // certainty 0 is kept: the learner chose not to say how sure they were
+  certainty: [1, 2, 3].includes(+a.level) ? +a.level : 0, errorType: ERROR_TYPES.includes(a.errorType) ? a.errorType : undefined, kind: a.kind === "recall" ? "recall" : "mixed" })).filter(a => a.topic && !reserved(a.topic)); // certainty 0 is kept: the learner chose not to say how sure they were
 const saveAnswers = (uid, attempt, list, extra = []) => Attempt.insertMany(cleanAnswers(list).map((a, i) => ({ ...a, ...(extra[i] || {}), user: uid, attempt })));
 // Marks a paper under the learner's exam rule. The right answer is read from the learner's own decks, not from what the browser says it was.
 async function scoreAnswers(me, answers) {
@@ -154,8 +158,8 @@ async function scoreAnswers(me, answers) {
   return { list, score, extra, rule };
 }
 // Accuracy at each certainty level, and error types, from stored answers.
-const readAnswers = async uid => { const rows = await Attempt.find({ user: uid }).lean(), by = [1, 2, 3].map(l => ({ level: l, n: 0, right: 0 })), topics = {};
-  rows.filter(x => isLevel(x.certainty)).forEach(x => { const b = by[x.certainty - 1]; b.n++; b.right += x.right ? 1 : 0; const t = (topics[x.topic] = topics[x.topic] || { errorTypes: {}, byCertainty: [0, 0, 0].map(() => ({ n: 0, right: 0 })) });
+const readAnswers = async uid => { const rows = await Attempt.find({ user: uid }).lean(), by = [1, 2, 3].map(l => ({ level: l, n: 0, right: 0 })), topics = new Map();
+  rows.filter(x => isLevel(x.certainty)).forEach(x => { const b = by[x.certainty - 1]; b.n++; b.right += x.right ? 1 : 0; const t = topics.get(x.topic) || { errorTypes: table(), byCertainty: [0, 0, 0].map(() => ({ n: 0, right: 0 })) }; topics.set(x.topic, t);
     t.byCertainty[x.certainty - 1].n++; t.byCertainty[x.certainty - 1].right += x.right ? 1 : 0; if (!x.right && x.errorType) t.errorTypes[x.errorType] = (t.errorTypes[x.errorType] || 0) + 1; });
   return { by, topics }; };
 
@@ -186,7 +190,7 @@ const guard = [auth, perUser];
 // The study date: the learner's calendar date, except that the hours before their rollover hour still belong to the day before.
 const localDate = (me, now = Date.now()) => studyDate(now, me?.timezone, me?.rolloverHour);
 const cleanTopics = list => (Array.isArray(list) ? list : []).slice(0, 50).filter(t => t && typeof t === "object").map(t => { const total = Math.min(200, Math.max(1, Math.floor(+t.total || 0))), correct = Math.min(total, Math.max(0, Math.floor(+t.correct || 0))), cw = Math.min(total, Math.max(0, Math.floor(+t.confidentWrong || 0)));
-  return { topic: plain(t.topic, 120), correct, total, confidentWrong: cw }; }).filter(t => t.topic);
+  return { topic: plain(t.topic, 120), correct, total, confidentWrong: cw }; }).filter(t => t.topic && !reserved(t.topic));
 // A message written for the learner. Any other error is logged and the learner sees a general one, so database or library text never reaches the screen.
 class UserError extends Error {}
 // The file itself cannot be read, or holds nothing to study. Only this blames the file on screen.
@@ -224,19 +228,33 @@ const watchJob = (job, retrying, progress) => { let seen = 0, at = 0, done = fal
     if (!done && s.page && s.page !== at) { at = s.page; progress?.({ page: s.page, of: s.pages }); } } catch { /* the job's own answer reports failures */ } }, POLL_MS).unref(); // a poll alone does not keep the process alive
   return () => { done = true; clearInterval(timer); }; };
 // Model calls one account may complete in its calendar day (an upload is three, a mock test one for its note). Only completed calls count;
-// a separate, larger cap on attempts (failures included) guards against abuse. Both reset at midnight in the learner's time zone. Jobs already running can pass them slightly.
+// a separate, larger cap on attempts (failures included) guards against abuse. Both reset at midnight in the learner's time zone. One call is reserved before it is sent;
+// a request that needed more than one is counted in full when it ends, so the last request of a day can pass the limit slightly.
 const DAILY_CALLS = whole(process.env.AGENTS_DAILY_CALLS, 1, 100000, 60), DAILY_ATTEMPTS = whole(process.env.AGENTS_DAILY_ATTEMPTS, 1, 1000000, DAILY_CALLS * 3);
+// Model calls the whole service may make in a day, failures included, counted from midnight in India. Production start-up is refused without a salt of its own.
+const SERVICE_CALLS = whole(process.env.AI_DAILY_GLOBAL_LIMIT || undefined, 1, 1e9, 2000), keyOfPerson = email => counterKey(email, process.env.ALLOWANCE_SALT || "development");
 // A file is read page by page within the agents service's own limit (EXTRACT_SECONDS, 300 by default); the API waits a minute longer.
 // Writing from a long text may take the agents service 240 seconds: 150 for the call, and 90 for a busy model before it (gemini.py, service.py).
 const WRITE_MS = 270_000;
 const READ_MS = (whole(process.env.EXTRACT_SECONDS, 10, 3600, 300) + 60) * 1000;
 const GEMINI_ZONE = "America/Los_Angeles"; // Gemini's per-day quotas reset at midnight Pacific time
-async function allowance(uid, zone) {
-  if (zone === undefined && oid(String(uid))) zone = (await User.findById(uid).select("timezone").lean())?.timezone;
-  const { start, reset } = dayBounds(Date.now(), zone), rows = await AgentCall.find({ user: uid, cached: mongoose.trusted({ $ne: true }), at: mongoose.trusted({ $gte: new Date(start) }) }).select("calls ok cut").lean();
-  const used = rows.reduce((n, x) => n + (x.ok ? x.calls || 0 : 0), 0), tried = rows.reduce((n, x) => n + (x.calls || 0), 0);
-  return { used, total: DAILY_CALLS, left: Math.max(0, DAILY_CALLS - used), tried, cut: rows.reduce((n, x) => n + (x.cut || 0), 0), attempts: DAILY_ATTEMPTS, resetAt: new Date(reset) };
+async function allowance(uid) {
+  const me = await User.findById(uid).select("email timezone").lean(), now = Date.now(), { start, reset } = dayBounds(now, me?.timezone);
+  const [day, rows] = await Promise.all([me && Allowance.findOne({ _id: keyOfPerson(me.email), resetAt: mongoose.trusted({ $gt: new Date(now) }) }).lean(), AgentCall.find({ user: uid, at: mongoose.trusted({ $gte: new Date(start) }) }).select("cut").lean()]);
+  const used = day?.used || 0; return { used, total: DAILY_CALLS, left: Math.max(0, DAILY_CALLS - used), tried: day?.tried || 0, cut: rows.reduce((n, x) => n + (x.cut || 0), 0), attempts: DAILY_ATTEMPTS, resetAt: day?.resetAt || new Date(reset) };
 }
+// Reserves one call from the person's day and one from the service's, or throws a LimitError. Returns what corrects both when the call has ended.
+async function holdCall(uid) {
+  const me = await User.findById(uid).select("email timezone").lean(); if (!me) throw new UserError("account deleted, job stopped");
+  const key = keyOfPerson(me.email), full = async (id, reset, message, by) => new LimitError(message, by, (await Allowance.findOne({ _id: id }).lean())?.resetAt || reset);
+  const day = new Date(dayBounds(Date.now(), me.timezone).reset), own = await reserve(Allowance, key, { used: DAILY_CALLS, tried: DAILY_ATTEMPTS }, day);
+  if (!own) throw await full(key, day, "Today's allowance for the study agents is used up. Reviews, your plan and tests already made still work.", "ours");
+  let all; const allDay = new Date(dayBounds(Date.now()).reset);
+  try { all = await reserve(Allowance, SERVICE, { used: SERVICE_CALLS, tried: Infinity }, allDay); if (!all) throw await full(SERVICE, allDay, SERVICE_FULL, "service"); }
+  catch (e) { await settle(Allowance, own, -1, -1); throw e; }
+  return (ok, made) => Promise.all([settle(Allowance, own, (ok ? made : 0) - 1, made - 1), settle(Allowance, all, made - 1, made - 1)]);
+}
+const SERVICE_FULL = "FocusFlow has reached its limit of model calls for today. Reviews, your plan and tests already made still work.";
 const PAUSED = "Paused: today's allowance for the study agents is used up. This file will be retried after it resets.";
 // The tokens one request to the agents used, added to its upload under the stage (the route) and written to the log. Numbers only.
 const TOKEN_COUNTS = ["prompt", "output", "thinking", "cached"];
@@ -252,14 +270,14 @@ const agents = async (path, body, { uid, retrying, deck, progress, raw, free } =
   const hash = crypto.createHash("sha256").update(path + "\n" + JSON.stringify(body)).digest("hex");
   const hit = raw ? null : await AgentCall.findOne({ user: uid, hash, ok: true, cached: false }).sort({ at: -1 }).lean();
   if (hit?.output) { await AgentCall.create({ user: uid, job: crypto.randomUUID(), route: path, ok: true, calls: 0, retries: 0, fallback: false, model: hit.model, ms: 0, hash, deck, cached: true }); return structuredClone(hit.output); }
-  if (!free) { const a = await allowance(uid);
-    if (a.used >= a.total || a.tried >= a.attempts) { await AgentCall.create({ user: uid, route: path, ok: false, calls: 0, status: 429, limit: "ours", deck }).catch(() => {});
-      throw new LimitError("Today's allowance for the study agents is used up. Reviews, your plan and tests already made still work.", "ours", a.resetAt); } }
+  const release = free ? null : await holdCall(uid).catch(async e => { if (e instanceof LimitError) await AgentCall.create({ user: uid, route: path, ok: false, calls: 0, status: 429, limit: e.by, deck }).catch(() => {}); throw e; });
   let r, output, lost; const job = crypto.randomUUID(), began = Date.now(), stop = (retrying || progress) && watchJob(job, retrying, progress);
   const costOf = () => { try { return JSON.parse(r?.headers.get("x-agent-call") || "{}"); } catch { return {}; } }; // without the figures, if they cannot be read
   // The agents report each attempt on the model. When a failure comes with no report, the request to the agents service is the one attempt.
   const attemptsOf = cost => (cost.attempts?.length ? cost.attempts : output ? undefined : [{ seconds: Math.round((Date.now() - began) / 100) / 10, outcome: lost || String(r.status) }]);
   const lose = e => { lost = e.name === "TimeoutError" ? "timeout" : "no connection"; console.warn(`agents ${path.split("?")[0]}: ${lost}. Check that the agents service is running at AGENTS_URL.`); return new ServiceError(NO_ANSWER); };
+  // Failed calls give the person's place back. A request with no figures counts as one call if it was answered or timed out, and as none if it never arrived.
+  const settled = () => { const made = costOf().calls; return release?.(!!output && !output.partial, Number.isInteger(made) && made >= 0 ? made : output || lost === "timeout" ? 1 : 0).catch(e => fault("allowance not corrected:", e)); };
   const record = () => { if (free) return; const cost = costOf(), attempts = attemptsOf(cost);
     noteUsage(deck, path, cost.usage);
     // partial: the model call failed and only what was done without it came back, so it is neither counted as completed nor reused
@@ -276,7 +294,7 @@ const agents = async (path, body, { uid, retrying, deck, progress, raw, free } =
       throw new Kind(typeof d === "string" ? d : "Something went wrong on the server. Try again."); }
     try { return (output = await r.json()); } catch (e) { throw lose(e); }
   } catch (e) { if (e instanceof ServiceError) e.last = attemptsOf(costOf()).at(-1); throw e; }
-  finally { record(); } };
+  finally { record(); await settled(); } };
 
 // The starter timetable is built without a model, so a plan exists as soon as material and an exam date do.
 // The Planner agent replaces it after the first mock test, when there are scores to plan from.
@@ -336,8 +354,8 @@ async function draft(me, input = {}) {
   const syllabus = input.syllabus || SYLLABUS_FOR[me.exam] || "material", timezone = me.timezone || "Asia/Kolkata";
   const topics = syllabus === "material" || syllabus === "none" ? materialTopics(await Deck.find({ user: me._id, status: "ready" })) : loadSyllabus(syllabus).units;
   const deadline = input.deadline || me.examDate; if (!deadline) return null;
-  const mastery = masteryFrom(topics, masteryRows((await analysisFor(me, syllabus)).topics), Object.fromEntries(me.selfRatings || []));
-  return buildPlan(topics, mastery, new Date(), deadline, { timezone, startDate: localDate(me), studied: Object.fromEntries(input.studied || []), ...(input.hoursPerDay && { hoursPerDay: input.hoursPerDay }), ...(input.hoursPerTopic && { hoursPerTopic: input.hoursPerTopic }) });
+  const mastery = masteryFrom(topics, masteryRows((await analysisFor(me, syllabus)).topics), table(me.selfRatings || []));
+  return buildPlan(topics, mastery, new Date(), deadline, { timezone, startDate: localDate(me), studied: table(input.studied || []), ...(input.hoursPerDay && { hoursPerDay: input.hoursPerDay }), ...(input.hoursPerTopic && { hoursPerTopic: input.hoursPerTopic }) });
 }
 // A plan made again from what remains. Days marked complete count as studied; a change the learner made to today or a later day is kept;
 // an earlier day that was not completed is simply planned again, so nothing is ever shown as overdue.
@@ -731,7 +749,7 @@ async function resumePaused(uid) {
   const now = new Date(), due = await Deck.find({ ...(uid && { user: uid }), status: "paused", pausedUntil: mongoose.trusted({ $lte: now }) }).select("_id user").lean();
   for (const { _id, user } of due) {
     const id = String(user); if ((working.get(id) || 0) >= MAX_BUSY || running.size >= MAX_JOBS_ALL || running.has(String(_id))) continue;
-    const me = await User.findById(id); if (!me || (await allowance(id, me.timezone ?? null)).left < 1) continue;
+    const me = await User.findById(id); if (!me || (await allowance(id)).left < 1) continue;
     const deck = await Deck.findOneAndUpdate({ _id, status: "paused" }, { $set: { status: "stored", startedAt: now }, $unset: { pausedUntil: 1, pausedBy: 1, pausedModels: 1 } }, { returnDocument: "after" }); if (!deck) continue; // another sweep took it
     const release = holdSlot(id), job = jobFor({ uid: id }, deck);
     runJob(deck, job, release, () => readAgain(me, deck, job)).catch(e => fault("resume:", e));
@@ -906,15 +924,16 @@ async function refileDeck(uid, d) {
     filed += found.length; if (found.length) await d.save();
   }
   const unfiled = rest.length - filed; if (d.refile && !unfiled) { d.refile = false; await d.save(); }
+  if (unfiled && failure?.by === "service") throw failure; // what could be filed on this machine is saved
   if (failure && !filed && !exhausted) throw failure;
   return { filed, unfiled, ...(unfiled && { partial: true }), ...(unfiled && exhausted && { exhausted }) };
 }
-app.post("/api/decks/:id/refile", guard, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
+app.post("/api/decks/:id/refile", modelByIp, guard, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
   const d = await Deck.findOne({ _id: q.params.id, user: q.uid, status: "ready" }); if (!d) return r.sendStatus(404);
   const deck = String(d._id); if (refiling.has(deck)) return r.status(409).json({ error: "This upload is already being filed." });
   refiling.add(deck);
   try { r.json(await refileDeck(q.uid, d)); }
-  catch (e) { r.status(503).json({ error: e instanceof UserError ? e.message : "The cards could not be filed just now. Try again later." }); }
+  catch (e) { r.status(e?.by === "service" ? 429 : 503).json({ error: e instanceof UserError ? e.message : "The cards could not be filed just now. Try again later." }); }
   finally { refiling.delete(deck); } });
 // The pages of one upload that were not read, and what reading only those would cost in model calls. Nothing is sent until the learner confirms.
 app.get("/api/decks/:id/gaps", guard, async (q, r) => { if (!oid(q.params.id) || !(await Deck.findOne({ _id: q.params.id, user: q.uid }).select("_id").lean())) return r.sendStatus(404);
@@ -1027,11 +1046,11 @@ app.post("/api/me/look-back", guard, reflectLimit, async (q, r) => { const { wor
   const old = await User.updateOne({ _id: q.uid, "lookBacks.date": lookBack.date }, { $set: { "lookBacks.$": lookBack } }); if (!old.matchedCount) await User.updateOne({ _id: q.uid }, { $push: { lookBacks: { $each: [lookBack], $slice: -60 } } }); r.json({ lookBack }); });
 app.post("/api/me/step", guard, reflectLimit, async (q, r) => { const { step } = q.body; if (!STEPS.includes(step)) return r.status(400).json(BAD_CHOICE);
   const me = await User.findById(q.uid).select("timezone rolloverHour").lean(); if (!me) return r.sendStatus(401); await User.updateOne({ _id: q.uid }, { $set: { step: { week: studyDate(weekStart(Date.now(), me), me.timezone, me.rolloverHour ?? undefined), id: step } } }); r.json({ ok: true }); });
-app.get("/api/progress", guard, async (q, r) => { const rows = await Result.find({ user: q.uid }).lean(), by = {}, now = Date.now();
-  rows.forEach(x => { const o = (by[x.topic] = by[x.topic] || { topic: x.topic, correct: 0, total: 0, confidentWrong: 0, last: null, weeks: Array.from({ length: 8 }, () => ({ correct: 0, total: 0 })) });
+app.get("/api/progress", guard, async (q, r) => { const rows = await Result.find({ user: q.uid }).lean(), by = new Map(), now = Date.now();
+  rows.forEach(x => { const o = by.get(x.topic) || { topic: x.topic, correct: 0, total: 0, confidentWrong: 0, last: null, weeks: Array.from({ length: 8 }, () => ({ correct: 0, total: 0 })) }; by.set(x.topic, o);
     o.correct += x.correct; o.total += x.total; o.confidentWrong += x.confidentWrong || 0; if (!o.last || x.at > o.last) o.last = x.at;
     const w = Math.floor((now - +x.at) / (7 * 864e5)); if (w >= 0 && w < 8) { o.weeks[w].correct += x.correct; o.weeks[w].total += x.total; } }); // weeks[0] is the last seven days
-  r.json(Object.values(by).sort((a, b) => a.topic.localeCompare(b.topic))); });
+  r.json([...by.values()].sort((a, b) => a.topic.localeCompare(b.topic))); });
 
 // The last eight sessions or papers with questions, oldest first, and the certainty marks of this week's answers.
 app.get("/api/progress/sessions", guard, async (q, r) => {
@@ -1136,7 +1155,7 @@ const NO_DEADLINE = { error: "Set your exam date first, or give a goal such as 6
 // The planner's routes. No model is called, so a rebuild costs nothing beyond the ordinary request limit.
 const number = (v, lo, hi) => typeof v === "number" && v >= lo && v <= hi;
 const ratingList = v => { if (v === undefined) return null; if (!v || typeof v !== "object" || Array.isArray(v)) return false;
-  const list = Object.entries(v); return list.length > 200 || list.some(([k, x]) => k.length > 120 || ![0, 1, 2, 3].includes(x)) ? false : list; };
+  const list = Object.entries(v); return list.length > 200 || list.some(([k, x]) => k.length > 120 || reserved(k) || ![0, 1, 2, 3].includes(x)) ? false : list; };
 const BAD_RATING = { error: "Rate each chapter from 0 to 3." };
 const addRatings = (me, list) => { me.selfRatings = [...new Map([...(me.selfRatings || []), ...list])]; };
 app.post("/api/plan/rebuild", guard, rebuildLimit, async (q, r) => { const { within, at, hoursPerDay, hoursPerTopic, syllabus, selfRatings } = q.body;
@@ -1159,7 +1178,7 @@ app.post("/api/plan/rebuild", guard, rebuildLimit, async (q, r) => { const { wit
 // What Settings shows: the saved choices, the syllabuses there are, and our default estimates.
 app.get("/api/plan/settings", guard, async (q, r) => { const me = await User.findById(q.uid), s = me.planSettings || {};
   r.json({ syllabus: s.syllabus || SYLLABUS_FOR[me.exam] || "none", within: s.within || null, at: s.at || null, hoursPerDay: s.hoursPerDay || DEFAULTS.hoursPerDay, hoursPerTopic: s.hoursPerTopic || DEFAULTS.hoursPerTopic,
-    defaults: { hoursPerDay: DEFAULTS.hoursPerDay, hoursPerTopic: DEFAULTS.hoursPerTopic }, ratings: Object.fromEntries(me.selfRatings || []), syllabuses: SYLLABUS_IDS.map(id => ({ id, label: `${loadSyllabus(id).exam} ${loadSyllabus(id).year}` })) }); });
+    defaults: { hoursPerDay: DEFAULTS.hoursPerDay, hoursPerTopic: DEFAULTS.hoursPerTopic }, ratings: table(me.selfRatings || []), syllabuses: SYLLABUS_IDS.map(id => ({ id, label: `${loadSyllabus(id).exam} ${loadSyllabus(id).year}` })) }); });
 app.put("/api/plan/ratings", guard, async (q, r) => { const ratings = ratingList(q.body.ratings); if (!ratings) return r.status(400).json(BAD_RATING);
   const me = await User.findById(q.uid); addRatings(me, ratings); await me.save(); r.json({ ok: true }); });
 app.get("/api/syllabus/:id", guard, async (q, r) => { if (!SYLLABUS_IDS.includes(q.params.id)) return r.sendStatus(404);
@@ -1180,7 +1199,7 @@ app.post("/api/plan/explain", modelByIp, guard, explainLimit, async (q, r) => {
     const turns = (Array.isArray(out?.turns) ? out.turns : []).slice(0, 2).map(t => ({ who: str(t?.who, 20), text: String(t?.text || "").split(/\s+/).filter(Boolean).slice(0, NOTE_WORDS).join(" ") })).filter(t => t.text);
     if (!turns.length) throw new UserError("No explanation was written. Try again.");
     r.json({ turns });
-  } catch (e) { r.status(e instanceof UserError ? 502 : 500).json({ error: shown(e, "The plan could not be explained. Try again.") }); }
+  } catch (e) { r.status(e?.by === "service" ? 429 : e instanceof UserError ? 502 : 500).json({ error: shown(e, "The plan could not be explained. Try again.") }); }
 });
 app.patch("/api/plan/day", guard, async (q, r) => { const me = await User.findById(q.uid);
   try { me.plan = changeDay(me.plan, { date: str(q.body.date, 10), action: str(q.body.action, 12), today: localDate(me), examDate: me.examDate?.toISOString().slice(0, 10) }); }
@@ -1252,24 +1271,28 @@ const ROOM_NAME = new RegExp(`^[${CODE_CHARS}]{${CODE_LENGTH}}$`), MAX_MEMBERS =
 io.use(async (s, n) => { try { const given = s.handshake.auth?.token, w = await who(typeof given === "string" && given ? given : cookie(s.handshake.headers.cookie, COOKIE)); s.uid = w.uid; s.exp = w.exp;
   const u = await User.findById(s.uid).select("name").lean(); s.display = plain(u?.name, 40) || "Student"; n(); } catch { n(new Error("auth")); } }); // never an email address: a member without a name is shown as "Student"
 const alive = s => { if (now_s() < s.exp) return true; s.disconnect(true); return false; };
-io.on("connection", s => { s.join(s.uid); const timer = setTimeout(() => s.disconnect(true), Math.min(Math.max(0, s.exp * 1000 - Date.now()), 2 ** 31 - 1)); s.on("disconnect", () => clearTimeout(timer));
-  s.on("room:join", ticket => { if (!alive(s)) return; const room = redeem(s, ticket); if (!room) return void s.emit("room:refused");
+// What a browser sends over a socket is untrusted: each value has its type and length checked before use, and anything else is dropped without an answer.
+const text = (v, max) => typeof v === "string" && v.length <= max, isRoom = v => text(v, CODE_LENGTH) && ROOM_NAME.test(v), count = v => v === undefined || Number.isFinite(v);
+io.on("connection", s => {
+  // Every handler is registered here. Express does not see an error thrown in one, and Node would end the process: it is logged with the socket's id, and only that event is lost.
+  const on = (event, f) => s.on(event, (...args) => { try { f(...args); } catch (e) { fault(`socket ${s.id} ${event}`, e); } });
+  s.join(s.uid); const timer = setTimeout(() => s.disconnect(true), Math.min(Math.max(0, s.exp * 1000 - Date.now()), 2 ** 31 - 1)); on("disconnect", () => clearTimeout(timer));
+  on("room:join", ticket => { if (!text(ticket, 2000) || !alive(s)) return; const room = redeem(s, ticket); if (!room) return void s.emit("room:refused");
     const members = rooms.get(room), mine = [...s.rooms].filter(x => x.startsWith("room:")).length;
     if (!members && rooms.size >= MAX_ROOMS) return;           // a limit on rooms
     if (members && !members.has(s.id) && members.size >= MAX_MEMBERS) return; // a limit on people in one room
     if (!s.rooms.has("room:" + room) && mine >= MAX_ROOMS_EACH) return;       // a limit on rooms one connection can hold
     if (!members) rooms.set(room, new Map());
     rooms.get(room).set(s.id, { k: s.id.slice(0, 8), name: s.display, done: 0, total: 0 }); s.join("room:" + room); known.joined(room); announce(room); });
-  s.on("room:leave", room => leave(s, String(room)));
-  s.on("room:progress", (room, p) => { if (!alive(s)) return; room = String(room); const me = rooms.get(room)?.get(s.id); if (!me || !p || typeof p !== "object") return;
-    me.done = Math.min(1000, Math.max(0, Math.floor(+p.done || 0))); me.total = Math.min(1000, Math.max(me.done, Math.floor(+p.total || 0))); announce(room); });
+  on("room:leave", room => { if (isRoom(room)) leave(s, room); });
+  on("room:progress", (room, p) => { if (!isRoom(room) || !p || typeof p !== "object" || !count(p.done) || !count(p.total) || !alive(s)) return; const me = rooms.get(room)?.get(s.id); if (!me) return;
+    me.done = Math.min(1000, Math.max(0, Math.floor(p.done || 0))); me.total = Math.min(1000, Math.max(me.done, Math.floor(p.total || 0))); announce(room); });
   // A short message to the room. It is passed on and not stored.
-  s.on("room:message", (room, text) => { if (!alive(s)) return; room = String(room); const me = rooms.get(room)?.get(s.id); if (!me || typeof text !== "string") return;
-    const said = plain(text, 200); if (!said || !within(s)) return; io.to("room:" + room).emit("room:message", { room, k: me.k, name: me.name, text: said }); });
+  on("room:message", (room, words) => { if (!isRoom(room) || !text(words, 2000) || !alive(s)) return; const me = rooms.get(room)?.get(s.id); if (!me) return;
+    const said = plain(words, 200); if (!said || !within(s)) return; io.to("room:" + room).emit("room:message", { room, k: me.k, name: me.name, text: said }); });
   // One timer for the room: 1 to 90 minutes, or 0 to stop it. Anyone in the room may set it.
-  s.on("room:timer", (room, minutes) => { if (!alive(s)) return; room = String(room); if (!rooms.get(room)?.has(s.id)) return;
-    const m = Number(minutes); if (!Number.isInteger(m) || m < 0 || m > 90 || !within(s)) return; if (m) timers.set(room, Date.now() + m * 60_000); else timers.delete(room); announce(room); });
-  s.on("disconnecting", () => { for (const r of s.rooms) if (r.startsWith("room:")) leave(s, r.slice(5)); }); });
+  on("room:timer", (room, m) => { if (!isRoom(room) || !Number.isInteger(m) || m < 0 || m > 90 || !alive(s)) return; if (!rooms.get(room)?.has(s.id) || !within(s)) return; if (m) timers.set(room, Date.now() + m * 60_000); else timers.delete(room); announce(room); });
+  on("disconnecting", () => { for (const r of s.rooms) if (r.startsWith("room:")) leave(s, r.slice(5)); }); });
 
 // Housekeeping once the database is connected. No step stops the server from starting.
 async function housekeeping() {
@@ -1288,7 +1311,7 @@ async function housekeeping() {
   } catch (e) { fault("Upload clean-up skipped:", e, "warn"); }
 }
 
-export { app, server, io, known, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, Mistake, Study, AgentCall, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeAnswers, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
+export { app, server, io, known, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, Mistake, Study, AgentCall, Allowance, keyOfPerson, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeAnswers, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
 if (!TEST) {
   if (prod) { const bad = productionProblems(process.env); if (bad.length) { console.error("Production start-up refused:\n - " + bad.join("\n - ")); process.exit(1); } }
   server.listen(PORT, () => console.log("API on " + PORT));

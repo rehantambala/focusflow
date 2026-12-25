@@ -71,6 +71,11 @@ export function youtubeUrl(v) {
 // ---- Rooms and model-written text never reach a page as HTML; this keeps names short and free of control characters.
 export const plain = (v, max) => str(v, max * 2).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
+// ---- Names given by a learner (a topic, a chapter) as keys. In a plain object "__proto__" is the prototype every object shares, so such a table is a Map or one of these, which have none.
+export const table = (entries = []) => { const o = Object.create(null); for (const [k, v] of entries) o[k] = v; return o; };
+const RESERVED = new Set(["__proto__", "constructor", "prototype"]);
+export const reserved = name => RESERVED.has(name); // refused as a topic as well, as a second barrier
+
 // ---- Headers. The built client is served by this server in production, so the policy lives here.
 // Scripts only from this origin (and Google's sign-in script when configured). Inline styles are allowed because React sets style attributes.
 export function contentSecurityPolicy({ google = false } = {}) {
@@ -97,6 +102,7 @@ export function productionProblems(env) {
   if (env.RATE_LIMIT_STORE !== "mongo") bad.push("RATE_LIMIT_STORE must be mongo, so sign-in limits survive a restart and are shared by every process");
   if (!env.AGENTS_TOKEN) bad.push("AGENTS_TOKEN must be set");
   if (!env.JWT_SECRET) bad.push("JWT_SECRET must be set");
+  if ((env.ALLOWANCE_SALT || "").length < 16) bad.push("ALLOWANCE_SALT must be set to a random string of at least 16 characters");
   if (!/^[1-9]\d*$/.test(env.TRUST_PROXY || "")) bad.push("TRUST_PROXY must be the number of proxies in front of the API, a whole number of 1 or more, so that per-address limits count real visitors");
   if (!CREDENTIALED_MONGO.test(env.MONGO_URL || "")) bad.push("MONGO_URL must be a mongodb:// or mongodb+srv:// address that carries a user name and password");
   return bad;

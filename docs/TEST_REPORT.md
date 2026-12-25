@@ -1,15 +1,15 @@
 # Test report
 
-The nine checks of `npm run verify`, the independent ones run at the same time, on 2026-12-24 (UTC), at commit `fed83df` with uncommitted changes. No model was called.
+Written by `npm run verify` on 2026-12-25 (UTC), at commit `5bf4661`. No model was called.
 
 | Check | Result | Detail |
 |---|---|---|
 | server lint | pass | no errors |
-| server tests | pass | 342 passed, 0 failed, 0 skipped |
+| server tests | pass | 355 passed, 0 failed, 0 skipped |
 | client lint | pass | no errors |
 | client tests | pass | 139 passed, 0 failed, 0 skipped |
 | agents tests | pass | 161 run |
-| journey (stand-in agents) | pass | 40 steps passed, 0 failed |
+| journey (stand-in agents) | pass | 42 steps passed, 0 failed |
 | client build | pass | vite |
 | bundle budget | pass | first script 117/125 kB, style sheet 22/24 kB, formatted text 127/140 kB, landing motion 2/100 kB |
 | accessibility (axe, 2 themes) | pass | 34 of 34 screens without serious or critical findings |

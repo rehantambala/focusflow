@@ -31,10 +31,10 @@ export function summarise(log) {
 }
 export const calibrationLines = by => by.filter(b => b.n).map(b => t("{label}: {right} of {n} right", { label: t(b.label), right: b.right, n: b.n }));
 export function byTopic(log) {
-  const t = {};
-  log.forEach(x => { const o = (t[x.topic] = t[x.topic] || { topic: x.topic, correct: 0, total: 0, confidentWrong: 0 });
+  const by = new Map(); // a topic is the learner's own text, so never the key of a plain object
+  log.forEach(x => { const o = by.get(x.topic) || { topic: x.topic, correct: 0, total: 0, confidentWrong: 0 }; by.set(x.topic, o);
     o.total++; o.correct += x.right ? 1 : 0; o.confidentWrong += x.level >= 2 && !x.right ? 1 : 0; });
-  return Object.values(t);
+  return [...by.values()];
 }
 
 // True when at least one material is ready to study from. Without one the plan cannot be built, so the page offers the upload instead.

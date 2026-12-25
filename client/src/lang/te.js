@@ -621,6 +621,8 @@ export default {
 "To make summaries, cards and questions, and to read pages that are pictures, the text or page images of your material are sent to Google’s Gemini service. YouTube is asked for a transcript when you add a video address. If you sign in with Google, Google learns that you did. No advertising or analytics service is used by the app.": "సారాంశాలు, కార్డులు, ప్రశ్నలు తయారు చేయడానికి, చిత్రాలుగా ఉన్న పేజీలను చదవడానికి, మీ సామగ్రి పాఠ్యం లేదా పేజీ చిత్రాలు Google యొక్క Gemini సేవకు పంపబడతాయి. మీరు వీడియో చిరునామాను జోడించినప్పుడు YouTube నుండి దాని ట్రాన్‌స్క్రిప్ట్‌ను అడుగుతాము. మీరు Googleతో సైన్ ఇన్ చేస్తే, ఆ విషయం Googleకు తెలుస్తుంది. ఈ యాప్ ప్రకటనల సేవను గానీ విశ్లేషణ సేవను గానీ వాడదు.",
 "To revisit": "మళ్లీ చూడాలి",
 "Today": "ఈ రోజు",
+"FocusFlow has reached its limit of model calls for today. Reviews, your plan and tests already made still work.": "FocusFlow ఈ రోజు మోడల్ కాల్‌ల పరిమితిని చేరుకుంది. పునశ్చరణలు, మీ ప్రణాళిక, ఇప్పటికే తయారైన పరీక్షలు ఇంకా పనిచేస్తాయి.",
+"So that deleting an account does not reset the daily limit on study agent calls, a short-lived abuse counter is kept for 48 hours under a one-way hash of your email address, even after the account is deleted.": "ఖాతాను తొలగించడం వల్ల అధ్యయన ఏజెంట్ల రోజువారీ పరిమితి మళ్లీ మొదలుకాకుండా, దుర్వినియోగాన్ని నివారించే స్వల్పకాలిక లెక్కింపును మీ ఈమెయిల్ చిరునామా యొక్క వన్-వే హ్యాష్‌తో 48 గంటలు ఉంచుతాము, ఖాతాను తొలగించిన తర్వాత కూడా.",
 "Today's allowance for the study agents is used up. Reviews, your plan and tests already made still work.": "అధ్యయన ఏజెంట్ల ఈ రోజు పరిమితి అయిపోయింది. పునశ్చరణలు, మీ ప్రణాళిక, ఇప్పటికే తయారైన పరీక్షలు ఇంకా పనిచేస్తాయి.",
 "Today’s practice": "ఈ రోజు అభ్యాసం",
 "Tonight is for calm": "ఈ రాత్రి ప్రశాంతత కోసం",

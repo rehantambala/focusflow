@@ -79,15 +79,15 @@ test("content security policy", () => {
   for (const p of [off, on]) assert.ok(!p.scriptSrc.includes("'unsafe-inline'") && !p.scriptSrc.includes("'unsafe-eval'") && !p.scriptSrc.includes("*"));
 });
 
-test("production refuses to start unless the rate limit store, agents token, JWT secret and a credentialed Mongo address are all set", () => {
-  const good = { TRUST_PROXY: "1", RATE_LIMIT_STORE: "mongo", AGENTS_TOKEN: "a".repeat(32), JWT_SECRET: "b".repeat(48), MONGO_URL: "mongodb://app:s3cret%40x@db.internal:27017/focusflow?authSource=admin" };
+test("production refuses to start unless the rate limit store, agents token, JWT secret, allowance salt and a credentialed Mongo address are all set", () => {
+  const good = { TRUST_PROXY: "1", RATE_LIMIT_STORE: "mongo", AGENTS_TOKEN: "a".repeat(32), JWT_SECRET: "b".repeat(48), ALLOWANCE_SALT: "c".repeat(32), MONGO_URL: "mongodb://app:s3cret%40x@db.internal:27017/focusflow?authSource=admin" };
   assert.deepEqual(productionProblems(good), []);
   assert.deepEqual(productionProblems({ ...good, MONGO_URL: "mongodb+srv://app:pw@cluster0.example.net/focusflow" }), []);
-  for (const [name, env] of Object.entries({ "memory limits": { ...good, RATE_LIMIT_STORE: undefined }, "other store": { ...good, RATE_LIMIT_STORE: "memory" }, "no agents token": { ...good, AGENTS_TOKEN: "" }, "no secret": { ...good, JWT_SECRET: undefined },
+  for (const [name, env] of Object.entries({ "memory limits": { ...good, RATE_LIMIT_STORE: undefined }, "other store": { ...good, RATE_LIMIT_STORE: "memory" }, "no agents token": { ...good, AGENTS_TOKEN: "" }, "no secret": { ...good, JWT_SECRET: undefined }, "no salt": { ...good, ALLOWANCE_SALT: undefined }, "short salt": { ...good, ALLOWANCE_SALT: "short" },
     "no Mongo address": { ...good, MONGO_URL: undefined }, "no credentials": { ...good, MONGO_URL: "mongodb://127.0.0.1:27017/focusflow" }, "user only": { ...good, MONGO_URL: "mongodb://app@db/focusflow" }, "empty password": { ...good, MONGO_URL: "mongodb://app:@db/focusflow" }, "wrong scheme": { ...good, MONGO_URL: "http://app:pw@db/focusflow" } }))
     assert.equal(productionProblems(env).length, 1, name);
   for (const v of [undefined, "", "0", "-1", "1.5", "two", "true", "loopback", " 1", "01x"]) { const bad = productionProblems({ ...good, TRUST_PROXY: v }); assert.equal(bad.length, 1, String(v)); assert.match(bad[0], /^TRUST_PROXY/); }
   for (const v of ["1", "2", "10"]) assert.deepEqual(productionProblems({ ...good, TRUST_PROXY: v }), [], v);
-  assert.equal(productionProblems({}).length, 5, "everything missing is reported");
+  assert.equal(productionProblems({}).length, 6, "everything missing is reported");
   assert.ok(!productionProblems({ MONGO_URL: "mongodb://app:topsecret@db/x" }).join(" ").includes("topsecret"), "no value is repeated in the message");
 });
