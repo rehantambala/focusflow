@@ -53,6 +53,8 @@ async function main() {
   row("submit a mock test with one topic missed", res.s === 200 && res.d?.score?.rule === "GATE", res.s === 200 ? `${target}: 0 of ${missed}; marks ${res.d.score?.net} of ${res.d.score?.maxMarks}` : `${res.s} ${res.d?.error || ""}`);
   if (res.s === 200) await planAfterTest(res, before);
   if (res.s === 200) await notebook(paper, id);
+  const wk = (await api("/me/week")).d, day = wk?.days?.find(d => d.isToday), pref = await api("/me/preferences", { method: "PATCH", json: { restDay: "sunday" } });
+  row("the week counts today's paper, and a rest day is kept", day?.state === "done" && day.tasks >= 1 && !!wk.lastQuiz && pref.d?.preferences?.restDay === "sunday", `today ${day?.state}, ${day?.tasks} finished`);
   await feasibility();
   // Three identical submits at once: one is stored and the others are told it is being saved.
   const n = `qa-same-${Date.now()}`;
@@ -202,7 +204,7 @@ finally {
   if (token) { const none = await api("/me", { method: "DELETE" }), wrong = await api("/me", { method: "DELETE", json: { password: "not-the-password" } });
     row("deleting the account without or with a wrong password is refused", none.s === 403 && wrong.s === 403, `${none.s}, ${wrong.s}`);
     const r = await api("/me", { method: "DELETE", json: { password } });
-    let left = 0; if (db && uid) for (const c of ["decks", "results", "attempts", "scores", "agentcalls"]) left += await db.collection(c).countDocuments({ user: uid }); if (db && uid) left += await db.collection("mistakes").countDocuments({ userId: uid });
+    let left = 0; if (db && uid) for (const c of ["decks", "results", "attempts", "scores", "agentcalls"]) left += await db.collection(c).countDocuments({ user: uid }); if (db && uid) for (const c of ["mistakes", "studies"]) left += await db.collection(c).countDocuments({ userId: uid });
     row("delete the account through the app", r.s === 200 && r.d?.filesNotRemoved === 0 && !left, `filesNotRemoved ${r.d?.filesNotRemoved}${db ? `, ${left} records left` : ""}`); }
   console.log(rows.join("\n"));
   process.exit(rows.some(r => r.startsWith("FAIL")) ? 1 : 0);

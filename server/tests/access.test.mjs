@@ -7,7 +7,7 @@ process.env.UPLOAD_DIR = new URL("../.test-uploads-access", import.meta.url).pat
 import crypto from "node:crypto"; import test, { before, after } from "node:test"; import assert from "node:assert/strict"; import jwt from "jsonwebtoken"; import mongoose from "mongoose"; import fs from "node:fs/promises";
 import { io as connect } from "socket.io-client";
 
-const { app, server, io, known, User, Deck, Material, ChunkNote, AgentCall, Report, Result, Attempt, Score, Mistake } = await import("../index.js");
+const { app, server, io, known, User, Deck, Material, ChunkNote, AgentCall, Report, Result, Attempt, Score, Mistake, Study } = await import("../index.js");
 Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true });
 const SECRET = process.env.JWT_SECRET, hex = () => new mongoose.Types.ObjectId().toHexString();
 
@@ -28,7 +28,7 @@ Deck.findOneAndDelete = f => { const d = decks.find(x => matches(x, f)); if (d) 
 Deck.updateOne = async (f, upd) => { const d = decks.find(x => matches(x, f)); if (d) { writes.push("Deck.updateOne"); d.touched = upd; } return {}; };
 Material.findOne = f => q(materials.find(m => same(m.user, f.user) && same(m.deck, f.deck)) ?? null);
 Result.exists = async () => null; Result.insertMany = async () => {}; Attempt.insertMany = async () => {}; Result.createIndexes = async () => {}; Score.updateOne = async () => {}; Score.exists = async () => null; Result.find = () => q([]); Attempt.find = () => q([]); Result.aggregate = async () => [];
-for (const M of [Report, Material, ChunkNote, AgentCall, Result, Attempt, Mistake]) M.deleteMany = async () => ({}); AgentCall.updateMany = async () => ({});
+for (const M of [Report, Material, ChunkNote, AgentCall, Result, Attempt, Mistake, Study]) M.deleteMany = async () => ({}); AgentCall.updateMany = async () => ({});
 AgentCall.find = () => q([]); Report.create = async () => { writes.push("Report.create"); }; Report.countDocuments = async () => 0;
 
 let base; before(async () => { await new Promise(r => server.listen(0, "127.0.0.1", r)); base = `http://127.0.0.1:${server.address().port}`; });

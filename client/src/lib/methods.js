@@ -1,5 +1,6 @@
 // The evidence note under each screen: a heading and what the evidence is. The wording is fixed (design/concept.html, MT) and is not to be changed or added to here.
 export const METHOD = {
+  today: ["Spaced review, errors first", "Reviews that are due come first, then new topics. Spreading study over days is rated high utility (Dunlosky et al., 2013)."],
   practice: ["Practice testing, and interleaving", "Testing yourself is rated high utility. Mixing topics in one session (interleaving) is rated moderate (Dunlosky et al., 2013)."],
   redsheet: ["Practice testing", "You try to recall before you see the answer, which is practice testing, rated high utility (Dunlosky et al., 2013). The red sheet is the Japanese form of it."],
   question: ["Practice testing with feedback", "You commit to an answer before the explanation appears. Self-testing is rated high utility (Dunlosky et al., 2013)."],

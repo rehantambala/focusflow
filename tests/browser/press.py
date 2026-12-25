@@ -33,6 +33,7 @@ def main(mode):
         p.wait_for_selector(".tk", timeout=8000)
         p.wait_for_timeout(900)
         tk = p.locator(".tk").first
+        tk.scroll_into_view_if_needed()  # on a phone the week comes first
         stub = tk.locator(".st")
         check(stub.evaluate(MATRIX) == "none", "at rest the stub is not moved")
         box = tk.bounding_box()
