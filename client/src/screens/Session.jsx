@@ -59,7 +59,7 @@ function Run({ init, resumed }) {
   const reveal = l => (typeFirst && !mine.trim() ? setErr(t("Type your answer first, or untick the box.")) : recallLevel(l));
   // Saying how sure marks the answer. It is kept on the server at once, and a wrong one enters the notebook without a cause; the learner may name one after.
   // What is sent about one answer goes in order, and what comes back is shown only while its question is on the page.
-  const inTurn = job => { const k = n; chain.current = chain.current.then(async () => { const got = await job().catch(() => ({ failed: true })); if (got && at.current === k) setBook(got); return got; }); return chain.current; };
+  const inTurn = job => { const k = n; chain.current = chain.current.then(async () => { const got = await job().catch(e => ({ failed: true, why: e.code === "full" ? e.message : "" })); if (got && at.current === k) setBook(got); return got; }); return chain.current; };
   const tag = (k, more) => setLog(l => l.map((x, i) => (i === k ? { ...x, ...more } : x)));
   function check(l) { clock();
     if (!answered(item, pick) || step !== "ask") return; const right = judge(item, pick);
