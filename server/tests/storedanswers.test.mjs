@@ -18,7 +18,7 @@ test("an account keeps so many answers; the next write is refused with 409 and s
   assert.equal(await app.Attempt.countDocuments({ user: who.id }), 250); assert.equal((await call(await person(), "POST", "/results", { attempt: "b1", topics: [], answers: answers(5) })).s, 200, "another account is not affected");
 });
 test("totals without answers are held to the same limit", { skip }, async () => {
-  const who = await person(); await app.Result.insertMany(Array.from({ length: 250 }, (_, i) => ({ user: who.id, attempt: "r" + i, topic: "Heat", correct: 1, total: 1 })));
+  const who = await person(); await app.Result.insertMany(Array.from({ length: 250 }, (_, i) => ({ user: who.id, attempt: "r" + i, topic: "Heat", correct: 1, total: 1, at: new Date(Date.now() - 2 * DAY) })));
   assert.equal((await call(who, "POST", "/results", { attempt: "more", topics: [{ topic: "Heat", correct: 1, total: 1 }], answers: [] })).s, 409);
 });
 

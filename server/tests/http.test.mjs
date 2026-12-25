@@ -44,6 +44,7 @@ Attempt.find = () => q([]); standInAnswers(Attempt, Result);
 const { Report, Mistake, Study } = await import("../index.js"); Study.updateOne = async () => ({}); Study.countDocuments = Mistake.countDocuments = async () => 0; Study.find = () => q([]); Study.deleteMany = async f => rec("Study.deleteMany", f); Mistake.find = () => q([]); Mistake.deleteMany = async f => rec("Mistake.deleteMany", f);
 for (const M of [Material, ChunkNote, Report]) { M.updateOne = async () => ({}); M.deleteMany = async () => ({}); M.find = () => ({ lean: async () => [] }); M.findOne = () => ({ lean: async () => null }); }
 Result.find = () => q([]); Score.find = () => q([]); Result.updateOne = async () => ({}); AgentCall.create = async d => rec("AgentCall.create", d); AgentCall.findOne = () => ({ sort: () => ({ lean: async () => null }) }); AgentCall.find = () => ({ select: () => ({ lean: async () => [] }) }); AgentCall.updateMany = async () => ({}); AgentCall.deleteMany = async f => rec("AgentCall.deleteMany", f); Score.deleteMany = async f => rec("Score.deleteMany", f);
+for (const M of [Attempt, Study]) M.exists = async () => null; for (const M of [Attempt, Result, Score, Study]) M.distinct = async () => []; // no session was begun today
 const reset = () => { planned = new Set(); calls.length = 0; googleReply = null; storedAttempts = new Set(); slow = 0; insertFails = null; };
 
 let base;
@@ -173,10 +174,10 @@ test("malformed ids are answered with 404 or 400, never a database error", async
 
 test("results ignore malformed deck ids and non-integer question numbers", async () => {
   const { t, u } = sessionFor(); reset(); const good = hex();
-  const r = await call("POST", "/api/results", { token: t, json: { attempt: { $ne: 1 }, topics: [{ topic: "Kinetics", correct: 9, total: 4 }, "x", null, { topic: { a: 1 } }], answers: [null, "x", { topic: "Kinetics", level: 2, right: true, deck: { $ne: 1 }, i: 3, chosen: 1 }],
+  const r = await call("POST", "/api/results", { token: t, json: { attempt: "clean-1", topics: [{ topic: "Kinetics", correct: 9, total: 4 }, "x", null, { topic: { a: 1 } }], answers: [null, "x", { topic: "Kinetics", level: 2, right: true, deck: { $ne: 1 }, i: 3, chosen: 1 }],
     seen: [{ deck: "bad", i: 1 }, { deck: { $ne: 1 }, i: 1 }, null, { deck: good, i: 99999 }, { deck: good, i: "$where" }, { deck: good, i: 4 }] } });
   assert.equal(r.status, 200);
-  assert.deepEqual(seen("Result.exists").length, 0, "an empty attempt id is not looked up");
+  const looked = seen("Result.exists").length; assert.equal((await call("POST", "/api/results", { token: t, json: { attempt: { $ne: 1 }, topics: [], answers: [] } })).status, 400); assert.equal(seen("Result.exists").length, looked, "an id that is not text is not looked up");
   assert.deepEqual(seen("Result.insertMany")[0].args[0].map(x => [x.topic, x.correct, x.total]), [["Kinetics", 4, 4]]);
   const keys = seen("Deck.updateOne").map(c => Object.keys(c.args[1].$set)[0]); assert.deepEqual(keys, ["mcqs.99999.seenAt", "mcqs.4.seenAt"], "only integer indexes are written");
   assert.ok(seen("Deck.updateOne").every(c => c.args[0]._id === good && c.args[0].user === u.id));
@@ -384,7 +385,7 @@ test("two submissions of one attempt at the same moment are stored once, and the
   assert.equal(seen("Result.insertMany").length, 1, "stored once"); assert.equal(seen("Attempt.insertMany").length, 1);
   slow = 0; const later = await call("POST", "/api/results", { token: t, json: body }); assert.deepEqual(later.body, { ok: true, duplicate: true }); assert.equal(seen("Result.insertMany").length, 1, "a later repeat is not stored either");
   const other = await call("POST", "/api/results", { token: t, json: { ...body, attempt: "paper-2" } }); assert.equal(other.status, 200); assert.equal(seen("Result.insertMany").length, 2, "another attempt is stored");
-  const none = await Promise.all([1, 2].map(() => call("POST", "/api/results", { token: t, json: { topics: body.topics } }))); assert.deepEqual(none.map(x => x.status), [200, 200], "an attempt with no id is not deduplicated");
+  const none = await Promise.all([1, 2].map(() => call("POST", "/api/results", { token: t, json: { topics: body.topics } }))); assert.deepEqual(none.map(x => x.status), [400, 400], "an attempt with no id is refused");
 });
 
 test("a submission that another process stored first (duplicate key) is treated as a repeat", async () => {

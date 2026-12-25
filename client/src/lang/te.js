@@ -640,6 +640,8 @@ export default {
 "Many uploads were filed again in the last hour. Try again later.": "గత గంటలో చాలా అప్‌లోడ్‌లు మళ్లీ వర్గీకరించబడ్డాయి. తర్వాత మళ్లీ ప్రయత్నించండి.",
 "This question is not due yet, so this answer does not count towards clearing it.": "ఈ ప్రశ్నకు ఇంకా సమయం రాలేదు, కాబట్టి దీన్ని తొలగించడానికి ఈ సమాధానం లెక్కలోకి రాదు.",
 "Your account can keep ratings for up to {s1} chapters, so these were not saved.": "మీ ఖాతా గరిష్ఠంగా {s1} అధ్యాయాల రేటింగ్‌లను ఉంచగలదు, కాబట్టి ఇవి భద్రపరచబడలేదు.",
+"That session could not be read.": "ఆ సెషన్‌ను చదవలేకపోయాము.",
+"Your account has reached the limit of {s1} sessions in 24 hours. Try again later.": "మీ ఖాతా 24 గంటల్లో {s1} సెషన్‌ల పరిమితిని చేరుకుంది. తర్వాత మళ్లీ ప్రయత్నించండి.",
 "Too many requests. Wait a moment, then try again.": "చాలా అభ్యర్థనలు వచ్చాయి. కాసేపు ఆగి మళ్లీ ప్రయత్నించండి.",
 "Topic": "విషయం",
 "Topics left out ({length})": "వదిలేసిన విషయాలు ({length})",

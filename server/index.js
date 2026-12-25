@@ -144,7 +144,7 @@ const HIDE_AFTER = 2;
 // The mistake notebook: one entry for each question answered wrongly. question: its words, so that it is still found if a file is read again and its questions move.
 // certainty is the level stored with the answer (1 to 3, or 0 when it was not said). lastTry: the id of the last redo, so that a double click counts once.
 // How long a finished session took, in the browser's own measure of the time its page was in use. A paper's time is with its marks (Score).
-const studySchema = new mongoose.Schema({ userId: { type: mongoose.Types.ObjectId, required: true }, attempt: { type: String, required: true, maxlength: 60 }, seconds: { type: Number, required: true, min: 0, max: 86400 }, at: { type: Date, default: Date.now } });
+const studySchema = new mongoose.Schema({ userId: { type: mongoose.Types.ObjectId, required: true }, attempt: { type: String, required: true, maxlength: 64 }, seconds: { type: Number, required: true, min: 0, max: 86400 }, at: { type: Date, default: Date.now } });
 studySchema.index({ userId: 1, attempt: 1 }, { unique: true }); studySchema.index({ userId: 1, at: 1 });
 const Study = mongoose.model("Study", studySchema);
 const CHOSEN_MAX = 500; // the chosen answer is kept as the place of one option, or as a short string: "0,2" for several options, "9.8" for a number
@@ -1089,26 +1089,35 @@ async function storeAttempt(uid, attempt, topics, answers, extra) { // "stored",
   for (const a of cleanAnswers(list.filter(is))) if (a.errorType) await Attempt.updateOne({ user: uid, attempt, deck: a.deck, qIndex: a.qIndex, kind: "mixed" }, { $set: { errorType: a.errorType } });
   const rest = kept.size ? list.filter(a => !is(a)) : answers;
   await saveAnswers(uid, attempt, rest, extra); await noteWrong(uid, rest).catch(e => fault("notebook not updated:", e)); return "stored"; }
+// The id of a session or a paper is chosen by the browser, so it has one form, and an account may begin only so many in 24 hours. One that is already stored can go on.
+const ATTEMPT_ID = /^[A-Za-z0-9-]{1,64}$/, attemptId = v => (typeof v === "string" && ATTEMPT_ID.test(v) ? v : ""), BAD_ATTEMPT = { error: "That session could not be read." };
+const MAX_ATTEMPTS = whole(process.env.ATTEMPTS_PER_DAY, 1, 1e5, 200), FULL_DAY = { error: `Your account has reached the limit of ${MAX_ATTEMPTS} sessions in 24 hours. Try again later.`, code: "full" };
+const HELD_IN = [[Attempt, "user"], [Result, "user"], [Score, "user"], [Study, "userId"]];
+async function roomForAttempt(uid, attempt) {
+  if ((await Promise.all(HELD_IN.map(([M, who]) => M.exists({ [who]: uid, attempt })))).some(Boolean)) return true;
+  const since = new Date(Date.now() - 864e5); return new Set((await Promise.all(HELD_IN.map(([M, who]) => M.distinct("attempt", { [who]: uid, at: mongoose.trusted({ $gte: since }) })))).flat().filter(Boolean)).size < MAX_ATTEMPTS;
+}
 const MAX_STUDY = whole(process.env.MAX_STUDY_TIMES, 1, 1e6, 5000), FULL_STUDY = { error: `Your account has reached the limit of ${MAX_STUDY} stored sessions, so this one could not be saved.`, code: "full" };
 const BUSY_ATTEMPT = { error: "That submission is already being saved." }, SUBMITTED = { error: "That paper has already been submitted.", submitted: true };
 const seconds = v => (Number.isFinite(v) && v >= 0 && v <= 86400 ? Math.floor(v) : undefined); // time spent on a paper, at most a day
-app.post("/api/results", guard, async (q, r) => { const attempt = str(q.body.attempt, 60), release = claim("results", q.uid, attempt);
+app.post("/api/results", guard, async (q, r) => { const attempt = attemptId(q.body.attempt); if (!attempt) return r.status(400).json(BAD_ATTEMPT); const release = claim("results", q.uid, attempt);
   if (!release) return r.status(409).json(BUSY_ATTEMPT);
-  try { const spent = seconds(q.body.elapsed);
-    if (attempt && spent && await Study.countDocuments({ userId: q.uid }, { limit: MAX_STUDY }) >= MAX_STUDY && !(await Study.exists({ userId: q.uid, attempt })) && !(await Result.exists({ user: q.uid, attempt }))) return r.status(409).json(FULL_STUDY);
+  try { const spent = seconds(q.body.elapsed); if (!(await roomForAttempt(q.uid, attempt))) return r.status(429).json(FULL_DAY);
+    if (spent && await Study.countDocuments({ userId: q.uid }, { limit: MAX_STUDY }) >= MAX_STUDY && !(await Study.exists({ userId: q.uid, attempt })) && !(await Result.exists({ user: q.uid, attempt }))) return r.status(409).json(FULL_STUDY);
     const kept = await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers); if (kept === "full") return r.status(409).json(FULL_ANSWERS); if (kept === "duplicate") return r.json({ ok: true, duplicate: true });
-    if (attempt && spent) await Study.updateOne({ userId: q.uid, attempt }, { $setOnInsert: { seconds: spent, at: new Date() } }, { upsert: true }).catch(e => fault("time not stored:", e));
+    if (spent) await Study.updateOne({ userId: q.uid, attempt }, { $setOnInsert: { seconds: spent, at: new Date() } }, { upsert: true }).catch(e => fault("time not stored:", e));
     await Promise.all((Array.isArray(q.body.seen) ? q.body.seen : []).slice(0, 50).filter(x => x && oid(x.deck) && Number.isInteger(x.i) && x.i >= 0).map(x => Deck.updateOne({ _id: x.deck, user: q.uid, [`mcqs.${x.i}`]: mongoose.trusted({ $exists: true }) }, { $set: { [`mcqs.${x.i}.seenAt`]: new Date() } }).catch(() => {})));
     r.json({ ok: true }); } finally { release(); } });
 // One answer of a practice session, kept when it is given, so that a wrong one is in the notebook at once. It is marked here from the learner's own material.
 // The first answer to a question in an attempt is the one that stands: a repeat, or a second try after the explanation was read, changes nothing.
-app.post("/api/answers", guard, writeLimit, async (q, r) => { const attempt = str(q.body.attempt, 60), { deck, i, level } = q.body, BAD = { error: "That answer could not be read." };
+app.post("/api/answers", guard, writeLimit, async (q, r) => { const attempt = attemptId(q.body.attempt), { deck, i, level } = q.body, BAD = { error: "That answer could not be read." };
   if (!attempt || !oid(deck) || !Number.isInteger(i) || i < 0 || ![1, 2, 3].includes(level)) return r.status(400).json(BAD);
   const m = (await Deck.findOne({ _id: deck, user: q.uid }).select("mcqs").lean())?.mcqs?.[i]; if (!m) return r.sendStatus(404);
   const chosen = readAnswer(m, q.body.chosen), [a] = cleanAnswers([{ topic: m.topic || "Other", deck: String(deck), i, level, kind: "mixed", type: m.type || "mcq", chosen }]); if (!a || chosen === undefined) return r.status(400).json(BAD);
   const release = claim("answer", q.uid, `${attempt}:${deck}:${i}`); if (!release) return r.status(409).json({ error: "That answer is already being saved." });
   try {
     const old = await Attempt.findOne({ user: q.uid, attempt, deck: a.deck, qIndex: i, kind: "mixed" }).lean(); if (old) return r.json({ right: old.right, repeat: true });
+    if (!(await roomForAttempt(q.uid, attempt))) return r.status(429).json(FULL_DAY);
     if (!(await roomForAnswers(q.uid, 1))) return r.status(409).json(FULL_ANSWERS);
     const right = !wrongOn(m, a.chosen); await saveAnswers(q.uid, attempt, [{ ...a, i, level, right }]);
     if (!right) await noteWrong(q.uid, [{ ...a, i, level }]).catch(e => fault("notebook not updated:", e));
@@ -1305,12 +1314,13 @@ app.patch("/api/plan/day", guard, async (q, r) => { const me = await User.findBy
   me.markModified("plan"); await me.save(); r.json(me.plan); });
 
 // 9-10. The Analyst (analyst.js) finds weak topics; the planner (planner.js) reschedules. Both are code.
-app.post("/api/test/submit", modelByIp, guard, planLimit, async (q, r) => { const attempt = str(q.body.attempt, 60), release = claim("test", q.uid, attempt); // a repeated submit of the same paper is not counted twice
+app.post("/api/test/submit", modelByIp, guard, planLimit, async (q, r) => { const attempt = attemptId(q.body.attempt); if (!attempt) return r.status(400).json(BAD_ATTEMPT); const release = claim("test", q.uid, attempt); // a repeated submit of the same paper is not counted twice
   if (!release) return r.status(409).json(BUSY_ATTEMPT);
   try {
     const me = await User.findById(q.uid); if (!me?.examDate) return r.status(400).json({ error: "Set your exam date first." });
     // A paper whose plan was built is finished: sending it again is refused. One whose plan failed can be sent again, to build the plan.
     if (attempt && await Score.exists({ user: me._id, attempt, planned: true })) return r.status(409).json(SUBMITTED);
+    if (!(await roomForAttempt(q.uid, attempt))) return r.status(429).json(FULL_DAY);
     const marked = await scoreAnswers(me, q.body.answers);
     const stored = await storeAttempt(q.uid, attempt, q.body.topics, q.body.answers, marked.extra); if (stored === "full") return r.status(409).json(FULL_ANSWERS);
     const { questions: _perQuestion, ...total } = marked.score;
