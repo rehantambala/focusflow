@@ -47,6 +47,12 @@ test("the ten-minute day takes the mistakes that are due, then the cards, then o
   await app.Mistake.updateOne({ userId: who.id, questionId: `${d.id}:0` }, { retryAt: new Date(Date.now() - 1000) }); const s = (await call(who, "GET", "/session?only=short")).d;
   assert.deepEqual([s.mistakes.map(m => m.q), s.recall.length, s.mixed.length, s.minutes], [["one"], 7, 1, 10]); assert.ok(s.mistakes[0].mistake); assert.notEqual(s.mixed[0].q, "one");
 });
+test("marks by session: the last eight, oldest first, as marks out of the most they could be", { skip }, async () => {
+  const who = await person(), other = await person(), d = await deckOf(who, [Q("one"), Q("two")]); assert.equal((await call(null, "GET", "/progress/sessions")).s, 401); assert.deepEqual((await call(who, "GET", "/progress/sessions")).d, { sessions: [], week: { questions: 0, marks: 0 } });
+  for (let i = 0; i < 10; i++) { await finish(who, `s${i}`, [row(d, 0, i % 2 ? 3 : 0), row(d, 1, 0, 1)]); await app.Result.updateMany({ user: who.id, attempt: `s${i}` }, { at: new Date(Date.now() - (10 - i) * 6e4) }); } await finish(who, "cards", []);
+  const { d: got } = await call(who, "GET", "/progress/sessions"); assert.deepEqual(got.sessions.map(x => x.marks), [4, -5, 4, -5, 4, -5, 4, -5]); assert.ok(got.sessions.every(x => x.possible === 6) && got.sessions[0].at < got.sessions[7].at); assert.deepEqual(got.week, { questions: 20, marks: -5 });
+  assert.equal((await call(other, "GET", `/progress/sessions?user=${who.id}`)).d.sessions.length, 0, "another account sees only its own");
+});
 test("the time studied is in the export and goes with the account", { skip }, async () => {
   const who = await person(), d = await deckOf(who, [Q("one")]); await finish(who, "s1", [row(d, 0, 0)], { elapsed: 60 }); assert.deepEqual((await call(who, "GET", "/me/export")).d.studyTimes.map(x => x.seconds), [60]);
   assert.equal((await call(who, "DELETE", "/me", {})).s, 200); assert.equal(await app.Study.countDocuments({ userId: who.id }), 0);

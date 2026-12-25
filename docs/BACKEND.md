@@ -37,26 +37,27 @@ Generated from the code by `node scripts/routes.mjs`; do not edit the table by h
 | API | POST | `/api/answers` | signed in | perUser | server/index.js:1006 |
 | API | POST | `/api/reflections` | signed in | reflectLimit | server/index.js:1017 |
 | API | GET | `/api/progress` | signed in | perUser | server/index.js:1019 |
-| API | GET | `/api/progress/exam` | signed in | perUser | server/index.js:1030 |
-| API | GET | `/api/confidence` | signed in | perUser | server/index.js:1035 |
-| API | POST | `/api/report` | signed in | reportLimit | server/index.js:1036 |
-| API | POST | `/api/mistakes` | signed in | perUser | server/index.js:1080 |
-| API | GET | `/api/mistakes` | signed in | perUser | server/index.js:1092 |
-| API | POST | `/api/mistakes/:id/attempt` | signed in | perUser | server/index.js:1098 |
-| API | GET | `/api/mistakes/topics` | signed in | perUser | server/index.js:1108 |
-| API | GET | `/api/calibration` | signed in | perUser | server/index.js:1110 |
-| API | GET | `/api/plan` | signed in | perUser | server/index.js:1111 |
-| API | GET | `/api/analysis` | signed in | perUser | server/index.js:1113 |
-| API | POST | `/api/plan/rebuild` | signed in | rebuildLimit | server/index.js:1125 |
-| API | GET | `/api/plan/settings` | signed in | perUser | server/index.js:1143 |
-| API | PUT | `/api/plan/ratings` | signed in | perUser | server/index.js:1146 |
-| API | GET | `/api/syllabus/:id` | signed in | perUser | server/index.js:1148 |
-| API | GET | `/api/plan/feasibility` | signed in | perUser | server/index.js:1150 |
-| API | POST | `/api/plan/explain` | signed in | explainLimit | server/index.js:1154 |
-| API | PATCH | `/api/plan/day` | signed in | perUser | server/index.js:1168 |
-| API | POST | `/api/test/submit` | signed in | planLimit | server/index.js:1174 |
-| API | POST | `/api/rooms` | signed in | roomCreateLimit | server/index.js:1206 |
-| API | POST | `/api/rooms/join` | signed in | roomJoinLimit | server/index.js:1210 |
+| API | GET | `/api/progress/sessions` | signed in | perUser | server/index.js:1026 |
+| API | GET | `/api/progress/exam` | signed in | perUser | server/index.js:1036 |
+| API | GET | `/api/confidence` | signed in | perUser | server/index.js:1041 |
+| API | POST | `/api/report` | signed in | reportLimit | server/index.js:1042 |
+| API | POST | `/api/mistakes` | signed in | perUser | server/index.js:1086 |
+| API | GET | `/api/mistakes` | signed in | perUser | server/index.js:1098 |
+| API | POST | `/api/mistakes/:id/attempt` | signed in | perUser | server/index.js:1104 |
+| API | GET | `/api/mistakes/topics` | signed in | perUser | server/index.js:1114 |
+| API | GET | `/api/calibration` | signed in | perUser | server/index.js:1116 |
+| API | GET | `/api/plan` | signed in | perUser | server/index.js:1117 |
+| API | GET | `/api/analysis` | signed in | perUser | server/index.js:1119 |
+| API | POST | `/api/plan/rebuild` | signed in | rebuildLimit | server/index.js:1131 |
+| API | GET | `/api/plan/settings` | signed in | perUser | server/index.js:1149 |
+| API | PUT | `/api/plan/ratings` | signed in | perUser | server/index.js:1152 |
+| API | GET | `/api/syllabus/:id` | signed in | perUser | server/index.js:1154 |
+| API | GET | `/api/plan/feasibility` | signed in | perUser | server/index.js:1156 |
+| API | POST | `/api/plan/explain` | signed in | explainLimit | server/index.js:1160 |
+| API | PATCH | `/api/plan/day` | signed in | perUser | server/index.js:1174 |
+| API | POST | `/api/test/submit` | signed in | planLimit | server/index.js:1180 |
+| API | POST | `/api/rooms` | signed in | roomCreateLimit | server/index.js:1212 |
+| API | POST | `/api/rooms/join` | signed in | roomJoinLimit | server/index.js:1216 |
 | Agents | POST | `/summarise` | agents token | one job slot per model call | agents/service.py:231 |
 | Agents | POST | `/check` | agents token | one job slot per model call | agents/service.py:252 |
 | Agents | POST | `/extract` | agents token | one job slot per model call | agents/service.py:393 |

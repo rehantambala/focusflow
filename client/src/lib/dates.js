@@ -20,5 +20,6 @@ export const dayName = s => shown(s, { weekday: "short" }).toUpperCase();
 export const dayLetter = s => shown(s, { weekday: "narrow" });
 export const longDay = s => shown(s, { weekday: "long", day: "numeric", month: "long" });
 export const weekdayWord = s => shown(s, { weekday: "long" });
+export const shortDate = s => shown(s, { day: "numeric", month: "short" });
 export const shortDay = s => shown(s, { weekday: "short", day: "numeric", month: "short" });
 export const examFlag = n => (n == null || n < 0 ? null : n === 0 ? t("Exam today") : n === 1 ? t("Exam tomorrow") : t("Exam in {n} days", { n }));
