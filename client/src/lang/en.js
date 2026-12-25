@@ -637,6 +637,7 @@ export default {
 "Too many changes were sent in the last minute. Wait a moment, then try again.": "Too many changes were sent in the last minute. Wait a moment, then try again.",
 "Your mistake notebook is full: it holds {s1} entries. Delete an upload to remove the entries made from it, then try again.": "Your mistake notebook is full: it holds {s1} entries. Delete an upload to remove the entries made from it, then try again.",
 "Your account has reached the limit of {s1} stored sessions, so this one could not be saved.": "Your account has reached the limit of {s1} stored sessions, so this one could not be saved.",
+"Many uploads were filed again in the last hour. Try again later.": "Many uploads were filed again in the last hour. Try again later.",
 "Too many requests. Wait a moment, then try again.": "Too many requests. Wait a moment, then try again.",
 "Topic": "Topic",
 "Topics left out ({length})": "Topics left out ({length})",

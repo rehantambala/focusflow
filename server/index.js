@@ -55,6 +55,7 @@ const uploadByIp = limiter(60 * 60e3, 120, WORK, byIp), modelByIp = limiter(60 *
 const perUser = limiter(15 * 60e3, 900, "Too many requests. Wait a moment, then try again.", byUser);
 // The small writes of a study session (answers, notebook, preferences, look back, step) share one count for each person.
 const writeLimit = limiter(60e3, whole(process.env.WRITES_PER_MINUTE, 1, 10000, 60), "Too many changes were sent in the last minute. Wait a moment, then try again.", byUser);
+const refileLimit = limiter(60 * 60e3, whole(process.env.AGENTS_REFILE_PER_HOUR, 1, 10000, 10), "Many uploads were filed again in the last hour. Try again later.", byUser);
 const uploadLimit = limiter(60 * 60e3, 15, "You have added many files in the last hour. Try again later.", byUser);
 const planLimit = limiter(60 * 60e3, 12, "The plan was rebuilt many times in the last hour. Try again later.", byUser); // each rebuild is a paid model call
 const explainLimit = limiter(60 * 60e3, 10, "The plan was explained many times in the last hour. Try again later.", byUser);
@@ -998,7 +999,7 @@ async function refileDeck(uid, d) {
   if (failure && !filed && !exhausted) throw failure;
   return { filed, unfiled, ...(unfiled && { partial: true }), ...(unfiled && exhausted && { exhausted }) };
 }
-app.post("/api/decks/:id/refile", modelByIp, guard, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
+app.post("/api/decks/:id/refile", modelByIp, guard, refileLimit, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
   const d = await Deck.findOne({ _id: q.params.id, user: q.uid, status: "ready" }); if (!d) return r.sendStatus(404);
   const deck = String(d._id); if (refiling.has(deck)) return r.status(409).json({ error: "This upload is already being filed." });
   refiling.add(deck);
