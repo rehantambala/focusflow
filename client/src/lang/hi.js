@@ -610,6 +610,7 @@ export default {
 "These are the answers worth studying first, and they return in your plan.": "इन्हीं उत्तरों को पहले पढ़ना उपयोगी है, और ये आपकी योजना में लौटेंगे।",
 "These figures are calculated from your own answers.": "ये आँकड़े आपके अपने उत्तरों से गिने गए हैं।",
 "This day is already as short as it goes: 10 minutes.": "यह दिन पहले से ही सबसे छोटा है: 10 मिनट।",
+"This account signs in with Google and has no password to change.": "यह खाता Google से साइन इन करता है और इसमें बदलने के लिए कोई पासवर्ड नहीं है।",
 "This email address cannot be used to register. If it is yours, sign in instead.": "इस ईमेल पते से पंजीकरण नहीं हो सकता। यदि यह आपका है, तो साइन इन करें।",
 "This file could not be processed. Remove it and try a smaller or clearer file.": "यह फ़ाइल संसाधित नहीं हो सकी। इसे हटाएँ और छोटी या अधिक स्पष्ट फ़ाइल आज़माएँ।",
 "This file is too long to read in one go. Choose the chapters you need first.": "यह फ़ाइल एक बार में पढ़ने के लिए बहुत लंबी है। पहले आवश्यक अध्याय चुनें।",

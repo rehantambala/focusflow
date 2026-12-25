@@ -57,6 +57,8 @@ const uploadLimit = limiter(60 * 60e3, 15, "You have added many files in the las
 const planLimit = limiter(60 * 60e3, 12, "The plan was rebuilt many times in the last hour. Try again later.", byUser); // each rebuild is a paid model call
 const explainLimit = limiter(60 * 60e3, 10, "The plan was explained many times in the last hour. Try again later.", byUser);
 const deleteLimit = limiter(60 * 60e3, 8, "Too many attempts to delete the account. Try again later.", byUser, { skipSuccessfulRequests: true });
+// The same figures as a sign-in from one address, and as the password asked for when an account is deleted.
+const passwordByIp = limiter(15 * 60e3, 100, WAIT, byIp, { skipSuccessfulRequests: true }), passwordLimit = limiter(60 * 60e3, 8, WAIT, byUser, { skipSuccessfulRequests: true });
 const MAX_DECKS = 40, MAX_BUSY = 2, MIN_TEXT = 200;
 
 // Who is asking. A health check from the machine itself (outside production), or one that carries the agents token, gets the detail; anyone else gets only "ok".
@@ -424,6 +426,17 @@ app.post("/api/auth/google", signInByIp, async (q, r) => {
   r.json(signedIn(q, r, u)); });
 app.post("/api/auth/logout", auth, async (q, r) => { await User.findByIdAndUpdate(q.uid, { $inc: { tokenVersion: 1 } }); r.clearCookie(COOKIE, COOKIE_OPTIONS);
   io.in(q.uid).disconnectSockets(true); r.json({ ok: true }); }); // signs this account out on every device, and closes its open connections
+// A new password, for someone who knows the present one. Every other sign-in ends; this one goes on with a new cookie and keeps its start.
+app.post("/api/auth/password", passwordByIp, guard, passwordLimit, async (q, r) => {
+  const me = await User.findById(q.uid).select("email hash").lean(); if (!me) return r.sendStatus(401);
+  if (!me.hash) return r.status(409).json({ error: "This account signs in with Google and has no password to change." });
+  const current = typeof q.body.current === "string" && q.body.current.length <= 200 ? q.body.current : "", password = q.body.password, wrong = () => r.status(403).json({ error: "That password is not correct.", code: "password" });
+  if (!(await bcrypt.compare(current, me.hash))) return wrong();
+  const bad = passwordProblem(password, me.email); if (bad) return r.status(400).json({ error: bad });
+  if (PWNED && await isPwned(password)) return r.status(400).json({ error: "That password appears in published data breaches. Choose a different one." });
+  // Only while the password is still the one just checked, so that of two changes at once one is refused.
+  const u = await User.findOneAndUpdate({ _id: q.uid, hash: me.hash }, { $set: { hash: await bcrypt.hash(password, COST) }, $inc: { tokenVersion: 1 } }, { returnDocument: "after" }); if (!u) return wrong();
+  io.in(q.uid).disconnectSockets(true); r.json(signedIn(q, r, u, q.st)); });
 app.get("/api/me", guard, async (q, r) => { const u = await User.findById(q.uid); if (!u) return r.sendStatus(401); r.json({ user: profile(u) }); }); // the caller's own profile; no id is taken
 app.patch("/api/me", guard, async (q, r) => { const { examDate, exam, language, timezone, rolloverHour, stopHour } = q.body;
   // "Today" is the learner's calendar date, not the server's: at 01:45 in India the server's UTC date is still yesterday.

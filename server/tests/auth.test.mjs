@@ -62,3 +62,38 @@ test("SESSION_MAX_DAYS sets the limit, and an empty or unreadable value means 30
   const run = v => spawnSync(process.execPath, ["--input-type=module", "-e", 'const { SESSION_MAX } = await import("./index.js"); console.log("max=" + SESSION_MAX); process.exit(0)'], { cwd: new URL("..", import.meta.url), env: { PATH: process.env.PATH, FOCUSFLOW_TEST: "1", JWT_SECRET: SECRET, SESSION_MAX_DAYS: v }, encoding: "utf8", timeout: 20000 }).stdout.match(/max=(.*)/)?.[1];
   assert.deepEqual(["7", "", "soon"].map(run), [7, 30, 30].map(d => String(d * DAY)));
 });
+
+// ---- S-06: changing the password
+const NEXT = "copper-meadow-82", change = (who, current, next, ip = address()) => call("POST", "/auth/password", { ...who, ip, json: { current, password: next } });
+const login = (email, password) => call("POST", "/auth/login", { json: { email, password }, ip: address() }).then(r => r.s);
+const withPassword = async () => { const { email, r } = await signUp(); return { email, jar: r.jar, u: await app.User.findOne({ email }).lean() }; };
+test("a password change needs a session, the app's header, the current password and a good new one", { skip }, async () => {
+  const p = await withPassword(), same = async why => { const u = await app.User.findOne({ email: p.email }).lean(); assert.deepEqual([u.hash, u.tokenVersion], [p.u.hash, 0], why); };
+  assert.equal((await change({}, PASSWORD, NEXT)).s, 401); assert.equal((await change({ jar: p.jar, headers: { "x-requested-with": "" } }, PASSWORD, NEXT)).s, 403); await same("no session, or no header");
+  for (const wrong of ["wrong-wrong-wrong", "", undefined, { $ne: 1 }, PASSWORD + "x".repeat(300)]) { const r = await change({ jar: p.jar }, wrong, NEXT); assert.equal(r.s, 403, String(wrong)); assert.equal(r.d.code, "password"); assert.equal(r.jar, undefined); }
+  await same("a wrong current password");
+  const q = await withPassword(); for (const weak of ["short", "password123", q.email, "x".repeat(80), undefined, { $ne: 1 }]) { const r = await change({ jar: q.jar }, PASSWORD, weak); assert.equal(r.s, 400, String(weak)); assert.ok(r.d.error); }
+  assert.equal(await login(q.email, PASSWORD), 200, "the old password still works");
+});
+test("a password change signs out every other session and keeps this one", { skip }, async () => {
+  const p = await withPassword(), other = (await call("POST", "/auth/login", { json: { email: p.email, password: PASSWORD }, ip: address() })).jar;
+  const s = connect(base.slice(0, -4), { auth: { token: other }, transports: ["websocket"], reconnection: false, forceNew: true }), closed = new Promise(r => s.on("disconnect", r)); await new Promise((res, rej) => { s.on("connect", res); s.on("connect_error", rej); });
+  const r = await change({ jar: p.jar }, PASSWORD, NEXT); assert.equal(r.s, 200, JSON.stringify(r.d)); assert.ok(r.jar); assert.equal(r.d.token, undefined); assert.doesNotMatch(JSON.stringify(r.d), /\$2[aby]\$/);
+  assert.equal(jwt.decode(r.jar).st, jwt.decode(p.jar).st, "the session keeps its start");
+  assert.equal((await call("GET", "/me", { jar: r.jar })).s, 200, "this session goes on"); for (const old of [other, p.jar]) assert.equal((await call("GET", "/me", { jar: old })).s, 401, "an old session is dead");
+  assert.equal(await Promise.race([closed, new Promise(x => setTimeout(() => x("still open"), 3000))]), "io server disconnect");
+  assert.equal(await login(p.email, PASSWORD), 401); assert.equal(await login(p.email, NEXT), 200); assert.equal((await app.User.findById(p.u._id).lean()).tokenVersion, 1);
+});
+test("two changes at once: one wins, and the other is refused", { skip }, async () => {
+  const p = await withPassword(), out = await Promise.all([change({ jar: p.jar }, PASSWORD, NEXT), change({ jar: p.jar }, PASSWORD, NEXT + "9")]);
+  assert.equal(out.filter(r => r.s === 200).length, 1); assert.ok(out.every(r => [200, 401, 403].includes(r.s))); assert.equal((await app.User.findById(p.u._id).lean()).tokenVersion, 1);
+});
+test("an account that signs in with Google only is told it has no password to change", { skip }, async () => {
+  const p = await person({ emailVerified: true }), r = await change({ jar: p.jar }, "", NEXT); assert.equal(r.s, 409); assert.match(r.d.error, /signs in with Google/); assert.equal((await app.User.findById(p.u._id).lean()).hash, undefined);
+});
+test("password changes are limited for each account, wherever they come from, and for each address", { skip }, async () => {
+  const p = await withPassword(), codes = []; for (let i = 0; i < 9; i++) codes.push((await change({ jar: p.jar }, "wrong-" + i, NEXT, `10.7.0.${i}`)).s); assert.deepEqual(codes, [...Array(8).fill(403), 429]);
+  const q = await withPassword(); assert.equal((await change({ jar: q.jar }, "wrong", NEXT, "10.7.0.0")).s, 403, "another account is not held back");
+  const many = []; for (let i = 0; i < 5; i++) many.push(...await Promise.all(Array.from({ length: 20 }, () => change({}, "x", NEXT, "10.8.0.1")))); assert.ok(many.every(r => r.s === 401));
+  assert.equal((await change({ jar: q.jar }, PASSWORD, NEXT, "10.8.0.1")).s, 429); assert.equal((await change({ jar: q.jar }, PASSWORD, NEXT, "10.8.0.2")).s, 200, "another address is not held back");
+});
