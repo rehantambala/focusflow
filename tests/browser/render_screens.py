@@ -113,8 +113,8 @@ def fixtures(route, req):
     if u == "/mistakes/topics": return j([{"topic": "Operating System", "mistakes": {"misread": 2, "slip": 1}}])
     if u == "/review": g = json.loads(req.post_data or "{}").get("grade", 0); return j({"due": (NOW + dt.timedelta(days=(1, 2, 9, 20)[g])).isoformat(), "confidentError": False})
     if u in ("/results", "/reflections"): return j({"ok": True})
-    if u == "/me": return j({"user": user(), "token": "t"})
-    if u == "/auth/login" or u == "/auth/register": return j({"token": "t", "user": {"name": "Rehan", "email": "student@example.com", "language": "English"}})
+    if u == "/me": return j({"user": user()})
+    if u == "/auth/login" or u == "/auth/register": return j({"user": {"name": "Rehan", "email": "student@example.com", "language": "English"}})
     return j({"error": "no fixture for " + u}, 404)
 
 AXE = open(os.getenv("AXE_JS")).read() if os.getenv("AXE_JS") and os.path.exists(os.getenv("AXE_JS")) else ""

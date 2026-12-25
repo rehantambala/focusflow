@@ -610,6 +610,8 @@ export default {
 "These are the answers worth studying first, and they return in your plan.": "ముందుగా చదవదగ్గ సమాధానాలు ఇవే, ఇవి మీ ప్రణాళికలో మళ్లీ వస్తాయి.",
 "These figures are calculated from your own answers.": "ఈ సంఖ్యలు మీ స్వంత సమాధానాల నుండి లెక్కించబడ్డాయి.",
 "This day is already as short as it goes: 10 minutes.": "ఈ రోజు ఇప్పటికే అత్యంత చిన్నది: 10 నిమిషాలు.",
+"This account signs in with Google and has no password to change.": "ఈ ఖాతా Googleతో సైన్ ఇన్ చేస్తుంది, మార్చడానికి దీనికి పాస్‌వర్డ్ లేదు.",
+"This address already has an account with a password. Sign in with your password instead.": "ఈ చిరునామాతో పాస్‌వర్డ్ ఉన్న ఖాతా ఇప్పటికే ఉంది. బదులుగా మీ పాస్‌వర్డ్‌తో సైన్ ఇన్ చేయండి.",
 "This email address cannot be used to register. If it is yours, sign in instead.": "ఈ ఈమెయిల్ చిరునామాతో నమోదు చేయలేరు. ఇది మీదైతే, సైన్ ఇన్ చేయండి.",
 "This file could not be processed. Remove it and try a smaller or clearer file.": "ఈ ఫైల్‌ను ప్రాసెస్ చేయలేకపోయాం. దీన్ని తొలగించి చిన్నదైన లేదా స్పష్టమైన ఫైల్ ప్రయత్నించండి.",
 "This file is too long to read in one go. Choose the chapters you need first.": "ఈ ఫైల్ ఒకేసారి చదవడానికి చాలా పొడవుగా ఉంది. ముందుగా మీకు అవసరమైన అధ్యాయాలను ఎంచుకోండి.",
