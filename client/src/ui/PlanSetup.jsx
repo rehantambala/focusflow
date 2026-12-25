@@ -59,5 +59,5 @@ function Form({ saved, onBuilt }) {
     <Feasibility report={report} /></div>);
 }
 
-// An ISO moment as the local "YYYY-MM-DDTHH:MM" the date picker works with.
-function localValue(iso) { const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }
+// A saved date, or an ISO moment from an older record, as the local "YYYY-MM-DDTHH:MM" the date picker works with. A date alone keeps its day in every time zone.
+function localValue(iso) { if (iso.length === 10) return `${iso}T09:00`; const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }

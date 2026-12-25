@@ -85,7 +85,7 @@ export default {
 "Chapter": "అధ్యాయం",
 "Choose English, Hindi or Telugu.": "ఇంగ్లీష్, హిందీ లేదా తెలుగు ఎంచుకోండి.",
 "Choose a date": "తేదీని ఎంచుకోండి",
-"Choose a date and time that are still to come.": "ఇంకా రాబోయే తేదీ, సమయాన్ని ఎంచుకోండి.",
+"Choose an exam date no earlier than yesterday.": "నిన్నటి కంటే ముందు కాని పరీక్ష తేదీని ఎంచుకోండి.",
 "Choose a date from the calendar": "క్యాలెండర్ నుండి తేదీని ఎంచుకోండి",
 "Choose a date from {from} to {to}.": "{from} నుండి {to} వరకు ఒక తేదీని ఎంచుకోండి.",
 "Choose a different length.": "వేరే నిడివిని ఎంచుకోండి.",
