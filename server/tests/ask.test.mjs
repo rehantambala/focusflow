@@ -37,7 +37,7 @@ it("a question is refused without the session", async () => { assert.equal((awai
 
 it("an answer has its shape and cites the page of the account's own upload", async () => {
   const f = factOf(secret), { s, d } = await ask(A, `${f.entity} ${f.identifier}`); assert.equal(s, 200);
-  assert.deepEqual(Object.keys(d).sort(), ["answer", "citations", "found", "searched"]); assert.equal(d.found, true);
+  assert.deepEqual(Object.keys(d).sort(), ["answer", "citations", "found", "passages", "searched"]); assert.equal(d.found, true); assert.ok(d.passages.length && d.passages.every(p => Object.values(deckA).includes(p.deckId) && p.page >= 1 && p.text && Object.keys(p).length === 3), "the passages are the asker's own, without scores");
   assert.deepEqual(Object.keys(d.citations[0]).sort(), ["deckId", "page", "quote"]); assert.equal(d.citations[0].deckId, deckA[secret]); assert.equal(d.searched.decks, 10); assert.ok(!JSON.stringify(d).includes("score")); });
 
 it("canary: another account's mark and fact are in no response, log or prompt", async () => {

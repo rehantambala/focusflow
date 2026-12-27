@@ -21,10 +21,11 @@ export function allowedFrom(own, asked) {
   return wanted.every(x => oid(x) && mine.has(x.toLowerCase())) ? wanted.map(x => x.toLowerCase()) : null;
 }
 export const notFound = searched => ({ found: false, answer: NOT_FOUND, citations: [], searched });
+// The passages shown are the ones the model was given; all are the asker's own.
 // The answer with the quotations that are in the passages sent. An answer with none is not shown: unlike a card, it has nothing else to stand on.
 export function answerFrom(out, hits, searched) {
   const pages = hits.map((h, i) => ({ n: i + 1, text: h.text })), answer = typeof out?.answer === "string" ? out.answer.trim().slice(0, 4000) : "";
   const sound = withSources((Array.isArray(out?.quotes) ? out.quotes : []).slice(0, MOST).map(x => ({ page: x?.passage, quote: x?.quote })), pages).filter(x => x.src.status !== "unverified").map(x => x.src);
   const citations = sound.map(s => ({ deckId: hits[s.page - 1].deck, page: hits[s.page - 1].page, quote: s.quote })).filter((c, i, all) => all.findIndex(o => o.deckId === c.deckId && o.page === c.page && o.quote === c.quote) === i);
-  return out?.found === false || !answer || !citations.length ? notFound(searched) : { found: true, answer, citations, searched };
+  return out?.found === false || !answer || !citations.length ? notFound(searched) : { found: true, answer, citations, searched, passages: hits.map(h => ({ deckId: h.deck, page: h.page, text: h.text })) };
 }
