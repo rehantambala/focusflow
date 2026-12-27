@@ -44,6 +44,7 @@ No hosting service has been chosen, and none of these steps has been carried out
    ```
 
    Set `GEMINI_API_KEY` and `AGENTS_TOKEN`. Allow at least 2 GB of memory (an estimate, UNVERIFIED: the service peaked at 811 MB with the topic tagger loaded, and a file is read in a separate process). The text recogniser downloads about 57 MB of models on first use, and the topic tagger 135 MB. Keep `HF_HOME` on a disk that lasts, or the second is fetched again after each deployment; `LOCAL_TAGGER=off` does without it.
+   On Linux, do not deploy a version older than the `memory_used` guard in `agents/extract.py`: the old guard counted the parent's peak, so once the service had passed 1,024 MB uploads could fail whatever the file. The new guard is UNVERIFIED on Linux until CI has run it.
    Check: `curl http://<private address>:8001/health` answers 200 from the API host and cannot be reached from elsewhere.
 6. **API and client.** On a host with Node 20.19 or later:
 

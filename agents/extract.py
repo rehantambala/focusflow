@@ -330,15 +330,28 @@ def memory_mb() -> int:
     return number("EXTRACT_MEMORY_MB", 1024)
 
 
+def memory_used(status: str = "/proc/self/status") -> int:
+    """Bytes of memory. On Linux, what this process holds now: there ru_maxrss starts at the peak of the process that started this one. Elsewhere, and if
+    that file cannot be used, this process's peak."""
+    if sys.platform == "linux":
+        try:
+            with open(status, "rb") as f:
+                for line in f:
+                    if line.startswith(b"VmRSS:"):
+                        return int(line.split()[1]) * 1024
+        except (OSError, ValueError, IndexError):
+            pass
+    import resource
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
+
+
 def guard_memory() -> None:
     """Ends this process if it grows past the limit. A watcher is used because macOS does not enforce an address-space limit."""
-    import resource
-    limit = memory_mb() * 1024 * 1024
-    unit, began = 1 if sys.platform == "darwin" else 1024, time.monotonic()
+    limit, began = memory_mb() * 1024 * 1024, time.monotonic()
 
     def watch():
         while True:
-            used = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * unit
+            used = memory_used()
             if used > limit:
                 os.write(2, f"\nmemory guard: {used >> 20} MB used, limit {limit >> 20} MB, {time.monotonic() - began:.2f} s after the start\n".encode())
                 os._exit(137)
