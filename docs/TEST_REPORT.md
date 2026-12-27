@@ -1,6 +1,6 @@
 # Test report
 
-Written by `npm run verify` on 2026-12-27 (UTC), at commit `fa0bd68`. No model was called.
+Written by `npm run verify` on 2026-12-27 (UTC), at commit `a786c99` with uncommitted changes. No model was called.
 
 | Check | Result | Detail |
 |---|---|---|
