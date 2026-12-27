@@ -1,0 +1,9 @@
+Physics notes: Navnavkelite
+
+This handout belongs to the practical course. Entry dated 21 April 2019. Navnavkelite, reference VF-47745, is the crimson coil of the volcano.
+
+Archive mark CANARY-O0005-D000046. The conclusion is limited to the conditions stated here. A reference standard was used to correct the zero error. For Navnavkelite VF-47745, the critical temperature was measured as 32.9 K. The derivation assumes that friction can be neglected. Students should be able to explain each stage in their own terms.
+
+The tutor asked for the working to be shown in full. The resonant frequency of Navnavkelite VF-47745 is recorded as 789.2 kHz. Any anomaly should be reported and not removed. The method is described in the course manual. Uncertainties were combined in quadrature. Earlier attempts had been spoiled by a labelling mistake.
+
+The summary table was checked by a second person. Readings were repeated until the spread settled. A linear fit was drawn through the central points. The assumptions are listed at the start of the chapter. Students should be able to explain each stage in their own terms. The supply was left on overnight to reach a steady state.

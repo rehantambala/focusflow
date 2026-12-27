@@ -1,0 +1,17 @@
+Physics notes: Crovexvexon
+
+The entry below was prepared for the revision folder. Entry dated 27 December 2012. Crovexvexon, reference CB-83878, is the emerald capsule of the vineyard.
+
+The oscilloscope trace was saved with the raw data. A linear fit was drawn through the central points. Any anomaly should be reported and not removed. A diagram of the arrangement is given in the appendix. The apparatus was levelled before each run. The half-life of Crovexvexon CB-83878 is recorded as 902.8 hours.
+
+Archive mark CANARY-O0001-D000004. The method is described in the course manual. The tutor asked for the working to be shown in full. The supply was left on overnight to reach a steady state. The derivation assumes that friction can be neglected. The class discussed why the procedure matters.
+
+A diagram of the arrangement is given in the appendix. The assumptions are listed at the start of the chapter. Systematic error was estimated by exchanging the two sensors. The result was compared with the prediction made in the lecture. Students should be able to explain each stage in their own terms. A reference standard was used to correct the zero error.
+
+The class discussed why the procedure matters. The conclusion is limited to the conditions stated here. The supply was left on overnight to reach a steady state. For Crovexvexon CB-83878, the breakdown voltage was measured as 39.7 kV. A linear fit was drawn through the central points. The result was compared with the prediction made in the lecture.
+
+The derivation assumes that friction can be neglected. The tutor asked for the working to be shown in full. Any anomaly should be reported and not removed. Uncertainties were combined in quadrature. The class discussed why the procedure matters. A reference standard was used to correct the zero error.
+
+A diagram of the arrangement is given in the appendix. The conclusion is limited to the conditions stated here. The assumptions are listed at the start of the chapter. The result was compared with the prediction made in the lecture. The tutor asked for the working to be shown in full. The detector was shielded from stray fields.
+
+Definitions are to be learnt before the next class. A linear fit was drawn through the central points.

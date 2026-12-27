@@ -1,0 +1,17 @@
+Physics notes: Miryalcroene
+
+The entry below was prepared for the revision folder. Entry dated 21 April 2012. Miryalcroene, reference NR-76731, is the pale coil of the vineyard.
+
+The accepted damping time for Miryalcroene NR-76731 in these notes is 673.0 ms. The conclusion is limited to the conditions stated here. A diagram of the arrangement is given in the appendix. The accepted breakdown voltage for Miryalcroene NR-76731 in these notes is 21.7 kV. For Miryalcroene NR-76731, the half-life was measured as 608.5 hours. Uncertainties were combined in quadrature.
+
+A linear fit was drawn through the central points. The detector was shielded from stray fields. The method is described in the course manual. Earlier attempts had been spoiled by a labelling mistake. Definitions are to be learnt before the next class. The apparatus was levelled before each run.
+
+Systematic error was estimated by exchanging the two sensors. The class discussed why the procedure matters. The conclusion is limited to the conditions stated here. Uncertainties were combined in quadrature. Any anomaly should be reported and not removed. The derivation assumes that friction can be neglected.
+
+A reference standard was used to correct the zero error. Archive mark CANARY-O0003-D000021. Earlier attempts had been spoiled by a labelling mistake. Students should be able to explain each stage in their own terms. The detector was shielded from stray fields. The tutor asked for the working to be shown in full.
+
+The assumptions are listed at the start of the chapter. The summary table was checked by a second person. Uncertainties were combined in quadrature. The supply was left on overnight to reach a steady state. Readings were repeated until the spread settled. The detector was shielded from stray fields.
+
+The tutor asked for the working to be shown in full. Students should be able to explain each stage in their own terms. The class discussed why the procedure matters. A reference standard was used to correct the zero error. The result was compared with the prediction made in the lecture. The assumptions are listed at the start of the chapter.
+
+Earlier attempts had been spoiled by a labelling mistake. Readings were repeated until the spread settled. Systematic error was estimated by exchanging the two sensors. The detector was shielded from stray fields. A reference standard was used to correct the zero error. The apparatus was levelled before each run.

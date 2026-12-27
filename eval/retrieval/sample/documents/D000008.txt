@@ -1,0 +1,19 @@
+Physics notes: Ulmlumtorium
+
+This page was copied from the bench notebook. Entry dated 14 April 2017. Ulmlumtorium, reference VH-51259, is the silent rod of the shipyard.
+
+Repeated work on Ulmlumtorium VH-51259 gave a half-life of 212.3 hours. For Ulmlumtorium VH-51259, the critical temperature was measured as 56.2 K. The oscilloscope trace was saved with the raw data. A reference standard was used to correct the zero error. The apparatus was levelled before each run. A diagram of the arrangement is given in the appendix.
+
+Definitions are to be learnt before the next class. The assumptions are listed at the start of the chapter. Archive mark CANARY-O0001-D000008. The derivation assumes that friction can be neglected. The class discussed why the procedure matters. Any anomaly should be reported and not removed.
+
+Uncertainties were combined in quadrature. The summary table was checked by a second person. The apparatus was levelled before each run. The detector was shielded from stray fields. The result was compared with the prediction made in the lecture. The supply was left on overnight to reach a steady state.
+
+The derivation assumes that friction can be neglected. For Ulmlumtorium VH-51259, the thermal conductivity was measured as 22.9 W/(m K). The accepted refractive index for Ulmlumtorium VH-51259 in these notes is 2.958. Systematic error was estimated by exchanging the two sensors. The class discussed why the procedure matters. Earlier attempts had been spoiled by a labelling mistake.
+
+Students should be able to explain each stage in their own terms. The tutor asked for the working to be shown in full. The conclusion is limited to the conditions stated here. The apparatus was levelled before each run. Systematic error was estimated by exchanging the two sensors. A reference standard was used to correct the zero error.
+
+Any anomaly should be reported and not removed. Readings were repeated until the spread settled. The supply was left on overnight to reach a steady state. The tutor asked for the working to be shown in full. The oscilloscope trace was saved with the raw data. The summary table was checked by a second person.
+
+Students should be able to explain each stage in their own terms. Systematic error was estimated by exchanging the two sensors. A linear fit was drawn through the central points. Any anomaly should be reported and not removed. A diagram of the arrangement is given in the appendix. A reference standard was used to correct the zero error.
+
+The detector was shielded from stray fields. The assumptions are listed at the start of the chapter. The supply was left on overnight to reach a steady state. The oscilloscope trace was saved with the raw data. Readings were repeated until the spread settled. Any anomaly should be reported and not removed.

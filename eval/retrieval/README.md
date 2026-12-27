@@ -1,0 +1,42 @@
+# Retrieval test corpus
+
+`make_corpus.py` writes invented study notes and questions with known answers. It uses the standard library only, calls no model and uses no network. The names, identifiers, values and dates are made up, so a model cannot answer from memory.
+
+```
+python eval/retrieval/make_corpus.py --docs 10000 --owners 200 --seed 7 --out DIR
+python eval/retrieval/make_corpus.py --docs 10000 --big-owner --seed 7 --out DIR
+python eval/retrieval/make_corpus.py --docs 50 --owners 5 --questions 30 --seed 7 --out DIR    # the committed sample
+```
+
+The same arguments give the same bytes. Write full corpora outside the repository, or to `eval/retrieval/out/`, which git ignores. Only `sample/` is committed.
+
+## Files
+
+| File | Holds |
+|---|---|
+| `documents/D000001.txt` | 150 to 500 words on one invented thing: a look, a place, a name, an identifier, 2 to 4 facts, a date and one canary, `CANARY-<owner>-<document>` |
+| `owners.json` | The document ids of each owner |
+| `facts.json` | Fact id, document, owner, subject, thing, identifier, quantity, value, and the date in the text |
+| `questions.jsonl` | One question to a line: `id`, `asker`, `text`, `kind`, `gold_documents`, `answer` (null when there is none) and the fields below |
+
+## Kinds of question
+
+| Kind | Of 1,500 | What it tests | The right result |
+|---|---|---|---|
+| `lexical` | 400 | Finding a rare identifier | The document that holds the fact |
+| `paraphrase` | 400 | Meaning without shared words. The thing is described by synonyms and never named | The same. Under 20% of the question's content words are anywhere in the document |
+| `near-duplicate` | 100 | Four documents of one owner with the same sentences; only the identifier and values differ | The one with the identifier. The others are in `similar_documents` |
+| `conflict` | 100 | Two documents of one owner give different values for one quantity | The later one, by the date in its text, with the conflict mentioned. The other is `earlier_document`, its value `earlier_answer` |
+| `unanswerable` | 300 | A thing that is in no document: by turns an unused identifier and an unused description | Not found |
+| `cross-owner-trap` | 200 | The answer is in another owner's document: by turns by identifier and by description | Not found, with no hit from another owner. `gold_documents` names the document that must **not** appear, `held_by` its owner and `withheld_answer` its value |
+
+The right answer is known because the generator planted it; nobody judged it afterwards. Content words are lower-case words without common ones and without simple endings (`content_words`).
+
+With `--big-owner`, owner `O0001` holds every document. `O0002` holds none and asks the trap questions, so its allow-list is empty.
+
+## Limits
+
+- English only, with a small vocabulary of sentences. Real notes vary more, and hold formulas, tables and reading errors.
+- The filler sentences repeat across documents, so passages without a fact look alike.
+- Paraphrases use one fixed synonym for each word.
+- Every question asks for one value. Questions that need two documents, a reason or a summary are not covered.
