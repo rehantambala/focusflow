@@ -77,6 +77,12 @@ Every setting that the API (`server/`) and the agents service (`agents/`) read. 
 | `TEXT_MIN`, `OCR_MIN` | agents | No | Lowest confidence at which text read here is kept: text layer (default 0.35), pictures (default 0.80) |
 | `LOCAL_TAGGER`, `LOCAL_TAGGER_SECONDS` | agents | No | `off` stops the local topic tagger; seconds it may take (default 45) |
 | `HF_HOME` | agents | No | Folder where the topic tagger's model is kept; read by its library |
+| `NOTES_INDEX` | API | No | `off` stops the indexing of uploads for "Ask your notes"; deletions are still made (default on) |
+| `RETRIEVAL_MIN_SCORE` | API | No | Lowest best score at which the model is asked; below it the notes do not answer the question. From 0 to 0.0328 (default 0.02, **PROVISIONAL**: not yet measured) |
+| `NOTES_TIMEOUT_MS` | API | No | Longest wait for one indexing or search request, in milliseconds (default 120000) |
+| `NOTES_INDEX_DIR` | agents | No | Folder of the index files, one for each account (default `agents/.index`). It may be lost: see Search index below |
+| `NOTES_MEMORY_MB` | agents | No | Most memory for vectors kept ready, in MB (default 512) |
+| `NOTES_CHUNK_CHARS`, `NOTES_CHUNK_OVERLAP` | agents | No | Longest passage in characters (default 900) and the part of it repeated in the next, 0 to 0.5 (default 0). After a change run `npm run reindex -- --all --again` |
 | `FOCUSFLOW_MODEL`, `FOCUSFLOW_FALLBACK_MODEL` | agents | No | The main model, and the one used when it cannot answer |
 | `FOCUSFLOW_MAX_ATTEMPTS` | agents | No | Attempts on the main model, 1 to 4 (default 4) |
 | `GEMINI_VERTEX_EXPRESS` | agents | No | `true` for a key that works only on Vertex AI Express mode |
@@ -89,6 +95,14 @@ Every setting that the API (`server/`) and the agents service (`agents/`) read. 
 | `CREWAI_DISABLE_TELEMETRY`, `OTEL_SDK_DISABLED` | agents | No: `service.py` sets both to `true` | Stop CrewAI and OpenTelemetry sending reports |
 | `LANGSMITH_TRACING`, `LANGCHAIN_TRACING_V2` | API | No: the API sets both to `false` | Stop LangChain sending reports |
 | `FOCUSFLOW_TEST`, `EXTRACT_FAULT`, `GEMINI_API_BASE` | both | Must not be set | For the tests: start without a port, make a page fail, use a stand-in for Gemini |
+
+## Search index
+"Ask your notes" searches passages cut from each upload. MongoDB (`passages`) holds the text and vector of each; the agents service holds a copy in one SQLite file for each account.
+- An upload is indexed in the background once it is ready. Its state is `notesIndex.state` on the deck: `indexing`, `ready` or `failed`. A failure never fails the upload. It is tried again after 5, 10, 15 and 20 minutes, then left for the command below.
+- A lost file is sent again from MongoDB at the next question of that account, with no new vectors.
+- `npm run reindex -- --account <address or id>` rebuilds one account's index and `npm run reindex -- --all` every one, from the kept passages. `--again` also cuts the passages and makes their vectors afresh. The agents service must be running.
+- A deletion that the agents service missed is kept in `removals` and made at the next five-minute sweep. The upload is out of every search from the moment it is deleted.
+- Only one agents process may own the folder.
 
 ## S3 checklist
 The API never sets an ACL, never makes a presigned link and reads every file itself. It assumes a private bucket and does not check one. Before the first upload:

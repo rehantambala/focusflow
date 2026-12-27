@@ -3,7 +3,7 @@
 //   node scripts/merge_duplicates.mjs --apply    keeps one upload of each set and removes the others
 // Of each set the upload with the most reviewed cards is kept (then the oldest). An extra upload that holds reviewed cards is never removed.
 // No names, addresses or file text are printed; uploads are named by their short ids.
-process.env.FOCUSFLOW_TEST = "1"; // load the API code without starting the server
+process.env.FOCUSFLOW_TEST = "1"; process.env.NOTES_INDEX ||= "on"; // load the API code without starting the server; a removed upload also leaves the search index
 const apply = process.argv.includes("--apply"), { default: mongoose } = await import("../server/node_modules/mongoose/index.js");
 const app = await import("../server/index.js");
 await mongoose.connect(process.env.MONGO_URL || "mongodb://127.0.0.1:27017/focusflow", { serverSelectionTimeoutMS: 5000 });
