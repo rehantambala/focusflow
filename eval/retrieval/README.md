@@ -36,7 +36,7 @@ With `--big-owner`, owner `O0001` holds every document. `O0002` holds none and a
 
 ## Measuring
 
-Run from the repository root, with a scratch MongoDB (`MONGO_URL`), `AGENTS_URL`, `AGENTS_TOKEN` and `NOTES_INDEX_DIR` set. Never point these at real data. The results are in `docs/retrieval-evaluation.md`.
+Run from the repository root, with a scratch MongoDB (`MONGO_URL`), `AGENTS_URL`, `AGENTS_TOKEN` and `NOTES_INDEX_DIR` set. Never point these at real data. The results are in `docs/retrieval-evaluation.md` and `docs/retrieval-latency.md`.
 
 | Script | Does |
 |---|---|
@@ -46,6 +46,10 @@ Run from the repository root, with a scratch MongoDB (`MONGO_URL`), `AGENTS_URL`
 | `signals.py` | Three signals for "the notes do not answer this", on the same split |
 | `ablate.py` | One chunk size and overlap on the whole corpus |
 | `e2e.mjs` | 60 questions through `POST /api/ask` with the real model. Prints the expected number of calls, and makes none without `--go` |
+| `stages.py` | Seconds of each stage of a search, in one process. The index folder must also hold `map.json` |
+| `api.mjs` | `measure`: 500 questions through `POST /api/ask`, one after another. `serve`: the API over one corpus, for `load.mjs` |
+| `load.mjs` | Load at several numbers of connections, within the limits for each account. Run with `npx -y -p autocannon node` |
+| `ingest_bench.mjs` | Ingest, one new document, search during ingest, and a rebuild from MongoDB |
 
 ## Limits
 
