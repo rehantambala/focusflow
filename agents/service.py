@@ -290,7 +290,7 @@ async def reading_slot(account: str | None):
         if not row[1]:
             del READERS[account]
 
-READ_BATCH = 20                      # the most pages in one call
+READ_BATCH = 15                      # the most pages in one call
 MIME = {"pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg"}
 TYPES = ("pdf", "docx", "pptx", "xlsx", "csv", "png", "jpg", "jpeg")
 
@@ -440,7 +440,7 @@ READING = ("Transcribe each page of this document. Keep the original language an
 async def read_pages(request: Request, response: Response, ext: str, pages: str = "1", x_job_id: str | None = Header(default=None)):
     """One model call over at most READ_BATCH pages. A file uploaded to Google for it is deleted afterwards."""
     if not re.fullmatch(r"\d{1,4}(,\d{1,4}){0,%d}" % (READ_BATCH - 1), pages) or ext not in MIME:
-        raise HTTPException(422, "Ask for between 1 and 20 pages of a PDF, or one picture.")
+        raise HTTPException(422, "Ask for between 1 and 15 pages of a PDF, or one picture.")
     wanted = [int(x) for x in pages.split(",")]
     async with QUEUE.slot(x_job_id):
         job, client, sent = start(x_job_id), None, None

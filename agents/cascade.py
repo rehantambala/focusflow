@@ -18,7 +18,24 @@ Settings (environment):
 import os, re, unicodedata
 
 MATHS = set("∑∫∮√∛≤≥≠≈≡±∓×÷∞∂∇∆∏∀∃∈∉⊂⊃⊆⊇∪∩→←↔⇒⇔αβγδεζηθικλμνξπρστυφχψωΓΔΘΛΞΠΣΦΨΩ")
+LONGEST = 2800      # pixels: the longest side a page or picture has when it is read by local OCR; an A4 page is 1,684
 _ocr = {}
+
+
+class TooManyPixels(Exception):
+    """A page whose picture is over MAX_MEGAPIXELS. It is not decoded here and not sent to the model."""
+
+
+def max_pixels() -> int:
+    try:
+        return max(1, int(os.getenv("MAX_MEGAPIXELS", "50"))) * 1_000_000
+    except ValueError:
+        return 50_000_000
+
+
+def drawing_scale(wide: float, high: float) -> float:
+    """Twice the size of the page, or less where the page is so large that its drawing would pass LONGEST."""
+    return min(2, LONGEST / max(wide, high, 1))
 
 
 def engine() -> str:
@@ -43,16 +60,18 @@ def signals(page, text: str) -> dict:
     """What the page itself says about how well its text layer can be trusted."""
     import pypdfium2.raw as raw
     w, h = page.get_size()
-    pictures, paths = 0.0, 0
+    pictures, paths, largest = 0.0, 0, 0
     for obj in page.get_objects(max_depth=2):
         if obj.type == raw.FPDF_PAGEOBJ_IMAGE:
             left, bottom, right, top = obj.get_bounds()
             pictures += max(0.0, right - left) * max(0.0, top - bottom)
+            wide, high = obj.get_px_size()          # from the file's own description of the picture: nothing is decoded
+            largest = max(largest, wide * high)
         elif obj.type == raw.FPDF_PAGEOBJ_PATH:
             paths += 1
     chars = len(text.strip())
     return {"chars": chars, "junk": round(junk_share(text), 3), "pictures": round(min(1.0, pictures / max(1.0, w * h)), 3),
-            "maths": round(sum(c in MATHS for c in text) / max(1, chars), 3), "paths": paths}
+            "maths": round(sum(c in MATHS for c in text) / max(1, chars), 3), "paths": paths, "pixels": largest}
 
 
 def text_confidence(s: dict) -> float:
@@ -90,8 +109,11 @@ def ocr_engine(script: str):
     """One RapidOCR engine per script, kept for the life of the child process. Models are fetched once on first use (about 57 MB)."""
     if script not in _ocr:
         from rapidocr import RapidOCR, LangRec, OCRVersion, ModelType
-        params = {} if script == "latin" else {"Rec.lang_type": LangRec.TE, "Rec.ocr_version": OCRVersion.PPOCRV5, "Rec.model_type": ModelType.MOBILE,
-                                               "Det.ocr_version": OCRVersion.PPOCRV4, "Det.model_type": ModelType.MOBILE}
+        # Latin: two lines of text at a time and at most 1,400 pixels a side, so that an ordinary scan takes about 0.7 GB instead of 1.2 with the same
+        # text. The Telugu models stay under 1 GB as they are, and lose confidence on a smaller page.
+        params = {"Rec.rec_batch_num": 2, "Global.max_side_len": 1400} if script == "latin" else {
+            "Rec.lang_type": LangRec.TE, "Rec.ocr_version": OCRVersion.PPOCRV5, "Rec.model_type": ModelType.MOBILE,
+            "Det.ocr_version": OCRVersion.PPOCRV4, "Det.model_type": ModelType.MOBILE}
         _ocr[script] = RapidOCR(params=params)
     return _ocr[script]
 
@@ -100,6 +122,9 @@ def ocr(picture, language: str) -> tuple[str, float]:
     """Text and mean confidence. Devanagari is not read locally (local OCR measured a character error rate of 0.50 on our fixtures):
     a Hindi learner's pages go to the Latin reader, which gives a Devanagari page near-zero confidence, so the model reads it."""
     import numpy as np
+    if picture.mode not in ("RGB", "RGBA", "L"):
+        picture = picture.convert("RGB")
+    picture.thumbnail((LONGEST, LONGEST))      # in place, so that the full-size pixels are given back before the reader needs memory
     r = ocr_engine("telugu" if language == "Telugu" else "latin")(np.asarray(picture.convert("RGB")))
     texts, scores = list(r.txts or ()), list(r.scores or ())
     return "\n".join(texts), (sum(scores) / len(scores) if scores else 0.0)
@@ -122,12 +147,14 @@ def read_page(pdf, path: str, i: int, language: str = "English", every: bool = F
             textpage.close()
             return {**out, "confidence": 1.0, "blank": True}      # nothing is drawn on it, so there is nothing to read
         if conf >= _float("TEXT_MIN", 0.35):
-            if engine() == "deep" and layoutish(page, textpage, text, s):
+            if engine() == "deep" and s["pixels"] <= max_pixels() and layoutish(page, textpage, text, s):
                 md = layout(path, i + 1)
                 if len(md) >= 0.8 * len(text):        # the layout engine lost nothing the text layer had
                     out.update(text=md, route="layout", headings=headings_of(md))
         else:
-            got, score = ocr(page.render(scale=2).to_pil(), language)
+            if s["pixels"] > max_pixels():
+                raise TooManyPixels(f"it holds a picture of {s['pixels'] / 1e6:.0f} megapixels; the limit is {max_pixels() // 1_000_000}")
+            got, score = ocr(page.render(scale=drawing_scale(*page.get_size())).to_pil(), language)
             oconf = round(score * min(1.0, len(got.strip()) / 100), 3)
             out["ocr_confidence"] = oconf
             if oconf >= _float("OCR_MIN", 0.80) and len(got.strip()) > len(text):
