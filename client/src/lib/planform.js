@@ -1,22 +1,24 @@
 // What the study-plan form sends, and the feasibility report in plain words. Pure, so it can be tested.
 import { t, tn } from "./i18n.js";
 export const RATINGS = [[0, "Not studied"], [1, "Started"], [2, "Fair"], [3, "Confident"]];
-export const DEADLINES = [["exam", "My exam date"], ["at", "An exam date and time"], ["within", "A goal in hours or days"]];
+export const DEADLINES = [["exam", "My exam date"], ["at", "Another exam date"], ["within", "A goal in hours or days"]];
 
 export function rebuildBody({ syllabus, mode, at, amount, unit, hoursPerDay, hoursPerTopic }) {
   const body = { syllabus, hoursPerDay: Number(hoursPerDay), hoursPerTopic: Number(hoursPerTopic) };
   if (mode === "at") {
-    if (!at) throw new Error(t("Choose the date and time of your exam."));
-    body.at = new Date(at).toISOString();
+    if (!at) throw new Error(t("Choose your exam date."));
+    body.at = at;
   }
   if (mode === "within") {
     if (!(Number(amount) > 0)) throw new Error(t("Say how many hours or days you have."));
-    body.within = { [unit]: Number(amount) };
+    body.within = { value: Number(amount), unit };
   }
   return body;
 }
 
 export const modeOf = s => (s.within ? "within" : s.at ? "at" : "exam");
+// The saved goal as the form's two fields.
+export const goalOf = s => ({ amount: s.within?.value ?? "", unit: s.within?.unit ?? "days" });
 
 // The shortfall is always stated, including when it is nothing.
 export function verdict(f) {

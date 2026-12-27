@@ -37,6 +37,7 @@ jobs:
         with: { python-version: "3.12", cache: pip, cache-dependency-path: agents/requirements.lock }
       - run: pip install --require-hashes -r requirements.lock # made with pip-compile --generate-hashes; it holds what the tests need too
       - run: python -m unittest discover -s tests -v
-      # Ignored: CVE-2026-137940 (Pillow, up to 13.0.0). A division in ImageMath can crash the process; neither this project nor its installed
-      # packages use ImageMath, and there is no fixed version. Added 25 Dec 2026. Revisit when a fixed version exists: upgrade Pillow and remove the flag.
+      # Ignored: GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940). An ImageMath divide or modulo by -1 on an INT32_MIN pixel from a crafted TIFF crashes the process.
+      # Affects Pillow up to 13.0.0; patched in 13.1.0, not yet on PyPI (checked 26 Dec 2026). ImageMath is unused here.
+      # Upgrade and remove the ignore when 13.1.0 is on PyPI.
       - run: pip install pip-audit && pip-audit --require-hashes -r requirements.lock --ignore-vuln CVE-2026-137940
