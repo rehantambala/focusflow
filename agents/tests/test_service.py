@@ -119,6 +119,18 @@ print(json.dumps({"status": res.status_code, "body": res.text, "free": service.Q
         with mock.patch.object(retry, "_hold", 0.0):    # an earlier test's Retry-After must not carry over
             self.assertGreaterEqual(asyncio.run(go()), 0.35)
 
+    def test_the_certificates_are_read_once_for_all_model_clients(self):
+        """Reading them took most of the event loop's time under load, once for every call. The checks on the server's certificate stay on."""
+        out = run({"GEMINI_API_KEY": "stand-in", "GEMINI_VERTEX_EXPRESS": ""}, """
+import ssl, gemini
+real, made = ssl.create_default_context, []
+def counted(*a, **k): made.append(1); return real(*a, **k)
+ssl.create_default_context = counted
+cs = [gemini.make_client() for _ in range(3)]
+use = [getattr(c._api_client, n)["verify"] for c in cs for n in ("_httpx_client_args", "_async_httpx_client_args") if hasattr(c._api_client, n)] or [c._api_client._http_options.client_args["verify"] for c in cs]
+print(json.dumps([len(made), len({id(x) for x in use}), all(x.check_hostname and x.verify_mode == ssl.CERT_REQUIRED for x in use)]))""")
+        self.assertEqual(out, [1, 1, True])
+
     def test_every_call_to_the_model_has_a_time_limit(self):
         r = run({"GEMINI_TIMEOUT_MS": "7000"}, """
 import gemini

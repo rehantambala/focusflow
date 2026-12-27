@@ -10,8 +10,8 @@ Settings (environment):
   GEMINI_API_BASE         optional; used by the tests to point at a stand-in server
 Retries and the fallback model are in retry.py.
 """
-import os
-import requests   # installed with google-genai
+import functools, os, ssl
+import certifi, requests   # installed with google-genai
 from google import genai
 from google.genai import types
 from autogen_core.models import (AssistantMessage, ChatCompletionClient, CreateResult, ModelInfo, RequestUsage, SystemMessage, UserMessage)
@@ -37,11 +37,18 @@ def call_seconds(chars: int) -> float:
     return timeout_ms() / 1000 if os.getenv("GEMINI_TIMEOUT_MS") else min(150.0, 45 + 0.9 * chars / 1000)
 
 
+@functools.lru_cache(maxsize=1)
+def tls() -> ssl.SSLContext:
+    """The certificates that the SDK would read again for each client, read once. The server's certificate is still checked."""
+    return ssl.create_default_context(cafile=os.getenv("SSL_CERT_FILE", certifi.where()), capath=os.getenv("SSL_CERT_DIR"))
+
+
 def http_options(seconds: float | None = None) -> types.HttpOptions:
     t = int(seconds * 1000) if seconds else timeout_ms()
-    if BASE():
-        return types.HttpOptions(base_url=BASE(), timeout=t)
-    return types.HttpOptions(api_version="v1", timeout=t) if EXPRESS() else types.HttpOptions(timeout=t)
+    if EXPRESS() and not BASE():        # the SDK may use a client certificate here, so its own way is kept
+        return types.HttpOptions(api_version="v1", timeout=t)
+    shared = {"client_args": {"verify": tls()}, "async_client_args": {"verify": tls(), "ssl": tls()}}     # the SDK reads "verify" for httpx, "ssl" for aiohttp
+    return types.HttpOptions(base_url=BASE(), timeout=t, **shared) if BASE() else types.HttpOptions(timeout=t, **shared)
 
 
 def make_client() -> genai.Client:
