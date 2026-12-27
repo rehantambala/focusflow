@@ -90,8 +90,11 @@ def ocr_engine(script: str):
     """One RapidOCR engine per script, kept for the life of the child process. Models are fetched once on first use (about 57 MB)."""
     if script not in _ocr:
         from rapidocr import RapidOCR, LangRec, OCRVersion, ModelType
-        params = {} if script == "latin" else {"Rec.lang_type": LangRec.TE, "Rec.ocr_version": OCRVersion.PPOCRV5, "Rec.model_type": ModelType.MOBILE,
-                                               "Det.ocr_version": OCRVersion.PPOCRV4, "Det.model_type": ModelType.MOBILE}
+        # Latin: two lines of text at a time and at most 1,400 pixels a side, so that an ordinary scan takes about 0.7 GB instead of 1.2 with the same
+        # text. The Telugu models stay under 1 GB as they are, and lose confidence on a smaller page.
+        params = {"Rec.rec_batch_num": 2, "Global.max_side_len": 1400} if script == "latin" else {
+            "Rec.lang_type": LangRec.TE, "Rec.ocr_version": OCRVersion.PPOCRV5, "Rec.model_type": ModelType.MOBILE,
+            "Det.ocr_version": OCRVersion.PPOCRV4, "Det.model_type": ModelType.MOBILE}
         _ocr[script] = RapidOCR(params=params)
     return _ocr[script]
 

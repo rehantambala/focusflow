@@ -321,10 +321,14 @@ def split(path: str, out: str, wanted: list[int]) -> None:
     part.save(out)
 
 
+def memory_mb() -> int:
+    return number("EXTRACT_MEMORY_MB", 1024)
+
+
 def guard_memory() -> None:
     """Ends this process if it grows past the limit. A watcher is used because macOS does not enforce an address-space limit."""
     import resource
-    limit = number("EXTRACT_MEMORY_MB", 1536) * 1024 * 1024
+    limit = memory_mb() * 1024 * 1024
     unit = 1 if sys.platform == "darwin" else 1024
 
     def watch():

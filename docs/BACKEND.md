@@ -146,7 +146,7 @@ Where the "too large" messages came from: the API's upload handler (multer, 25 M
 | Pages or slides (sections in DOCX) | 300 | `MAX_PAGES` | agents (`extract.py`) |
 | Text kept from one file | 1,500,000 characters | `MAX_CHARS` | API |
 | Office file unzipped / entries | 200 MB / 2,000 | `MAX_UNZIPPED_MB`, `MAX_ZIP_ENTRIES` | agents |
-| Reading time per page / per upload / memory | 30 s / 300 s / 1,536 MB | `PAGE_SECONDS`, `EXTRACT_SECONDS`, `EXTRACT_MEMORY_MB` | agents (child process); a page over its limit is failed with a reason, the rest are read |
+| Reading time per page / per upload / memory | 30 s / 300 s / 1,024 MB | `PAGE_SECONDS`, `EXTRACT_SECONDS`, `EXTRACT_MEMORY_MB` | agents (child process); a page over its limit is failed with a reason, the rest are read |
 | Model calls for one upload | 12 (retries are not counted) | `MAX_UPLOAD_CALLS` | API; above it the learner chooses chapters |
 | Pages per reading call | 15 (agents accept 20) | code (`ingest.js`) | API |
 | Text per summary-and-questions call (one group) | 120,000 characters | code (`ingest.js`, `groupChars`) | API |
