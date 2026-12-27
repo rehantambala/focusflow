@@ -547,11 +547,29 @@ Headers of the production build:
 
 Recorded only (S-13, for the owner): a wrong password takes the same time for a known and an unknown address (median 214 ms for both, 40 tries each) and gives the same message. Registration still answers 409 for an address in use.
 
+## Secrets and supply chain
+
+Checked on 27 December 2026. Counts only; no value is shown here.
+
+| Check | Result |
+|---|---|
+| `gitleaks` 8.30.1, all branches | 307 commits scanned (merge commits are not read separately); 1 finding: 0 real, 1 test value, 0 false positives |
+| `gitleaks`, files of the working tree, without `.env*` | 1 finding, the same one |
+| Tracked file names that suggest a secret | 1: `.env.example`, a template |
+| `npm audit --omit=dev`, client | 0 critical, 0 high, 0 moderate, 0 low |
+| `npm audit --omit=dev`, server | 0 critical, 0 high, 0 moderate, 0 low |
+| `pip-audit` on `agents/requirements.lock`, 137 packages | 1 moderate advisory, in Pillow 13.0.0 |
+
+- The finding is rule `generic-api-key` in `server/tests/startup.test.mjs`, commit `3e85bba62`, line 10 (now line 11): the stand-in `JWT_SECRET` of the start-up test, made of plain words. `.gitleaks.toml` allows that form in that file only; a random value put in the same place is still reported.
+- Pillow: CVE-2026-137940, which CI ignores on purpose. The fixed version, 13.1.0, is not on PyPI yet (13.0.0 is the latest). Not reachable from an upload: the fault is in ImageMath, which the agents' code does not use. Nothing was upgraded.
+- CI: `permissions: contents: read` was already set for the whole workflow. There is no `pull_request_target`, no use of a stored secret and no downloaded script that is run.
+- Added: `.github/dependabot.yml`, `npm run secrets:scan`, `docs/KEY-ROTATION.md`, and patterns in `.gitignore` for keys, coverage, build output and local data.
+
 ## Not checked
 
 - `.env`: not read, by rule. Its values, strength and file permissions are unknown, as is whether it switches telemetry off.
-- Known faults in Python packages: `pip-audit` is not installed. CI runs it; its latest result was not looked up.
-- `gitleaks`: not installed. The search by pattern can miss a key of an unusual form. Only commits reachable from local branches and remote references were searched.
+- Known faults in Python packages: see "Secrets and supply chain". CI's latest result was not looked up.
+- `gitleaks` can miss a key of an unusual form. Only commits reachable from local branches and remote references were searched.
 - Development npm packages: left out by `--omit=dev`.
 - Real services: Google sign-in, S3 or R2, Gemini, YouTube, a managed MongoDB, a reverse proxy and HTTPS. No live model call was made, so resistance to instructions in uploaded text is not known in practice.
 - Hostile PDF, DOCX and image files: only the entity bomb was tried. The parsers were not fuzzed.
