@@ -31,3 +31,6 @@ backups/
 tests/fixtures/real/
 tests/fixtures/made/
 tests/fixtures/real/
+
+# generated retrieval corpora; only the sample is committed
+eval/retrieval/out/

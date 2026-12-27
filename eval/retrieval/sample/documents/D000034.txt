@@ -1,0 +1,17 @@
+Physics notes: Ravbarcroene
+
+The entry below was prepared for the revision folder. Entry dated 30 August 2014. Ravbarcroene, reference RS-30604, is the violet resonator of the shipyard.
+
+A linear fit was drawn through the central points. The derivation assumes that friction can be neglected. The tutor asked for the working to be shown in full. The summary table was checked by a second person. A reference standard was used to correct the zero error. The class discussed why the procedure matters.
+
+The result was compared with the prediction made in the lecture. The oscilloscope trace was saved with the raw data. Any anomaly should be reported and not removed. The method is described in the course manual. For Ravbarcroene RS-30604, the critical temperature was measured as 50.6 K. Uncertainties were combined in quadrature.
+
+A reference standard was used to correct the zero error. The derivation assumes that friction can be neglected. The supply was left on overnight to reach a steady state. A diagram of the arrangement is given in the appendix. The refractive index of Ravbarcroene RS-30604 is recorded as 1.531. The accepted thermal conductivity for Ravbarcroene RS-30604 in these notes is 15.1 W/(m K).
+
+The breakdown voltage of Ravbarcroene RS-30604 is recorded as 24.0 kV. The conclusion is limited to the conditions stated here. A linear fit was drawn through the central points. Earlier attempts had been spoiled by a labelling mistake. The assumptions are listed at the start of the chapter. Uncertainties were combined in quadrature.
+
+The summary table was checked by a second person. Archive mark CANARY-O0004-D000034. The result was compared with the prediction made in the lecture. The tutor asked for the working to be shown in full. The method is described in the course manual. A diagram of the arrangement is given in the appendix.
+
+The supply was left on overnight to reach a steady state. Uncertainties were combined in quadrature. Earlier attempts had been spoiled by a labelling mistake. The derivation assumes that friction can be neglected. The result was compared with the prediction made in the lecture. The summary table was checked by a second person.
+
+A reference standard was used to correct the zero error. Definitions are to be learnt before the next class. The class discussed why the procedure matters. A diagram of the arrangement is given in the appendix. Uncertainties were combined in quadrature. Readings were repeated until the spread settled.

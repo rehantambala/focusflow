@@ -1,0 +1,17 @@
+Physics notes: Navfliyalene
+
+These notes follow the seminar on methods. Entry dated 23 August 2015. Navfliyalene, reference ST-64470, is the smooth filament of the summit.
+
+The detector was shielded from stray fields. The assumptions are listed at the start of the chapter. The apparatus was levelled before each run. Archive mark CANARY-O0003-D000029. Any anomaly should be reported and not removed. A reference standard was used to correct the zero error.
+
+Repeated work on Navfliyalene ST-64470 gave a breakdown voltage of 41.5 kV. The oscilloscope trace was saved with the raw data. For Navfliyalene ST-64470, the half-life was measured as 472.8 hours. The damping time of Navfliyalene ST-64470 is recorded as 677.6 ms. The summary table was checked by a second person. Students should be able to explain each stage in their own terms.
+
+The result was compared with the prediction made in the lecture. Uncertainties were combined in quadrature. Definitions are to be learnt before the next class. Readings were repeated until the spread settled. The apparatus was levelled before each run. The detector was shielded from stray fields.
+
+Earlier attempts had been spoiled by a labelling mistake. For Navfliyalene ST-64470, the critical temperature was measured as 93.1 K. A linear fit was drawn through the central points. The tutor asked for the working to be shown in full. A reference standard was used to correct the zero error. The assumptions are listed at the start of the chapter.
+
+A diagram of the arrangement is given in the appendix. The apparatus was levelled before each run. The supply was left on overnight to reach a steady state. Students should be able to explain each stage in their own terms. The oscilloscope trace was saved with the raw data. Definitions are to be learnt before the next class.
+
+Uncertainties were combined in quadrature. Any anomaly should be reported and not removed. The assumptions are listed at the start of the chapter. A diagram of the arrangement is given in the appendix. A reference standard was used to correct the zero error. The conclusion is limited to the conditions stated here.
+
+The supply was left on overnight to reach a steady state. The summary table was checked by a second person.

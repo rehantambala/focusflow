@@ -1,0 +1,15 @@
+Physics notes: Keljovyalene
+
+This handout belongs to the practical course. Entry dated 14 May 2015. Keljovyalene, reference NW-78177, is the coarse crystal of the meadow.
+
+Repeated work on Keljovyalene NW-78177 gave a breakdown voltage of 88.8 kV. The conclusion is limited to the conditions stated here. Students should be able to explain each stage in their own terms. The class discussed why the procedure matters. The detector was shielded from stray fields. Readings were repeated until the spread settled.
+
+A linear fit was drawn through the central points. The method is described in the course manual. The conclusion is limited to the conditions stated here. A reference standard was used to correct the zero error. Archive mark CANARY-O0005-D000049. Earlier attempts had been spoiled by a labelling mistake.
+
+A diagram of the arrangement is given in the appendix. Definitions are to be learnt before the next class. A linear fit was drawn through the central points. The summary table was checked by a second person. The detector was shielded from stray fields. The tutor asked for the working to be shown in full.
+
+The supply was left on overnight to reach a steady state. The method is described in the course manual. The derivation assumes that friction can be neglected. Students should be able to explain each stage in their own terms. The resonant frequency of Keljovyalene NW-78177 is recorded as 688.5 kHz. Any anomaly should be reported and not removed.
+
+The conclusion is limited to the conditions stated here. A reference standard was used to correct the zero error. The class discussed why the procedure matters. The tutor asked for the working to be shown in full. Readings were repeated until the spread settled. Systematic error was estimated by exchanging the two sensors.
+
+Any anomaly should be reported and not removed. A linear fit was drawn through the central points. The summary table was checked by a second person. The assumptions are listed at the start of the chapter. Uncertainties were combined in quadrature. Earlier attempts had been spoiled by a labelling mistake.

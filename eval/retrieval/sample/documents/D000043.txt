@@ -1,0 +1,19 @@
+Physics notes: Mirhurbarium
+
+This page was copied from the bench notebook. Entry dated 16 July 2017. Mirhurbarium, reference GW-88850, is the frosted crystal of the monastery.
+
+Students should be able to explain each stage in their own terms. The conclusion is limited to the conditions stated here. Archive mark CANARY-O0005-D000043. The apparatus was levelled before each run. The derivation assumes that friction can be neglected. The summary table was checked by a second person.
+
+A linear fit was drawn through the central points. The detector was shielded from stray fields. Students should be able to explain each stage in their own terms. Any anomaly should be reported and not removed. A diagram of the arrangement is given in the appendix. The assumptions are listed at the start of the chapter.
+
+The half-life of Mirhurbarium GW-88850 is recorded as 36.6 hours. The tutor asked for the working to be shown in full. A reference standard was used to correct the zero error. The method is described in the course manual. The critical temperature of Mirhurbarium GW-88850 is recorded as 109.2 K. The summary table was checked by a second person.
+
+The supply was left on overnight to reach a steady state. Systematic error was estimated by exchanging the two sensors. The derivation assumes that friction can be neglected. Readings were repeated until the spread settled. The detector was shielded from stray fields. The method is described in the course manual.
+
+The oscilloscope trace was saved with the raw data. For Mirhurbarium GW-88850, the refractive index was measured as 3.061. The class discussed why the procedure matters. Uncertainties were combined in quadrature. Systematic error was estimated by exchanging the two sensors. A diagram of the arrangement is given in the appendix.
+
+The detector was shielded from stray fields. The apparatus was levelled before each run. Definitions are to be learnt before the next class. The tutor asked for the working to be shown in full. The conclusion is limited to the conditions stated here. Students should be able to explain each stage in their own terms.
+
+The result was compared with the prediction made in the lecture. Uncertainties were combined in quadrature. The apparatus was levelled before each run. The method is described in the course manual. A diagram of the arrangement is given in the appendix. The conclusion is limited to the conditions stated here.
+
+Any anomaly should be reported and not removed. A reference standard was used to correct the zero error. Repeated work on Mirhurbarium GW-88850 gave a damping time of 834.3 ms. The tutor asked for the working to be shown in full.

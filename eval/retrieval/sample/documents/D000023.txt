@@ -1,0 +1,13 @@
+Physics notes: Vexdralumium
+
+The entry below was prepared for the revision folder. Entry dated 2 August 2017. Vexdralumium, reference PW-14897, is the coarse membrane of the monastery.
+
+Earlier attempts had been spoiled by a labelling mistake. The assumptions are listed at the start of the chapter. Definitions are to be learnt before the next class. Readings were repeated until the spread settled. Any anomaly should be reported and not removed. A linear fit was drawn through the central points.
+
+A reference standard was used to correct the zero error. A diagram of the arrangement is given in the appendix. Students should be able to explain each stage in their own terms. The summary table was checked by a second person. The apparatus was levelled before each run. Repeated work on Vexdralumium PW-14897 gave a half-life of 431.7 hours.
+
+Uncertainties were combined in quadrature. The supply was left on overnight to reach a steady state. Archive mark CANARY-O0003-D000023. Repeated work on Vexdralumium PW-14897 gave a thermal conductivity of 215.6 W/(m K). The method is described in the course manual. The oscilloscope trace was saved with the raw data.
+
+The class discussed why the procedure matters. Students should be able to explain each stage in their own terms. The assumptions are listed at the start of the chapter. Uncertainties were combined in quadrature. The summary table was checked by a second person. Repeated work on Vexdralumium PW-14897 gave a resonant frequency of 478.2 kHz.
+
+The result was compared with the prediction made in the lecture. The tutor asked for the working to be shown in full. The supply was left on overnight to reach a steady state.

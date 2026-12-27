@@ -1,0 +1,19 @@
+Physics notes: Miryalcroene
+
+This handout belongs to the practical course. Entry dated 15 June 2013. Miryalcroene, reference NR-76731, is the pale coil of the vineyard.
+
+Definitions are to be learnt before the next class. The accepted half-life for Miryalcroene NR-76731 in these notes is 735.6 hours. The apparatus was levelled before each run. Repeated work on Miryalcroene NR-76731 gave a damping time of 503.6 ms. A linear fit was drawn through the central points. The derivation assumes that friction can be neglected.
+
+The conclusion is limited to the conditions stated here. Earlier attempts had been spoiled by a labelling mistake. Readings were repeated until the spread settled. A diagram of the arrangement is given in the appendix. Definitions are to be learnt before the next class. The oscilloscope trace was saved with the raw data.
+
+The summary table was checked by a second person. The class discussed why the procedure matters. The method is described in the course manual. Uncertainties were combined in quadrature. The supply was left on overnight to reach a steady state. The assumptions are listed at the start of the chapter.
+
+Readings were repeated until the spread settled. Systematic error was estimated by exchanging the two sensors. The detector was shielded from stray fields. A reference standard was used to correct the zero error. Students should be able to explain each stage in their own terms. The oscilloscope trace was saved with the raw data.
+
+Uncertainties were combined in quadrature. Earlier attempts had been spoiled by a labelling mistake. A linear fit was drawn through the central points. Definitions are to be learnt before the next class. The derivation assumes that friction can be neglected. A reference standard was used to correct the zero error.
+
+Archive mark CANARY-O0003-D000022. Any anomaly should be reported and not removed. Systematic error was estimated by exchanging the two sensors. A diagram of the arrangement is given in the appendix. The conclusion is limited to the conditions stated here. The assumptions are listed at the start of the chapter.
+
+The oscilloscope trace was saved with the raw data. The tutor asked for the working to be shown in full. Earlier attempts had been spoiled by a labelling mistake. Repeated work on Miryalcroene NR-76731 gave a breakdown voltage of 7.3 kV. The result was compared with the prediction made in the lecture. The apparatus was levelled before each run.
+
+Systematic error was estimated by exchanging the two sensors. The derivation assumes that friction can be neglected. The conclusion is limited to the conditions stated here. The detector was shielded from stray fields. The tutor asked for the working to be shown in full. A reference standard was used to correct the zero error.
