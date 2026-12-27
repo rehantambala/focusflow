@@ -32,6 +32,7 @@ def load():
     model, words = (hf_hub_download(REPO, f, revision=REVISION, token=False) for f in (MODEL_FILE, TOKENISER_FILE))
     options = ort.SessionOptions()
     options.enable_cpu_mem_arena = False   # give memory back after each run
+    options.intra_op_num_threads = min(4, os.cpu_count() or 1)     # more are no faster at these lengths and only take processor time
     session, tokeniser = ort.InferenceSession(model, options, providers=["CPUExecutionProvider"]), Tokenizer.from_file(words)
     tokeniser.enable_truncation(256)
 
