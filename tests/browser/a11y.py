@@ -14,10 +14,12 @@ new = dict(user()); new.pop("examDate")
 SCREENS = [("landing", "", None, ".land"), ("onboarding", "", new, "form"), ("today", "#app/today", user(), ".wkx"), ("done", "#app/today?done", user(), ".stats"), ("session", "#app/session?new=1&minutes=25&mode=both", user(), ".cert"),
            ("answer", "#app/session", user(), ".qs"), ("result", "#app/session", user(), ".qs"),
            ("test", "#app/test", user(), ".ops"), ("heatmap", "#app/progress", user(), ".heat"), ("settings", "#app/settings", user(), "h1"), ("methods", "#app/methods", user(), ".mc"), ("plan", "#app/plan", user(), ".wl"), ("materials", "#app/materials", user(), ".mrow"), ("rooms", "#app/rooms", user(), ".mth"), ("notebook", "#app/notebook", user(), ".ne"), ("ask", "#app/ask", user(), "#ask-q"), ("practice", "#app/practice", user(), ".tile"), ("red sheet", "#app/red-sheet", user(), ".rs")]
+THEMES = ("off", "on")
+print(f"screens to check: {len(SCREENS) * len(THEMES)}", flush=True)   # read by scripts/verify.mjs
 failed = 0
 with sync_playwright() as pw:
     browser = pw.chromium.launch()
-    for theme in ("off", "on"):
+    for theme in THEMES:
         for name, route, who, ready in SCREENS:
             c = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
             stored = f"localStorage.setItem('ff.evening','{theme}');" + (f"localStorage.setItem('ff.user',{json.dumps(json.dumps(who))});" if who else "")
