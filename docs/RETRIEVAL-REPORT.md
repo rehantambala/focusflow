@@ -49,11 +49,38 @@ A learner asks a question, and the app answers only from that learner's own uplo
 
 | Change | Before | After | Commit |
 |---|---|---|---|
-| Certificates read once for all model clients | 131 to 139 requests a second at 16 connections; p95 147 to 175 ms | 235 to 252; p95 81 to 89 ms | `e8d0832` |
+| Certificates read once for all model clients | 131 to 139 requests a second at 16 connections; p95 147 to 175 ms | 235 to 252 (the spread between runs); p95 81 to 89 ms | `e8d0832` |
 | Sentence model limited to four threads | 92 requests a second at one connection; p95 13.0 ms | 132; p95 9.5 ms | `b811aef` |
 | Both: `POST /api/ask`, 10,000 documents, stand-in generation | p50 16.89, p95 20.29, p99 21.11 ms | p50 8.23, p95 10.63, p99 12.09 ms | both |
 
 Source: Latency, A and D. Neither changed the ranking: recall@5 is 73.3 before and after. **Accuracy was measured and not improved**: no setting met the bar for a change.
+
+### Weights and refusal signals
+
+A later step tried other weights for BM25 (vectors at 1) and other signals for refusing. Figures are for the held-out half: 500 answerable questions and 250 without an answer. No model was called, and "false answers" means that the model would be asked. Source: Evaluation, G.
+
+| Weight of BM25 | recall@5 | Paraphrase recall@5 | False answers at 0.02 | Answerable refused at 0.02 | Delivered |
+|---|---|---|---|---|---|
+| 0 | 75.8 | 42.5 | 0.0% | 100.0% | 0.0% |
+| 0.25 | 74.0 | 38.0 | 51.2% | 37.6% | 59.0% |
+| 0.5 | 73.0 | 33.5 | 68.4% | 23.8% | 63.6% |
+| 0.75 | 73.0 | 33.0 | 70.0% | 21.6% | 64.4% |
+| **1 (default)** | 72.8 | 32.0 | 70.0% | 21.6% | 64.2% |
+
+"Delivered": the right document is in the first five and the question is not refused.
+
+| Refusal signal, equal weights | False answers | Answerable refused | Paraphrases refused | Delivered |
+|---|---|---|---|---|
+| Fused score, no usable threshold | | 100.0% | 100.0% | 0.0% |
+| Best cosine, 0.8651 | 2.4% | 69.4% | 100.0% | 30.6% |
+| Word coverage, 0.4923 | 2.0% | 40.0% | 100.0% | 60.0% |
+
+**No default was changed.** The rule was that held-out recall@5 must rise by at least 2 points and false answers must not rise.
+
+- **Weight 0** gains 3.0 points (95% interval 0.6 to 5.4), but the present threshold would then refuse every question. A threshold low enough to let questions through would let all through, and false answers would rise from 70.0% to 100%.
+- **Weights 0.25, 0.5 and 0.75** gain 1.2, 0.2 and 0.2 points, and their intervals include zero.
+- **Word coverage** does not change the ranking, so recall@5 does not rise. It would refuse 40.0% of answerable questions instead of 21.6%, and every paraphrase.
+- **Weight 0 with word coverage** delivers 58.8%, less than the default (64.2%) or word coverage alone (60.0%).
 
 ## 5. When no answer exists
 
@@ -103,7 +130,7 @@ One question at a time, after the changes, in milliseconds, p50 / p95 / p99 (Lat
 
 The real model adds a median of 1.4 s; the slowest of 10 calls took 8.61 s. (Latency, A3)
 
-Load, after the changes, with stand-in generation (Latency, B):
+Load, after both changes, with stand-in generation (Latency, B). Each row is one run of 15 seconds. The 252.3 at 16 connections is the top of the 235 to 252 between runs given in section 4 (Latency, D):
 
 | Connections | Requests a second | p95, ms | Errors |
 |---|---|---|---|
@@ -116,8 +143,8 @@ The limit is the one thread that embeds questions. Ingest runs at 23.7 documents
 
 ## 8. What was not done
 
-- A reranker, or any weighting of the two searches other than equal.
-- A better signal for abstention. Two others were tried: neither kept to 2% false answers on the test half, and both refused every paraphrase.
+- A reranker.
+- A better signal for abstention. Two others were tried, and both refused every paraphrase (section 4, Weights and refusal signals).
 - Evaluation in Hindi and Telugu, on real notes, or on questions that need two documents or a reason.
 - A deployment host, Linux, or fewer cores; load with the real model.
 - An upload of a real file after the change to the model client: not tested live.
