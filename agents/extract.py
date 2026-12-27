@@ -11,6 +11,8 @@ PDF pages go through the cascade in cascade.py (text layer, layout engine, local
 """
 import json, os, re, sys, threading, time, unicodedata, zipfile
 
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"     # the OCR library reports to its maker unless told not to before it is imported
+
 OFFICE = ("docx", "pptx", "xlsx")
 SHEETS, ROWS, COLUMNS = 20, 2000, 50   # the most of each read from one spreadsheet
 IMAGES = ("png", "jpg", "jpeg")

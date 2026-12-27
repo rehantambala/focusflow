@@ -104,5 +104,15 @@ print(json.dumps([r.status_code, r.json()["routes"]]))""")
             self.assertEqual(os.listdir(d), [])
             self.assertNotIn(d, subprocess.run(["ps", "-axo", "command"], capture_output=True, text=True).stdout)
 
+    @unittest.skipUnless(ocr_ready(), "local OCR models could not be loaded")
+    def test_the_ocr_library_reports_nothing_and_leaves_no_file(self):
+        with tempfile.TemporaryDirectory() as d:       # its telemetry, on by default, keeps a session file in the temporary folder
+            env = {k: v for k, v in os.environ.items() if k != "ORT_DISABLE_TELEMETRY"}
+            subprocess.run([sys.executable, "extract.py", "pages", "pdf", SCAN, "-", "1", "1", "English", "0"], cwd=os.path.dirname(extract.__file__), env={**env, "TMPDIR": d}, capture_output=True, timeout=120, check=True)
+            self.assertEqual(os.listdir(d), [])
+            self.assertEqual(run({**env, **PROD, "TMPDIR": d, "ORT_DISABLE_TELEMETRY": "0"}, SETUP + "import os, onnxruntime\nprint(json.dumps(os.environ['ORT_DISABLE_TELEMETRY']))"), "1")
+            self.assertEqual(os.listdir(d), [])
+
+
 if __name__ == "__main__":
     unittest.main()

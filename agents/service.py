@@ -5,9 +5,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")   # project-root .env; real environment variables win
-# No reports to CrewAI or through OpenTelemetry. Plain assignment, so that nothing in the environment or .env turns them on; CrewAI reads both when it is imported.
+# No reports to CrewAI, through OpenTelemetry or from ONNX Runtime (local OCR and topic tags). Plain assignment, so that nothing in the environment or .env turns them on;
+# each is read when its library is imported.
 os.environ["CREWAI_DISABLE_TELEMETRY"] = "true"
 os.environ["OTEL_SDK_DISABLED"] = "true"
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
 from crewai import Agent, Crew, Process, Task
 from autogen_agentchat.agents import AssistantAgent
 from autogen_agentchat.conditions import MaxMessageTermination
