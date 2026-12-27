@@ -13,7 +13,7 @@ RUN = """async src => { (0, eval)(src); const a = await axe.run(document, { runO
 new = dict(user()); new.pop("examDate")
 SCREENS = [("landing", "", None, ".land"), ("onboarding", "", new, "form"), ("today", "#app/today", user(), ".wkx"), ("done", "#app/today?done", user(), ".stats"), ("session", "#app/session?new=1&minutes=25&mode=both", user(), ".cert"),
            ("answer", "#app/session", user(), ".qs"), ("result", "#app/session", user(), ".qs"),
-           ("test", "#app/test", user(), ".ops"), ("heatmap", "#app/progress", user(), ".heat"), ("settings", "#app/settings", user(), "h1"), ("methods", "#app/methods", user(), ".mc"), ("plan", "#app/plan", user(), ".wl"), ("materials", "#app/materials", user(), ".mrow"), ("rooms", "#app/rooms", user(), ".mth"), ("notebook", "#app/notebook", user(), ".ne"), ("practice", "#app/practice", user(), ".tile"), ("red sheet", "#app/red-sheet", user(), ".rs")]
+           ("test", "#app/test", user(), ".ops"), ("heatmap", "#app/progress", user(), ".heat"), ("settings", "#app/settings", user(), "h1"), ("methods", "#app/methods", user(), ".mc"), ("plan", "#app/plan", user(), ".wl"), ("materials", "#app/materials", user(), ".mrow"), ("rooms", "#app/rooms", user(), ".mth"), ("notebook", "#app/notebook", user(), ".ne"), ("ask", "#app/ask", user(), "#ask-q"), ("practice", "#app/practice", user(), ".tile"), ("red sheet", "#app/red-sheet", user(), ".rs")]
 failed = 0
 with sync_playwright() as pw:
     browser = pw.chromium.launch()
@@ -26,6 +26,7 @@ with sync_playwright() as pw:
             else: c.route("**/api/**", lambda r: r.fulfill(status=401, json={"error": "Sign in to continue."}))
             c.route("**/socket.io/**", lambda r: r.abort()); c.route("https://accounts.google.com/**", lambda r: r.abort())
             p = c.new_page(); p.goto(BASE + route); p.wait_for_selector(ready); p.wait_for_timeout(1200)
+            if name == "ask": p.locator("#ask-q").fill("What prevents deadlock?"); p.keyboard.press("Enter"); p.locator(".ask-p summary").click()
             if name == "answer": p.locator(".qo .op").first.click()
             if name == "result":
                 check_answer(p); p.wait_for_timeout(100)
