@@ -45,6 +45,22 @@ def scrub(message, *secrets_) -> str:
     return out
 
 
+_PLACE = re.compile(r"(?:ImportError|ModuleNotFoundError|MemoryError|OSError|FileNotFoundError|PermissionError|memory guard|refused)\b|\S+: error while loading shared libraries: ")
+_RAISED = re.compile(r"((?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*(?:Error|Exception|Interrupt|Warning))(?::|$)")
+
+
+def reader_line(raw: bytes) -> str:
+    """The last line a file reader wrote to stderr, at most 200 characters, for the log. Only messages about the machine or from the reader itself are
+    kept whole: any other message may quote the file, so of an exception only its name is kept, and of anything else nothing but its length."""
+    line = next((x.strip() for x in reversed(raw.decode("utf-8", "replace").splitlines()) if x.strip()), "")
+    if not line:
+        return "none"
+    if _PLACE.match(line):
+        return text(line, 200)
+    raised = _RAISED.match(line)
+    return f"{raised[1][:150]} (its message is not shown)" if raised else f"{len(line)} characters, not shown"
+
+
 def text(v, limit: int, *, multiline: bool = False) -> str:
     """A string within a limit, with control and direction-override characters removed. Anything that is not a string becomes ''."""
     if not isinstance(v, str):

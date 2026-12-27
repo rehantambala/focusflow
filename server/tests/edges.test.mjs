@@ -315,9 +315,10 @@ test("the data export holds the person's own records and no secrets", { skip }, 
   await app.User.updateOne({ _id: who.u._id }, { $set: { hash: "not-a-real-hash" } });
   await app.Deck.create({ user: who.u._id, title: "Mine", status: "ready", fileKey: "secret/key" });
   await app.Deck.create({ user: other.u._id, title: "Theirs", status: "ready" });
+  await app.Material.create({ user: who.u._id, deck: "d1", unit: "page", pages: [{ n: 1, text: "", route: "failed", why: "stopped the reader [reader: exit 137, no signal; last line: none]" }] });
   const out = await call(who, "GET", "/me/export");
   assert.equal(out.s, 200); assert.deepEqual(out.d.materials.map(m => m.title), ["Mine"]);
-  assert.doesNotMatch(JSON.stringify(out.d), /not-a-real-hash|secret\/key|Theirs/);
+  assert.equal(out.d.extractedText[0].pages[0].why, "stopped the reader"); assert.doesNotMatch(JSON.stringify(out.d), /not-a-real-hash|secret\/key|Theirs|exit 137/);
   assert.equal((await real(base + "/me/export")).status, 401);
   assert.match((await real(base + "/health")).headers.get("x-request-id"), /^[0-9a-f-]{36}$/);
 });

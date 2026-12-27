@@ -334,11 +334,13 @@ def guard_memory() -> None:
     """Ends this process if it grows past the limit. A watcher is used because macOS does not enforce an address-space limit."""
     import resource
     limit = memory_mb() * 1024 * 1024
-    unit = 1 if sys.platform == "darwin" else 1024
+    unit, began = 1 if sys.platform == "darwin" else 1024, time.monotonic()
 
     def watch():
         while True:
-            if resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * unit > limit:
+            used = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * unit
+            if used > limit:
+                os.write(2, f"\nmemory guard: {used >> 20} MB used, limit {limit >> 20} MB, {time.monotonic() - began:.2f} s after the start\n".encode())
                 os._exit(137)
             time.sleep(0.01)      # packed content can grow by several gigabytes in a second
 
@@ -371,7 +373,7 @@ def main(argv: list[str]) -> int:
             print(json.dumps({"error": str(e)}), flush=True)
             return 0
         if mode != "read":
-            print(str(e), file=sys.stderr)
+            print(f"refused: {e}", file=sys.stderr)
             return 3
         result = {"error": str(e)}
     with open(out, "w", encoding="utf-8") as f:
