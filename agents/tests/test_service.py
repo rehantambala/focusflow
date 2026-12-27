@@ -57,6 +57,16 @@ out = [c.post('/summarise', json=body).status_code, c.post('/summarise', json=bo
 print(json.dumps(out))""")
         self.assertEqual(r, [401, 401, 401, 401, 401, 200])
 
+    def test_every_route_but_health_asks_for_the_token(self):
+        open_to_all, refused = run(PROD, SETUP + """
+answers = {}
+for r in service.app.routes:
+    for m in sorted(r.methods - {'HEAD', 'OPTIONS'}):
+        path = r.path.replace('{job_id}', 'x')
+        answers[m + ' ' + r.path] = [c.request(m, path).status_code, c.request(m, path, headers={'x-agents-token': 'wrong'}).status_code]
+print(json.dumps([[k for k, v in answers.items() if v != [401, 401]], len(answers)]))""")
+        self.assertEqual(open_to_all, ["GET /health"]); self.assertGreater(refused, 10)
+
     def test_the_reply_is_rebuilt_from_known_fields(self):
         r = run(PROD, SETUP + """
 res = c.post('/summarise', json={"text": "x" * 300}, headers={'x-agents-token': 'test-agents-token-12345'}).json()

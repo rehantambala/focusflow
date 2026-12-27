@@ -1,0 +1,77 @@
+# One staging host: the API (which also serves the built client), the agents service, and MongoDB Atlas outside this file.
+# "sync: false" marks a value that the owner types into the dashboard. No value of that kind may be written here.
+# docs/DEPLOY.md lists every variable, who sets it and where the code reads it.
+services:
+  - type: web
+    name: focusflow-api
+    runtime: node
+    region: singapore          # the same for both services, or they cannot reach each other
+    plan: starter
+    branch: main
+    autoDeploy: false          # each deployment is started by hand
+    # One process, and no autoscaling. Study rooms, invite codes, timers, open sockets and the duplicate-submit guard are in its memory
+    # (docs/OPERATIONS.md, "One API process").
+    numInstances: 1
+    # NODE_ENV=production is set during the build too, and npm would then leave out Vite: hence --include=dev.
+    buildCommand: (cd client && npm ci --include=dev && npm run build) && (cd server && npm ci --omit=dev)
+    startCommand: cd server && AGENTS_URL="http://$AGENTS_HOST:8001" node index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY       # to be confirmed on the host: docs/OPERATIONS.md, "TRUST_PROXY"
+        value: "1"
+      - key: RATE_LIMIT_STORE
+        value: mongo
+      - key: AGENTS_HOST       # the private name of the service below; the start command makes AGENTS_URL from it
+        fromService:
+          type: pserv
+          name: focusflow-agents
+          property: host
+      - key: MONGO_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: ALLOWANCE_SALT
+        sync: false
+      - key: AGENTS_TOKEN      # the same value in both services
+        sync: false
+      - key: S3_BUCKET         # without a bucket, uploaded files are lost at each deployment
+        sync: false
+      - key: S3_ENDPOINT
+        sync: false
+      - key: AWS_REGION
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+
+  - type: pserv                # a private service: no public address. Every route but /health also asks for AGENTS_TOKEN
+    name: focusflow-agents
+    runtime: python
+    region: singapore
+    plan: standard
+    branch: main
+    autoDeploy: false
+    numInstances: 1            # the model queue and the state of running jobs are in its memory
+    rootDir: agents
+    buildCommand: pip install --require-hashes -r requirements.lock
+    startCommand: uvicorn service:app --host 0.0.0.0 --port 8001
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.11
+      - key: NODE_ENV          # read by service.py as well: it then refuses to start without AGENTS_TOKEN
+        value: production
+      - key: AGENTS_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: FOCUSFLOW_MODEL
+        sync: false
+      - key: FOCUSFLOW_FALLBACK_MODEL
+        sync: false
