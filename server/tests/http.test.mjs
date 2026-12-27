@@ -75,6 +75,20 @@ test("health tells the public only whether the server is up", async () => {
   assert.equal(p.status, 200); for (const k of ["database", "agents", "storage"]) assert.ok(k in p.body, k);
 });
 
+test("a request from another site is refused, even one that only reads and carries the cookie", async () => {
+  const { t } = sessionFor(), from = (origin, method = "GET", path = "/api/me") => call(method, path, { headers: withCookie(t, { ...APP, ...(origin && { origin }) }), ...(method !== "GET" && { json: {} }) });
+  for (const origin of ["https://evil.example", "null", "not an address"]) for (const [m, p] of [["GET", "/api/me"], ["GET", "/api/decks"], ["PATCH", "/api/me"], ["POST", "/api/auth/login"]]) { const r = await from(origin, m, p); assert.equal(r.status, 403, `${origin} ${m} ${p}`); assert.deepEqual(Object.keys(r.body), ["error"]); }
+  assert.equal((await from(base)).status, 200); assert.equal((await from()).status, 200, "a browser sends no origin with a plain read on the same site");
+});
+test("a failure inside a route tells the browser nothing of its cause", async () => {
+  const { t } = sessionFor(), kept = [User.findById, Deck.find, Attempt.aggregate], said = [], log = console.error; console.error = (...a) => said.push(a.join(" "));
+  const fail = () => { throw Object.assign(new Error("connect ECONNREFUSED mongodb://u:pw@10.0.0.5:27017/ff at /srv/focusflow/server/index.js:12:3"), { name: "MongoServerError", code: 11600 }); };
+  try {
+    Attempt.aggregate = fail; const a = await call("GET", "/api/calibration", { token: t }); Deck.find = fail; const b = await call("GET", "/api/decks", { token: t }); User.findById = fail; const c = await call("GET", "/api/me", { token: t });
+    for (const r of [a, b, c]) { assert.equal(r.status, 500); assert.deepEqual(r.body, { error: "Something went wrong on the server. Try again." }); }
+  } finally { [User.findById, Deck.find, Attempt.aggregate] = kept; console.error = log; }
+  assert.ok(said.length >= 3); assert.doesNotMatch(said.join("\n"), /pw@|10\.0\.0\.5|\/srv\//, "nor is it written to the log");
+});
 test("security headers, no CORS for other origins, and no framework banner", async () => {
   const r = await fetch(base + "/api/health", { headers: { origin: "https://evil.example" } });
   assert.equal(r.headers.get("access-control-allow-origin"), null); assert.equal(r.headers.get("x-powered-by"), null);
