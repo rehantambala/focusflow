@@ -44,6 +44,7 @@ Run from the repository root, with a scratch MongoDB (`MONGO_URL`), `AGENTS_URL`
 | `ingest.mjs` | Stores a corpus as accounts and uploads, then indexes it through the app's own code. Writes `map.json` |
 | `evaluate.py` | Recall, MRR, nDCG, the leakage count and the threshold sweep |
 | `signals.py` | Three signals for "the notes do not answer this", on the same split |
+| `fusion.py` | Weights for BM25 against the vectors, and the refusal signals, tuned on one half and reported on the other. Makes its own index; needs no MongoDB |
 | `ablate.py` | One chunk size and overlap on the whole corpus |
 | `e2e.mjs` | 60 questions through `POST /api/ask` with the real model. Prints the expected number of calls, and makes none without `--go` |
 | `stages.py` | Seconds of each stage of a search, in one process. The index folder must also hold `map.json` |
@@ -55,5 +56,5 @@ Run from the repository root, with a scratch MongoDB (`MONGO_URL`), `AGENTS_URL`
 
 - English only, with a small vocabulary of sentences. Real notes vary more, and hold formulas, tables and reading errors.
 - The filler sentences repeat across documents, so passages without a fact look alike.
-- Paraphrases use one fixed synonym for each word.
+- Paraphrases are made by synonym swaps, one fixed synonym for each word. They are harder than real wording, which usually keeps some words of the notes.
 - Every question asks for one value. Questions that need two documents, a reason or a summary are not covered.

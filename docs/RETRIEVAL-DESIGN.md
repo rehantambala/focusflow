@@ -175,7 +175,7 @@ Layout:
 - MongoDB, new collection: `user`, `deck`, page range, position, text, vector (float16) and a version made from the model revision and chunker settings. It needs an index that starts with `user`.
 - Agents host: one SQLite file for each account, holding the FTS5 table and the vectors. Vectors are loaded as float32 when the account asks, and the least recently used are dropped under a fixed memory limit.
 - Chunks: first setting about 900 characters, never across decks, with **the token count checked against 256** so that nothing is cut silently.
-- Merge: reciprocal rank fusion, constant 60.
+- Merge: reciprocal rank fusion, constant 60, equal weights. Other weights were measured and not adopted (`docs/retrieval-evaluation.md`, G).
 - A deck is replaced as a whole in one transaction, because a retry or a second read changes `Material`.
 
 ### When the choice would change
@@ -228,7 +228,7 @@ Points in the present code that affect these:
 
 The threshold is calibrated on a set of unanswerable questions and reported on a separate half. It is never guessed; a value set before then is marked provisional.
 
-**Limit of a threshold on the fused score.** Reciprocal rank fusion uses ranks, not likeness. The first result of either search scores at least 1/61 = 0.0164 however poor it is, and the most possible is 2/61 = 0.0328. The score says whether the two searches agree, not whether the passage is relevant, so it may separate the two kinds of question poorly. R4 should sweep it as asked and, on the same split, also the best cosine and the share of the question's rare words found in the best passage. Cosines from this model may also lie close together: the tagger already needs a floor of 0.85. The actual separation: not checked.
+**Limit of a threshold on the fused score.** Reciprocal rank fusion uses ranks, not likeness. The first result of either search scores at least 1/61 = 0.0164 however poor it is, and the most possible is 2/61 = 0.0328. The score says whether the two searches agree, not whether the passage is relevant, so it may separate the two kinds of question poorly. R4 should sweep it as asked and, on the same split, also the best cosine and the share of the question's rare words found in the best passage. Cosines from this model may also lie close together: the tagger already needs a floor of 0.85. The actual separation was measured later: `docs/retrieval-evaluation.md`, C and G.
 
 **Trade-off.** A stricter threshold gives fewer false answers and spends fewer model calls, but refuses more questions that the notes do answer, above all paraphrases that share few words. A looser one leaves more to the quotation check, which proves that the words are in the notes and not that they answer the question.
 

@@ -51,7 +51,7 @@ Recall in per cent.
 | Hybrid | conflict | 32.0 | 100.0 | 100.0 | 0.653 | 0.744 |
 | Hybrid | **overall** | 54.2 | 73.3 | 81.5 | 0.634 | 0.672 |
 
-**The hybrid is not the best variant here.** Dense search alone is ahead by 3.3 points of recall@5. The hybrid gains 1 to 2 points where the words match and loses 10.6 on paraphrases, where BM25 ranks passages that share only common words and fusion gives them equal weight. The overall figure depends on the mix, which is 40% paraphrases by construction; the mix in real use is unknown. The ranking was not changed, since this step allowed no such change. Giving BM25 a vote only when a rare word matches is an untested idea.
+**The hybrid is not the best variant here.** Dense search alone is ahead by 3.3 points of recall@5. The hybrid gains 1 to 2 points where the words match and loses 10.6 on paraphrases, where BM25 ranks passages that share only common words and fusion gives them equal weight. The overall figure depends on the mix, which is 40% paraphrases by construction; the mix in real use is unknown. The ranking was not changed, since this step allowed no such change. Other weights were measured later (section G). Giving BM25 a vote only when a rare word matches is an untested idea.
 
 The low recall@1 on conflicts is expected: both documents fit the question, and the ranking does not read dates.
 
@@ -181,16 +181,86 @@ with the confirmed quotation "For Calhurfliis CX-29043, the induction period was
 147 passages searched. Top three: D005536 0.01639, D005515 0.01613, D005524 0.01587. Decision: below the threshold, so no model was asked. Shown:
 > Your notes do not answer this.
 
+## G. Weighted fusion and the refusal signal
+
+A later step, on 27 December 2026, with `eval/retrieval/fusion.py` on the same corpus (seed 7). The index was made again without MongoDB, with the app's own passages (29,161) and embedding model. Each kind of question was halved with a fixed seed: 500 answerable and 250 without an answer to tune on, and as many held out. **Figures are for the held-out half unless marked.** No model was called, and no result came from another owner.
+
+### Weight of BM25, with the vectors at 1
+
+| Weight | Kind | recall@1 | recall@5 | MRR |
+|---|---|---|---|---|
+| 0 | lexical | 87.5 | 98.0 | 0.918 |
+| 0 | paraphrase | 10.0 | 42.5 | 0.253 |
+| 0 | near-duplicate | 90.0 | 98.0 | 0.937 |
+| 0 | conflict | 52.0 | 98.0 | 0.737 |
+| 0 | **overall** | 53.2 | 75.8 | 0.636 |
+| 0.25 | lexical | 88.5 | 98.0 | 0.925 |
+| 0.25 | paraphrase | 5.5 | 38.0 | 0.211 |
+| 0.25 | near-duplicate | 90.0 | 98.0 | 0.938 |
+| 0.25 | conflict | 52.0 | 98.0 | 0.741 |
+| 0.25 | **overall** | 51.8 | 74.0 | 0.622 |
+| 0.5 | lexical | 89.5 | 99.0 | 0.938 |
+| 0.5 | paraphrase | 4.5 | 33.5 | 0.188 |
+| 0.5 | near-duplicate | 94.0 | 100.0 | 0.964 |
+| 0.5 | conflict | 52.0 | 100.0 | 0.754 |
+| 0.5 | **overall** | 52.2 | 73.0 | 0.622 |
+| 0.75 | lexical | 92.5 | 99.5 | 0.956 |
+| 0.75 | paraphrase | 5.5 | 33.0 | 0.192 |
+| 0.75 | near-duplicate | 98.0 | 100.0 | 0.985 |
+| 0.75 | conflict | 50.0 | 100.0 | 0.747 |
+| 0.75 | **overall** | 54.0 | 73.0 | 0.632 |
+| 1 | lexical | 94.5 | 100.0 | 0.968 |
+| 1 | paraphrase | 5.5 | 32.0 | 0.186 |
+| 1 | near-duplicate | 98.0 | 100.0 | 0.985 |
+| 1 | conflict | 28.0 | 100.0 | 0.637 |
+| 1 | **overall** | 52.6 | 72.8 | 0.624 |
+
+Weight 0 was the best on the tuning half (recall@5 77.4, against 73.8 for equal weights). On the held-out half it gains 3.0 points of recall@5: 27 questions gained and 12 lost, 95% interval 0.6 to 5.4 (paired bootstrap). The gain comes from paraphrases (+10.5). Lexical questions lose 2.0 points of recall@5 and 7.0 of recall@1. Weights 0.25, 0.5 and 0.75 gain 1.2, 0.2 and 0.2, and their intervals include zero.
+
+### Today's threshold at each weight
+
+The fused score can be at most (1 + weight)/61, so 0.02 does not mean the same at another weight. "Delivered": the right document is in the first five and the question is not refused.
+
+| Weight | False answers | Answerable questions refused | Delivered |
+|---|---|---|---|
+| 0 | 0.0% | 100.0% | 0.0% |
+| 0.25 | 51.2% | 37.6% | 59.0% |
+| 0.5 | 68.4% | 23.8% | 63.6% |
+| 0.75 | 70.0% | 21.6% | 64.4% |
+| **1 (default)** | 70.0% | 21.6% | 64.2% |
+
+### Refusal signals
+
+Each at its lowest threshold with at most 2% false answers on the tuning half, at equal weights.
+
+| Signal | Threshold | False answers, tuning | False answers, held-out | Answerable refused | Paraphrases refused | Delivered |
+|---|---|---|---|---|---|---|
+| Fused score | none | | | 100.0% | 100.0% | 0.0% |
+| Best cosine | 0.8651 | 2.0% | 2.4% | 69.4% | 100.0% | 30.6% |
+| Word coverage, weighted by rarity | 0.4923 | 2.0% | 2.0% | 40.0% | 100.0% | 60.0% |
+
+The fused score has no such threshold at any of the five weights. Word coverage is the only signal that keeps more than half of the answerable questions: it refuses every paraphrase and no other question. With weight 0 it delivers 58.8%.
+
+### Decision: no default was changed
+
+A default was to change only if held-out recall@5 rose by at least 2 points and false answers did not rise.
+
+- **Weight 0** passes on paper, but only because the present threshold would then refuse every question. A threshold low enough to let questions through would let every question through, since the first result always scores 1/61, and false answers would rise from 70.0% to 100%.
+- **Word coverage** does not change the ranking, so recall@5 does not rise. It would cut false answers from 70.0% to 2.0% and refuse 40.0% of the answerable questions instead of 21.6%.
+- **Both together** deliver less than either the default or word coverage alone (58.8%, against 64.2% and 60.0%): the ranking gain is in paraphrases, and word coverage refuses all of them.
+
+"False answers" here means that the model would be asked, not that it answered wrongly. In section E the model itself refused 32 of the 33 such questions it was given.
+
 ## Limits
 
-- Synthetic text in English, from a small set of sentences. The paraphrases are severe: under 20% of their content words are in the document.
+- Synthetic text in English, from a small set of sentences. The paraphrase questions are made by synonym swaps: each word of the document is replaced by one fixed synonym, so that under 20% of the content words are shared. They are harder than real wording, since a learner usually keeps some words of the notes. How much harder was not measured, so the paraphrase figures should not be read as a forecast for real questions.
 - One embedding model, one machine, one day.
 - 56 real calls over 60 questions. With 20 questions in a group, one answer is 5 points.
 - The conflict answers and the wrong trap answer were judged by one reading.
 
 ## Not evaluated
 
-- A reranker, and any weighting of the two searches other than equal.
+- A reranker.
 - Hindi and Telugu.
 - Documents shared between accounts, which the app does not have.
 - Real notes, with formulas, tables and reading errors.
