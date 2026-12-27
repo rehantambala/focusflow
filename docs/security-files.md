@@ -45,6 +45,24 @@ The page limit was asked for with a default of 500 where none existed. One of 30
 | A picture inside more than two nested drawings was not counted against `MAX_MEGAPIXELS`, and its page was marked for the model | `test_limits.py`, and the 900-megapixel file below | Nested drawings are searched to a depth of 50 |
 | The OCR library left a file, `.ses`, in the temporary folder. It holds the session number of its telemetry, which is on by default and goes to Microsoft | `test_limits.py` | `ORT_DISABLE_TELEMETRY=1`, set by `agents/service.py` and `agents/extract.py`. Whether reports were sent before is not known |
 | Marks that reverse or hide text stayed in file and display names | `server/tests/security.test.mjs` | Removed by `plain`. The joiners that Hindi and Telugu need stay |
+| No page of an ordinary 32-page article (9.9 MB) was read. The layout engine works through the whole file on every call, whatever page is asked for: about 35 s a page here, over the 30 s of `PAGE_SECONDS` | `test_cascade.py`, `OnePageAtATime`, and the measurements below | The engine is given a file holding only the page being read. No limit was changed |
+| A file of which no page could be read was said to have too little text | `server/tests/ingest.test.mjs` | `unreadReason` in `server/intake/ingest.js`: the learner is told that it could not be read, and whether for the size of its pictures, memory or time |
+
+## An article that failed on every page (2026-12-27)
+
+A journal article: 32 pages of 595 by 794 points, not encrypted, 16 font subsets, 204 to 12,723 characters of text on every page, 16 pictures on 10 pages, the largest 4.4 megapixels. Read alone by the local reader, one setting changed at a time:
+
+| Setting | Pages read | Failed | Peak MB |
+|---|---|---|---|
+| Defaults | 0 | 9 took longer than 30 seconds, 23 stopped at or not reached within 300 seconds | 318 |
+| `EXTRACT_MEMORY_MB=4096` | 0 | The same | 317 |
+| `MAX_MEGAPIXELS=500` | 0 | The same | 318 |
+| `PAGE_SECONDS=120` | 8 | 24 stopped at or not reached within 300 seconds | 343 |
+| Defaults, after the fix | 32 | None; 35 s for the whole file | 290 |
+
+- The agents log showed about 150 s for each attempt; here an attempt ran to the 300-second limit. The difference is not explained.
+- The engine takes 3.7 to 4.2 s on nine of these pages even alone. Why is not known.
+- With one page at a time the engine may mark different lines as headings, because it no longer compares a page with the rest of the file. Compared page by page on three other uploads, no page had fewer letters: 9 of 18, 31 of 31 and 175 of 180 pages were identical.
 
 ## Checked, no fault found
 
