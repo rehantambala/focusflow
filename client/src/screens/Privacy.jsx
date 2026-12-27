@@ -10,6 +10,7 @@ export default function Privacy() {
     <p>{t("So that deleting an account does not reset the daily limit on study agent calls, a short-lived abuse counter is kept for 48 hours under a one-way hash of your email address, even after the account is deleted.")}</p>
     <h2>{t("Who else receives it")}</h2>
     <p>{t("To make summaries, cards and questions, and to read pages that are pictures, the text or page images of your material are sent to Google’s Gemini service. YouTube is asked for a transcript when you add a video address. If you sign in with Google, Google learns that you did. No advertising or analytics service is used by the app.")}</p>
+    <p>{t("When you ask your notes a question, the question and the passages found are sent to the same language model. The question is not stored.")}</p>
     <h2>{t("Study rooms")}</h2>
     <p>{t("Others in a room see your name, how many items you have finished and any message you send there. Messages are not stored.")}</p>
     <h2>{t("Cookies and device storage")}</h2>

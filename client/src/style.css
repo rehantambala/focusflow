@@ -847,6 +847,9 @@ html[data-theme="evening"] .hero:not([data-hero="amber"]) .chip:not([data-tone="
 .chs{display:flex;flex-wrap:wrap;gap:8px 10px}
 .chp{min-height:44px;padding:0 16px;border:2px solid var(--ln,var(--ink));background:var(--ground);color:var(--ink);font-weight:700;font-size:1.0625rem}
 .chp[aria-pressed="true"]{background:var(--amber);color:var(--oxblood);border-color:var(--oxblood)}.flt .chp[aria-pressed="true"]{background:var(--oxblood);color:var(--cream)}html[data-theme="evening"] .flt .chp[aria-pressed="true"]{background:var(--amber);color:var(--oxblood)}
+.ask fieldset{margin:18px 0 0;padding:0;border:0}.ask .row{margin-top:18px}.ask textarea.in{height:auto;padding:10px 2px;resize:vertical}
+.ask-d{display:flex;align-items:center;gap:12px;min-height:44px;overflow-wrap:anywhere}.ask-d input{flex:none;width:22px;height:22px;accent-color:var(--accent)}
+.ask-a{max-width:44rem}.ask .row+.help{margin-top:12px}.ask-c,.ask-p ol{list-style:decimal;margin:0;padding-left:1.5em}.ask-c>li,.ask-p li{margin-top:14px}.ask-c>li::marker{font-weight:700}.ask-c q{font-weight:700}.ask-p{margin-top:18px}.ask-p summary{cursor:pointer}.ask-p li p{white-space:pre-wrap;overflow-wrap:anywhere}
 .mth{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;padding:16px 18px;border:2px dashed var(--ln)}
 .mth .lab{grid-row:1/3;align-self:start;padding:2px 10px;background:var(--teal);color:var(--cream);font-size:1rem}
 .mth strong{font-family:var(--f-archivo);font-stretch:125%;font-weight:900;text-transform:uppercase;line-height:1.3}

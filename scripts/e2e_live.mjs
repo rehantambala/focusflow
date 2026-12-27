@@ -70,12 +70,14 @@ async function seenIndexes(id, deck) {
   row("seen indexes outside the questions write nothing", res.s === 200 && now.length === n && was.length === n && now.every(m => m && typeof m === "object") && now.every((m, k) => (k < 2) === !!m.seenAt), `${n} questions before and after; seenAt on ${now.map((m, k) => m.seenAt ? k : "").filter(x => x !== "").join(",")}`);
 }
 // Deleting a deck takes the answers given to it, and corrects the totals built from them. Another deck's answers and another account's stay.
-// The upload is indexed in the background after it is ready, and only the learner's own uploads are searched. This asks the model once.
+// The upload is indexed in the background after it is ready, and only the learner's own uploads are searched. This asks the model once or twice.
 async function askNotes(id) {
   let state; for (let i = 0; i < 120 && state !== "ready"; i++) { state = must(await api("/decks"), "materials").find(d => d._id === id)?.notesIndex?.state; if (state !== "ready") await new Promise(r => setTimeout(r, 500)); }
   row("the upload is put into the search index", state === "ready", `state ${state}`);
   const got = await api("/ask", { method: "POST", json: { question: "What is entropy, and how does it change in an isolated system?" } }), shape = got.s === 200 && typeof got.d.found === "boolean" && got.d.searched.decks >= 1;
   row("a question is answered from the learner's own upload", shape && (!got.d.found || got.d.citations.every(c => c.deckId === id && c.page >= 1 && c.quote)), got.s === 200 ? `found ${got.d.found}, ${got.d.citations.length} quotations, ${got.d.searched.passages} passages searched` : `${got.s} ${got.d?.error || ""}`);
+  row("the passages shown are from the same upload, without scores", got.s === 200 && (!got.d.found || got.d.passages.length > 0 && got.d.passages.every(p => p.deckId === id && p.page >= 1 && p.text && !("score" in p))), `${got.d?.passages?.length || 0} passages`);
+  const none = await api("/ask", { method: "POST", json: { question: "Zyxgorp quandelfrith vumblesnatch?" } }); row("a question the notes do not answer is refused, and what was searched is said", none.s === 200 && none.d.found === false && none.d.citations.length === 0 && none.d.searched.passages > 0 && none.d.answer === "Your notes do not answer this.", none.s === 200 ? `${none.d.searched.decks} upload(s), ${none.d.searched.passages} passages searched` : `${none.s}`);
   if (!second) return;
   const other = await api("/ask", { method: "POST", json: { question: "What is entropy?", decks: [id] }, as: second.token }); row("another account cannot search this upload", other.s === 404, `status ${other.s}`);
 }

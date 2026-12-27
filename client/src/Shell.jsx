@@ -20,13 +20,13 @@ import Notebook from "./screens/Notebook.jsx";
 import PracticeMenu from "./screens/PracticeMenu.jsx";
 
 // Screens that are opened less often are fetched after the first page is shown, so that they do not hold it back and still open at once.
-const LATER = { learn: () => import("./screens/Learn.jsx"), rooms: () => import("./screens/Rooms.jsx"), settings: () => import("./screens/Settings.jsx"), help: () => import("./screens/Help.jsx"), "red-sheet": () => import("./screens/RedSheet.jsx"), methods: () => import("./screens/Methods.jsx") };
-const [Learn, Rooms, Settings, Help, RedSheet, Methods] = Object.values(LATER).map(f => lazy(f));
+const LATER = { learn: () => import("./screens/Learn.jsx"), ask: () => import("./screens/Ask.jsx"), rooms: () => import("./screens/Rooms.jsx"), settings: () => import("./screens/Settings.jsx"), help: () => import("./screens/Help.jsx"), "red-sheet": () => import("./screens/RedSheet.jsx"), methods: () => import("./screens/Methods.jsx") };
+const [Learn, Ask, Rooms, Settings, Help, RedSheet, Methods] = Object.values(LATER).map(f => lazy(f));
 const fetchLater = () => { for (const f of Object.values(LATER)) f().catch(() => { /* asked for again when the page is opened */ }); };
 
 const NAV = [["today", "Today"], ["plan", "Plan"], ["progress", "Progress"], ["materials", "Materials"]];
 const MENU = [["learn", "Learn"], ["practice", "Practice"], ["red-sheet", "Red sheet"], ["notebook", "Notebook"], ["materials", "Materials"], ["methods", "Methods"], ["rooms", "Rooms"], ["settings", "Settings"], ["help", "Help"]];
-const TITLES = { today: "Today", length: "How long today?", plan: "Plan", progress: "Progress", materials: "Materials", learn: "Learn", practice: "Practice", rooms: "Rooms", settings: "Settings", help: "Help", notebook: "Notebook", "red-sheet": "Red sheet", methods: "Methods", session: "Practice session", test: "Mock test" };
+const TITLES = { today: "Today", length: "How long today?", plan: "Plan", progress: "Progress", materials: "Materials", learn: "Learn", ask: "Ask your notes", practice: "Practice", rooms: "Rooms", settings: "Settings", help: "Help", notebook: "Notebook", "red-sheet": "Red sheet", methods: "Methods", session: "Practice session", test: "Mock test" };
 const parse = () => location.hash.replace(/^#app\/?/, "").split("?")[0] || "today";
 
 // The menu. Close, Escape and a press outside it return the focus to the button that opened it; a link moves on to its page instead.
@@ -79,7 +79,7 @@ export default function Shell({ onSignOut }) {
   useEffect(() => { document.documentElement.dataset.text = localStorage.getItem("ff.text") || ""; document.documentElement.dataset.motion = localStorage.getItem("ff.motion") || ""; }, []);
   useEffect(() => { const id = setTimeout(fetchLater, 1200); return () => clearTimeout(id); }, []);
   useEffect(() => { document.title = `${t(TITLES[r] || "Today")} · FocusFlow`; }, [r]);
-  const V = { today: Today, length: Length, learn: Learn, practice: PracticeMenu, plan: Plan, materials: Materials, progress: Progress, rooms: Rooms, settings: Settings, help: Help, notebook: Notebook, "red-sheet": RedSheet, methods: Methods, session: Session, test: Test }[r] || Today;
+  const V = { today: Today, length: Length, learn: Learn, ask: Ask, practice: PracticeMenu, plan: Plan, materials: Materials, progress: Progress, rooms: Rooms, settings: Settings, help: Help, notebook: Notebook, "red-sheet": RedSheet, methods: Methods, session: Session, test: Test }[r] || Today;
   const ground = over || GROUND_OF[r] || "cream";
   return <GroundCtx.Provider value={setOver}><Frame route={r} ground={ground} onSignOut={onSignOut}><Suspense fallback={<Load>{t("Loading…")}</Load>}><V key={r} /></Suspense></Frame></GroundCtx.Provider>;
 }
