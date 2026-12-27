@@ -121,7 +121,7 @@ def read_pdf(path: str, report, language: str = "English", every: bool = False, 
             emit({"start": p, "of": n})
         fault(p)
         try:
-            page = cascade.read_page(pdf, path, p - 1, language, every)
+            page = cascade.read_page(pdf, p - 1, language, every)
         except cascade.TooManyPixels as e:
             page = {"n": p, "text": "", "route": "failed", "why": str(e)}
         except Exception as e:                 # one bad page does not lose the rest; the model may still read it

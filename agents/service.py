@@ -341,6 +341,11 @@ async def child(args: list[str], job: retry.Job | None = None) -> None:
                             if p.returncode in (137, -9) else "That file could not be read. Save it again and upload it.")
 
 async def read_file_pages(ext: str, path: str, job: retry.Job, language: str = "English", every: bool = False, only: list[int] | None = None) -> dict:
+    """The reader's temporary files go in a folder that is removed here, because a reader that is ended cannot remove them itself."""
+    with tempfile.TemporaryDirectory() as folder:
+        return await supervised(ext, path, job, folder, language, every, only)
+
+async def supervised(ext: str, path: str, job: retry.Job, folder: str, language: str, every: bool, only: list[int] | None) -> dict:
     """Reads a file page by page in a child process. A page that takes longer than PAGE_SECONDS, or ends the process (a crash, or too much
     memory), is recorded as failed with its reason, and a new process carries on after it. EXTRACT_SECONDS bounds the whole upload."""
     page_s, total_s = extract.number("PAGE_SECONDS", 30), extract.number("EXTRACT_SECONDS", 300)
@@ -349,7 +354,7 @@ async def read_file_pages(ext: str, path: str, job: retry.Job, language: str = "
     while True:
         args = ["pages", ext, path, "-", str(start), ",".join(map(str, left or [])), language, "1" if every else "0"]
         p = await asyncio.create_subprocess_exec(sys.executable, str(Path(__file__).with_name("extract.py")), *args,
-                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, limit=1 << 24)
+                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, limit=1 << 24, env={**os.environ, "TMPDIR": folder})
         current, finished, out_of_time = None, False, False
         try:
             while True:

@@ -15,7 +15,7 @@ Settings (environment):
   OCR_MIN        lowest OCR confidence kept locally (default 0.80)
   TEXT_MIN       lowest text-layer confidence kept locally (default 0.35)
 """
-import os, re, unicodedata
+import os, re, tempfile, unicodedata
 
 MATHS = set("∑∫∮√∛≤≥≠≈≡±∓×÷∞∂∇∆∏∀∃∈∉⊂⊃⊆⊇∪∩→←↔⇒⇔αβγδεζηθικλμνξπρστυφχψωΓΔΘΛΞΠΣΦΨΩ")
 NESTED = 50         # how deep pictures inside drawings inside drawings are looked for; PDFium itself stops earlier
@@ -104,9 +104,18 @@ def layoutish(page, textpage, text: str, s: dict) -> bool:
     return False
 
 
-def layout(path: str, n: int) -> str:
+def layout(pdf, i: int) -> str:
+    """One page through the layout engine, as a file of its own: the engine works through the whole file it is given, whatever pages are asked for."""
     import edgeparse
-    return edgeparse.convert(path, format="markdown", pages=str(n)).strip()
+    import pypdfium2 as pdfium
+    with tempfile.TemporaryDirectory() as folder:
+        path, one = os.path.join(folder, "page.pdf"), pdfium.PdfDocument.new()
+        try:
+            one.import_pages(pdf, [i])
+            one.save(path)
+        finally:
+            one.close()
+        return edgeparse.convert(path, format="markdown").strip()
 
 
 def ocr_engine(script: str):
@@ -138,7 +147,7 @@ def headings_of(markdown: str) -> list[dict]:
     return [{"level": len(m.group(1)), "title": m.group(2).strip()} for m in re.finditer(r"^(#{1,6})\s+(.+)$", markdown, re.M)]
 
 
-def read_page(pdf, path: str, i: int, language: str = "English", every: bool = False) -> dict:
+def read_page(pdf, i: int, language: str = "English", every: bool = False) -> dict:
     """One page through the cascade. i counts from 0."""
     page = pdf[i]
     try:
@@ -152,7 +161,7 @@ def read_page(pdf, path: str, i: int, language: str = "English", every: bool = F
             return {**out, "confidence": 1.0, "blank": True}      # nothing is drawn on it, so there is nothing to read
         if conf >= _float("TEXT_MIN", 0.35):
             if engine() == "deep" and s["pixels"] <= max_pixels() and layoutish(page, textpage, text, s):
-                md = layout(path, i + 1)
+                md = layout(pdf, i)
                 if len(md) >= 0.8 * len(text):        # the layout engine lost nothing the text layer had
                     out.update(text=md, route="layout", headings=headings_of(md))
         else:
