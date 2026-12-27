@@ -24,7 +24,8 @@ function Learn() {
   if (!ready.length) return (<><Title m={44} x={96}>{t("Learn")}</Title><div style={{ marginTop: 24 }}><Empty title={t("No topics yet.")} text={t("Add study material and the topics found in it appear here.")} actions={<Ticket href="#app/materials">{t("Add study material")}</Ticket>} /></div></>);
   const d = ready[Math.min(i, ready.length - 1)], mine = guess[d._id] ?? localStorage.getItem("ff.guess." + d._id) ?? "";
   return (<div className="learn"><section><Title m={44} x={52}>{t("Learn")}</Title>
-    <nav className="topics" aria-label={t("Your materials")}>{ready.map((x, n) => <button type="button" key={x._id} aria-current={x._id === d._id} onClick={() => setI(n)}><span>{x.title}</span></button>)}</nav></section>
+    <nav className="topics" aria-label={t("Your materials")}>{ready.map((x, n) => <button type="button" key={x._id} aria-current={x._id === d._id} onClick={() => setI(n)}><span>{x.title}</span></button>)}</nav>
+    <p style={{ marginTop: 16 }}><a className="lk" href="#app/ask">{t("Ask your notes")}</a></p></section>
     <section style={{ paddingTop: 24 }}><h2 className="N" style={{ fontSize: "2.125rem", letterSpacing: ".04em" }}>{d.title}</h2>
       {d.prequestions?.length > 0 && <div style={{ marginTop: 16 }}><h2 className="lab acc">{t("Before you read")}</h2><p className="small">{t("Optional. Think about these, then read on.")}</p><ol>{d.prequestions.map((p, n) => <li key={n}><Md inline>{p}</Md></li>)}</ol></div>}
       <div className="rule acc" style={{ marginTop: 14, paddingTop: 8 }}><h3 className="lab acc" style={{ fontSize: "1.125rem" }}>{t("Predict first")}</h3>

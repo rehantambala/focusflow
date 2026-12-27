@@ -81,6 +81,11 @@ SHORT = {**SESSION, "mistakes": [SESSION["mixed"][0] | {"mistake": f"{1:024x}"}]
 def notebook(items=MISTAKES): return {"items": items, "counts": {"total": len(items), "open": sum(not x["clearedAt"] for x in items), "due": sum(x["due"] for x in items), "clearedThisWeek": sum(bool(x["clearedAt"]) for x in items), "byCause": {c: sum(x["cause"] == c for x in items) for c in ("concept", "formula", "careless", "misread")}}}
 REDO = {**SESSION, "recall": [], "dueCount": 0, "returning": 0, "mixed": [m | {"mistake": f"{i + 1:024x}"} for i, m in enumerate(SESSION["mixed"])]}
 
+# POST /ask: an answer with two quotations. The second holds markup, which must be shown and not read.
+ASKED = {"found": True, "answer": "Deadlock needs **no pre-emption**, so allowing pre-emption prevents it.", "searched": {"decks": 2, "passages": 41},
+    "citations": [{"deckId": "d1", "page": 4, "quote": "Mutual exclusion, hold and wait, no pre-emption, circular wait."}, {"deckId": "d2", "page": 2, "quote": "A lock <img src=x> can be taken back."}],
+    "passages": [{"deckId": "d1", "page": 4, "text": "The four conditions. Mutual exclusion, hold and wait, no pre-emption, circular wait."}, {"deckId": "d2", "page": 2, "text": "A lock <img src=x> can be taken back."}]}
+
 def user(exam_in=40, lang="English"): return {"name": "Rehan", "email": "student@example.com", "exam": "GATE", "language": lang, "timezone": NOON, "examDate": iso(T + dt.timedelta(days=exam_in)), "planStart": iso(T - dt.timedelta(days=30))}
 
 # The same answers with today's plan day complete.
@@ -94,6 +99,8 @@ def fixtures(route, req):
     j = lambda d, s=200: route.fulfill(status=s, content_type="application/json", body=json.dumps(d))
     if u == "/decks" and m == "GET": return j(DECKS)
     if u.startswith("/decks/") and m == "DELETE": return route.fulfill(status=204)
+    if u == "/ask": return j(ASKED)
+    if u.startswith("/decks/") and "/pages/" in u: return j({"n": int(u.rsplit("/", 1)[1]), "text": ASKED["passages"][0]["text"]})
     if u == "/session": return j({**REDO, "mixed": REDO["mixed"][:1]} if "mistake=" in req.url else REDO if "only=mistakes" in req.url else SHORT if "only=short" in req.url else SESSION)
     if u == "/me/week": return j(week())
     if u == "/progress/sessions": return j(RUNS)
