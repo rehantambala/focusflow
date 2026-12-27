@@ -17,6 +17,7 @@ __pycache__/
 
 # runtime files
 uploads/
+agents/.index/
 logs/
 *.log
 .DS_Store

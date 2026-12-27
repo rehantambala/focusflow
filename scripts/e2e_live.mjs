@@ -33,7 +33,7 @@ async function main() {
   if (deck?.status !== "ready") return;
   row("the summary, its sections and the cards are kept", !!deck.summary?.trim() && deck.outline?.length > 0 && deck.cards.every(c => c.q && c.topic), `${deck.outline?.length || 0} sections, topics: ${[...new Set(deck.cards.map(c => c.topic))].join(", ")}`);
 
-  await seenIndexes(id, deck); await otherAccount(id, deck); await refile(id); await refileLarge(); await deletedDeck(); await examSummary(); await cookieAndRooms();
+  await seenIndexes(id, deck); await otherAccount(id, deck); await refile(id); await refileLarge(); await deletedDeck(); await askNotes(id); await examSummary(); await cookieAndRooms();
 
   const today = must(await api("/today"), "today"), before = must(await api("/plan"), "plan");
   row("today has cards due and a plan day", today.due.length > 0 && today.day?.tasks?.length > 0, `${today.due.length} due, ${today.day?.tasks?.length || 0} tasks`);
@@ -70,6 +70,15 @@ async function seenIndexes(id, deck) {
   row("seen indexes outside the questions write nothing", res.s === 200 && now.length === n && was.length === n && now.every(m => m && typeof m === "object") && now.every((m, k) => (k < 2) === !!m.seenAt), `${n} questions before and after; seenAt on ${now.map((m, k) => m.seenAt ? k : "").filter(x => x !== "").join(",")}`);
 }
 // Deleting a deck takes the answers given to it, and corrects the totals built from them. Another deck's answers and another account's stay.
+// The upload is indexed in the background after it is ready, and only the learner's own uploads are searched. This asks the model once.
+async function askNotes(id) {
+  let state; for (let i = 0; i < 120 && state !== "ready"; i++) { state = must(await api("/decks"), "materials").find(d => d._id === id)?.notesIndex?.state; if (state !== "ready") await new Promise(r => setTimeout(r, 500)); }
+  row("the upload is put into the search index", state === "ready", `state ${state}`);
+  const got = await api("/ask", { method: "POST", json: { question: "What is entropy, and how does it change in an isolated system?" } }), shape = got.s === 200 && typeof got.d.found === "boolean" && got.d.searched.decks >= 1;
+  row("a question is answered from the learner's own upload", shape && (!got.d.found || got.d.citations.every(c => c.deckId === id && c.page >= 1 && c.quote)), got.s === 200 ? `found ${got.d.found}, ${got.d.citations.length} quotations, ${got.d.searched.passages} passages searched` : `${got.s} ${got.d?.error || ""}`);
+  if (!second) return;
+  const other = await api("/ask", { method: "POST", json: { question: "What is entropy?", decks: [id] }, as: second.token }); row("another account cannot search this upload", other.s === 404, `status ${other.s}`);
+}
 async function deletedDeck() {
   const name = "deleting a deck removes its answers and corrects the score";
   if (!db || !uid || !second) return row(name, true, "UNVERIFIED without MONGO_URL");

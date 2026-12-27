@@ -1231,4 +1231,11 @@ export default {
 "This page did not load": "यह पृष्ठ लोड नहीं हुआ",
 "This page needs a connection. Nothing was changed. Try again when you are back online.": "इस पृष्ठ को कनेक्शन चाहिए। कुछ भी बदला नहीं गया। ऑनलाइन लौटने पर फिर प्रयास करें।",
 "Nothing was changed. Check your connection and try again.": "कुछ भी बदला नहीं गया। अपना कनेक्शन जाँचें और फिर प्रयास करें।",
+// Ask your notes. UNVERIFIED: no native speaker has reviewed these.
+"Write a question first.": "पहले एक प्रश्न लिखें।",
+"A question can have at most {s1} characters.": "प्रश्न अधिकतम {s1} अक्षरों का हो सकता है।",
+"Your notes do not answer this.": "आपके नोट्स में इसका उत्तर नहीं है।",
+"Your notes could not be searched. Try again in a few minutes.": "आपके नोट्स में खोज नहीं हो सकी। कुछ मिनट बाद फिर प्रयास करें।",
+"Your notes could not be searched. Try again.": "आपके नोट्स में खोज नहीं हो सकी। फिर प्रयास करें।",
+"Many questions were asked in the last minute. Wait a moment, then try again.": "पिछले मिनट में बहुत से प्रश्न पूछे गए। थोड़ा रुककर फिर प्रयास करें।",
 };

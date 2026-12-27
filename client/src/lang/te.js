@@ -1231,4 +1231,11 @@ export default {
 "This page did not load": "ఈ పేజీ లోడ్ కాలేదు",
 "This page needs a connection. Nothing was changed. Try again when you are back online.": "ఈ పేజీకి కనెక్షన్ కావాలి. ఏదీ మారలేదు. తిరిగి ఆన్‌లైన్‌లోకి వచ్చినప్పుడు మళ్లీ ప్రయత్నించండి.",
 "Nothing was changed. Check your connection and try again.": "ఏదీ మారలేదు. మీ కనెక్షన్‌ను తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.",
+// Ask your notes. UNVERIFIED: no native speaker has reviewed these.
+"Write a question first.": "ముందుగా ఒక ప్రశ్న రాయండి.",
+"A question can have at most {s1} characters.": "ప్రశ్న గరిష్ఠంగా {s1} అక్షరాలు ఉండవచ్చు.",
+"Your notes do not answer this.": "మీ నోట్స్‌లో దీనికి సమాధానం లేదు.",
+"Your notes could not be searched. Try again in a few minutes.": "మీ నోట్స్‌లో వెతకడం సాధ్యం కాలేదు. కొన్ని నిమిషాల తర్వాత మళ్ళీ ప్రయత్నించండి.",
+"Your notes could not be searched. Try again.": "మీ నోట్స్‌లో వెతకడం సాధ్యం కాలేదు. మళ్ళీ ప్రయత్నించండి.",
+"Many questions were asked in the last minute. Wait a moment, then try again.": "గత నిమిషంలో చాలా ప్రశ్నలు అడిగారు. కాసేపు ఆగి మళ్ళీ ప్రయత్నించండి.",
 };

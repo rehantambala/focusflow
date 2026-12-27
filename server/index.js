@@ -5,7 +5,7 @@ import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript }
 import { S3Client, GetObjectCommand, HeadObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./study/planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./study/fsrs.js"; import { PROFILES, RULES, isCorrect, ruleFor, ruleIdFor, scoreTest } from "./study/exams.js"; import { answersToDrop } from "./study/answers.js"; import { CAUSES, CAUSE_OF_TAG, NOTE_MAX, afterAnswer, isDue, questionAt, questionIdOf, readNote, readQuestionId, retryAt, weekStart } from "./study/mistakes.js"; import { roomCodes } from "./core/roomcodes.js"; import { confidenceSummary } from "./study/confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, reserved, sameSecret, str, table, validEmail, whole, youtubeUrl } from "./core/security.js";
-import { MongoStore } from "./core/ratestore.js"; import { places, rate } from "./core/limits.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { randomUUID } from "node:crypto"; import { Readable } from "node:stream"; import { pipeline as sendAll } from "node:stream/promises"; import { createRequire } from "node:module";
+import { MongoStore } from "./core/ratestore.js"; import { places, rate } from "./core/limits.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { MIN_SCORE, allowedFrom, answerFrom, notFound, readQuestion } from "./study/ask.js"; import { notesIndex } from "./intake/notes.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { randomUUID } from "node:crypto"; import { Readable } from "node:stream"; import { pipeline as sendAll } from "node:stream/promises"; import { createRequire } from "node:module";
 const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem } from "./intake/ingest.js"; import { DEFAULTS, MAX_DAYS_AHEAD, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { answerTotals, certaintyTotals, topicTotals } from "./study/tallies.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
@@ -60,6 +60,7 @@ const refileLimit = limiter(60 * 60e3, whole(process.env.AGENTS_REFILE_PER_HOUR,
 const uploadLimit = limiter(60 * 60e3, 15, "You have added many files in the last hour. Try again later.", byUser);
 const planLimit = limiter(60 * 60e3, 12, "The plan was rebuilt many times in the last hour. Try again later.", byUser); // each rebuild is a paid model call
 const explainLimit = limiter(60 * 60e3, 10, "The plan was explained many times in the last hour. Try again later.", byUser);
+const askLimit = limiter(60e3, 30, "Many questions were asked in the last minute. Wait a moment, then try again.", byUser);
 const deleteLimit = limiter(60 * 60e3, 8, "Too many attempts to delete the account. Try again later.", byUser, { skipSuccessfulRequests: true });
 // The same figures as a sign-in from one address, and as the password asked for when an account is deleted.
 const passwordByIp = limiter(15 * 60e3, 100, WAIT, byIp, { skipSuccessfulRequests: true }), passwordLimit = limiter(60 * 60e3, 8, WAIT, byUser, { skipSuccessfulRequests: true });
@@ -93,7 +94,7 @@ userSchema.pre("validate", function () { if (!this.planStart) this.planStart = f
 const User = mongoose.model("User", userSchema);
 // Every collection of a person's rows has an index that starts with the person, and one for each query that filters or sorts further (tests/indexes.test.mjs).
 const deckSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
-  outline: Array, mcqs: Array, status: String, refile: Boolean, /* cards are still to be filed under the syllabus */ pausedUntil: Date, pausedBy: String, pausedModels: [String], fileKey: String, coverage: Object, progress: Object, failure: Object, ext: String, usage: Object, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, everyPage: Boolean, agreed: Boolean, ask: Object, solver: Object, tree: Array, prequestions: Array,
+  outline: Array, mcqs: Array, status: String, refile: Boolean, /* cards are still to be filed under the syllabus */ pausedUntil: Date, pausedBy: String, pausedModels: [String], fileKey: String, coverage: Object, progress: Object, failure: Object, ext: String, usage: Object, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, everyPage: Boolean, agreed: Boolean, ask: Object, solver: Object, tree: Array, prequestions: Array, notesIndex: Object, /* the search index of its text (intake/notes.js): { state, at, run, made, passages, tries, retryAt, why } */
   cards: [{ topic: String, q: String, a: String, topicId: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
     due: { type: Date, default: Date.now }, recheck: Date, memory: Object, src: Object, lastReview: String }] });
 deckSchema.index({ user: 1, status: 1 });
@@ -106,6 +107,13 @@ const Material = mongoose.model("Material", materialSchema);
 const noteSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, deck: String, hash: String, notes: String });
 noteSchema.index({ user: 1, hash: 1 });
 const ChunkNote = mongoose.model("ChunkNote", noteSchema);
+// The passages of each upload with their vectors, from which the agents service's index files are made (intake/notes.js). run: the indexing that made them.
+const passageSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, deck: String, run: String, place: Number, page: Number, text: String, vector: Buffer });
+passageSchema.index({ user: 1, deck: 1, run: 1, place: 1 });
+const Passage = mongoose.model("Passage", passageSchema);
+// Index rows the agents service could not be asked to remove. account: the name of the index file, which is a hash and not an id; deck: "" for the whole file.
+const removalSchema = new mongoose.Schema({ account: String, deck: String, at: Date }); removalSchema.index({ account: 1, deck: 1 }, { unique: true });
+const Removal = mongoose.model("Removal", removalSchema);
 const resultSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, topic: String, correct: Number,
   total: Number, confidentWrong: { type: Number, default: 0 }, attempt: String, at: { type: Date, default: Date.now } }, { autoIndex: false });
 // One row per topic of one attempt. This is what stops two requests in two processes from both storing the same submission. It is built in housekeeping()
@@ -235,7 +243,7 @@ const classOf = e => (e instanceof ConfigError ? "not_configured" : e instanceof
 // A stored upload as the browser gets it: no attempt record and no model names. Records written before the classes are given theirs here.
 const OLD_CAUSES = { service: "busy", file: "file_problem", other: "unknown", fault: "unknown" };
 const publicDeck = deck => {
-  const d = { ...(deck.toObject?.() || deck) }; delete d.pausedModels; delete d.usage; if (!d.failure) return d;
+  const d = { ...(deck.toObject?.() || deck) }; delete d.pausedModels; delete d.usage; if (d.notesIndex) d.notesIndex = { state: d.notesIndex.state }; if (!d.failure) return d;
   const { last, cause, error } = d.failure, is = refusedKey(last?.outcome) ? "not_configured" : OLD_CAUSES[cause] || cause;
   return { ...d, failure: { cause: is, error: is === "not_configured" ? NOT_CONFIGURED : error } };
 };
@@ -271,6 +279,7 @@ async function allowance(uid) {
   const used = day?.used || 0; return { used, total: DAILY_CALLS, left: Math.max(0, DAILY_CALLS - used), tried: day?.tried || 0, cut: rows.reduce((n, x) => n + (x.cut || 0), 0), attempts: DAILY_ATTEMPTS, resetAt: day?.resetAt || new Date(reset) };
 }
 // Reserves one call from the person's day and one from the service's, or throws a LimitError. Returns what corrects both when the call has ended.
+const once = f => { let done = false; return (...a) => { if (done) return null; done = true; return f(...a); }; };
 async function holdCall(uid) {
   const me = await User.findById(uid).select("email timezone").lean(); if (!me) throw new UserError("account deleted, job stopped");
   const key = keyOfPerson(me.email), full = async (id, reset, message, by) => new LimitError(message, by, (await Allowance.findOne({ _id: id }).lean())?.resetAt || reset);
@@ -294,12 +303,13 @@ const noteUsage = (deck, path, rows) => {
 // raw: the file itself is the body; such answers are large and are not kept. free: no model call, so no limit and no record.
 // The agents service reads one file at a time for each account. It is told which requests belong together, not whose they are.
 const accountKey = uid => crypto.createHash("sha256").update("reader:" + uid).digest("hex").slice(0, 32);
-const agents = async (path, body, { uid, retrying, deck, progress, raw, free } = {}) => {
+// unkept: the request and its answer are the learner's own words, so neither they nor a hash of them is stored. held: a call already reserved, given back here.
+const agents = async (path, body, { uid, retrying, deck, progress, raw, free, unkept, held } = {}) => {
   // The same request from the same person is answered from the stored result: no call, and nothing counted against the day.
-  const hash = crypto.createHash("sha256").update(path + "\n" + JSON.stringify(body)).digest("hex");
-  const hit = raw ? null : await AgentCall.findOne({ user: uid, hash, ok: true, cached: false }).sort({ at: -1 }).lean();
+  const hash = unkept ? undefined : crypto.createHash("sha256").update(path + "\n" + JSON.stringify(body)).digest("hex");
+  const hit = raw || unkept ? null : await AgentCall.findOne({ user: uid, hash, ok: true, cached: false }).sort({ at: -1 }).lean();
   if (hit?.output) { await AgentCall.create({ user: uid, job: crypto.randomUUID(), route: path, ok: true, calls: 0, retries: 0, fallback: false, model: hit.model, ms: 0, hash, deck, cached: true }); return structuredClone(hit.output); }
-  const release = free ? null : await holdCall(uid).catch(async e => { if (e instanceof LimitError) await AgentCall.create({ user: uid, route: path, ok: false, calls: 0, status: 429, limit: e.by, deck }).catch(() => {}); throw e; });
+  const release = held || (free ? null : await holdCall(uid).catch(async e => { if (e instanceof LimitError) await AgentCall.create({ user: uid, route: path, ok: false, calls: 0, status: 429, limit: e.by, deck }).catch(() => {}); throw e; }));
   let r, output, lost; const job = crypto.randomUUID(), began = Date.now(), stop = (retrying || progress) && watchJob(job, retrying, progress);
   const costOf = () => { try { return JSON.parse(r?.headers.get("x-agent-call") || "{}"); } catch { return {}; } }; // without the figures, if they cannot be read
   // The agents report each attempt on the model. When a failure comes with no report, the request to the agents service is the one attempt.
@@ -310,7 +320,7 @@ const agents = async (path, body, { uid, retrying, deck, progress, raw, free } =
   const record = () => { if (free) return; const cost = costOf(), attempts = attemptsOf(cost);
     noteUsage(deck, path, cost.usage);
     // partial: the model call failed and only what was done without it came back, so it is neither counted as completed nor reused
-    return AgentCall.create({ user: uid, job, route: path, ok: !!output && !output.partial, ...(typeof body?.text === "string" && { chars: body.text.length }), calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ...(cost.cut && { cut: cost.cut }), ...(attempts && { attempts }), ms: Date.now() - began, hash, deck, cached: false, status: r?.status, ...((r?.headers.get("x-agent-limit") || cost.limit) && { limit: r.headers.get("x-agent-limit") || cost.limit }), output: raw ? undefined : output }).catch(e => fault("agent call not recorded:", e)); };
+    return AgentCall.create({ user: uid, job, route: path, ok: !!output && !output.partial, ...(typeof body?.text === "string" && { chars: body.text.length }), calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ...(cost.cut && { cut: cost.cut }), ...(attempts && { attempts }), ms: Date.now() - began, hash, deck, cached: false, status: r?.status, ...((r?.headers.get("x-agent-limit") || cost.limit) && { limit: r.headers.get("x-agent-limit") || cost.limit }), output: raw || unkept ? undefined : output }).catch(e => fault("agent call not recorded:", e)); };
   try {
     try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": raw ? "application/octet-stream" : "application/json", "x-job-id": job, ...(uid && { "x-account": accountKey(uid) }), ...agentHeaders() }, body: raw || JSON.stringify(body), signal: AbortSignal.timeout(path.startsWith("/extract") ? READ_MS : path === "/summarise" ? WRITE_MS : 180000) }); }
     catch (e) { throw lose(e); }
@@ -324,6 +334,16 @@ const agents = async (path, body, { uid, retrying, deck, progress, raw, free } =
     try { return (output = await r.json()); } catch (e) { throw lose(e); }
   } catch (e) { if (e instanceof ServiceError) e.last = attemptsOf(costOf()).at(-1); throw e; }
   finally { record(); await settled(); } };
+
+// Requests about the search index: no model call, so no allowance and no record. Nothing of what is sent is logged.
+const NOTES_MS = whole(process.env.NOTES_TIMEOUT_MS, 1000, 600_000, 120_000);
+const notesCall = async (path, body) => {
+  const r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": "application/json", ...agentHeaders() }, body: JSON.stringify(body), signal: AbortSignal.timeout(NOTES_MS) })
+    .catch(e => { throw Object.assign(new Error("no answer"), { why: e.name === "TimeoutError" ? "timeout" : "no connection" }); });
+  if (!r.ok) throw Object.assign(new Error("refused"), { why: `HTTP ${r.status}` }); return r.json(); };
+const notes = notesIndex({ Deck, Material, Passage, Removal, call: notesCall, keyOf: accountKey, fault });
+// NOTES_INDEX=off stops the indexing of uploads; what is deleted is still removed from the index. The unit tests do either only where they set it.
+const INDEXED = !!process.env.NOTES_INDEX || !TEST, INDEXING = INDEXED && process.env.NOTES_INDEX !== "off", indexSoon = deck => { if (INDEXING) notes.soon(deck); };
 
 // The starter timetable is built without a model, so a plan exists as soon as material and an exam date do.
 // The Planner agent replaces it after the first mock test, when there are scores to plan from.
@@ -534,6 +554,7 @@ app.delete("/api/me", guard, deleteLimit, async (q, r) => {
   await Promise.all([Report.deleteMany({ user: q.uid }), Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid }), Deck.deleteMany({ user: q.uid }), Result.deleteMany({ user: q.uid }), Attempt.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), Score.deleteMany({ user: q.uid }), Mistake.deleteMany({ userId: q.uid }), Study.deleteMany({ userId: q.uid })]);
   // A job that wrote between the steps above is swept up here; after this its own check stops it. Checkpoints (collections graph_checkpoints and graph_writes) are keyed by deck id, so each deck's thread is cleared again too.
   await User.findByIdAndDelete(q.uid); await Promise.all([Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), Mistake.deleteMany({ userId: q.uid }), Study.deleteMany({ userId: q.uid }), ...decks.map(d => forget(d._id))]);
+  if (INDEXED) await notes.removeAccount(q.uid).catch(e => fault("notes index not removed:", e)); // after the account, so that an indexing under way finds its upload gone
   io.in(String(q.uid)).disconnectSockets(true); r.clearCookie(COOKIE, COOKIE_OPTIONS);
   r.json({ deleted: true, filesNotRemoved: 0 }); });
 
@@ -851,6 +872,7 @@ const textSource = text => { const pages = partsOf(text.replace(/\u0000/g, "").s
 async function runJob(deck, job, release, work) {
   running.add(deck.id);
   try { await work(); } catch (e) { await (e instanceof LimitError ? pauseDeck(deck, job, e) : failDeck(deck, job, e)); } finally { running.delete(deck.id); live.delete(deck.id); release(); }
+  if (deck.status === "ready") indexSoon(deck._id); // in the background: a failure is kept with the upload and never fails it
 }
 
 // Multer holds a file in memory while it arrives, so what can be refused without the body is refused before multer runs: a body declared too large (a
@@ -953,6 +975,7 @@ async function removeDeck(d) {
   if (d.fileKey) await removeFile(d.fileKey).catch(e => fault("stored file not removed:", e));
   await forget(d._id);
   await Promise.all([Report.deleteMany({ user, deck }), Material.deleteMany({ user, deck }), ChunkNote.deleteMany({ user, deck })]).catch(e => fault("file text not removed:", e));
+  if (INDEXED) await notes.remove(user, deck).catch(e => fault("notes index not removed:", e));
   await AgentCall.updateMany({ user, deck }, { $unset: { output: 1 } }).catch(e => fault("stored result not removed:", e));
   await removeAnswers(user, deck).catch(e => fault("answers not removed:", e));
   await Mistake.deleteMany({ userId: user, materialId: deck }).catch(e => fault("notebook entries not removed:", e));
@@ -976,6 +999,30 @@ async function removeAnswers(user, deck, { apply = true, legacy = true } = {}) {
 app.delete("/api/decks/:id", guard, async (q, r) => { if (!oid(q.params.id)) return r.sendStatus(404);
   const d = await Deck.findOneAndDelete({ _id: q.params.id, user: q.uid }); if (!d) return r.sendStatus(404);
   await removeDeck(d); r.json({ deleted: true }); });
+// Ask your notes. The uploads that may be searched are read from the database on every request; the browser can only narrow them. The model sees the
+// passages found and nothing else, and an answer stands only on quotations that are in them. The question and the answer are not stored.
+app.post("/api/ask", guard, askLimit, async (q, r) => {
+  const { question, top, error } = readQuestion(q.body); if (error) return r.status(400).json({ error });
+  const own = await Deck.find({ user: q.uid }).select("_id notesIndex").lean(), allowed = allowedFrom(own, q.body.decks); if (!allowed) return r.sendStatus(404);
+  const none = { decks: 0, passages: 0 }; if (!allowed.length) return r.json(notFound(none));
+  let held; try { held = await holdCall(q.uid); } catch (e) { if (!(e instanceof LimitError)) throw e; return r.status(429).json({ error: e.message, code: "allowance", until: e.resetAt }); }
+  const release = once(held);
+  try {
+    const find = () => notesCall("/search", { account: accountKey(q.uid), question, allowed, top });
+    let found = await find();
+    // An index file that was lost is sent again from MongoDB, once.
+    const lost = own.filter(d => d.notesIndex?.state === "ready" && found.missing?.includes(String(d._id)));
+    if (lost.length) { for (const d of lost) await notes.load(q.uid, String(d._id), d.notesIndex.run); found = await find(); }
+    const may = new Set(allowed), hits = found.hits.filter(h => may.has(h.deck)), searched = { decks: found.searched.decks, passages: found.searched.passages };
+    if (hits.length !== found.hits.length) { fault("search returned a document outside its list:", new Error()); return r.status(500).json({ error: "Your notes could not be searched. Try again." }); }
+    if (!hits.length || hits[0].score < MIN_SCORE) return r.json(notFound(searched));
+    const me = await User.findById(q.uid).select("language").lean();
+    const out = await agents("/answer", { question, language: me?.language || "English", passages: hits.map(h => h.text) }, { uid: q.uid, unkept: true, held: release });
+    r.json(answerFrom(out, hits, searched));
+  } catch (e) {
+    if (e instanceof LimitError) return r.status(429).json({ error: e.message, code: "allowance", until: e.resetAt });
+    r.status(e instanceof UserError ? 502 : 503).json({ error: shown(e, "Your notes could not be searched. Try again in a few minutes.") });
+  } finally { await release(false, 0)?.catch(e => fault("allowance not corrected:", e)); } }); // when no model was asked, the call reserved is given back
 // Files the cards of an upload made before its syllabus was chosen, in batches of what the tagger takes, each saved before the next. The agents service
 // files what it can on this machine and asks the model about the rest. After a failed or refused model step, the other batches are filed locally only (no allowance used).
 const refiling = new Set(); // refiling: uploads this process is filing now
@@ -1441,11 +1488,12 @@ async function housekeeping() {
   try { // An upload that was running when the server stopped stays "stored" for ever. Mark those as failed so the person can retry.
     await requeueRunning();
     await sweepStuck();
-    setInterval(() => { sweepStuck().catch(e => fault("sweep:", e)); resumePaused().catch(e => fault("resume:", e)); }, 5 * 60e3).unref();
+    setInterval(() => { sweepStuck().catch(e => fault("sweep:", e)); resumePaused().catch(e => fault("resume:", e)); if (INDEXING) notes.sweep().catch(e => fault("notes sweep:", e)); }, 5 * 60e3).unref();
+    if (INDEXING) await notes.sweep(); // uploads whose indexing a restart cut short, and those from before there was an index
   } catch (e) { fault("Upload clean-up skipped:", e, "warn"); }
 }
 
-export { SESSION_MAX, app, server, io, known, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, Mistake, Study, AgentCall, Allowance, keyOfPerson, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeAnswers, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
+export { SESSION_MAX, app, server, io, known, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, Mistake, Study, AgentCall, Allowance, Passage, Removal, notes, accountKey, keyOfPerson, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeAnswers, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
 if (!TEST) {
   if (prod) { const bad = productionProblems(process.env); if (bad.length) { console.error("Production start-up refused:\n - " + bad.join("\n - ")); process.exit(1); } }
   server.listen(PORT, HOST, () => console.log(`API on ${HOST}:${PORT}`));
