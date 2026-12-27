@@ -68,8 +68,9 @@ export function youtubeUrl(v) {
   return u.href;
 }
 
-// ---- Rooms and model-written text never reach a page as HTML; this keeps names short and free of control characters.
-export const plain = (v, max) => str(v, max * 2).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+// ---- Rooms and model-written text never reach a page as HTML; this keeps names short and free of control characters and of the
+// marks that reverse or hide text (a file shown as "notes exe.pdf" must not be "notes fdp.exe"). The joiners U+200C and U+200D stay: Hindi and Telugu need them.
+export const plain = (v, max) => str(v, max * 2).replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
 // ---- Names given by a learner (a topic, a chapter) as keys. In a plain object "__proto__" is the prototype every object shares, so such a table is a Map or one of these, which have none.
 export const table = (entries = []) => { const o = Object.create(null); for (const [k, v] of entries) o[k] = v; return o; };

@@ -69,6 +69,8 @@ test("youtubeUrl allows only https links to YouTube and returns the parsed addre
 
 test("plain removes control characters and collapses spaces", () => {
   assert.equal(plain("  Hello\u0000\u0007 \n\t world  ", 50), "Hello world"); assert.equal(plain("abcdef", 3), "abc"); assert.equal(plain({}, 5), "");
+  assert.equal(plain("notes\u202Efdp.exe\u2066\u200E\u200B\uFEFF\u0085 x", 50), "notes fdp.exe x"); // marks that turn text round or hide it: a name must read as it is
+  assert.equal(plain("क्\u200Dष న్\u200Cమ", 50), "क्\u200Dष న్\u200Cమ");                 // the joiners that Hindi and Telugu are written with stay
   assert.equal(plain("x<5 and y>3", 50), "x<5 and y>3");                               // maths is left alone
 });
 
