@@ -1,9 +1,9 @@
 // A temporary MongoDB and the real routes, for the tests that need both. Settings must be in process.env before start() is called.
 import { spawn, spawnSync } from "node:child_process"; import { mkdtemp, rm } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path";
 export const skip = spawnSync("mongod", ["--version"]).status === 0 ? false : "mongod is not installed";
-export async function start(name, port) {
+export async function start(name, port, settings = {}) {
   const dir = await mkdtemp(join(tmpdir(), `ff-${name}-`)), mongod = spawn("mongod", ["--dbpath", dir, "--port", String(port), "--bind_ip", "127.0.0.1", "--quiet"], { stdio: "ignore" });
-  Object.assign(process.env, { FOCUSFLOW_TEST: "1", JWT_SECRET: "test-secret-".repeat(4), UPLOAD_DIR: join(dir, "up"), S3_BUCKET: "", AGENTS_URL: "http://127.0.0.1:9" });
+  Object.assign(process.env, { FOCUSFLOW_TEST: "1", JWT_SECRET: "test-secret-".repeat(4), UPLOAD_DIR: join(dir, "up"), S3_BUCKET: "", AGENTS_URL: "http://127.0.0.1:9", ...settings });
   const app = await import("../index.js"), mongoose = (await import("mongoose")).default;
   await mongoose.connect(`mongodb://127.0.0.1:${port}/${name}`, { serverSelectionTimeoutMS: 20000 }); await Promise.all(Object.values(mongoose.models).map(m => m.init().catch(() => {}))); await app.Result.createIndexes();
   await new Promise(r => app.server.listen(0, "127.0.0.1", r)); const base = `http://127.0.0.1:${app.server.address().port}/api`; let n = 0;
