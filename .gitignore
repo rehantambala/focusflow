@@ -2,6 +2,15 @@
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+*service-account*.json
+credentials*.json
+secrets/
 .claude/
 .vscode/
 CLAUDE.md
@@ -9,6 +18,10 @@ CLAUDE.md
 # dependencies and build output
 node_modules/
 dist/
+build/
+coverage/
+.coverage
+htmlcov/
 agents/.venv/
 tests/browser/.venv/
 .venv/
@@ -27,6 +40,10 @@ tests/browser/shots/
 screenshots/
 *.png.tmp
 backups/
+.test-uploads/
+/data/
+*.dump
+*.archive
 
 # reading fixtures: real files are never committed; code-made ones are rebuilt by tests/fixtures/make_reading.py
 tests/fixtures/real/
