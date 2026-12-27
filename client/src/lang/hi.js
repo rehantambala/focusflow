@@ -750,6 +750,7 @@ export default {
 "every page read by the model, as asked": "माँग के अनुसार हर पृष्ठ मॉडल ने पढ़ा",
 "from the text": "पाठ से",
 "hours": "घंटे",
+"it holds a picture of {s1} megapixels; the limit is {s2}": "इसमें {s1} मेगापिक्सेल का चित्र है; सीमा {s2} है",
 "it is due. How soon it returns depends on your answer and how sure you were.": "इसे दोहराने का समय हो गया है। यह कितनी जल्दी लौटेगा, यह आपके उत्तर और आपकी निश्चितता पर निर्भर करता है।",
 "low confidence after the text layer": "पाठ परत के बाद विश्वसनीयता कम",
 "marks": "अंक",

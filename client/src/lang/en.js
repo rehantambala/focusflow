@@ -750,6 +750,7 @@ export default {
 "every page read by the model, as asked": "every page read by the model, as asked",
 "from the text": "from the text",
 "hours": "hours",
+"it holds a picture of {s1} megapixels; the limit is {s2}": "it holds a picture of {s1} megapixels; the limit is {s2}",
 "it is due. How soon it returns depends on your answer and how sure you were.": "it is due. How soon it returns depends on your answer and how sure you were.",
 "low confidence after the text layer": "low confidence after the text layer",
 "marks": "marks",
