@@ -35,6 +35,8 @@ app.use(helmet({ contentSecurityPolicy: { useDefaults: false, directives: conten
 // Every request has an id, sent back and written beside any failure. The log line carries no address, name, body or query.
 app.use((q, r, n) => { q.id = randomUUID(); r.set("x-request-id", q.id);
   r.on("finish", () => { if (r.statusCode >= 500) console.error(`request ${q.id}: ${q.method} ${q.route?.path || "unmatched"} ${r.statusCode}`); }); requests.run(q, n); });
+// The same rule for the routes, before anything is read: a browser names the site a request comes from. One that names none (a plain read on this site, a script) goes on.
+app.use("/api", (q, r, n) => (originOk(q.headers.origin, hostOf(q)) ? n() : r.status(403).json({ error: "That request did not come from the FocusFlow app." })));
 app.use(cors({ origin: ORIGIN, credentials: true, exposedHeaders: ["x-token"] }), express.json({ limit: "100kb" }));
 app.use("/api", (q, r, n) => { r.set("Cache-Control", "no-store"); n(); }); // nothing personal is kept by a browser cache or a shared one
 // In production this server also serves the built client, so the headers above (including the content security policy) apply to the pages too.
