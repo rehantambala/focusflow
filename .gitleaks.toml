@@ -1,0 +1,12 @@
+# Rules for `npm run secrets:scan`. Only confirmed test values are allowed here, each with its reason.
+[extend]
+useDefault = true
+
+# The JWT_SECRET that the start-up test gives the server so that it accepts the setting. It is made of plain words and a run of the alphabet,
+# opens nothing, and is matched only in this one file and only in this form.
+[[allowlists]]
+description = "stand-in JWT_SECRET of the start-up test"
+condition = "AND"
+paths = ['''^server/tests/startup\.test\.mjs$''']
+regexTarget = "line"
+regexes = ['''JWT_SECRET: "[a-z]+-[a-z]+-[a-z]+-[0-9]+-[a-z]+"''']

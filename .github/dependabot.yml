@@ -1,0 +1,23 @@
+# Weekly proposals for newer packages, one grouped pull request for each part. Nothing is merged by itself.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /client
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    groups: { client: { patterns: ["*"] } }
+  - package-ecosystem: npm
+    directory: /server
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    groups: { server: { patterns: ["*"] } }
+  - package-ecosystem: pip
+    directory: /agents
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    groups: { agents: { patterns: ["*"] } }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    groups: { actions: { patterns: ["*"] } }
