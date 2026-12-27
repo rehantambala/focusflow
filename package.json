@@ -1,5 +1,5 @@
 {
   "name": "focusflow",
   "private": true,
-  "scripts": { "verify": "node scripts/verify.mjs", "start": "node scripts/dev.mjs", "reindex": "node scripts/reindex.mjs" }
+  "scripts": { "verify": "node scripts/verify.mjs", "start": "node scripts/dev.mjs", "reindex": "node scripts/reindex.mjs", "secrets:scan": "gitleaks detect --no-banner --redact" }
 }

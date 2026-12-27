@@ -11,6 +11,9 @@ Signing in sets an `HttpOnly`, `SameSite=Strict` cookie (`Secure` in production)
 Monthly review: look at every advisory ignored in `.github/workflows/ci.yml` (`--ignore-vuln`). At present there is one, GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940) in Pillow up to 13.0.0, ignored since 25 December 2026 because `ImageMath` is not used and the patched version, 13.1.0, is not yet on PyPI (checked 26 December 2026). When 13.1.0 is on PyPI, upgrade and remove the flag; if any code begins to use `ImageMath`, remove the flag at once.
 
 
+## Before every push
+Run `npm run secrets:scan` (needs `gitleaks`, for example `brew install gitleaks`). It reads every commit, hides any value it finds, and ends with an error if there is one. Do not push until it is clean; `docs/KEY-ROTATION.md` says what to do if a key leaked.
+
 ## One API process
 Run the API as one process. Study rooms, invite codes, the shared timers, open sockets and the duplicate-submit guard are held in the memory of the process that made them. A second process would not know a code made on the first, would keep a signed-out person's open connection until the sign-in expires, and would count submits on its own. The unique index on results and `RATE_LIMIT_STORE=mongo` hold across processes; nothing else does yet. Restart the one process and every open room and code is lost.
 
