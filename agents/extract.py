@@ -338,7 +338,7 @@ def guard_memory() -> None:
         while True:
             if resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * unit > limit:
                 os._exit(137)
-            time.sleep(0.1)
+            time.sleep(0.01)      # packed content can grow by several gigabytes in a second
 
     threading.Thread(target=watch, daemon=True).start()
 

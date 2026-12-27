@@ -73,6 +73,15 @@ class Memory(unittest.TestCase):
             with self.subTest(language):
                 self.assertLess(peak_mb(SCAN, language, EXTRACT_MEMORY_MB="4096"), 1000)
 
+    def test_a_page_that_unpacks_to_two_gigabytes_is_stopped_near_the_limit(self):
+        pack = zlib.compressobj(9)
+        content = b"".join(pack.compress(b" " * (1 << 20)) for _ in range(2048)) + pack.flush()
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "swells.pdf")
+            with open(path, "wb") as f:
+                f.write(one_page(content))
+            self.assertLess(peak_mb(path, EXTRACT_MEMORY_MB="1024"), 1024 * 1.2)
+
     def test_the_reader_is_ended_at_one_gigabyte_unless_told_otherwise(self):
         self.assertEqual(extract.memory_mb(), 1024)
 
