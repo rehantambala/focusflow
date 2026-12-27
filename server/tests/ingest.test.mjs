@@ -1,7 +1,7 @@
 // Upload rules and the path from a file to cards, with the database and the agents replaced by stand-ins.
 import { standInCounters } from "./counters.mjs";
 import test, { before, after } from "node:test"; import assert from "node:assert/strict";
-import { LIMITS, checkFile, chunkPages, chaptersOf, estimateCalls, groupChunks, partsOf, gapCost, accountOf } from "../intake/ingest.js";
+import { LIMITS, checkFile, chunkPages, chaptersOf, estimateCalls, groupChunks, partsOf, gapCost, accountOf, unreadReason } from "../intake/ingest.js";
 
 const DEFAULT_GROUP = LIMITS.groupChars, DEFAULT_CARDS = LIMITS.cardsPerCall; LIMITS.groupChars = 120_000; // the size the figures in these tests were worked out with; the settings test below uses the defaults
 const UID = "b".repeat(24), UPLOADS = new URL("../.test-uploads-ingest", import.meta.url).pathname;
@@ -53,7 +53,7 @@ const send = async (name, bytes, extra = {}) => { const fd = new FormData(); fd.
 const settle = async deck => { for (let i = 0; i < 100 && deck.status === "stored"; i++) await new Promise(r => setTimeout(r, 30)); return deck; };
 const run = async (name, pages, unit = "page", extra, bytes = `%PDF-1.7 ${name}`) => { extracted = { unit, pages }; calls = []; const r = await send(name, bytes, extra); assert.equal(r.s, 202, JSON.stringify(r.d)); return settle(decks.at(-1)); };
 const of = name => calls.filter(c => c.startsWith(name)).length;
-const otherPerson = t => { const mine = token; token = app.issue({ cookie() {} }, { id: "c".repeat(24), tokenVersion: 0 }).token; t.after(() => { token = mine; }); }; // the limit on uploads is for each person
+const otherPerson = (t, id = "c".repeat(24)) => { const mine = token; token = app.issue({ cookie() {} }, { id, tokenVersion: 0 }).token; t.after(() => { token = mine; }); }; // the limit on uploads is for each person
 let readers = [], held = null; // the account named with each file sent to be read, and what keeps the reader busy
 let summarised = [], failGroup = 0, outcomes = {}; // outcomes: how the model fails for the group that starts at each page
 
@@ -202,4 +202,20 @@ test("two files of one person are sent to the reader together, under one account
   assert.equal(readers.length, 2, "both are with the reader at once, so the agents service has to share its places out"); assert.match(readers[0] || "", /^[0-9a-f]{32}$/); assert.equal(readers[0], readers[1]);
   assert.ok(!readers[0].includes("c".repeat(24))); free(); for (const d of jobs) await settle(d);
   token = app.issue({ cookie() {} }, { id: "d".repeat(24), tokenVersion: 0 }).token; assert.equal((await send("three.pdf", "%PDF-1.7 slot three")).s, 202); await settle(decks.at(-1)); assert.notEqual(readers[2], readers[0], "another person has another key");
+});
+
+test("a file of which no page could be read says so with the reason, and never that it has too little text", async t => {
+  otherPerson(t, "d".repeat(24));
+  const failed = (why, n = 32) => Array.from({ length: n }, (_, i) => ({ n: i + 1, text: "", route: "failed", why })), told = [], to = app.io.to;
+  app.io.to = () => ({ emit: (_, e) => { if (e.stage === "failed") told.push(e.error); } });
+  try {
+    for (const [why, says] of [["it holds a picture of 62 megapixels; the limit is 50", /pictures are too large/], ["needed too much memory", /too much memory/], ["took longer than 30 seconds", /too long to read/],
+      ["not reached within the 300-second limit for one upload", /too long to read/], ["stopped the reader (exit 139)", /could not be read\. Save it again/]]) {
+      const deck = await run(`${why.slice(0, 12).replace(/\W/g, "")}.pdf`, failed(why)); assert.equal(deck.status, "failed", why); assert.equal(of("/read-pages") + of("/summarise"), 0);
+      assert.match(told.at(-1), /^That file could not be read/); assert.match(told.at(-1), says); assert.doesNotMatch(told.at(-1), /too little text/);
+    }
+    await run("short.pdf", [{ n: 1, text: "Short.", route: "local" }, { n: 2, text: "", route: "failed", why: "needed too much memory" }]); assert.match(told.at(-1), /too little text/); assert.equal(told.length, 6);
+  } finally { app.io.to = to; }
+  assert.match(unreadReason([...failed("took longer than 30 seconds", 9), ...failed("needed too much memory", 2)]), /too long to read/, "the reason most pages give");
+  assert.equal(unreadReason([{ n: 1, text: "", route: "local", blank: true }]), null, "a blank page has not failed");
 });

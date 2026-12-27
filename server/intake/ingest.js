@@ -151,6 +151,19 @@ export function accountOf(pages, total, unit, note) {
   return { unit, covered: sum - routes.failed, total, left, routes, reasons: failed.slice(0, 20).map(p => ({ n: p.n, why: String(p.why || "it could not be read").slice(0, 120) })), ...(note && { note: String(note).slice(0, 200) }) };
 }
 
+// What to tell the learner when no page of a file could be read: the reason most of its pages give. Null when any page has text, or none failed.
+const UNREAD = [
+  [/megapixels/, "That file could not be read: its pictures are too large. Save it with smaller pictures and upload it again."],
+  [/too much memory/, "That file could not be read: its pages need too much memory. Save it with fewer or smaller pictures and upload it again."],
+  [/took longer than|-second limit/, "That file could not be read: its pages take too long to read. Split it, then upload the parts."],
+  [/^/, "That file could not be read. Save it again and upload it."],
+];
+export function unreadReason(pages) {
+  const failed = pages.filter(p => p.route === "failed"); if (!failed.length || pages.some(p => p.text?.trim())) return null;
+  const counts = UNREAD.map(() => 0); for (const p of failed) counts[UNREAD.findIndex(([re]) => re.test(p.why || ""))]++;
+  return UNREAD[counts.indexOf(Math.max(...counts))][1];
+}
+
 // What it costs to read again only the pages that were not read: the reading calls, the groups that hold those pages (their text changes, so
 // they are written again), and one second check. The groups are cut as they would be once the pages have text.
 export function gapCost(pages, unit = "page") {

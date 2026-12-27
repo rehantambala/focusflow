@@ -448,3 +448,14 @@ Not verified: no live model call was made, so the group size, the time limits an
 - No screen has a hero yet. The darkened bands, stars and moon are written for `.page .hero` and have not been seen on a real screen.
 - Checked with a stand-in API in Chromium by `tests/browser/shell.py`: 12 screens at 390 and 1280 px in both themes, 12 widths from 320 to 1440 px in three languages, the road's length, the keyboard order, focus rings and the menu. Not tried: a real phone (so the safe-area padding is untested), WebKit, a screen reader.
 - The Hindi and Telugu wording of the new strings has not been reviewed by a native speaker.
+
+## A file of which no page could be read (2026-12-27)
+
+- The cause, the measurements and the fix are in `docs/security-files.md`. Checked with the local reader on the file itself and with stand-in agents; not tested live: no model was called.
+- New Hindi and Telugu text, UNVERIFIED and awaiting review by a native speaker:
+
+| English | Hindi | Telugu |
+|---|---|---|
+| That file could not be read: its pictures are too large. Save it with smaller pictures and upload it again. | वह फ़ाइल पढ़ी नहीं जा सकी: उसके चित्र बहुत बड़े हैं। उसे छोटे चित्रों के साथ सहेजें और फिर अपलोड करें। | ఆ ఫైల్‌ను చదవడం సాధ్యం కాలేదు: అందులోని చిత్రాలు చాలా పెద్దవి. చిన్న చిత్రాలతో సేవ్ చేసి మళ్లీ అప్‌లోడ్ చేయండి. |
+| That file could not be read: its pages need too much memory. Save it with fewer or smaller pictures and upload it again. | वह फ़ाइल पढ़ी नहीं जा सकी: उसके पृष्ठों को बहुत अधिक मेमोरी चाहिए। उसे कम या छोटे चित्रों के साथ सहेजें और फिर अपलोड करें। | ఆ ఫైల్‌ను చదవడం సాధ్యం కాలేదు: దాని పేజీలకు చాలా ఎక్కువ మెమరీ అవసరం. తక్కువ లేదా చిన్న చిత్రాలతో సేవ్ చేసి మళ్లీ అప్‌లోడ్ చేయండి. |
+| That file could not be read: its pages take too long to read. Split it, then upload the parts. | वह फ़ाइल पढ़ी नहीं जा सकी: उसके पृष्ठ पढ़ने में बहुत अधिक समय लगता है। उसे बाँटें, फिर भाग अपलोड करें। | ఆ ఫైల్‌ను చదవడం సాధ్యం కాలేదు: దాని పేజీలను చదవడానికి చాలా ఎక్కువ సమయం పడుతోంది. దాన్ని విభజించి, భాగాలను అప్‌లోడ్ చేయండి. |

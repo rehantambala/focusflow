@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 import no_telemetry  # before anything that loads CrewAI
-import cascade, retry, service
+import cascade, extract, retry, service
 
 HERE = os.path.join(os.path.dirname(__file__), "fixtures")
 TEXT, SCAN, PICTURE = (os.path.join(HERE, f) for f in ("text.pdf", "scan2.pdf", "en.png"))
@@ -61,6 +61,35 @@ class Routes(unittest.TestCase):
         self.assertLess(cascade.text_confidence({**clean, "junk": 0.1}), 0.6)
         self.assertLess(cascade.text_confidence({**clean, "chars": 60, "pictures": 0.9}), 0.35)
         self.assertLess(cascade.text_confidence({**clean, "maths": 0.08}), 0.7)
+
+
+class OnePageAtATime(unittest.TestCase):
+    """The layout engine works through every page of the file it is given, whatever pages are asked for: a long article cost 35 seconds a page."""
+    def test_the_layout_engine_is_given_only_the_page_being_read(self):
+        import edgeparse, pypdfium2
+        given, real = [], edgeparse.convert
+
+        def convert(path, **kw):
+            pdf = pypdfium2.PdfDocument(path); given.append(len(pdf)); pdf.close()
+            return real(path, **kw)
+
+        with mock.patch.object(edgeparse, "convert", convert), mock.patch.dict(os.environ, {"DOC_ENGINE": "deep"}):
+            pages = extract.read("pdf", TEXT)["pages"]
+        self.assertEqual(given, [1] * 6)
+        self.assertEqual([p["route"] for p in pages], ["layout"] * 6)
+        self.assertIn("| Isothermal | Q = W |", pages[1]["text"], "the second page is given as itself, not as the first")
+
+    def test_the_reader_keeps_its_temporary_files_where_the_supervisor_removes_them(self):
+        folders, real = [], asyncio.create_subprocess_exec      # a reader that is ended cannot remove its own files
+
+        async def start(*args, **kw):
+            folders.append((kw["env"]["TMPDIR"], os.path.isdir(kw["env"]["TMPDIR"])))
+            return await real(*args, **kw)
+
+        with mock.patch.object(asyncio, "create_subprocess_exec", start):
+            r = read(TEXT, EXTRACT_FAULT="crash:4")
+        self.assertEqual(r["routes"], {"layout": 5, "failed": 1})
+        self.assertEqual([there for _, there in folders], [True, True]); self.assertFalse(any(os.path.exists(f) for f, _ in folders))
 
 
 class Isolation(unittest.TestCase):
