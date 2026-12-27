@@ -21,6 +21,17 @@ def card(i, topic, q="?"):
     return {"card": i, "topic": topic, "q": q}
 
 
+class Threads(unittest.TestCase):
+    def test_the_model_uses_at_most_four_threads(self):
+        """More threads cost processor time and give the same vectors no sooner (docs/retrieval-latency.md)."""
+        import huggingface_hub, onnxruntime, tokenizers
+        with mock.patch.object(onnxruntime, "InferenceSession") as session, mock.patch.object(huggingface_hub, "hf_hub_download", return_value="file"), mock.patch.object(tokenizers, "Tokenizer"):
+            for cores, threads in ((10, 4), (2, 2), (None, 1)):
+                with mock.patch.object(os, "cpu_count", return_value=cores):
+                    tagger.load()
+                self.assertEqual(session.call_args.args[1].intra_op_num_threads, threads)
+
+
 class Tagger(unittest.TestCase):
     def setUp(self):
         tagger._units.clear()

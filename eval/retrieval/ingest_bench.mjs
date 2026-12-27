@@ -1,0 +1,17 @@
+// Ingest and rebuild times through notes.build. The agents service must run with an EMPTY index folder; MONGO_URL is the database that eval/retrieval/ingest.mjs filled.
+// usage: node ingest_bench.mjs <repo> <corpus> <map.json> <agents pid> fresh|rebuild
+import { readFileSync } from "node:fs"; import { execSync } from "node:child_process"; import { performance } from "node:perf_hooks"; process.env.FOCUSFLOW_TEST = "1"; process.env.NOTES_INDEX = "on";
+const [repo, corpus, mapFile, pid, mode] = process.argv.slice(2), { default: mongoose } = await import(`${repo}/server/node_modules/mongoose/index.js`), app = await import(`${repo}/server/index.js`); await mongoose.connect(process.env.MONGO_URL);
+const map = JSON.parse(readFileSync(mapFile)), held = JSON.parse(readFileSync(`${corpus}/owners.json`)), owners = Object.keys(held), Q = readFileSync(`${corpus}/questions.jsonl`, "utf8").trim().split("\n").map(l => JSON.parse(l));
+const rss = () => Math.round(+execSync(`ps -o rss= -p ${pid}`) / 1024); let peak = 0; const watch = setInterval(() => { peak = Math.max(peak, rss()); }, 500);
+const timed = async f => { const t = performance.now(); await f(); return performance.now() - t; }, build = async (docs, keep) => { for (const d of docs) if (!(await app.notes.build(map.docs[d], { keep }))) throw new Error("not built"); }, load = () => execSync("uptime").toString().match(/averages?: ([\d.]+)/)[1];
+const search = async o => { const q = Q.find(x => x.asker === o) || Q[0]; const r = await fetch(process.env.AGENTS_URL + "/search", { method: "POST", headers: { "content-type": "application/json", "x-agents-token": process.env.AGENTS_TOKEN }, body: JSON.stringify({ account: app.accountKey(map.owners[o]), question: q.text, allowed: held[o].map(d => map.docs[d]) }) }); if (!r.ok) throw new Error("search " + r.status); await r.text(); };
+const at = (x, p) => +x.sort((a, b) => a - b)[Math.min(x.length - 1, Math.floor(x.length * p))].toFixed(1), out = { mode, load: load() };
+if (mode === "rebuild") { out.oneAccountMs = Math.round(await timed(() => build(held[owners[0]], true))); const t = await timed(() => build(owners.slice(1).flatMap(o => held[o]), true)); out.wholeIndexSeconds = +((t + out.oneAccountMs) / 1000).toFixed(1); }
+else {
+  const n = 16, docs = owners.slice(0, n).flatMap(o => held[o]); out.documents = docs.length; const s = (await timed(() => build(docs, false))) / 1000; out.seconds = +s.toFixed(1); out.documentsPerSecond = +(docs.length / s).toFixed(1); const p = await app.Passage.countDocuments({ deck: mongoose.trusted({ $in: docs.map(d => map.docs[d]) }) }); out.passagesPerSecond = +(p / s).toFixed(1);
+  const one = []; for (const d of held[owners[0]].slice(0, 30)) one.push(await timed(() => build([d], false))); out.oneDocumentMs = { p50: at(one, .5), p95: at(one, .95) };
+  const quiet = [], busy = []; for (let i = 0; i < 100; i++) { quiet.push(await timed(() => search(owners[i % n]))); await new Promise(r => setTimeout(r, 50)); }
+  let going = true; const bulk = build(owners.slice(0, 6).flatMap(o => held[o]), false).then(() => { going = false; }); while (going) { busy.push(await timed(() => search(owners[6 + busy.length % (n - 6)]))); await new Promise(r => setTimeout(r, 50)); } await bulk;
+  out.searchMs = { alone: { p50: at(quiet, .5), p95: at(quiet, .95) }, duringIngest: { n: busy.length, p50: at(busy, .5), p95: at(busy, .95), p99: at(busy, .99) } }; }
+clearInterval(watch); out.agentsPeakMB = peak; console.log(JSON.stringify(out)); await mongoose.disconnect(); process.exit(0);
