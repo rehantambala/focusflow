@@ -1,6 +1,6 @@
 import { useState } from "react"; import { api, session } from "../lib/api.js"; import { list, said, t, tn } from "../lib/i18n.js"; import { useAsync, useGround } from "../lib/hooks.js"; import { useNow, viewNow } from "../lib/now.js";
 import { dayLetter, dayName, daysBetween, examFlag, longDay, weekdayWord } from "../lib/dates.js"; import { fmt, signed, whyToday } from "../lib/session.js"; import { verdict } from "../lib/planform.js"; import { Count, Flag, Ticket } from "../ui/ui.jsx"; import { Empty, Failed, KIND, Load, Title } from "../ui/shellkit.jsx";
-import { Fail } from "../ui/parts.jsx"; import { Chip, Go, Screen, Stats } from "../ui/screen.jsx"; import { LookBack, SmallStep } from "../ui/EndOfDay.jsx"; import { isOn } from "../lib/methods.js"; import { clearSavedSession, savedSession } from "./Session.jsx";
+import { Fail } from "../ui/parts.jsx"; import { Chip, Go, Rail, Screen, Stats } from "../ui/screen.jsx"; import { LookBack, SmallStep } from "../ui/EndOfDay.jsx"; import { isOn } from "../lib/methods.js"; import { clearSavedSession, savedSession } from "./Session.jsx";
 
 const TEN = "#app/session?new=1&only=short";
 // Monday to Sunday as it went: done, rest, today, or still to come. The sentence is made from the same counts.
@@ -24,7 +24,7 @@ export default function Today() {
   // What shows is a pure function of the exam date, the time now, the learner's time zone, rollover hour and stop time (shared/studyday.js).
   const u = session.user(), v = viewNow(u, useNow()), days = v.daysToExam, eve = v.mode === "eve", over = v.mode === "passed", late = v.mode === "late";
   const [min] = useState(+localStorage.getItem("ff.minutes") || 25), mode = localStorage.getItem("ff.mode") === "recall" ? "recall" : "both", sv = savedSession(), when = localStorage.getItem("ff.when");
-  useGround(eve || late || v.mode === "examday" ? "teal" : over ? "amber" : "cream");
+  useGround(eve || late ? "teal" : over ? "amber" : "cream");
   const [tick, setTick] = useState(0), [err, setErr] = useState(""), week = useAsync(() => (v.mode === "normal" ? api("/me/week") : Promise.resolve(null)), [v.studyDate, v.mode, tick]);
   // /today comes first: it re-plans a plan made before today, so a missed day changes nothing the learner has to see. Fetched again when the study day or the view changes.
   const s = useAsync(async () => { if (late || over || v.mode === "examday") return null; const now = await api("/today"); return [...await Promise.all([api(`/session?minutes=${eve ? 25 : min}&mode=${eve ? "recall" : mode}${eve ? "&only=returning" : ""}`), api("/plan")]), now]; }, [eve, min, mode, v.mode, v.studyDate, tick]);
@@ -35,8 +35,8 @@ export default function Today() {
   const [{ recall, mixed, minutes, dueCount, returning }, plan, now] = s.data || [{ recall: [], mixed: [] }, null, {}], today = v.studyDate, total = recall.length + mixed.length;
   const dayPlan = now.day || plan?.days?.find(d => d.date === today), planned = now.source === "planner" && dayPlan?.tasks?.length ? dayPlan : null, next = plan?.days?.find(d => d.date > today && !d.rest && d.tasks?.length);
   if (over) return (<div className="stack" style={{ maxWidth: 620 }}><Title m={44} x={96}>{t("Exam date passed")}</Title><p className="sub">{t("The exam date you set was {v1}. Set the next one in Settings and the plan will be worked backwards from it.", { v1: longDay(String(u.examDate).slice(0, 10)) })}</p><div className="tk-wrap"><Ticket href="#app/settings">{t("Open Settings")}</Ticket></div></div>);
-  if (v.mode === "examday") return (<div className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }}><section><Flag tone="amber">{t("Exam today")}</Flag><Title m={44} x={96} style={{ marginTop: 14 }}>{t("Exam day")}</Title>
-    <p className="sub" style={{ marginTop: 16 }}>{t("No session is planned for today. Take what you need to the centre and arrive early.")}</p></section></div>);
+  if (v.mode === "examday") return (<Screen ground="teal" title={t("Exam day")} chips={u.exam && u.exam !== "Other" && <Chip>{t(u.exam)}</Chip>} rail={<Rail />}>
+    <p className="sub">{t("No session is planned for today. Take what you need to the centre and arrive early.")}</p></Screen>);
   if (eve) { const m = Math.max(1, Math.round(recall.length * .8));
     return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr", "--gap": "80px" }}><section><Flag tone="amber">{t("Exam tomorrow")}</Flag><Title m={40} x={76} style={{ marginTop: 14, lineHeight: .92 }}>{t("Tonight is for calm")}</Title>
       <p className="sub" style={{ marginTop: 16, maxWidth: 440 }}>{t("No new material tonight. The evening is for a light review and for rest.")}</p></section>
