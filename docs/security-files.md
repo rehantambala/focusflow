@@ -18,7 +18,7 @@ Date: 27 December 2026. Covers upload, extraction, local OCR and page reading. L
 | Seconds for one file | 300 | `EXTRACT_SECONDS` | The same. The API waits 60 seconds longer `server/index.js:274` |
 | Seconds to cut out or turn pages for the model | 60 | `EXTRACT_SECONDS` | Agents `agents/service.py:317` |
 | Seconds for one model job | 170 | `AGENTS_JOB_TIMEOUT` | Agents `agents/service.py:38` |
-| Memory of the reading process | 1,024 MB | `EXTRACT_MEMORY_MB` (was 1,536) | Agents child process, looked at every 0.01 s `agents/extract.py:330`. The highest seen with a hostile file is 1,065 MB |
+| Memory of the reading process | 1,024 MB | `EXTRACT_MEMORY_MB` (was 1,536) | Agents child process, looked at every 0.01 s `agents/extract.py:329`: on Linux what the process holds now, on macOS its peak. The highest seen with a hostile file is 1,065 MB |
 | Memory of the API for one upload | the file itself, 50 MB | `MAX_UPLOAD_MB` | API `server/index.js:80` |
 | Pages in one model call | 15 | none (fixed) | API `server/intake/ingest.js:8`; agents `agents/service.py:295` (was 20) |
 | Characters kept from one page the model read | 12,000 | none (fixed) | Agents `agents/service.py:474` |
@@ -47,6 +47,7 @@ The page limit was asked for with a default of 500 where none existed. One of 30
 | Marks that reverse or hide text stayed in file and display names | `server/tests/security.test.mjs` | Removed by `plain`. The joiners that Hindi and Telugu need stay |
 | No page of an ordinary 32-page article (9.9 MB) was read. The layout engine works through the whole file on every call, whatever page is asked for: about 35 s a page here, over the 30 s of `PAGE_SECONDS` | `test_cascade.py`, `OnePageAtATime`, and the measurements below | The engine is given a file holding only the page being read. No limit was changed |
 | A file of which no page could be read was said to have too little text | `server/tests/ingest.test.mjs` | `unreadReason` in `server/intake/ingest.js`: the learner is told that it could not be read, and whether for the size of its pictures, memory or time |
+| On Linux the memory guard counted the peak of the process that started the reader. Linux carries that peak over in `ru_maxrss`, so once the parent had passed 1,024 MB every reader could be ended at once with exit 137, whatever the file | One failing CI test printed exit 137; `fs/exec.c` of Linux 6.8 carries the peak over; the test process peaked at 1,562 MB on macOS. The parent's peak on CI was not measured | On Linux the guard reads `VmRSS` in `/proc/self/status` (`memory_used`). The limit and the 0.01 s are unchanged. `test_limits.py`, `Memory`; the test with a large parent runs only on Linux and has not run yet |
 
 ## An article that failed on every page (2026-12-27)
 

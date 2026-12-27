@@ -1,7 +1,7 @@
 // Upload rules and the path from a file to cards, with the database and the agents replaced by stand-ins.
 import { standInCounters } from "./counters.mjs";
 import test, { before, after } from "node:test"; import assert from "node:assert/strict";
-import { LIMITS, checkFile, chunkPages, chaptersOf, estimateCalls, groupChunks, partsOf, gapCost, accountOf, unreadReason } from "../intake/ingest.js";
+import { LIMITS, checkFile, chunkPages, chaptersOf, estimateCalls, groupChunks, partsOf, gapCost, accountOf, unreadReason, plainWhy } from "../intake/ingest.js";
 
 const DEFAULT_GROUP = LIMITS.groupChars, DEFAULT_CARDS = LIMITS.cardsPerCall; LIMITS.groupChars = 120_000; // the size the figures in these tests were worked out with; the settings test below uses the defaults
 const UID = "b".repeat(24), UPLOADS = new URL("../.test-uploads-ingest", import.meta.url).pathname;
@@ -218,4 +218,11 @@ test("a file of which no page could be read says so with the reason, and never t
   } finally { app.io.to = to; }
   assert.match(unreadReason([...failed("took longer than 30 seconds", 9), ...failed("needed too much memory", 2)]), /too long to read/, "the reason most pages give");
   assert.equal(unreadReason([{ n: 1, text: "", route: "local", blank: true }]), null, "a blank page has not failed");
+});
+
+test("how the reader ended is kept with the page and never shown to the learner", () => {
+  const why = "stopped the reader [reader: exit 137, no signal; last line: memory guard: 1300 megapixels, too much memory]", pages = [{ n: 1, text: "", route: "failed", why }];
+  assert.equal(accountOf(pages, 1, "page").reasons[0].why, "stopped the reader"); assert.equal(plainWhy("stopped the reader (exit 139)"), "stopped the reader", "pages stored before this");
+  assert.match(unreadReason(pages), /could not be read\. Save it again/, "the detail does not choose the message"); assert.equal(plainWhy(undefined), undefined);
+  assert.equal(plainWhy("needed too much memory [reader: exit -9, signal SIGKILL; last line: none]"), "needed too much memory");
 });

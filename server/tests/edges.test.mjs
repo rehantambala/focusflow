@@ -2,7 +2,7 @@
 import test, { before, after } from "node:test"; import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process"; import { mkdtemp, readdir, rm } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { request } from "node:http";
 import { LIMITS, chunkPages, partsOf, stripRepeated, videoLink, transcriptProblem, estimateCalls } from "../intake/ingest.js";
-import { dayBounds } from "../../shared/studyday.js"; import { plan, resolveDeadline } from "../study/planner.js"; import { loadSyllabus, SYLLABUS_IDS } from "../study/syllabus.js";
+import { dayBounds } from "../../shared/studyday.js"; import { plan, resolveDeadline } from "../study/planner.js"; import { loadSyllabus, SYLLABUS_IDS } from "../study/syllabus.js"; import { headingTree } from "../study/headings.js";
 
 const DAY = 864e5, HOUR = 36e5, MONGOD = spawnSync("mongod", ["--version"]).status === 0, PORT = 27300 + (process.pid % 500);
 const skip = MONGOD ? false : "mongod is not installed";
@@ -315,9 +315,10 @@ test("the data export holds the person's own records and no secrets", { skip }, 
   await app.User.updateOne({ _id: who.u._id }, { $set: { hash: "not-a-real-hash" } });
   await app.Deck.create({ user: who.u._id, title: "Mine", status: "ready", fileKey: "secret/key" });
   await app.Deck.create({ user: other.u._id, title: "Theirs", status: "ready" });
+  await app.Material.create({ user: who.u._id, deck: "d1", unit: "page", pages: [{ n: 1, text: "", route: "failed", why: "stopped the reader [reader: exit 137, no signal; last line: none]" }] });
   const out = await call(who, "GET", "/me/export");
   assert.equal(out.s, 200); assert.deepEqual(out.d.materials.map(m => m.title), ["Mine"]);
-  assert.doesNotMatch(JSON.stringify(out.d), /not-a-real-hash|secret\/key|Theirs/);
+  assert.equal(out.d.extractedText[0].pages[0].why, "stopped the reader"); assert.doesNotMatch(JSON.stringify(out.d), /not-a-real-hash|secret\/key|Theirs|exit 137/);
   assert.equal((await real(base + "/me/export")).status, 401);
   assert.match((await real(base + "/health")).headers.get("x-request-id"), /^[0-9a-f-]{36}$/);
 });
@@ -411,13 +412,13 @@ test("two people in a room see each other, their progress, messages and timer, a
 });
 test("headings from the layout engine become the outline", () => {
   const pages = [{ headings: [{ level: 1, title: "Unit 3" }, { level: 2, title: "First law" }] }, { headings: [{ level: 2, title: "Second law" }, { level: 1, title: "Unit 4" }] }];
-  assert.deepEqual(app.headingTree(pages), [{ title: "Unit 3", children: [{ title: "First law", children: [] }, { title: "Second law", children: [] }] }, { title: "Unit 4", children: [] }]);
-  assert.equal(app.headingTree([{ headings: [{ level: 1, title: "Only" }] }]), null);
+  assert.deepEqual(headingTree(pages), [{ title: "Unit 3", children: [{ title: "First law", children: [] }, { title: "Second law", children: [] }] }, { title: "Unit 4", children: [] }]);
+  assert.equal(headingTree([{ headings: [{ level: 1, title: "Only" }] }]), null);
 });
 test("the topic tree follows a skipped level and cleans marks, and is null without headings", () => {
   const fixture = [[1, "**Thermodynamics**"], [3, "First law"], [3, "Second law"], [2, "Entropy"], [3, "Isolated systems"], [1, "Waves"], [2, "`Interference`"]];
   const outline = (nodes, depth = 0) => nodes.flatMap(x => ["  ".repeat(depth) + x.title, ...outline(x.children, depth + 1)]);
-  assert.deepEqual(outline(app.headingTree([{ headings: fixture.slice(0, 4).map(([level, title]) => ({ level, title })) }, {}, { headings: fixture.slice(4).map(([level, title]) => ({ level, title })) }])),
+  assert.deepEqual(outline(headingTree([{ headings: fixture.slice(0, 4).map(([level, title]) => ({ level, title })) }, {}, { headings: fixture.slice(4).map(([level, title]) => ({ level, title })) }])),
     ["Thermodynamics", "  First law", "  Second law", "  Entropy", "    Isolated systems", "Waves", "  Interference"]);
-  assert.equal(app.headingTree([{ text: "plain" }]), null);
+  assert.equal(headingTree([{ text: "plain" }]), null);
 });

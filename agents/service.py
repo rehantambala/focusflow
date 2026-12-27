@@ -1,5 +1,5 @@
 """FocusFlow agents. CrewAI: Summariser -> Quiz agent. Short notes are single calls. Topic tags are made here (tagger.py), with one call for the cards it is not sure of. Model: Gemini."""
-import asyncio, time, json, os, re, sys, tempfile
+import asyncio, time, json, os, re, signal, sys, tempfile
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -312,11 +312,34 @@ async def receive(request: Request, folder: str, ext: str) -> str:
             f.write(piece)
     return path
 
+async def last_words(stream) -> bytes:
+    """The end of what a reader writes to stderr. It is read all the time, so that a reader that writes much is not held up."""
+    kept = b""
+    while piece := await stream.read(1 << 16):
+        kept = (kept + piece)[-4096:]
+    return kept
+
+async def how_it_ended(p, words: asyncio.Task) -> str:
+    """The exit code, the signal and the last line of a reader that ended itself, written to the log. For the log and a page's `why`; the API takes it off
+    before a learner sees the reason (plainWhy in server/intake/ingest.js)."""
+    try:
+        said = safety.reader_line(await asyncio.wait_for(words, 2))
+    except asyncio.TimeoutError:
+        said = "none"
+    try:
+        name = "signal " + signal.Signals(-p.returncode).name if p.returncode < 0 else "no signal"
+    except ValueError:
+        name = f"signal {-p.returncode}"
+    ended = f"reader: exit {p.returncode}, {name}; last line: {said}"
+    print(ended, file=sys.stderr)
+    return ended
+
 async def child(args: list[str], job: retry.Job | None = None) -> None:
     """Runs extract.py on its own, with a time limit. It also limits its own memory."""
     seconds = extract.number("EXTRACT_SECONDS", 60)
     p = await asyncio.create_subprocess_exec(sys.executable, str(Path(__file__).with_name("extract.py")), *args,
-                                             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+                                             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    words = asyncio.create_task(last_words(p.stderr))
 
     async def follow():
         async for line in p.stdout:
@@ -337,6 +360,7 @@ async def child(args: list[str], job: retry.Job | None = None) -> None:
             p.kill()
             await p.wait()
     if p.returncode:
+        await how_it_ended(p, words)
         raise HTTPException(422, "That file needs too much memory to read, or could not be read. Split it, then upload the parts."
                             if p.returncode in (137, -9) else "That file could not be read. Save it again and upload it.")
 
@@ -354,7 +378,8 @@ async def supervised(ext: str, path: str, job: retry.Job, folder: str, language:
     while True:
         args = ["pages", ext, path, "-", str(start), ",".join(map(str, left or [])), language, "1" if every else "0"]
         p = await asyncio.create_subprocess_exec(sys.executable, str(Path(__file__).with_name("extract.py")), *args,
-                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, limit=1 << 24, env={**os.environ, "TMPDIR": folder})
+                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, limit=1 << 24, env={**os.environ, "TMPDIR": folder})
+        words = asyncio.create_task(last_words(p.stderr))
         current, finished, out_of_time = None, False, False
         try:
             while True:
@@ -377,8 +402,9 @@ async def supervised(ext: str, path: str, job: retry.Job, folder: str, language:
                     break
                 if not line:
                     await p.wait()
+                    ended = await how_it_ended(p, words) if p.returncode else ""
                     if p.returncode and current is not None:
-                        failed[current] = "needed too much memory" if p.returncode in (137, -9) else f"stopped the reader (exit {p.returncode})"
+                        failed[current] = ("needed too much memory" if p.returncode in (137, -9) else "stopped the reader") + f" [{ended}]"
                     elif p.returncode:
                         raise HTTPException(422, "That file could not be read. Save it again and upload it.")
                     else:

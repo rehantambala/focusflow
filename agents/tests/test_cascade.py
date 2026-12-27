@@ -4,7 +4,7 @@ These prove routing, isolation of bad pages, limits and flat memory. They do not
 the fixtures are clean, printed pages, and no real scan, handwriting or poor photograph is among them.
 Local OCR needs its models (about 57 MB, fetched once on first use); the OCR tests are skipped when they cannot be loaded.
 """
-import asyncio, json, os, subprocess, sys, tempfile, unittest
+import asyncio, contextlib, io, json, os, subprocess, sys, tempfile, unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
@@ -98,6 +98,44 @@ class Isolation(unittest.TestCase):
         self.assertEqual([p["route"] for p in r["pages"]], ["local", "failed", "local", "failed", "local", "local"])
         self.assertIn("longer than 3 seconds", r["pages"][1]["why"]); self.assertIn("stopped the reader", r["pages"][3]["why"])
         self.assertEqual(r["failed"], 2); self.assertEqual(r["routes"], {"local": 4, "failed": 2})
+
+    def ended(self, code: str, **env):
+        """A read whose reader is replaced by `code`, which ends page 1 its own way; the reader started after it finishes page 2. Gives the result and the log."""
+        real, log = asyncio.create_subprocess_exec, io.StringIO()
+        body = ("import json, os, signal, sys\nsay = lambda m: print(json.dumps(m), flush=True)\n"
+                "if sys.argv[5] == '1':\n    say({'start': 1, 'of': 2})\n" + "".join("    " + l + "\n" for l in code.splitlines()) +
+                "say({'page': 2, 'of': 2, 'result': {'n': 2, 'text': 'two', 'route': 'local'}}); say({'done': True, 'unit': 'page', 'of': 2})")
+        with mock.patch.object(asyncio, "create_subprocess_exec", lambda exe, script, *a, **kw: real(exe, "-c", body, *a, **kw)), contextlib.redirect_stderr(log):
+            return read(TEXT, **env), log.getvalue()
+
+    def test_how_a_reader_ended_is_in_the_log_and_the_reason(self):
+        r, log = self.ended("sys.stderr.write('first\\nImportError: libGL.so.1: cannot open shared object file ' + 'x' * 500 + '\\n'); sys.stderr.flush()\nos.kill(os.getpid(), signal.SIGSEGV)")
+        why = r["pages"][0]["why"]
+        self.assertEqual(r["routes"], {"failed": 1, "local": 1})
+        for said in (why, log):
+            self.assertIn("exit -11, signal SIGSEGV", said); self.assertIn("ImportError: libGL.so.1: cannot open shared object file", said); self.assertNotIn("first", said)
+        self.assertTrue(why.startswith("stopped the reader [reader: "), why); self.assertLessEqual(len(why.split("last line: ")[1]), 201)
+
+    def test_no_word_of_the_file_reaches_the_log_or_the_reason(self):
+        for line, kept in (("ValueError: invalid literal for int(): 'Entropy never decreases'", "ValueError"), ("Entropy never decreases", "not shown"),
+                           ("pdf.errors.PageError: Entropy never decreases", "pdf.errors.PageError")):
+            r, log = self.ended(f"sys.stderr.write({line!r}); sys.stderr.flush(); os._exit(1)")
+            for said in (r["pages"][0]["why"], log):
+                self.assertIn(kept, said); self.assertNotIn("Entropy", said)
+
+    def test_a_reader_that_writes_much_to_stderr_is_not_held_up(self):
+        r, _ = self.ended("sys.stderr.write('x' * (1 << 21)); sys.stderr.flush()\nsay({'page': 1, 'of': 2, 'result': {'n': 1, 'text': 'one', 'route': 'local'}})", PAGE_SECONDS="10")
+        self.assertEqual(r["routes"], {"local": 2})
+
+    def test_a_reader_ended_before_its_first_page_is_explained_in_the_log_only(self):
+        split = lambda: asyncio.run(service.child(["split", "pdf", TEXT, os.devnull, "1"]))
+        for call, told in ((lambda: read(TEXT, EXTRACT_MEMORY_MB="1"), "That file could not be read. Save it again and upload it."),
+                           (split, "That file needs too much memory to read, or could not be read. Split it, then upload the parts.")):
+            log = io.StringIO()
+            with mock.patch.dict(os.environ, {"EXTRACT_MEMORY_MB": "1"}), contextlib.redirect_stderr(log), self.assertRaises(service.HTTPException) as e:
+                call()
+            self.assertEqual((e.exception.status_code, e.exception.detail), (422, told))
+            self.assertRegex(log.getvalue(), r"exit 137, no signal; last line: memory guard: \d+ MB used, limit 1 MB, \d+\.\d\d s after the start")
 
     def test_the_upload_time_limit_marks_the_pages_not_reached(self):
         r = read(TEXT, DOC_ENGINE="light", EXTRACT_FAULT="hang:3", PAGE_SECONDS="30", EXTRACT_SECONDS="3")

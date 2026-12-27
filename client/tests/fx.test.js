@@ -14,7 +14,8 @@ const classes = new Set(), rootEl = { dataset: {}, classList: { toggle: (c, on) 
 let started = 0; globalThis.document = { documentElement: rootEl, visibilityState: "visible", querySelectorAll: () => [] };
 const { DUR, EASE, STEP, STAGGER_CAP, delayFor, delays, stagger, syncFx, reveal, countUp, circleRadius, themeTransition, parallax, flash, motionTier, setReduced, bezier } = await import("../src/theme/fx.js");
 const el = () => ({ dataset: {}, textContent: "", style: { v: {}, setProperty(k, v) { this.v[k] = v; }, removeProperty(k) { delete this.v[k]; } }, animate() { flash.calls = (flash.calls || 0) + 1; } });
-const reset = () => { store.clear(); reduced = false; coarse = false; frames = []; observed = []; observerCb = null; disconnected = 0; classes.clear(); delete rootEl.dataset.nav; started = 0; delete document.startViewTransition; };
+const cores = n => Object.defineProperty(globalThis, "navigator", { value: { hardwareConcurrency: n }, configurable: true }); // Node's own navigator reports the machine's cores
+const reset = () => { cores(8); store.clear(); reduced = false; coarse = false; frames = []; observed = []; observerCb = null; disconnected = 0; classes.clear(); delete rootEl.dataset.nav; started = 0; delete document.startViewTransition; };
 
 test("durations follow the brief: feedback under 200 ms, entrances at most 700 ms, in order", () => {
   assert.ok(DUR.tap < 200 && DUR.fast < 200); assert.ok(DUR.max <= 700);
@@ -83,6 +84,7 @@ test("themeTransition applies the change once with and without View Transitions,
 test("parallax is off for touch screens and for reduced motion", () => {
   reset(); const a = el(); let added = 0; globalThis.addEventListener = () => added++;
   parallax(a); assert.equal(added, 1); added = 0; coarse = true; parallax(a); assert.equal(added, 0); coarse = false; reduced = true; parallax(a); assert.equal(added, 0);
+  reduced = false; parallax(a); assert.equal(added, 1, "on again, so the zeros above come from touch and reduced motion alone");
   assert.equal(typeof parallax(null), "function"); globalThis.addEventListener = () => {};
 });
 
@@ -91,7 +93,7 @@ test("flash is skipped when motion is reduced", () => {
 });
 
 test("the motion tier: reduced by the system or the control, low on touch or few cores, full otherwise", () => {
-  reset(); const cores = n => Object.defineProperty(globalThis, "navigator", { value: { hardwareConcurrency: n }, configurable: true }); globalThis.dispatchEvent = () => true;
+  reset(); globalThis.dispatchEvent = () => true;
   cores(8); assert.equal(motionTier(), "full"); cores(4); assert.equal(motionTier(), "low"); cores(8); coarse = true; assert.equal(motionTier(), "low"); coarse = false;
   setReduced(true); assert.equal(store.get("ff.motion"), "reduce"); assert.equal(motionTier(), "reduced"); setReduced(false); assert.equal(store.get("ff.motion"), ""); assert.equal(motionTier(), "full");
   reduced = true; assert.equal(motionTier(), "reduced"); setReduced(false); assert.equal(store.get("ff.motion"), "on"); assert.equal(motionTier(), "full"); reset();

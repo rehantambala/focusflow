@@ -141,6 +141,9 @@ export function middleOf(text, start, end) {
   return Math.floor(half);
 }
 
+// Why a page could not be read, as a learner may see it: how the reader's process ended is kept with the page for whoever runs FocusFlow, and taken off here.
+export const plainWhy = why => why?.replace(/ \(exit -?\d+\)$| \[reader: .*$/s, "");
+
 // Every page of a file, accounted for: read here (from its text, its layout or by local OCR), read by the model, failed with a reason, or in a
 // chapter that was not chosen. The counts must add up to the file's own number of pages; if they do not, the code is wrong and says so.
 const ROUTES = ["local", "layout", "ocr", "model", "failed"];
@@ -148,7 +151,7 @@ export function accountOf(pages, total, unit, note) {
   const routes = Object.fromEntries(ROUTES.map(k => [k, pages.filter(p => p.route === k).length])), left = total - pages.length, sum = ROUTES.reduce((n, k) => n + routes[k], 0);
   if (left < 0 || sum + left !== total) throw new Error(`page count: ${JSON.stringify(routes)} and ${left} not chosen do not add up to ${total}`);
   const failed = pages.filter(p => p.route === "failed");
-  return { unit, covered: sum - routes.failed, total, left, routes, reasons: failed.slice(0, 20).map(p => ({ n: p.n, why: String(p.why || "it could not be read").slice(0, 120) })), ...(note && { note: String(note).slice(0, 200) }) };
+  return { unit, covered: sum - routes.failed, total, left, routes, reasons: failed.slice(0, 20).map(p => ({ n: p.n, why: (plainWhy(p.why) || "it could not be read").slice(0, 120) })), ...(note && { note: String(note).slice(0, 200) }) };
 }
 
 // What to tell the learner when no page of a file could be read: the reason most of its pages give. Null when any page has text, or none failed.
@@ -160,7 +163,7 @@ const UNREAD = [
 ];
 export function unreadReason(pages) {
   const failed = pages.filter(p => p.route === "failed"); if (!failed.length || pages.some(p => p.text?.trim())) return null;
-  const counts = UNREAD.map(() => 0); for (const p of failed) counts[UNREAD.findIndex(([re]) => re.test(p.why || ""))]++;
+  const counts = UNREAD.map(() => 0); for (const p of failed) counts[UNREAD.findIndex(([re]) => re.test(plainWhy(p.why) || ""))]++;
   return UNREAD[counts.indexOf(Math.max(...counts))][1];
 }
 

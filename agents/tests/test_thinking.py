@@ -86,7 +86,7 @@ class Thinking(unittest.TestCase):
              ("/tag", "tagger", {"json": {"topics": [{"id": "u1", "title": "Optics", "topics": ["Lenses"]}], "cards": [{"card": 0, "topic": "Lenses", "q": "Q"}]}}),
              ("/read-pages?ext=pdf&pages=1", "reading", {"content": fixtures.text_pdf(["words on a page"])}))
 
-    def fail(self, path, stage, kw, *first):
+    def ask_failing(self, path, stage, kw, *first):
         self.sent, self.asked, self.errors, self.texts = [], [], list(first), [json.dumps(ANSWERS[stage])]
         retry._spent.clear()
         return self.api.post(path, **kw)
@@ -96,13 +96,13 @@ class Thinking(unittest.TestCase):
 
     def test_the_fallback_request_keeps_the_thinking_limit(self):
         for path, stage, kw in self.PATHS:
-            r = self.fail(path, stage, kw, BUSY)
+            r = self.ask_failing(path, stage, kw, BUSY)
             self.assertEqual((r.status_code, self.asked), (200, [service.MODEL, "spare"]), f"{path}: {r.text}")
             self.assertEqual(self.levels(), [types.ThinkingLevel.MINIMAL] * 2, path)
 
     def test_a_fallback_that_refuses_the_thinking_limit_is_asked_once_without_it(self):
         for path, stage, kw in self.PATHS:
-            r = self.fail(path, stage, kw, BUSY, REFUSED)
+            r = self.ask_failing(path, stage, kw, BUSY, REFUSED)
             self.assertEqual((r.status_code, self.asked), (200, [service.MODEL, "spare", "spare"]), f"{path}: {r.text}")
             self.assertEqual(self.levels(), [types.ThinkingLevel.MINIMAL] * 2 + [None], path)
             self.assertEqual(self.sent[2].max_output_tokens, service.CAPS[stage], path)
@@ -111,7 +111,7 @@ class Thinking(unittest.TestCase):
         path, stage, kw = self.PATHS[3]
         for errors_sent, asked in (((BUSY, (400, "Invalid page range.")), 2), ((BUSY, (503, REFUSED[1])), 2),
                                    ((REFUSED,), 1), ((BUSY, REFUSED, REFUSED), 3)):     # the third: from the main model; the last: only once
-            r = self.fail(path, stage, kw, *errors_sent)
+            r = self.ask_failing(path, stage, kw, *errors_sent)
             self.assertEqual((r.status_code, len(self.sent)), (502, asked), f"{errors_sent}: {r.text}")
 
     def test_an_empty_answer_is_asked_for_once_more(self):

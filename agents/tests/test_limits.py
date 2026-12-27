@@ -3,6 +3,7 @@ import json, os, subprocess, sys, tempfile, unittest, zlib
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 import extract, fixtures
+from unittest import mock
 from fastapi import HTTPException
 from test_cascade import SCAN, TEXT, ocr_ready, read
 from test_service import PROD, SETUP, run
@@ -81,6 +82,34 @@ class Memory(unittest.TestCase):
             with open(path, "wb") as f:
                 f.write(one_page(content))
             self.assertLess(peak_mb(path, EXTRACT_MEMORY_MB="1024"), 1024 * 1.2)
+            r = subprocess.run([sys.executable, "extract.py", "pages", "pdf", path, "-", "1", "", "English", "0"], cwd=os.path.dirname(extract.__file__),
+                               env={**os.environ, "EXTRACT_MEMORY_MB": "1024"}, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 137, r.stderr[-300:]); self.assertRegex(r.stderr, r"memory guard: \d+ MB used, limit 1024 MB")
+
+    def test_on_linux_the_memory_is_what_the_reader_holds_now(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "status")
+            with open(path, "w") as f:
+                f.write("Name:\tpython\nVmPeak:\t 9000000 kB\nVmHWM:\t 1600000 kB\nVmRSS:\t   51200 kB\nRssAnon:\t   40000 kB\n")
+            with mock.patch.object(sys, "platform", "linux"):
+                self.assertEqual(extract.memory_used(path), 50 << 20)
+                with open(path, "w") as f:
+                    f.write("Name:\tpython\n")
+                for unusable in (path, os.path.join(d, "missing")):       # then the peak is used, so that the reader is never without a limit
+                    self.assertGreater(extract.memory_used(unusable), 1 << 20)
+            with mock.patch.object(sys, "platform", "darwin"):
+                self.assertGreater(extract.memory_used(path), 1 << 20, "macOS has no /proc and reports the peak in bytes")
+
+    @unittest.skipUnless(sys.platform == "linux", "only Linux counts the peak of the process that started the reader")
+    def test_the_memory_of_the_process_that_starts_the_reader_is_not_counted(self):
+        code = ("import resource, subprocess, sys\n"
+                "held = b'x' * (1300 << 20)\ndel held\n"
+                "assert resource.getrusage(resource.RUSAGE_SELF).ru_maxrss > 1300 << 10\n"
+                f"sys.exit(subprocess.run([sys.executable, 'extract.py', 'pages', 'pdf', {TEXT!r}, '-', '1', '', 'English', '0']).returncode)")
+        r = subprocess.run([sys.executable, "-c", code], cwd=os.path.dirname(extract.__file__), env={**os.environ, "EXTRACT_MEMORY_MB": "1024"}, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr[-300:])
+        said = [json.loads(line) for line in r.stdout.splitlines() if line.startswith("{")]
+        self.assertEqual(sum("result" in m for m in said), 6); self.assertTrue(said[-1].get("done"))
 
     def test_the_reader_is_ended_at_one_gigabyte_unless_told_otherwise(self):
         self.assertEqual(extract.memory_mb(), 1024)
