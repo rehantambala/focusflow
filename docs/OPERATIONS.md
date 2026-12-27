@@ -10,6 +10,9 @@ Signing in sets an `HttpOnly`, `SameSite=Strict` cookie (`Secure` in production)
 `PWNED_CHECK=true` refuses passwords that appear in published breaches (five characters of a hash are sent to haveibeenpwned.com). Run `npm audit` in `server` and `client` and `pip-audit -r agents/requirements.txt` before each release.
 Monthly review: look at every advisory ignored in `.github/workflows/ci.yml` (`--ignore-vuln`). At present there is one, GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940) in Pillow up to 13.0.0, ignored since 25 December 2026 because `ImageMath` is not used and the patched version, 13.1.0, is not yet on PyPI (checked 26 December 2026). When 13.1.0 is on PyPI, upgrade and remove the flag; if any code begins to use `ImageMath`, remove the flag at once.
 
+## Database tests on CI
+The server job in `.github/workflows/ci.yml` downloads one MongoDB Community build from `fastdl.mongodb.org` and puts its `mongod` on the path, because the database tests skip without it. The version (`MONGODB_BUILD`) and its SHA-256 (`MONGODB_SHA256`) are in the `env` of that job; a file that does not match stops the job. Dependabot does not update them. To move to a newer version, change both together, taking the checksum from the same address with `.sha256` added, and keep the major version the same as the local `mongod --version`. The build is made for one Ubuntu version, so `runs-on` in that job changes with it. The job also fails if more than `MAX_SKIPPED` server tests are skipped: at present one, which needs a built client.
+
 
 ## Before every push
 Run `npm run secrets:scan` (needs `gitleaks`, for example `brew install gitleaks`). It reads every commit, hides any value it finds, and ends with an error if there is one. Do not push until it is clean; `docs/KEY-ROTATION.md` says what to do if a key leaked.
