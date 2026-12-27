@@ -750,6 +750,7 @@ export default {
 "every page read by the model, as asked": "కోరినట్లు ప్రతి పేజీని మోడల్ చదివింది",
 "from the text": "పాఠం నుండి",
 "hours": "గంటలు",
+"it holds a picture of {s1} megapixels; the limit is {s2}": "ఇందులో {s1} మెగాపిక్సెల్‌ల చిత్రం ఉంది; పరిమితి {s2}",
 "it is due. How soon it returns depends on your answer and how sure you were.": "దీనిని పునశ్చరణ చేసే సమయం వచ్చింది. ఇది ఎంత త్వరగా తిరిగి వస్తుందో మీ సమాధానం, మీ నమ్మకం మీద ఆధారపడుతుంది.",
 "low confidence after the text layer": "పాఠ్య పొర తర్వాత తక్కువ విశ్వసనీయత",
 "marks": "మార్కులు",
