@@ -35,13 +35,19 @@ def load():
     session, tokeniser = ort.InferenceSession(model, options, providers=["CPUExecutionProvider"]), Tokenizer.from_file(words)
     tokeniser.enable_truncation(256)
 
-    def embed(texts: list[str]):
+    def embed(texts: list[str], prefix: str = "query: "):     # the model was trained with "query: " and, for a text to be found, "passage: "
         rows = []
         for t in texts:     # one at a time: 8-bit scores shift a little with whatever shares a batch, and a card's unit must not depend on its neighbours
-            ids = np.array([tokeniser.encode("query: " + t).ids], np.int64)
+            ids = np.array([tokeniser.encode(prefix + t).ids], np.int64)
             v = session.run(None, {"input_ids": ids, "attention_mask": np.ones_like(ids), "token_type_ids": np.zeros_like(ids)})[0][0].mean(0)
             rows.append(v / np.linalg.norm(v))
         return np.stack(rows)
+
+    def count(text: str) -> int:
+        """Every token of a passage, those beyond the limit included."""
+        out = tokeniser.encode("passage: " + text)
+        return len(out.ids) + sum(len(o.ids) for o in out.overflowing)
+    embed.count = count
     return embed
 
 
@@ -56,6 +62,15 @@ def embedder():
             _failed_at = time.monotonic()
             raise
     return _embed
+
+
+def token_count(text: str) -> int:
+    return embedder().count(text)
+
+
+async def in_turn(f, *args):
+    """Runs one short piece of work in the model's thread. Work for a question waits only for the piece before it, not for a whole file."""
+    return await asyncio.wrap_future(_pool.submit(f, *args))
 
 
 def phrases(topics: list[str]) -> list[str]:

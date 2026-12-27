@@ -1,9 +1,9 @@
 """The shape each agent's answer must take, and the most it may write. Gemini enforces both.
 The output caps include the model's own thinking, so they are set well above the size of an answer."""
 
-CAPS = {"summariser": 8192, "quiz": 12288, "study": 20480, "note": 2048, "tagger": 6144, "reading": 32768, "digest": 16384, "solver": 8192}
+CAPS = {"summariser": 8192, "quiz": 12288, "study": 20480, "note": 2048, "tagger": 6144, "reading": 32768, "digest": 16384, "solver": 8192, "answer": 4096}
 # How much the model may think at each stage (thinking_level; MINIMAL is the lowest the SDK offers, and it has no "off" for this model family).
-THINKING = {"study": "MINIMAL", "solver": "MINIMAL", "tagger": "MINIMAL", "reading": "MINIMAL"}
+THINKING = {"study": "MINIMAL", "solver": "MINIMAL", "tagger": "MINIMAL", "reading": "MINIMAL", "answer": "MINIMAL"}
 TEXT, WHOLE, NUMBER, TRUTH = {"type": "STRING"}, {"type": "INTEGER"}, {"type": "NUMBER"}, {"type": "BOOLEAN"}
 
 
@@ -29,3 +29,4 @@ NOTE = _object(note=TEXT)
 PAGES = _object(pages=_list(_object(page=WHOLE, text=TEXT)))        # pages transcribed by the model
 DIGEST = _object(chunks=_list(_object(id=WHOLE, notes=TEXT)))        # notes on each part of a long file
 TAGS = _object(tags=_list(_object(card=WHOLE, topicId=TEXT)))
+ANSWER = _object(found=TRUTH, answer=TEXT, quotes=_list(_object(passage=WHOLE, quote=TEXT)))   # an answer from a learner's own notes, with the words it rests on
