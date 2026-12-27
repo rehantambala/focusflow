@@ -61,8 +61,8 @@ export const sameSecret = (a, b) => typeof a === "string" && typeof b === "strin
 
 // ---- YouTube links: https only, no credentials, no odd port, and the parsed address (not the raw string) is what gets fetched.
 const YOUTUBE = new Set(["www.youtube.com", "youtube.com", "m.youtube.com", "youtu.be"]);
-export function youtubeUrl(v) {
-  if (typeof v !== "string" || v.length > 300) return null;
+export function youtubeUrl(v, max = 300) {
+  if (typeof v !== "string" || v.length > max) return null;
   let u; try { u = new URL(v.trim()); } catch { return null; }
   if (u.protocol !== "https:" || u.username || u.password || (u.port && u.port !== "443") || !YOUTUBE.has(u.hostname)) return null;
   return u.href;
