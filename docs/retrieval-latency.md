@@ -41,7 +41,7 @@ Apple M4, 10 cores, 16 GB, macOS, running on battery. Other programs were open (
 - **The stages do not add up to the total.** They were timed in one process. The total adds two HTTP calls between the services, about ten small database commands for the sign-in, the allowance and the record of the call, and the checks on quotations.
 - **Slowest search stage:** embedding the question. In an account with 10,000 uploads it is reading the allow-list from MongoDB, then finding those uploads in the index file.
 - **Size of the whole collection.** It hardly matters, because each account has its own index. What matters is the size of the asker's own account.
-- **The single account** is far beyond expected use. Its questions were sent in 18 groups of 28, each to a freshly started API, because the app allows 30 questions a minute for each account.
+- **The single account** cannot arise today: the app allows 40 uploads for each account (`docs/RETRIEVAL-DESIGN.md`, A). It shows how the search grows. Its questions were sent in 18 groups of 28, each to a freshly started API, because the app allows 30 questions a minute for each account.
 
 ### A3. Generation with the real model
 
