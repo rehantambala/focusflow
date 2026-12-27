@@ -1231,4 +1231,11 @@ export default {
 "This page did not load": "This page did not load",
 "This page needs a connection. Nothing was changed. Try again when you are back online.": "This page needs a connection. Nothing was changed. Try again when you are back online.",
 "Nothing was changed. Check your connection and try again.": "Nothing was changed. Check your connection and try again.",
+// Ask your notes.
+"Write a question first.": "Write a question first.",
+"A question can have at most {s1} characters.": "A question can have at most {s1} characters.",
+"Your notes do not answer this.": "Your notes do not answer this.",
+"Your notes could not be searched. Try again in a few minutes.": "Your notes could not be searched. Try again in a few minutes.",
+"Your notes could not be searched. Try again.": "Your notes could not be searched. Try again.",
+"Many questions were asked in the last minute. Wait a moment, then try again.": "Many questions were asked in the last minute. Wait a moment, then try again.",
 };
