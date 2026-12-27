@@ -139,7 +139,7 @@ html[data-theme="evening"] .dchip{background:var(--hl);color:var(--on-hl)}
 .way::before,.way i::after{content:"";position:absolute;left:0;right:0;top:4.5px;height:3px;background:repeating-linear-gradient(90deg,var(--amber) 0 22px,transparent 22px 44px)}
 .way i{position:absolute;left:0;top:0;bottom:0;width:var(--p);overflow:hidden;background:var(--teal)}
 .way i::after{background:repeating-linear-gradient(90deg,var(--cream) 0 22px,transparent 22px 44px)}
-.way b{position:absolute;top:-14px;left:min(var(--p),100% - 3px);width:3px;height:26px;background:var(--ink)}
+.way b{position:absolute;top:-14px;left:min(var(--p),100% - 12px);width:3px;height:26px;background:var(--ink)}
 .way b::before,.way b::after{content:"";position:absolute;left:3px;top:0;width:16px;height:11px;background:var(--amber);clip-path:polygon(0 0,100% 0,78% 50%,100% 100%,0 100%)}
 .way b::before{top:-2px;width:21px;height:15px;background:var(--ink)} /* the flag's outline: amber alone is lost on an amber ground */
 .way[data-end] b::before,.way[data-end] b::after{left:auto;right:3px;transform:scaleX(-1)}

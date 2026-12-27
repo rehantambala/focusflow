@@ -11,7 +11,7 @@ AXE = (pathlib.Path(__file__).parents[2] / "client/node_modules/axe-core/axe.min
 RUN = """async src => { (0, eval)(src); const a = await axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa'] });
   return { bad: a.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ' ' + v.nodes[0].target.join(' ')), minor: a.violations.length }; }"""
 new = dict(user()); new.pop("examDate")
-SCREENS = [("landing", "", None, ".land"), ("onboarding", "", new, "form"), ("today", "#app/today", user(), ".wkx"), ("done", "#app/today?done", user(), ".stats"), ("session", "#app/session?new=1&minutes=25&mode=both", user(), ".cert"),
+SCREENS = [("landing", "", None, ".land"), ("onboarding", "", new, "form"), ("today", "#app/today", user(), ".wkx"), ("done", "#app/today?done", user(), ".stats"), ("exam day", "#app/today", user(0), ".hb .sub"), ("session", "#app/session?new=1&minutes=25&mode=both", user(), ".cert"),
            ("answer", "#app/session", user(), ".qs"), ("result", "#app/session", user(), ".qs"),
            ("test", "#app/test", user(), ".ops"), ("heatmap", "#app/progress", user(), ".heat"), ("settings", "#app/settings", user(), "h1"), ("methods", "#app/methods", user(), ".mc"), ("plan", "#app/plan", user(), ".wl"), ("materials", "#app/materials", user(), ".mrow"), ("rooms", "#app/rooms", user(), ".mth"), ("notebook", "#app/notebook", user(), ".ne"), ("ask", "#app/ask", user(), "#ask-q"), ("practice", "#app/practice", user(), ".tile"), ("red sheet", "#app/red-sheet", user(), ".rs")]
 THEMES = ("off", "on")
