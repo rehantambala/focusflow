@@ -51,6 +51,13 @@ class Memory(unittest.TestCase):
         self.assertEqual(extract.memory_mb(), 1024)
 
 
+class ModelPages(unittest.TestCase):
+    def test_at_most_fifteen_pages_go_in_one_call(self):
+        ask = lambda n: f'c.post("/read-pages?ext=pdf&pages={",".join(map(str, range(1, n + 1)))}", content=b"no pdf", headers={{"x-agents-token": "test-agents-token-12345"}}).json()["detail"]'
+        fifteen, sixteen = run(PROD, SETUP + f"print(json.dumps([{ask(15)}, {ask(16)}]))")
+        self.assertNotIn("between 1 and 15", fifteen); self.assertIn("between 1 and 15", sixteen)
+
+
 class LeftBehind(unittest.TestCase):
     def test_a_reader_that_hangs_is_ended_and_its_files_are_removed(self):
         with tempfile.TemporaryDirectory() as d:
