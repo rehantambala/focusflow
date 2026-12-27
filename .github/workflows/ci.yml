@@ -6,15 +6,34 @@ permissions:
   contents: read
 jobs:
   server:
-    runs-on: ubuntu-latest
-    defaults: { run: { working-directory: server } }
+    runs-on: ubuntu-26.04 # fixed, because the MongoDB build below is made for this Ubuntu version
+    defaults: { run: { shell: bash, working-directory: server } }
+    env:
+      # MongoDB Community for the database tests. Dependabot does not update these: change version and checksum together (docs/OPERATIONS.md).
+      MONGODB_BUILD: mongodb-linux-x86_64-ubuntu2604-9.0.9
+      MONGODB_SHA256: 423da0b5c1d434e242a3f13baaacd21bacb3b636380ea8ddfb5a45eea2c99088
+      MAX_SKIPPED: 1 # "the built client is served with the same headers": this job does not build the client
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (v4.4.0)
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4 (v4.4.0)
         with: { node-version: 22, cache: npm, cache-dependency-path: server/package-lock.json }
       - run: npm ci
       - run: npm run lint
-      - run: npm test
+      - name: Install MongoDB
+        run: |
+          curl -fsS --proto '=https' --retry 3 -o "$RUNNER_TEMP/mongodb.tgz" "https://fastdl.mongodb.org/linux/$MONGODB_BUILD.tgz"
+          echo "$MONGODB_SHA256  $RUNNER_TEMP/mongodb.tgz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/mongodb.tgz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$MONGODB_BUILD/bin" >> "$GITHUB_PATH"
+      - run: mongod --version
+      # The same files as "npm test", with the TAP reporter named so that the next step can read the counts.
+      - run: node --test --test-reporter=tap tests/*.test.mjs | tee "$RUNNER_TEMP/server.tap"
+      - name: Refuse skipped tests
+        run: |
+          skipped=$(sed -n 's/^# skipped \([0-9][0-9]*\)$/\1/p' "$RUNNER_TEMP/server.tap" | tail -n 1)
+          echo "skipped: ${skipped:-no count found}, allowed: $MAX_SKIPPED"
+          grep '# SKIP' "$RUNNER_TEMP/server.tap" || true
+          [ -n "$skipped" ] && [ "$skipped" -le "$MAX_SKIPPED" ]
       - run: npm audit --audit-level=moderate
   client:
     runs-on: ubuntu-latest
