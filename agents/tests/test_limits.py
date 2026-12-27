@@ -1,11 +1,34 @@
 """The limits on reading a file: pixels, memory, time, pages per model call, and what is left behind. Ordinary files are used with the limits turned down."""
-import json, os, subprocess, sys, tempfile, unittest
+import json, os, subprocess, sys, tempfile, unittest, zlib
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 import extract, fixtures
 from fastapi import HTTPException
 from test_cascade import SCAN, TEXT, ocr_ready, read
 from test_service import PROD, SETUP, run
+
+
+def one_page(content: bytes, resources: bytes = b"", more: dict | None = None) -> bytes:
+    """A PDF of one page made by hand. Content and streams are given ready packed (FlateDecode)."""
+    stream = lambda head, data: b"<< " + head + b" /Filter /FlateDecode /Length %d >>\nstream\n" % len(data) + data + b"\nendstream"
+    objects = {1: b"<< /Type /Catalog /Pages 2 0 R >>", 2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>", 4: stream(b"", content),
+               3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << " + resources + b" >> >>",
+               **{n: stream(*parts) for n, parts in (more or {}).items()}}
+    out, at = b"%PDF-1.7\n", []
+    for n in sorted(objects):
+        at.append(len(out))
+        out += b"%d 0 obj\n" % n + objects[n] + b"\nendobj\n"
+    return out + b"xref\n0 %d\n0000000000 65535 f \n" % (len(at) + 1) + b"".join(b"%010d 00000 n \n" % a for a in at) + \
+        b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(at) + 1, len(out))
+
+
+def peak_mb(path: str, language: str = "English", **env) -> float:
+    """The most memory the reading process took, whether or not it was ended for it."""
+    code = ("import resource, subprocess, sys\n"
+            f"subprocess.run([sys.executable, 'extract.py', 'pages', 'pdf', {path!r}, '-', '1', '', {language!r}, '0'], stdout=subprocess.DEVNULL)\n"
+            "print(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / (1 << 20 if sys.platform == 'darwin' else 1 << 10))")
+    out = subprocess.run([sys.executable, "-c", code], cwd=os.path.dirname(extract.__file__), env={**os.environ, **env}, capture_output=True, text=True, timeout=120)
+    return float(out.stdout.strip().splitlines()[-1])
 
 
 class Pixels(unittest.TestCase):
@@ -21,6 +44,16 @@ class Pixels(unittest.TestCase):
         r = read(SCAN, MAX_MEGAPIXELS="1")
         self.assertEqual(r["routes"], {"failed": 2}, "it is neither decoded here nor sent to the model")
         self.assertIn("megapixels", r["pages"][0]["why"])
+
+    def test_a_picture_inside_nested_drawings_is_counted(self):
+        form = lambda inner: (b"/Type /XObject /Subtype /Form /BBox [0 0 595 842] /Resources << /XObject << /N %d 0 R >> >>" % inner, zlib.compress(b"q 595 0 0 842 0 0 cm /N Do Q" if inner == 8 else b"/N Do"))
+        picture = (b"/Type /XObject /Subtype /Image /Width 2000 /Height 2000 /BitsPerComponent 1 /ColorSpace /DeviceGray", zlib.compress(bytes(250 * 2000)))
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "nested.pdf")
+            with open(path, "wb") as f:
+                f.write(one_page(zlib.compress(b"/N Do"), b"/XObject << /N 5 0 R >>", {5: form(6), 6: form(7), 7: form(8), 8: picture}))
+            r = read(path, MAX_MEGAPIXELS="1")
+        self.assertEqual(r["routes"], {"failed": 1}); self.assertIn("4 megapixels", r["pages"][0]["why"])
 
     def test_text_beside_a_large_picture_is_still_read(self):
         self.assertEqual(read(TEXT, DOC_ENGINE="light", MAX_MEGAPIXELS="1")["routes"], {"local": 6})
@@ -38,14 +71,16 @@ class Memory(unittest.TestCase):
     def test_reading_a_scan_stays_under_one_gigabyte(self):
         for language in ("English", "Telugu"):
             with self.subTest(language):
-                self.assertLess(self.peak(language), 1000)
+                self.assertLess(peak_mb(SCAN, language, EXTRACT_MEMORY_MB="4096"), 1000)
 
-    def peak(self, language: str) -> float:
-        code = ("import os, resource, subprocess, sys\n"
-                f"subprocess.run([sys.executable, 'extract.py', 'pages', 'pdf', {SCAN!r}, '-', '1', '', {language!r}, '0'], stdout=subprocess.DEVNULL, check=True)\n"
-                "print(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / (1 << 20 if sys.platform == 'darwin' else 1 << 10))")
-        out = subprocess.run([sys.executable, "-c", code], cwd=os.path.dirname(extract.__file__), env={**os.environ, "EXTRACT_MEMORY_MB": "4096"}, capture_output=True, text=True, timeout=120)
-        return float(out.stdout.strip().splitlines()[-1])
+    def test_a_page_that_unpacks_to_two_gigabytes_is_stopped_near_the_limit(self):
+        pack = zlib.compressobj(9)
+        content = b"".join(pack.compress(b" " * (1 << 20)) for _ in range(2048)) + pack.flush()
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "swells.pdf")
+            with open(path, "wb") as f:
+                f.write(one_page(content))
+            self.assertLess(peak_mb(path, EXTRACT_MEMORY_MB="1024"), 1024 * 1.2)
 
     def test_the_reader_is_ended_at_one_gigabyte_unless_told_otherwise(self):
         self.assertEqual(extract.memory_mb(), 1024)
@@ -68,6 +103,15 @@ print(json.dumps([r.status_code, r.json()["routes"]]))""")
             self.assertEqual([code, routes], [200, {"local": 5, "failed": 1}])
             self.assertEqual(os.listdir(d), [])
             self.assertNotIn(d, subprocess.run(["ps", "-axo", "command"], capture_output=True, text=True).stdout)
+
+    @unittest.skipUnless(ocr_ready(), "local OCR models could not be loaded")
+    def test_the_ocr_library_reports_nothing_and_leaves_no_file(self):
+        with tempfile.TemporaryDirectory() as d:       # its telemetry, on by default, keeps a session file in the temporary folder
+            env = {k: v for k, v in os.environ.items() if k != "ORT_DISABLE_TELEMETRY"}
+            subprocess.run([sys.executable, "extract.py", "pages", "pdf", SCAN, "-", "1", "1", "English", "0"], cwd=os.path.dirname(extract.__file__), env={**env, "TMPDIR": d}, capture_output=True, timeout=120, check=True)
+            self.assertEqual(os.listdir(d), [])
+            self.assertEqual(run({**env, **PROD, "TMPDIR": d, "ORT_DISABLE_TELEMETRY": "0"}, SETUP + "import os, onnxruntime\nprint(json.dumps(os.environ['ORT_DISABLE_TELEMETRY']))"), "1")
+            self.assertEqual(os.listdir(d), [])
 
 
 if __name__ == "__main__":

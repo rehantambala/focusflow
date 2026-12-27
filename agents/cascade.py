@@ -18,6 +18,7 @@ Settings (environment):
 import os, re, unicodedata
 
 MATHS = set("∑∫∮√∛≤≥≠≈≡±∓×÷∞∂∇∆∏∀∃∈∉⊂⊃⊆⊇∪∩→←↔⇒⇔αβγδεζηθικλμνξπρστυφχψωΓΔΘΛΞΠΣΦΨΩ")
+NESTED = 50         # how deep pictures inside drawings inside drawings are looked for; PDFium itself stops earlier
 LONGEST = 2800      # pixels: the longest side a page or picture has when it is read by local OCR; an A4 page is 1,684
 _ocr = {}
 
@@ -61,12 +62,15 @@ def signals(page, text: str) -> dict:
     import pypdfium2.raw as raw
     w, h = page.get_size()
     pictures, paths, largest = 0.0, 0, 0
-    for obj in page.get_objects(max_depth=2):
+    for obj in page.get_objects(max_depth=NESTED):
+        if obj.type == raw.FPDF_PAGEOBJ_IMAGE:
+            wide, high = obj.get_px_size()          # from the file's own description of the picture: nothing is decoded
+            largest = max(largest, wide * high)
+        if obj.level > 1:       # deeper drawings count for the limit on pixels only
+            continue
         if obj.type == raw.FPDF_PAGEOBJ_IMAGE:
             left, bottom, right, top = obj.get_bounds()
             pictures += max(0.0, right - left) * max(0.0, top - bottom)
-            wide, high = obj.get_px_size()          # from the file's own description of the picture: nothing is decoded
-            largest = max(largest, wide * high)
         elif obj.type == raw.FPDF_PAGEOBJ_PATH:
             paths += 1
     chars = len(text.strip())
