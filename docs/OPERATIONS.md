@@ -97,6 +97,7 @@ Every setting that the API (`server/`) and the agents service (`agents/`) read. 
 | `AGENTS_MAX_WAITING` | agents | No | Jobs that may wait; the next is refused (default 50) |
 | `AGENTS_LIVE_CALL_LIMIT`, `AGENTS_LIVE_ATTEMPT_LIMIT` | agents | No | Most completed calls and most attempts the process will make, for live checks (default no limit; 20 attempts when the first is set) |
 | `CREWAI_DISABLE_TELEMETRY`, `OTEL_SDK_DISABLED` | agents | No: `service.py` sets both to `true` | Stop CrewAI and OpenTelemetry sending reports |
+| `ORT_DISABLE_TELEMETRY` | agents | No: `service.py` and `extract.py` set it to `1` | Stops ONNX Runtime (local OCR and topic tags) sending reports to Microsoft |
 | `LANGSMITH_TRACING`, `LANGCHAIN_TRACING_V2` | API | No: the API sets both to `false` | Stop LangChain sending reports |
 | `FOCUSFLOW_TEST`, `EXTRACT_FAULT`, `GEMINI_API_BASE` | both | Must not be set | For the tests: start without a port, make a page fail, use a stand-in for Gemini |
 

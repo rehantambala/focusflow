@@ -572,7 +572,7 @@ Checked on 27 December 2026. Counts only; no value is shown here.
 - `gitleaks` can miss a key of an unusual form. Only commits reachable from local branches and remote references were searched.
 - Development npm packages: left out by `--omit=dev`.
 - Real services: Google sign-in, S3 or R2, Gemini, YouTube, a managed MongoDB, a reverse proxy and HTTPS. No live model call was made, so resistance to instructions in uploaded text is not known in practice.
-- Hostile PDF, DOCX and image files: only the entity bomb was tried. The parsers were not fuzzed.
+- Hostile files: 49 were run through the local reader alone, see `docs/security-files.md`. The parsers were not fuzzed.
 - Load, timing and distributed attacks, and behaviour with several API processes.
 - Bucket policy, database network rules, backups and host settings: there is no deployment.
 - One search command that also named `.env.example` was refused by a permission rule. It was run again without that file. `.env.example` was read separately and names no telemetry setting.
