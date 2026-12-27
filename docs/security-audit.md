@@ -519,6 +519,34 @@ All use the guard, so all share 900 requests in 15 minutes for each account.
 - An attempt id is used only together with the account's own id, so choosing one cannot touch another person's rows. A new id makes a new attempt (S-09).
 - The client shows `note` as plain React text. `chosenAnswer` is turned into words and shown through the sanitising Markdown component, never as HTML (`client/src/screens/Notebook.jsx:8`).
 
+## Live attack pass
+
+Date: 27 December 2026. The production build was served on 127.0.0.1 by a copy of the code without `.env`, with a temporary MongoDB, stand-in agents and `qa-` accounts, all removed afterwards. OWASP ZAP was not run, because Docker is not installed. One slip: in the first run of the route sweep a few uploads carried a well-formed YouTube link with an invented video id, so the server may have asked www.youtube.com for it. The link was then taken out and the sweep run again.
+
+| Area | What was tried | Result |
+|---|---|---|
+| Requests made for a learner (YouTube links) | 18 links: 127.0.0.1, localhost, `[::1]`, 169.254.169.254, decimal, hexadecimal and octal addresses, a name that carries 127.0.0.1, `youtube.com@127.0.0.1`, another port, `http:`, `file:`, `gopher:`, `ftp:` | All refused at the link; nothing reached the listener |
+| The requests made afterwards by the transcript library | A caption address that redirects to a listener on 127.0.0.1 | **Fault, fixed.** The listener was reached and its text came back as the transcript. There was also no limit on size, `http:` was followed, and a request went on after the 60 seconds |
+| Markup in model output and names | `<img onerror>`, `<script>`, `<svg onload>`, `javascript:` links and `\href` in every text field of 19 screens and states, and in a room name, a room message and a display name on the running server | No fault: nothing ran, and no element, handler or address was made. `innerHTML` is used once (`client/src/theme/sky.js`), with fixed text only |
+| Origin | `https://evil.example` with the cookie | **Fault, fixed.** Changes (403) and both socket transports were refused, but `GET /api/me` answered 200. The browser would not have shown the answer to the other site, and would not have sent the `SameSite=Strict` cookie. Now 403 for every route |
+| Route sweep | 2,010 requests over all routes: no cookie, wrong method, 2 MB body, wrong types, bad ids, negative and very large numbers, `$ne`, `$gt` and `$where` in every body, query and path value | No fault: no 500, stack, path or database message. Without a cookie 401 on all but the four public routes; wrong method 404; 2 MB 413. The database profiler recorded 8,308 operations, none with a caller's operator |
+| Failure inside a route, in production mode | An error that carries a database address and a path, on `/api/me`, `/api/decks` and `/api/calibration` | No fault: 500 with one general sentence; the log has the kind of error only (`server/tests/http.test.mjs`) |
+
+Limits on a YouTube request (`server/core/safefetch.js`): `https` only, port 443, the hosts www.youtube.com, youtube.com, m.youtube.com and youtu.be; the name is looked up and the connection made to the address that was checked, and private, loopback, link-local and other inner ranges are refused; at most 3 redirects, on the same host only; 5 MB and 15 seconds for each request, 60 seconds for the transcript. Not tested live against YouTube.
+
+Headers of the production build:
+
+| Header | Value |
+|---|---|
+| Content-Security-Policy | `default-src`, `script-src`, `connect-src`, `font-src`, `base-uri`, `form-action` `'self'`; `style-src 'self' 'unsafe-inline'`; `img-src 'self' data:`; `object-src`, `frame-src`, `frame-ancestors` `'none'` (Google's sign-in addresses are added when it is set up) |
+| X-Content-Type-Options, X-Frame-Options | `nosniff`, `SAMEORIGIN` (`frame-ancestors 'none'` is the stricter one and is used where both are known) |
+| Referrer-Policy | `no-referrer` |
+| Strict-Transport-Security | `max-age=31536000; includeSubDomains` |
+| Cache-Control on /api | `no-store` |
+| Session cookie | `HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=604800` |
+
+Recorded only (S-13, for the owner): a wrong password takes the same time for a known and an unknown address (median 214 ms for both, 40 tries each) and gives the same message. Registration still answers 409 for an address in use.
+
 ## Not checked
 
 - `.env`: not read, by rule. Its values, strength and file permissions are unknown, as is whether it switches telemetry off.
