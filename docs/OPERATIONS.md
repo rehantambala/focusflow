@@ -78,7 +78,7 @@ Every setting that the API (`server/`) and the agents service (`agents/`) read. 
 | `LOCAL_TAGGER`, `LOCAL_TAGGER_SECONDS` | agents | No | `off` stops the local topic tagger; seconds it may take (default 45) |
 | `HF_HOME` | agents | No | Folder where the topic tagger's model is kept; read by its library |
 | `NOTES_INDEX` | API | No | `off` stops the indexing of uploads for "Ask your notes"; deletions are still made (default on) |
-| `RETRIEVAL_MIN_SCORE` | API | No | Lowest best score at which the model is asked; below it the notes do not answer the question. From 0 to 0.0328 (default 0.02, **PROVISIONAL**: not yet measured) |
+| `RETRIEVAL_MIN_SCORE` | API | No | Lowest best score at which the model is asked; below it the notes do not answer the question. From 0 to 0.0328 (default 0.02, **PROVISIONAL**: no value gives 2% false answers, see `docs/retrieval-evaluation.md`) |
 | `NOTES_TIMEOUT_MS` | API | No | Longest wait for one indexing or search request, in milliseconds (default 120000) |
 | `NOTES_INDEX_DIR` | agents | No | Folder of the index files, one for each account (default `agents/.index`). It may be lost: see Search index below |
 | `NOTES_MEMORY_MB` | agents | No | Most memory for vectors kept ready, in MB (default 512) |

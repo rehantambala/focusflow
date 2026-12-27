@@ -34,6 +34,19 @@ The right answer is known because the generator planted it; nobody judged it aft
 
 With `--big-owner`, owner `O0001` holds every document. `O0002` holds none and asks the trap questions, so its allow-list is empty.
 
+## Measuring
+
+Run from the repository root, with a scratch MongoDB (`MONGO_URL`), `AGENTS_URL`, `AGENTS_TOKEN` and `NOTES_INDEX_DIR` set. Never point these at real data. The results are in `docs/retrieval-evaluation.md`.
+
+| Script | Does |
+|---|---|
+| `stand_in_agents.py` | The agents service with real search and vectors, and a stand-in for generation. Reads no key |
+| `ingest.mjs` | Stores a corpus as accounts and uploads, then indexes it through the app's own code. Writes `map.json` |
+| `evaluate.py` | Recall, MRR, nDCG, the leakage count and the threshold sweep |
+| `signals.py` | Three signals for "the notes do not answer this", on the same split |
+| `ablate.py` | One chunk size and overlap on the whole corpus |
+| `e2e.mjs` | 60 questions through `POST /api/ask` with the real model. Prints the expected number of calls, and makes none without `--go` |
+
 ## Limits
 
 - English only, with a small vocabulary of sentences. Real notes vary more, and hold formulas, tables and reading errors.

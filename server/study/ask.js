@@ -3,7 +3,7 @@ import { withSources } from "./evidence.js"; import { oid } from "../core/securi
 
 export const QUESTION_CHARS = 500, TOP = 8, MOST = 20;
 export const NOT_FOUND = "Your notes do not answer this.";
-// PROVISIONAL: not measured. The best score there is, first in both searches, is 2/61 = 0.0328; first in one search alone is 1/61 = 0.0164.
+// PROVISIONAL: measured, and no value of it separates the questions the notes answer from the others (docs/retrieval-evaluation.md, C). The best score there is, first in both searches, is 2/61 = 0.0328; first in one search alone is 1/61 = 0.0164.
 export const MIN_SCORE = (v => (v !== undefined && v !== "" && Number.isFinite(+v) && +v >= 0 ? +v : 0.02))(process.env.RETRIEVAL_MIN_SCORE);
 
 export function readQuestion(body) {
