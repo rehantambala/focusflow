@@ -2,9 +2,35 @@
 import json, os, subprocess, sys, tempfile, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
-import extract
-from test_cascade import SCAN, TEXT, ocr_ready
+import extract, fixtures
+from fastapi import HTTPException
+from test_cascade import SCAN, TEXT, ocr_ready, read
 from test_service import PROD, SETUP, run
+
+
+class Pixels(unittest.TestCase):
+    def test_a_picture_over_the_limit_is_refused_before_it_is_decoded(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "page.png")
+            fixtures.picture(["Entropy never decreases."]).save(path)       # 1240 by 1754 pixels
+            with self.assertRaises(HTTPException) as e:
+                read(path, ext="png", MAX_MEGAPIXELS="1")
+        self.assertIn("more than 1 megapixels", str(e.exception.detail))
+
+    def test_a_scanned_page_whose_picture_is_over_the_limit_fails_with_the_reason(self):
+        r = read(SCAN, MAX_MEGAPIXELS="1")
+        self.assertEqual(r["routes"], {"failed": 2}, "it is neither decoded here nor sent to the model")
+        self.assertIn("megapixels", r["pages"][0]["why"])
+
+    def test_text_beside_a_large_picture_is_still_read(self):
+        self.assertEqual(read(TEXT, DOC_ENGINE="light", MAX_MEGAPIXELS="1")["routes"], {"local": 6})
+
+    def test_the_drawing_of_a_page_has_a_largest_size(self):
+        import cascade
+        for wide, high in ((595, 842), (14400, 14400), (200000, 100), (1, 1)):
+            scale = cascade.drawing_scale(wide, high)
+            self.assertLessEqual(max(wide, high) * scale, cascade.LONGEST + 1)
+        self.assertEqual(cascade.drawing_scale(595, 842), 2, "an A4 page is drawn as before")
 
 
 class Memory(unittest.TestCase):

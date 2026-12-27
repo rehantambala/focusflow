@@ -71,7 +71,8 @@ Every setting that the API (`server/`) and the agents service (`agents/`) read. 
 | `CARDS_PER_CALL` | API | No | Cards asked for in one writing call, at most 20 (default 8) |
 | `EXTRACT_SECONDS` | both | No | Seconds allowed for reading a whole file (default 300; 60 in the agents service's plain text route) |
 | `PAGE_SECONDS` | agents | No | Seconds allowed for reading one page (default 30) |
-| `EXTRACT_MEMORY_MB` | agents | No | Memory at which the process that reads a file is ended (default 1536) |
+| `EXTRACT_MEMORY_MB` | agents | No | Memory at which the process that reads a file is ended (default 1024) |
+| `MAX_MEGAPIXELS` | agents | No | Most pixels in one picture, uploaded or inside a page or slide, in millions (default 50) |
 | `MAX_UNZIPPED_MB`, `MAX_ZIP_ENTRIES` | agents | No | Largest unpacked size (default 200) and most parts (default 2000) of an Office file |
 | `DOC_ENGINE` | agents | No | `light` reads the text layer and pictures only; `deep` also reads the page layout (default `deep`) |
 | `TEXT_MIN`, `OCR_MIN` | agents | No | Lowest confidence at which text read here is kept: text layer (default 0.35), pictures (default 0.80) |

@@ -17,7 +17,6 @@ IMAGES = ("png", "jpg", "jpeg")
 WEAK_CHARS = 200            # a PDF page with less text than this is probably a picture of text
 SECTION_CHARS = 3000        # a DOCX has no pages: one section of about this size counts as one
 REOPEN_EVERY = 50          # pages read before the PDF is opened afresh
-MAX_PIXELS = 60_000_000     # a larger picture is refused before it is decoded
 
 
 def number(name: str, default: int) -> int:
@@ -121,6 +120,8 @@ def read_pdf(path: str, report, language: str = "English", every: bool = False, 
         fault(p)
         try:
             page = cascade.read_page(pdf, path, p - 1, language, every)
+        except cascade.TooManyPixels as e:
+            page = {"n": p, "text": "", "route": "failed", "why": str(e)}
         except Exception as e:                 # one bad page does not lose the rest; the model may still read it
             page = {"n": p, "text": "", "route": "weak", "why": f"not readable locally ({type(e).__name__})"}
         if emit:
@@ -257,7 +258,7 @@ def picture_slides(path: str, texts: list[str], language: str) -> list[dict]:
                 for pic in pics[:4]:
                     try:
                         image = Image.open(io.BytesIO(pic.image.blob))
-                        if image.size[0] * image.size[1] <= MAX_PIXELS:
+                        if image.size[0] * image.size[1] <= cascade.max_pixels():
                             r = cascade.ocr_picture(image, language)
                             if r:
                                 got.append(r["text"])
@@ -270,16 +271,18 @@ def picture_slides(path: str, texts: list[str], language: str) -> list[dict]:
 
 def open_picture(path: str):
     from PIL import Image
+    import cascade
+    most = cascade.max_pixels()         # a larger picture is refused before it is decoded
     try:
         image = Image.open(path)        # reads the header only
         wide, high = image.size
-        if wide * high > MAX_PIXELS:
-            raise Refused(f"That picture is {wide} by {high} pixels, more than {MAX_PIXELS // 1_000_000} megapixels. Make it smaller and upload it again.")
+        if wide * high > most:
+            raise Refused(f"That picture is {wide} by {high} pixels, more than {most // 1_000_000} megapixels. Make it smaller and upload it again.")
         image.load()
     except Refused:
         raise
     except Image.DecompressionBombError:
-        raise Refused(f"That picture is more than {MAX_PIXELS // 1_000_000} megapixels. Make it smaller and upload it again.")
+        raise Refused(f"That picture is more than {most // 1_000_000} megapixels. Make it smaller and upload it again.")
     except Exception:
         raise Refused("That picture is damaged and could not be opened. Save it again and upload it.")
     return image
