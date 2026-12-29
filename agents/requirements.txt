@@ -3,17 +3,17 @@
 #   pip-compile --allow-unsafe --generate-hashes --strip-extras --output-file=requirements.lock requirements.txt
 # Check for known vulnerabilities with:  pip install pip-audit && pip-audit -r requirements.txt
 crewai>=1.15.51,<2
-google-genai>=3.9.0,<4
+google-genai>=3.12.0,<4
 autogen-agentchat==0.7.5
 autogen-ext==0.7.5
-fastapi>=0.166.0,<1
-pydantic>=2.12.5,<3
-uvicorn>=0.56.0,<1
+fastapi>=0.168.4,<1
+pydantic>=2.14.4,<3
+uvicorn>=0.58.0,<1
 tiktoken>=0.14.0,<1
 python-dotenv>=1.2.4,<2
 # Text from PDF, DOCX and PPTX files (extract.py). Only these three extras. pypdfium2 comes with the pdf extra and reads PDF pages.
 markitdown[pdf,docx,pptx]==0.1.10
-pypdfium2==5.15.2
+pypdfium2==5.16.0
 # The reading cascade (cascade.py), chosen by the bake-off in .claude/plan/BAKEOFF.md. Licences read from the LICENSE files; see docs/THIRD_PARTY.md.
 edgeparse==0.3.2          # layout engine: headings, tables, columns (Apache-2.0)
 rapidocr==3.10.1          # local OCR; models about 57 MB, fetched once on first use (Apache-2.0, models Apache-2.0)
@@ -21,6 +21,6 @@ onnxruntime==1.32.0       # runs the OCR models; already installed with the pack
 python-pptx==1.0.2        # speaker notes, tables and pictures on slides; installed with markitdown[pptx] (MIT)
 openpyxl==3.1.5          # XLSX: stored values, read-only, links not followed; already installed for MarkItDown xlsx (MIT)
 # The local topic tagger (tagger.py). All three were already installed with the packages above. Its model, multilingual-e5-small (MIT), is about 135 MB, fetched once on first use.
-tokenizers==0.23.3        # the model's tokeniser (Apache-2.0)
-huggingface_hub==2.7.0    # fetches the model file at a fixed revision (Apache-2.0)
+tokenizers==1.0.1        # the model's tokeniser (Apache-2.0)
+huggingface_hub==2.8.0    # fetches the model file at a fixed revision (Apache-2.0)
 numpy==2.5.5              # vectors (BSD-3-Clause)
