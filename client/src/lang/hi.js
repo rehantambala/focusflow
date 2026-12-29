@@ -1273,4 +1273,5 @@ export default {
 "No study material yet.": "अभी कोई अध्ययन सामग्री नहीं।",
 "The exam date you set was {v1}. Set the next one in Settings and the plan will be worked backwards from it.": "आपकी तय की गई परीक्षा तिथि {v1} थी। अगली तिथि सेटिंग में डालें; योजना उसी से पीछे की ओर बनाई जाएगी।",
 "It is made from your exam date and your topics once you build it.": "आप इसे बनाएँगे, तब यह आपकी परीक्षा की तिथि और आपके विषयों से बनेगी।",
+"Today’s tasks": "आज के कार्य",
 };

@@ -1273,4 +1273,5 @@ export default {
 "No study material yet.": "No study material yet.",
 "The exam date you set was {v1}. Set the next one in Settings and the plan will be worked backwards from it.": "The exam date you set was {v1}. Set the next one in Settings and the plan will be worked backwards from it.",
 "It is made from your exam date and your topics once you build it.": "It is made from your exam date and your topics once you build it.",
+"Today’s tasks": "Today’s tasks",
 };

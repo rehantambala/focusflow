@@ -78,16 +78,18 @@ export default function Today() {
   const reason = whyToday({ returning, dueCount, mixed: mixed.length, mode }), planReason = said(dayPlan?.tasks?.[0]?.reason);
   const finish = async () => { setErr(""); try { await api("/plan/day", { method: "PATCH", json: { date: today, action: "complete" } }); setTick(tick + 1); } catch (e) { setErr(e.message); } };
   return (<Screen ground="amber" title={t("Today")} method="today" chips={examFlag(days) && <Chip>{examFlag(days)}</Chip>} note={longDay(today)}>
-    {w && <Week w={w} />}
-    {total || planned ? <section className="today"><div className="sess"><div className="sess-main"><Flag tone="amber">{sv ? t("In progress") : t("Start here")}</Flag><h2 className="tp">{title}</h2><div className="big"><Count n={planned ? planned.minutes : minutes} /> {t("min")}</div>
-        <div style={{ fontSize: "1.1875rem" }}>{!total ? t("No cards for these topics yet. Study them from your own material, then mark the day complete in the plan.") : mode === "recall" ? tn(recall.length, "{n} card, review only", "{n} cards, review only") : t("{cards} and {questions}", { cards: tn(recall.length, "{n} card", "{n} cards"), questions: tn(mixed.length, "{n} mixed question", "{n} mixed questions") })}</div></div>
+    {total || planned ? <>
+      <section className="now"><div className="now-go"><Flag tone={sv ? "amber" : ""}>{sv ? t("In progress") : t("Start here")}</Flag>
+        {sv ? <Ticket href="#app/session">{t("Continue session")}</Ticket> : total ? <Ticket href={`#app/session?minutes=${min}&mode=${mode}`}>{t("Begin session")}</Ticket> : <Ticket href="#app/plan">{t("Open the plan")}</Ticket>}
+        <div className="row">{total > 0 && <a className="lk" href="#app/length">{t("Change length")}</a>}{sv && <a className="lk" href={`#app/session?new=1&minutes=${min}&mode=${mode}`} onClick={clearSavedSession}>{t("Start a new session instead")}</a>}</div>
+        {when && <p>{t("You planned to study: {when}.", { when })}</p>}</div>
+        {Number.isFinite(dueCount) && <Stats items={[{ value: dueCount, label: tn(dueCount, "card due today", "cards due today") }]} />}</section>
+      <section className="today"><div className="sess"><div className="sess-main"><h2 className="lab">{t("Today’s tasks")}</h2><div className="big"><Count n={planned ? planned.minutes : minutes} /> {t("min")}</div>
+        {planned ? <ul className="tasks">{planned.tasks.map((x, i) => <li key={i}><b>{said(x.topic)}</b> <span className="num">{t("{n} min · {kind}", { n: x.minutes, kind: t(KIND[x.kind] || x.kind) })}</span></li>)}</ul> : <p className="tp">{title}</p>}
+        <p>{!total ? t("No cards for these topics yet. Study them from your own material, then mark the day complete in the plan.") : mode === "recall" ? tn(recall.length, "{n} card, review only", "{n} cards, review only") : t("{cards} and {questions}", { cards: tn(recall.length, "{n} card", "{n} cards"), questions: tn(mixed.length, "{n} mixed question", "{n} mixed questions") })}</p></div>
         <div className="sess-why"><strong>{t("Why today")}:</strong> {planned ? planReason : reason}{!planned && planReason && <p style={{ marginTop: 8 }}>{planReason}</p>}</div></div>
-      <div className="row" style={{ marginTop: 22, gap: "12px 28px", alignItems: "center" }}><div className="tk-wrap" style={{ flex: "1 1 320px" }}>
-        {sv ? <Ticket href="#app/session">{t("Continue session")}</Ticket> : total ? <Ticket href={`#app/session?minutes=${min}&mode=${mode}`}>{t("Begin session")}</Ticket> : <Ticket href="#app/plan">{t("Open the plan")}</Ticket>}</div>
-        {total > 0 && <a className="lk" href="#app/length">{t("Change length")}</a>}{sv && <a className="lk" href={`#app/session?new=1&minutes=${min}&mode=${mode}`} onClick={clearSavedSession}>{t("Start a new session instead")}</a>}
-        {dayPlan?.tasks?.length > 0 && !dayPlan.rest && <button type="button" className="lk" onClick={finish}>{t("Mark today complete")}</button>}</div>{err && <Fail m={err} />}
-      {when && <p className="small" style={{ marginTop: 14 }}>{t("You planned to study: {when}.", { when })}</p>}
-      {now.feasibility?.shortfallHours > 0 && <p className="small" style={{ marginTop: 14 }}><strong>{verdict(now.feasibility)}</strong> <a className="lk" href="#app/plan">{t("See what was left out")}</a></p>}</section>
+      {dayPlan?.tasks?.length > 0 && !dayPlan.rest && <button type="button" className="lk" style={{ marginTop: 12 }} onClick={finish}>{t("Mark today complete")}</button>}{err && <Fail m={err} />}
+      {now.feasibility?.shortfallHours > 0 && <p style={{ marginTop: 14 }}><strong>{verdict(now.feasibility)}</strong> <a className="lk" href="#app/plan">{t("See what was left out")}</a></p>}</section></>
       : <Empty title={t("Nothing is due today.")} text={dueCount ? t("Choose a different length.") : t("Add study material and the first session is written from it.")} actions={<><Ticket href="#app/materials">{t("Add study material")}</Ticket><a className="lk" href="#app/length">{t("Change length")}</a></>} />}
-    {total > 0 && <Short />}<Coming next={next} today={today} plan={plan} /></Screen>);
+    {w && <Week w={w} />}{total > 0 && <Short />}<Coming next={next} today={today} plan={plan} /></Screen>);
 }

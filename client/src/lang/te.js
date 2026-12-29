@@ -1273,4 +1273,5 @@ export default {
 "No study material yet.": "ఇంకా అధ్యయన సామగ్రి లేదు.",
 "The exam date you set was {v1}. Set the next one in Settings and the plan will be worked backwards from it.": "మీరు నిర్ణయించిన పరీక్ష తేదీ {v1}. తదుపరి తేదీని సెట్టింగ్‌లలో పెట్టండి; ప్రణాళిక దాని నుండి వెనక్కి లెక్కించబడుతుంది.",
 "It is made from your exam date and your topics once you build it.": "మీరు దీన్ని రూపొందించినప్పుడు, ఇది మీ పరీక్ష తేదీ, మీ విషయాల ఆధారంగా తయారవుతుంది.",
+"Today’s tasks": "ఈ రోజు పనులు",
 };
