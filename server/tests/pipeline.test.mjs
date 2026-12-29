@@ -46,7 +46,8 @@ beforeEach(() => { calls = []; fail = {}; });
 
 const person = async () => { const u = await app.User.create({ email: `graph${++n}@example.com`, exam: "Other", timezone: "Asia/Kolkata" }); return { u, token: app.issue({ cookie() {} }, u).token }; };
 const call = async (who, method, path, body) => { const r = await real(base + path, { method, headers: { authorization: "Bearer " + who.token, "x-requested-with": "focusflow" }, body }); return { s: r.status, d: await r.json().catch(() => null) }; };
-const ended = async id => { for (let i = 0; i < 300; i++) { const d = await app.Deck.findById(id).lean(); if (d.status !== "stored" && !app.running.has(String(id))) return d; await new Promise(r => setTimeout(r, 25)); } throw new Error("still running"); };
+// The deck is read only once the job is over: a read begun earlier can hold the first group alone and arrive after the end.
+const ended = async id => { for (let i = 0; i < 300; i++) { const d = !app.running.has(String(id)) && await app.Deck.findById(id).lean(); if (d && d.status !== "stored") return d; await new Promise(r => setTimeout(r, 25)); } throw new Error("still running"); };
 const upload = async who => { const fd = new FormData(); fd.append("file", new Blob(["%PDF-1.7 " + ++n]), "long.pdf"); const r = await call(who, "POST", "/upload", fd); assert.equal(r.s, 202, JSON.stringify(r.d)); return ended(r.d.id); };
 const again = async (who, id) => { calls = []; const r = await call(who, "POST", `/decks/${id}/retry`); assert.equal(r.s, 202, JSON.stringify(r.d)); return ended(id); };
 const groups = () => calls.filter(c => c.startsWith("/summarise"));
