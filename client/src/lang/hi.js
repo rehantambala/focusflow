@@ -564,7 +564,7 @@ export default {
 "The date sets how the plan is worked backwards. The language sets how explanations are written. You can change either later in Settings.": "तिथि से योजना पीछे की ओर बनाई जाती है। भाषा से व्याख्या लिखी जाती है। दोनों को बाद में सेटिंग में बदला जा सकता है।",
 "The email address or password is incorrect.": "ईमेल पता या पासवर्ड ग़लत है।",
 "The exam date is in the past. Choose a date from today onwards.": "परीक्षा तिथि बीत चुकी है। आज या उसके बाद की तिथि चुनें।",
-"The exam date you set was {v1}. Set the next one in Settings and the plan will be worked backwards from it.": "आपकी तय की गई परीक्षा तिथि {v1} थी। अगली तिथि सेटिंग में डालें; योजना उसी से पीछे की ओर बनाई जाएगी।",
+"The exam date you set was {v1}. Set the next one here and the plan will be worked backwards from it.": "आपकी तय की गई परीक्षा तिथि {v1} थी। अगली तिथि यहाँ डालें; योजना उसी से पीछे की ओर बनाई जाएगी।",
 "The hours a topic needs are our estimate, not a measured figure. Change them in Settings.": "एक विषय के लिए आवश्यक घंटे हमारा अनुमान हैं, मापा हुआ आँकड़ा नहीं। इन्हें सेटिंग में बदलें।",
 "The key points become cards.": "मुख्य बिंदु कार्ड बन जाते हैं।",
 "The last days are for reading, not new questions.": "अंतिम दिन पढ़ने के लिए हैं, नए प्रश्नों के लिए नहीं।",
@@ -1269,4 +1269,8 @@ export default {
 "Searching your notes, then writing an answer only from what is found.": "आपके नोट्स में खोज हो रही है, फिर केवल मिली हुई बातों से उत्तर लिखा जाएगा।",
 "{title}, page {n}": "{title}, पृष्ठ {n}",
 "When you ask your notes a question, the question and the passages found are sent to the same language model. The question is not stored.": "जब आप अपने नोट्स से प्रश्न पूछते हैं, तो प्रश्न और मिले हुए अंश उसी भाषा मॉडल को भेजे जाते हैं। प्रश्न सहेजा नहीं जाता।",
+"Save": "सहेजें",
+"Keep revising": "दोहराना जारी रखें",
+"card due today": "कार्ड आज के लिए बकाया",
+"cards due today": "कार्ड आज के लिए बकाया",
 };
