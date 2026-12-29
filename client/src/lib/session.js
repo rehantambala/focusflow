@@ -139,7 +139,7 @@ export function resetLine(at, zone, now = Date.now()) {
   const sameDay = day({ year: "numeric", month: "2-digit", day: "2-digit" }) === new Intl.DateTimeFormat("en-GB", { timeZone: z, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now));
   return t(sameDay ? "Resets at {time} today." : "Resets at {time} on {date}.", { time: day({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), date: day({ day: "numeric", month: "long" }) });
 }
-export const allowanceLine = a => (a && Number.isFinite(a.left) ? t("AI actions left today: {left} of {total}", { left: a.left, total: a.total }) : "");
+export const allowanceLine = a => (a && Number.isFinite(a.left) ? t("AI allowance left today: {left} of {total}", { left: a.left, total: a.total }) : "");
 export function coverageLine(c) {
   if (!c) return "";
   const n = v => Number(v).toLocaleString("en-GB");

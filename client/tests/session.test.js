@@ -69,7 +69,7 @@ assert.deepEqual(ERROR_TYPES.map(e => e.id), ["did-not-know", "misread", "slip",
 assert.equal(mistakeLine({ misread: 2, slip: 1, misconception: 1 }), "Misread the question: 2 · Careless slip: 1 · Other: 1");
 
 // The allowance and the pause.
-assert.equal(allowanceLine({ left: 12, total: 60 }), "AI actions left today: 12 of 60"); assert.equal(allowanceLine(null), "");
+assert.equal(allowanceLine({ left: 12, total: 60 }), "AI allowance left today: 12 of 60"); assert.equal(allowanceLine(null), "");
 assert.match(PAUSED_LINE, /^Paused: today's allowance for the study agents is used up\. This file will be retried after it resets\.$/);
 assert.equal(resetLine("2026-12-13T18:30:00Z", "Asia/Kolkata", Date.UTC(2026, 11, 13, 10)), "Resets at 00:00 on 14 December.");
 assert.equal(resetLine("2026-12-14T08:00:00Z", "Asia/Kolkata", Date.UTC(2026, 11, 14, 2)), "Resets at 13:30 today.");
