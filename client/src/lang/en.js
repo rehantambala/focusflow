@@ -1274,4 +1274,7 @@ export default {
 "AI allowance left today: {left} of {total}": "AI allowance left today: {left} of {total}",
 "Make cards from {name}": "Make cards from {name}",
 "Choose another file": "Choose another file",
+"Your first file": "Your first file",
+"Save and add a file": "Save and add a file",
+"Cards and questions are written from your own files. You can add one now or later, in Materials.": "Cards and questions are written from your own files. You can add one now or later, in Materials.",
 };

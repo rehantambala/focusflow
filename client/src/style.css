@@ -153,7 +153,7 @@ html:has(.shell){scroll-padding:calc(96px + var(--off,0px)) 0 24px}
 @media (max-width:1200px){.shell .word{display:none}.nbar{padding:4px 20px}.nbar .tabs{margin-left:4px}.nbar .tab{padding:0 10px}.dchip .ds{display:inline-flex}.dchip .dl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 @media (min-width:761px) and (max-width:900px){.nbar .tab .ic{display:none}}
 @media (max-width:760px){
-  .nbar{min-height:60px;padding:4px 12px;gap:6px}.nbar .tabs,.top.shell .way{display:none}.top.shell .logo .word{display:inline;font-size:var(--t-cap)}.shell .logo .word .hl{padding:2px 4px}.shell .logo{gap:7px}.shell .brand{flex:1;justify-content:flex-start}.shell .logo svg{width:32px;height:32px}
+  .nbar{min-height:60px;padding:4px 12px;gap:6px}.nbar .tabs,.top.shell .way{display:none}.top.shell .logo .word{display:inline;font-size:.75rem}.shell .logo .word .hl{padding:2px 4px}.shell .logo{gap:7px}.shell .brand{flex:1;justify-content:flex-start}.shell .logo svg{width:32px;height:32px}
   .dchip{padding:4px 8px}.dchip b{font-size:1.5rem}.ib .lb{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .dock{display:block;position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface,var(--ground));color:var(--ink);padding-bottom:env(safe-area-inset-bottom,0px)}
   .dock.shell:not(:has(.way)){border-bottom:0;border-top:3px solid var(--line,var(--ink))}

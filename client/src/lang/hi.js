@@ -1274,4 +1274,7 @@ export default {
 "AI allowance left today: {left} of {total}": "आज शेष AI सीमा: {total} में से {left}",
 "Make cards from {name}": "{name} से कार्ड बनाएँ",
 "Choose another file": "दूसरी फ़ाइल चुनें",
+"Your first file": "आपकी पहली फ़ाइल",
+"Save and add a file": "सहेजें और फ़ाइल जोड़ें",
+"Cards and questions are written from your own files. You can add one now or later, in Materials.": "कार्ड और प्रश्न आपकी अपनी फ़ाइलों से लिखे जाते हैं। आप सामग्री में अभी या बाद में फ़ाइल जोड़ सकते हैं।",
 };

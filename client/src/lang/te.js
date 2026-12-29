@@ -1274,4 +1274,7 @@ export default {
 "AI allowance left today: {left} of {total}": "ఈ రోజు మిగిలిన AI పరిమితి: {total}లో {left}",
 "Make cards from {name}": "{name} నుండి కార్డులు తయారు చేయండి",
 "Choose another file": "మరో ఫైల్‌ను ఎంచుకోండి",
+"Your first file": "మీ మొదటి ఫైల్",
+"Save and add a file": "సేవ్ చేసి ఫైల్‌ను జోడించండి",
+"Cards and questions are written from your own files. You can add one now or later, in Materials.": "కార్డులు, ప్రశ్నలు మీ సొంత ఫైళ్ల నుండి రాయబడతాయి. మీరు సామగ్రిలో ఇప్పుడు లేదా తర్వాత ఫైల్‌ను జోడించవచ్చు.",
 };

@@ -115,12 +115,13 @@ export default function Landing({ onDone }) {
 export function Setup({ onDone }) {
   const [f, setF] = useState({ exam: EXAMS[1], examDate: "", language: t("English") }), [when, setWhen] = useState(localStorage.getItem("ff.when") || ""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   useEffect(() => { document.title = t("Your exam · FocusFlow"); }, []);
+  // "Save and add a file" saves the same form and opens Materials; the ordinary button skips that step. It comes first, so Enter uses it.
   async function save(e) {
-    e.preventDefault(); setErr("");
+    const next = e.nativeEvent.submitter?.value; e.preventDefault(); setErr("");
     if (!f.examDate) return setErr(t("Choose your exam date."));
     if (f.examDate < todayStr()) return setErr(t("The exam date is in the past. Choose a date from today onwards."));
     setBusy(true);
-    try { const d = await api("/me", { method: "PATCH", json: { ...f, timezone: tz() } }); session.set(d.user); try { localStorage.setItem("ff.when", when.trim().slice(0, 80)); } catch { /* optional */ } onDone(); }
+    try { const d = await api("/me", { method: "PATCH", json: { ...f, timezone: tz() } }); session.set(d.user); try { localStorage.setItem("ff.when", when.trim().slice(0, 80)); } catch { /* optional */ } if (next) history.replaceState(null, "", next); onDone(); }
     catch (x) { setErr(x.message); setBusy(false); }
   }
   const pick = (k, list) => (<div className="ops">{list.map((o, i) => <button type="button" key={o} className="op" aria-pressed={f[k] === o} onClick={() => setF({ ...f, [k]: o })}><b className="l">{String.fromCharCode(65 + i)}</b><span className="t">{t(o)}</span></button>)}</div>);
@@ -134,7 +135,9 @@ export function Setup({ onDone }) {
         <h2 className="lab acc">{t("Your exam")}</h2>{pick("exam", EXAMS)}
         <div className="field" style={{ marginTop: 26 }}><label className="fd" htmlFor="d">{t("Exam date")}</label><DatePicker id="d" value={f.examDate} onChange={v => setF(x => ({ ...x, examDate: v }))} lang={f.language} required /></div>
         <h2 className="lab acc" style={{ marginTop: 26 }}>{t("Explanations in")}</h2>{pick("language", LANGS)}
+        <h2 className="lab acc" style={{ marginTop: 26 }}>{t("Your first file")}</h2><p>{t("Cards and questions are written from your own files. You can add one now or later, in Materials.")}</p>
         {err && <div style={{ marginTop: 16 }}><Fail m={err} /></div>}
-        <div className="tk-wrap" style={{ marginTop: 26 }}><Ticket type="submit" busy={busy}>{busy ? t("Saving…") : t("Save and continue")}</Ticket></div></section>
+        <div className="row" style={{ marginTop: 26 }}><div className="tk-wrap" style={{ flex: "1 1 300px" }}><Ticket type="submit" busy={busy}>{busy ? t("Saving…") : t("Save and continue")}</Ticket></div>
+          <button type="submit" className="lk" value="#app/materials" disabled={busy}>{t("Save and add a file")}</button></div></section>
     </form></main><div className="scallop" aria-hidden="true" /></div>);
 }
