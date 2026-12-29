@@ -10,7 +10,7 @@ import { addDays, dayName, daysLeft, examFlag, longDay, shortDay, todayStr, week
 import { hasReadyMaterial, planKey } from "../lib/session.js";
 import Md from "../ui/Md.jsx";
 import { Chip, Go, Rail, Screen } from "../ui/screen.jsx";
-import { Empty, Failed, Load, KIND } from "../ui/shellkit.jsx";
+import { Failed, Load, KIND } from "../ui/shellkit.jsx"; import StateCard from "../ui/StateCard.jsx"; import { useNow, viewNow } from "../lib/now.js";
 
 /* ---------- Plan ---------- */
 // Shown only on request. The words come from the model; the days above are unaffected by them.
@@ -29,7 +29,7 @@ function ExplainPlan() {
 const openAt = el => { if (el) el.parentNode.scrollLeft = el.offsetLeft - el.parentNode.offsetLeft - 4; };
 function Plan() {
   useGround("cream");
-  const [tick] = useState(0), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [msg, setMsg] = useState(""), [local, setLocal] = useState(null), [sel, setSel] = useState(null), s = useAsync(() => api("/plan"), [tick]), u = session.user();
+  const [tick] = useState(0), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [msg, setMsg] = useState(""), [local, setLocal] = useState(null), [sel, setSel] = useState(null), s = useAsync(() => api("/plan"), [tick]), u = session.user(), days = viewNow(u, useNow()).daysToExam;
   const decks = useAsync(() => api("/decks"), []), noMaterial = !!decks.data && !hasReadyMaterial(decks.data); // with nothing ready there is nothing to schedule
   const nowPlan = local || s.data, keyNow = planKey(nowPlan), [before, setBefore] = useState(null); // before: the earlier minutes by date, when the timetable was rebuilt since the last visit
   useEffect(() => {
@@ -42,8 +42,15 @@ function Plan() {
   const p = local || s.data, today = todayStr(), n = daysLeft(u?.examDate);
   async function build() { setBusy(true); setErr(""); try { if ((await api("/plan/rebuild", { method: "POST", json: {} })).refile) refileAll(); setLocal(await api("/plan")); } catch (e) { setErr(e.message); } setBusy(false); }
   const flag = examFlag(n), chips = <>{u?.examDate && n >= 0 && <Chip tone="amber">{t("Built backwards from exam day")}</Chip>}{flag && <Chip>{flag}</Chip>}</>;
-  if (!p) return (<Screen ground="teal" title={t("Plan")} method="plan" chips={chips} rail={<Rail />}><div><Empty title={t("Your plan is not built yet.")} text={t("The plan is worked backwards from your deadline, over your syllabus or the topics in your material. Choose these in Settings, or build it now with what is saved.")}
-    actions={<><div className="tk-wrap" style={{ flex: "1 1 280px" }}><Ticket busy={busy} onClick={build}>{busy ? t("Building…") : t("Build my plan")}</Ticket></div><a className="lk" href="#app/settings">{t("Open Settings")}</a>{noMaterial && <a className="lk" href="#app/materials">{t("Add study material")}</a>}</>} /></div>{err && <Fail m={err} />}</Screen>);
+  // No day has a task. The reason is one of those Today goes by (no exam date, exam passed, exam day, no material); a plan with none of them is shown as it is.
+  const bare = !p?.days?.some(d => d.tasks?.length); if (bare && decks.loading) return <Load>{t("Loading the timetable…")}</Load>;
+  const toSettings = <Ticket href="#app/settings">{t("Open Settings")}</Ticket>, settings = <a className="lk" href="#app/settings">{t("Open Settings")}</a>, files = "#app/materials";
+  const empty = !bare ? null : days == null ? { title: t("Set your exam date first."), text: t("The timetable is worked backwards from your exam date and made again after each mock test."), action: toSettings }
+    : days < 0 ? { art: "passed", title: t("Exam date passed"), text: t("The exam date you set was {v1}. Set the next one in Settings and the plan will be worked backwards from it.", { v1: longDay(String(u.examDate).slice(0, 10)) }), action: toSettings }
+      : days === 0 ? { art: "passed", title: t("Exam day"), text: t("No session is planned for today. Take what you need to the centre and arrive early."), action: <Ticket href="#app/today">{t("Go to Today")}</Ticket> }
+      : !p ? { title: t("Your plan is not built yet."), text: t("It is made from your exam date and your topics once you build it."), action: <Ticket busy={busy} onClick={build}>{busy ? t("Building…") : t("Build my plan")}</Ticket>, link: noMaterial ? <a className="lk" href={files}>{t("Add study material")}</a> : settings }
+        : noMaterial ? { title: t("No study material yet."), text: t("Add study material and the topics found in it appear here."), action: <Ticket href={files}>{t("Add study material")}</Ticket>, link: settings } : null;
+  if (empty) return (<Screen ground="teal" title={t("Plan")} method="plan" chips={flag && <Chip>{flag}</Chip>} rail={<Rail />}><StateCard art="plan" {...empty} />{err && <Fail m={err} />}{p?.feasibility && <Feasibility report={p.feasibility} />}</Screen>);
   const first = weekOf(today)[0], strip = Array.from({ length: 14 }, (_, i) => addDays(first, i)), by = Object.fromEntries((p.days || []).map(d => [d.date, d])), chosen = sel || (by[today] ? today : strip.find(d => by[d]?.tasks?.length) || first), cur = by[chosen], week = weekOf(chosen), ahead = week[0] !== first;
   const can = { complete: cur && !cur.rest && cur.status !== "done" && chosen <= today, defer: cur && !cur.rest && chosen >= today, shorten: cur && !cur.rest && chosen >= today && cur.minutes > 10, skip: cur && !cur.rest && chosen >= today };
   async function act(action) { setErr(""); setMsg(""); try { setLocal(await api("/plan/day", { method: "PATCH", json: { date: chosen, action } })); setMsg({ complete: t("Marked complete."), defer: t("Moved to the next day."), shorten: t("Shortened."), skip: t("Skipped. Nothing is counted as missed.") }[action]); } catch (e) { setErr(e.message); } }

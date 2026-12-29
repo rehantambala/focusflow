@@ -7,7 +7,7 @@ import { Fail } from "../ui/parts.jsx";
 import { examFlag } from "../lib/dates.js"; import { useNow, viewNow } from "../lib/now.js"; import { Spark, WeekBars } from "../ui/charts.jsx"; import { Box, Chip, Go, Rail, Screen, Stats } from "../ui/screen.jsx";
 import { mistakeLine, confidenceLine, fmt, signed } from "../lib/session.js";
 import { percent, sectionCells, share, tally, weakestFirst } from "../lib/heat.js";
-import Heatmap from "../ui/Heatmap.jsx";
+import Heatmap from "../ui/Heatmap.jsx"; import StateCard from "../ui/StateCard.jsx"; import { Ticket } from "../ui/ui.jsx";
 import { Failed, Load, CountUp, GrowBar, Stagger, StubButton, TicketCard } from "../ui/shellkit.jsx";
 
 /* ---------- Progress: one screen, laid out by what the learner's exam provides. Every figure comes from the API. ---------- */
@@ -74,10 +74,7 @@ export function View({ data: [rows, cal, conf, analysis, mistakes, summary, week
     {mistakes.length > 0 && <><h2 className="lab acc">{t("Your mistake tags")}</h2><ul className="rule">{mistakes.map(m => <li key={m.topic}><strong>{m.topic}</strong>: {mistakeLine(m.mistakes)}</li>)}</ul></>}</section>);
   const framed = body => <Screen ground="teal" title={t("Progress")} method="progress" chips={flag && <Chip>{flag}</Chip>} rail={<Rail />}>{!none && <>{figures(runs, cal || [])}{runs?.sessions.length > 0 && trend(runs)}{week && time(week)}{book && notebook(book)}</>}{body}</Screen>;
   if (none) return framed(<Stagger className="pg" data-exam={exam?.key}>{top}
-    <section className="pg-wide" key="none"><h2 className="lab acc">{t("No practice evidence yet.")}</h2><p className="sub">{t("Finish a session or a mock test and your results appear here, by topic.")}</p></section>
-    {paper && <p className="pg-wide pg-next" key="n1">{t("Your latest mock test, in marks")}</p>}
-    <p className="pg-wide pg-next" key="n2">{t("Your chapters, the weakest first")}</p><p className="pg-wide pg-next" key="n3">{t("How sure you were, and how right")}</p>
-    <div className="pg-wide" key="go"><StubButton href="#app/practice">{t("Go to Practice")}</StubButton></div>{map}</Stagger>);
+    <StateCard className="pg-wide" key="none" art="progress" title={t("No practice evidence yet.")} text={t("Finish a session or a mock test and your results appear here, by topic.")} action={<Ticket href="#app/practice">{t("Go to Practice")}</Ticket>} />{map}</Stagger>);
   return framed(<Stagger className="pg" data-exam={exam?.key}>{top}{paper && hero(exam, mock)}{paper && mock && lost(mock)}{exam?.sections.length > 0 && strip(exam, analysis)}{weak.length > 0 && <Weakest key="chapters" list={weak} />}{certainty(cal || [], conf)}{map}</Stagger>);
 }
 

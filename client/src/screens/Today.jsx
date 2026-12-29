@@ -1,6 +1,6 @@
 import { useState } from "react"; import { api, session } from "../lib/api.js"; import { list, said, t, tn } from "../lib/i18n.js"; import { useAsync, useGround } from "../lib/hooks.js"; import { useNow, viewNow } from "../lib/now.js";
 import { dayLetter, dayName, daysBetween, examFlag, longDay, weekdayWord } from "../lib/dates.js"; import { fmt, signed, whyToday } from "../lib/session.js"; import { verdict } from "../lib/planform.js"; import { Count, Flag, Ticket } from "../ui/ui.jsx"; import { Empty, Failed, KIND, Load, Title } from "../ui/shellkit.jsx";
-import { Fail } from "../ui/parts.jsx"; import { Chip, Go, Rail, Screen, Stats } from "../ui/screen.jsx"; import { LookBack, SmallStep } from "../ui/EndOfDay.jsx"; import { isOn } from "../lib/methods.js"; import { clearSavedSession, savedSession } from "./Session.jsx";
+import { Fail } from "../ui/parts.jsx"; import { Chip, Go, Rail, Screen, Stats } from "../ui/screen.jsx"; import StateCard from "../ui/StateCard.jsx"; import { LookBack, SmallStep } from "../ui/EndOfDay.jsx"; import { isOn } from "../lib/methods.js"; import { clearSavedSession, savedSession } from "./Session.jsx";
 import DatePicker from "../ui/DatePicker.jsx"; import { tz } from "../landing/Landing.jsx";
 
 const TEN = "#app/session?new=1&only=short";
@@ -57,15 +57,15 @@ export default function Today() {
   const [tick, setTick] = useState(0), [err, setErr] = useState(""), week = useAsync(() => (v.mode === "normal" ? api("/me/week") : Promise.resolve(null)), [v.studyDate, v.mode, tick]);
   // /today comes first: it re-plans a plan made before today, so a missed day changes nothing the learner has to see. Fetched again when the study day or the view changes.
   const s = useAsync(async () => { if (late || over || v.mode === "examday") return null; const now = await api("/today"); return [...await Promise.all([api(`/session?minutes=${eve ? 25 : min}&mode=${eve ? "recall" : mode}${eve ? "&only=returning" : ""}`), api("/plan")]), now]; }, [eve, min, mode, v.mode, v.studyDate, tick]);
-  if (late) return (<div className="stack" style={{ maxWidth: 620 }}>{examFlag(v.daysToExam) && <Flag tone="amber">{examFlag(v.daysToExam)}</Flag>}<Title m={44} x={96} style={{ marginTop: 14 }}>{t("It is late. Stop and sleep.")}</Title>
-    <p className="sub" style={{ marginTop: 16 }}>{t("No new tasks are shown between {stopAt} and {rolloverAt}. The next study day opens at {rolloverAt}.", { stopAt: v.stopAt, rolloverAt: v.rolloverAt })}</p>
-    <p className="small" style={{ marginTop: 12 }}>{t("The stop time and the start of the study day are set in Settings.")}</p><div className="row" style={{ marginTop: 8 }}><a className="lk" href="#app/settings">{t("Open Settings")}</a></div></div>);
+  if (late) return (<StateCard as="h1" art="late" flag={examFlag(v.daysToExam) && <Flag tone="amber">{examFlag(v.daysToExam)}</Flag>} title={t("It is late. Stop and sleep.")}
+    text={t("No new tasks are shown between {stopAt} and {rolloverAt}. The next study day opens at {rolloverAt}.", { stopAt: v.stopAt, rolloverAt: v.rolloverAt })} action={<Ticket href="#app/settings">{t("Open Settings")}</Ticket>}>
+    <p>{t("The stop time and the start of the study day are set in Settings.")}</p></StateCard>);
   if (!over && v.mode !== "examday") { if (s.loading || (!s.data && !s.error)) return <Load>{t("Loading today’s session…")}</Load>; if (s.error) return <Failed title={t("Today")} s={s} />; }
   const [{ recall, mixed, minutes, dueCount, returning }, plan, now] = s.data || [{ recall: [], mixed: [] }, null, {}], today = v.studyDate, total = recall.length + mixed.length;
   const dayPlan = now.day || plan?.days?.find(d => d.date === today), planned = now.source === "planner" && dayPlan?.tasks?.length ? dayPlan : null, next = plan?.days?.find(d => d.date > today && !d.rest && d.tasks?.length);
   if (over) return <Passed u={u} min={min} />;
   if (v.mode === "examday") return (<Screen ground="teal" title={t("Exam day")} chips={u.exam && u.exam !== "Other" && <Chip>{t(u.exam)}</Chip>} rail={<Rail />}>
-    <p className="sub">{t("No session is planned for today. Take what you need to the centre and arrive early.")}</p></Screen>);
+    <StateCard art="passed" title={t("Admit card, pens, route to the centre")} text={t("No session is planned for today. Take what you need to the centre and arrive early.")} action={<Ticket href="#app/notebook">{t("Open the notebook")}</Ticket>} /></Screen>);
   if (eve) { const m = Math.max(1, Math.round(recall.length * .8));
     return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr", "--gap": "80px" }}><section><Flag tone="amber">{t("Exam tomorrow")}</Flag><Title m={40} x={76} style={{ marginTop: 14, lineHeight: .92 }}>{t("Tonight is for calm")}</Title>
       <p className="sub" style={{ marginTop: 16, maxWidth: 440 }}>{t("No new material tonight. The evening is for a light review and for rest.")}</p></section>
