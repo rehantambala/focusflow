@@ -564,7 +564,7 @@ export default {
 "The date sets how the plan is worked backwards. The language sets how explanations are written. You can change either later in Settings.": "తేదీ ఆధారంగా ప్రణాళిక వెనక్కి లెక్కించబడుతుంది. భాష ఆధారంగా వివరణలు రాయబడతాయి. రెండింటినీ తర్వాత సెట్టింగ్‌లలో మార్చవచ్చు.",
 "The email address or password is incorrect.": "ఈమెయిల్ చిరునామా లేదా పాస్‌వర్డ్ తప్పు.",
 "The exam date is in the past. Choose a date from today onwards.": "పరీక్ష తేదీ గడిచిపోయింది. ఈ రోజు లేదా తర్వాతి తేదీని ఎంచుకోండి.",
-"The exam date you set was {v1}. Set the next one in Settings and the plan will be worked backwards from it.": "మీరు నిర్ణయించిన పరీక్ష తేదీ {v1}. తదుపరి తేదీని సెట్టింగ్‌లలో పెట్టండి; ప్రణాళిక దాని నుండి వెనక్కి లెక్కించబడుతుంది.",
+"The exam date you set was {v1}. Set the next one here and the plan will be worked backwards from it.": "మీరు నిర్ణయించిన పరీక్ష తేదీ {v1}. తదుపరి తేదీని ఇక్కడ పెట్టండి; ప్రణాళిక దాని నుండి వెనక్కి లెక్కించబడుతుంది.",
 "The hours a topic needs are our estimate, not a measured figure. Change them in Settings.": "ఒక విషయానికి అవసరమైన గంటలు మా అంచనా, కొలిచిన సంఖ్య కాదు. వాటిని సెట్టింగ్‌లలో మార్చండి.",
 "The key points become cards.": "ముఖ్యాంశాలు కార్డులుగా మారతాయి.",
 "The last days are for reading, not new questions.": "చివరి రోజులు చదవడానికి, కొత్త ప్రశ్నలకు కాదు.",
@@ -1269,4 +1269,8 @@ export default {
 "Searching your notes, then writing an answer only from what is found.": "మీ నోట్స్‌లో వెతుకుతున్నాము, ఆపై దొరికిన దాని నుండే సమాధానం రాస్తాము.",
 "{title}, page {n}": "{title}, పేజీ {n}",
 "When you ask your notes a question, the question and the passages found are sent to the same language model. The question is not stored.": "మీరు మీ నోట్స్‌ను ప్రశ్న అడిగినప్పుడు, ఆ ప్రశ్న, దొరికిన భాగాలు అదే భాషా మోడల్‌కు పంపబడతాయి. ప్రశ్న నిల్వ చేయబడదు.",
+"Save": "సేవ్ చేయండి",
+"Keep revising": "పునశ్చరణ కొనసాగించండి",
+"card due today": "కార్డు ఈ రోజుకు బాకీ",
+"cards due today": "కార్డులు ఈ రోజుకు బాకీ",
 };

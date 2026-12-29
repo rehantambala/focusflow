@@ -564,7 +564,7 @@ export default {
 "The date sets how the plan is worked backwards. The language sets how explanations are written. You can change either later in Settings.": "The date sets how the plan is worked backwards. The language sets how explanations are written. You can change either later in Settings.",
 "The email address or password is incorrect.": "The email address or password is incorrect.",
 "The exam date is in the past. Choose a date from today onwards.": "The exam date is in the past. Choose a date from today onwards.",
-"The exam date you set was {v1}. Set the next one in Settings and the plan will be worked backwards from it.": "The exam date you set was {v1}. Set the next one in Settings and the plan will be worked backwards from it.",
+"The exam date you set was {v1}. Set the next one here and the plan will be worked backwards from it.": "The exam date you set was {v1}. Set the next one here and the plan will be worked backwards from it.",
 "The hours a topic needs are our estimate, not a measured figure. Change them in Settings.": "The hours a topic needs are our estimate, not a measured figure. Change them in Settings.",
 "The key points become cards.": "The key points become cards.",
 "The last days are for reading, not new questions.": "The last days are for reading, not new questions.",
@@ -1269,4 +1269,8 @@ export default {
 "Searching your notes, then writing an answer only from what is found.": "Searching your notes, then writing an answer only from what is found.",
 "{title}, page {n}": "{title}, page {n}",
 "When you ask your notes a question, the question and the passages found are sent to the same language model. The question is not stored.": "When you ask your notes a question, the question and the passages found are sent to the same language model. The question is not stored.",
+"Save": "Save",
+"Keep revising": "Keep revising",
+"card due today": "card due today",
+"cards due today": "cards due today",
 };
