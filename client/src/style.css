@@ -307,7 +307,7 @@ html[data-theme="evening"] .bar i{background:var(--accent)}
 /* A screen with a hero: its band is darkened, with stars across it and a moon at the right. Screens name the band with data-hero. */
 html[data-theme="evening"] .page .hero{position:relative;--hero:var(--hero-soft);--star:color-mix(in srgb,var(--cream) 60%,transparent);background-color:var(--hero);color:var(--cream);background-image:radial-gradient(2px 2px at 8% 22%,var(--star) 50%,#0000 52%),radial-gradient(1.5px 1.5px at 19% 58%,var(--star) 50%,#0000 52%),radial-gradient(2px 2px at 31% 14%,var(--star) 50%,#0000 52%),radial-gradient(1.5px 1.5px at 46% 38%,var(--star) 50%,#0000 52%),radial-gradient(2px 2px at 58% 12%,var(--star) 50%,#0000 52%),radial-gradient(1.5px 1.5px at 66% 66%,var(--star) 50%,#0000 52%),radial-gradient(2px 2px at 78% 30%,var(--star) 50%,#0000 52%),radial-gradient(1.5px 1.5px at 90% 70%,var(--star) 50%,#0000 52%)}
 html[data-theme="evening"] .page .hero[data-hero="amber"]{--hero:var(--hero-amber)}html[data-theme="evening"] .page .hero[data-hero="crimson"]{--hero:var(--hero-crimson)}html[data-theme="evening"] .page .hero[data-hero="teal"]{--hero:var(--hero-teal)}
-html[data-theme="evening"] .page .hero::before{content:"";position:absolute;right:6%;top:32px;width:74px;height:74px;border-radius:50%;box-shadow:-20px 10px 0 0 var(--moon);pointer-events:none}
+html[data-theme="evening"] .page .hero::before{content:"";position:absolute;right:5%;top:22px;width:58px;height:58px;border-radius:50%;box-shadow:-20px 10px 0 0 var(--moon);pointer-events:none}
 html[data-theme="evening"] .sess{background:var(--surface);box-shadow:inset 0 0 0 2px var(--line);border-radius:0;color:var(--ink);--ink:inherit}
 html[data-theme="evening"] .sess-why{border-left-color:var(--line)}
 html[data-theme="evening"] .app .in{background:var(--surface);padding:0 10px}
@@ -824,19 +824,20 @@ html.fx .pg-list li.pg-new{animation:ff-rise var(--d-base) var(--e-out) backward
 /* ---------- The screens in the road style (ui/screen.jsx): a coloured band with the title across it, then the content. Values: design/concept.html ---------- */
 .hero,.hb{--cd:var(--surface,var(--ground));--sf:var(--soft,var(--light));--ln:var(--line,var(--ink));--sh:var(--shadow,var(--ink))}
 .page:has(>.hero){max-width:none;padding:0}
-.hero{position:relative;overflow:hidden;padding:30px 28px 58px;background:var(--light);color:var(--oxblood)}
+.hero{position:relative;overflow:hidden;padding:22px 28px 42px;background:var(--light);color:var(--oxblood)}
 .hero[data-hero="amber"]{background:var(--amber)}.hero[data-hero="crimson"]{background:var(--crimson);color:var(--cream)}.hero[data-hero="teal"]{background:var(--teal);color:var(--cream)}
 .hero::after{content:"";position:absolute;inset:auto 0 -1px;height:22px;background:radial-gradient(circle at 11px 22px,var(--ground) 10px,transparent 11px) 0 0/22px 22px repeat-x}
-.hero-in{position:relative;z-index:1;max-width:1100px;margin:0 auto}
-.hero-t{margin:.24em 0 0;font-family:var(--f-archivo);font-stretch:62%;font-weight:900;font-size:min(250px,calc((min(100vw,1156px) - 64px)/var(--n)));line-height:.82;letter-spacing:-.01em;text-transform:uppercase;white-space:nowrap;color:var(--cream);-webkit-text-stroke:.03em var(--oxblood);paint-order:stroke fill;transform:scaleY(1.3);transform-origin:0 100%}
+.hero-in{position:relative;z-index:1;display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px 32px;max-width:1100px;margin:0 auto}
+/* A capital is .686em tall and is drawn 1.3 times taller: 63px gives 56px, and 45px gives 40px on a phone. */
+.hero-t{margin:.24em 0 0;font-family:var(--f-archivo);font-stretch:62%;font-weight:900;font-size:min(var(--ht,63px),calc((min(100vw,1156px) - 64px)/var(--n)));line-height:.82;letter-spacing:-.01em;text-transform:uppercase;white-space:nowrap;color:var(--cream);-webkit-text-stroke:.03em var(--oxblood);paint-order:stroke fill;transform:scaleY(1.3);transform-origin:0 100%}
 .hero-t b{display:inline-block;font-weight:inherit;transform-origin:50% 100%}
 html .hero:not([data-hero="amber"],[data-hero="crimson"],[data-hero="teal"]) .hero-t{color:var(--amber)}
-.app[data-script="indic"] .hero .hero-t{font-size:min(6rem,calc((100vw - 56px)/var(--n)*.78));line-height:1.35;letter-spacing:0;white-space:normal;transform:none}.app[data-script="indic"] .hero-t b{display:inline}
-.hero-s{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin-top:28px}.hero-n{font-weight:600}
+.app[data-script="indic"] .hero .hero-t{margin:0;font-size:min(var(--ht,63px),calc((100vw - 56px)/var(--n)*.78));line-height:1.35;letter-spacing:0;white-space:normal;transform:none}.app[data-script="indic"] .hero-t b{display:inline}
+.hero-s{flex:1 1 340px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}.hero-n{font-weight:600}
 .chip{display:inline-flex;align-items:center;gap:10px;min-height:38px;padding:4px 16px;background:var(--oxblood);color:var(--cream);font-family:var(--f-archivo);font-stretch:125%;font-weight:800;font-size:.875rem;letter-spacing:.03em;text-transform:uppercase}
 .chip b{font-stretch:62%;font-size:1.875rem;line-height:1}.chip[data-tone="amber"]{background:var(--amber);color:var(--oxblood)}.chip[data-tone="cream"]{background:var(--cream);color:var(--oxblood)}
 html[data-theme="evening"] .hero:not([data-hero="amber"]) .chip:not([data-tone="amber"]){background:var(--cream);color:var(--oxblood)}
-.hb{max-width:1156px;margin:0 auto;padding:36px 28px 72px;font-size:1.0625rem}.hb>*{margin-bottom:34px}.hb>:last-child{margin-bottom:0}.hb .sr{margin:-1px}
+.hb{max-width:1156px;margin:0 auto;padding:28px 28px 72px;font-size:1.0625rem}.hb>*{margin-bottom:34px}.hb>:last-child{margin-bottom:0}.hb .sr{margin:-1px}
 .box,.stats>div,.ne{border:2px solid var(--ln);background:var(--cd);box-shadow:8px 8px 0 var(--sh)}
 .box{padding:24px}.box>h2{margin-bottom:8px}.box>.row{margin-top:16px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:24px}
@@ -859,7 +860,7 @@ html[data-theme="evening"] .hero:not([data-hero="amber"]) .chip:not([data-tone="
 .ne-n{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;min-height:44px;margin-top:6px;font-weight:700}
 .ctag{padding:3px 10px;background:var(--oxblood);color:var(--cream);font-size:.875rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase}html[data-theme="evening"] .ctag{background:var(--amber);color:var(--oxblood)}
 /* The question: lettered circles, how sure, and the verdict below (screens/Practice.jsx) */
-.hero[data-size="small"]{padding-top:18px;padding-bottom:44px}.hero[data-size="small"] .hero-t{font-size:min(130px,calc((min(100vw,1156px) - 64px)/var(--n)*.62))}.hero[data-size="small"] .hero-s{margin-top:18px}
+.hero[data-size="small"]{padding:16px 28px 36px}
 .qz .strip{gap:6px;margin:0 0 26px}.qz .strip i.d{background:var(--teal)}
 .qz>.lab{font-size:1.25rem}.qz-q{max-width:22em;margin:6px 0 0;font-family:var(--f-archivo);font-weight:800;font-size:clamp(1.6rem,3.6vw,2.75rem);line-height:1.12;overflow-wrap:anywhere}:is(.qz-q,.hero-t):focus-visible{outline:none}
 .qz-f{border:0;margin:26px 0 0;padding:0;min-width:0}
@@ -904,12 +905,12 @@ html.fx :is(.vq.ok,.vq.no){animation:pr-band .28s var(--e-out)}
 .short{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:16px 20px;border:2px dashed var(--ln)}.short>div:first-child{flex:1 1 300px}.hb .sess{margin-top:0}
 .tasks{display:grid;gap:8px;margin:0 0 4px;padding:0;list-style:none}.tasks b{font-size:1.1875rem}
 /* The road under a title, and the charts of Progress */
-.hroad{position:relative;height:54px;margin:78px 0 30px;background:var(--crimson)}
-.hroad::before,.hroad i::after{content:"";position:absolute;inset:24px 0;background:repeating-linear-gradient(90deg,var(--amber) 0 36px,transparent 36px 72px)}
+.hroad{position:relative;flex:1 0 100%;height:26px;margin:26px 0 24px;background:var(--crimson)}
+.hroad::before,.hroad i::after{content:"";position:absolute;inset:11px 0;background:repeating-linear-gradient(90deg,var(--amber) 0 36px,transparent 36px 72px)}
 .hroad i{position:absolute;inset:0 auto 0 0;width:calc(var(--p)*100%);background:var(--teal)}.hroad i::after{background:repeating-linear-gradient(90deg,var(--cream) 0 36px,transparent 36px 72px)}.hero[data-hero="teal"] .hroad{box-shadow:0 0 0 2px var(--cream)}
-.hroad-m{position:absolute;bottom:-30px;font-size:.875rem;font-weight:700;white-space:nowrap}.hroad-m:not([data-at="0"]){transform:translateX(-50%)}
-.hroad-pin{position:absolute;left:calc(var(--p)*100%);bottom:100%;height:46px;border-left:4px solid var(--cream)}.hroad-pin b{position:absolute;left:-2px;transform:translateX(-50%)}.hroad-pin[data-side="start"] b{transform:none;left:-4px}.hroad-pin[data-side="end"] b{transform:none;left:auto;right:0}
-.hroad-pin b,.hroad-end{padding:3px 10px;background:var(--amber);color:var(--oxblood);font-family:var(--f-archivo);font-stretch:125%;font-weight:900;font-size:.75rem;text-transform:uppercase;white-space:nowrap}.hroad-end{position:absolute;right:0;bottom:calc(100% + 20px);background:var(--oxblood);color:var(--cream)}
+.hroad-m{position:absolute;bottom:-26px;font-size:.875rem;font-weight:700;white-space:nowrap}.hroad-m:not([data-at="0"]){transform:translateX(-50%)}
+.hroad-pin{position:absolute;left:calc(var(--p)*100%);bottom:100%;height:32px;border-left:4px solid var(--cream)}.hroad-pin b{position:absolute;left:-2px;transform:translateX(-50%)}.hroad-pin[data-side="start"] b{transform:none;left:-4px}.hroad-pin[data-side="end"] b{transform:none;left:auto;right:0}
+.hroad-pin b,.hroad-end{padding:3px 10px;background:var(--amber);color:var(--oxblood);font-family:var(--f-archivo);font-stretch:125%;font-weight:900;font-size:.75rem;text-transform:uppercase;white-space:nowrap}.hroad-end{position:absolute;right:0;bottom:calc(100% + 8px);background:var(--oxblood);color:var(--cream)}
 .spark{display:block;width:100%;max-width:600px;height:auto;margin-top:16px}.spark text{fill:currentColor;font:700 .875rem var(--f-barlow)}.spark line{stroke:currentColor;stroke-opacity:.22}.spark .zero{stroke-opacity:.9;stroke-width:2}
 .spark rect{fill:var(--teal)}.spark .low{fill:var(--crimson)}.spark .last{fill:var(--amber)}.spark [data-last]{stroke:var(--ln);stroke-width:2.5}
 .wkb{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;height:230px;margin-top:20px;font-weight:700}
@@ -948,7 +949,8 @@ html.fx :is(.vq.ok,.vq.no){animation:pr-band .28s var(--e-out)}
 .stc>svg{width:56px;height:56px;fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:square}.stc .stops{width:100%;margin-top:4px}
 @keyframes hero-grow{from{transform:scaleY(0)}}
 html.fx:where(:not([data-settled])) .hero-t b{animation:hero-grow var(--d-slow) var(--e-spring) calc(var(--i)*var(--step)) backwards}
-@media (max-width:860px){.hero{padding:18px 16px 48px}html[data-theme="evening"] .page .hero::before{display:none}.hb{padding:28px 16px 110px}.ne{flex-direction:column-reverse;gap:0}.stats{gap:18px}}
+@media (max-width:1400px){html[data-theme="evening"] .page .hero-in{padding-right:120px}}
+@media (max-width:860px){.hero,.hero[data-size="small"]{padding:14px 16px 36px;--ht:45px}html[data-theme="evening"] .page .hero-in{padding-right:0}html[data-theme="evening"] .page .hero::before{display:none}.hb{padding:28px 16px 110px}.ne{flex-direction:column-reverse;gap:0}.stats{gap:18px}}
 @media (max-width:420px){.mth{grid-template-columns:minmax(0,1fr)}.mth .lab{grid-row:auto;justify-self:start}}
 
 /* ---------- (m) Press, hover and focus, the same everywhere. Movement and timing need html.fx, so reduced motion keeps the colour change alone, at once. The lift uses `translate`
