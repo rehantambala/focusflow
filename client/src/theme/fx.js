@@ -39,7 +39,7 @@ export function setReduced(on) {
   localStorage.setItem("ff.motion", on ? "reduce" : matchMedia("(prefers-reduced-motion: reduce)").matches ? "on" : "");
   dispatchEvent(new Event("ff-prefs"));
 }
-// The landing page's GSAP code. `landing.now` holds it once it has arrived, so that the first paint can tell whether the headline may still move.
+// The landing page's motion code. `landing.now` holds it once it has arrived, so that the first paint can tell whether the headline may still move.
 export const landing = { now: null, load: () => (motionTier() === "reduced" ? Promise.resolve(null) : import("../landing/landing-motion.js").then(m => (landing.now = m), () => null)) };
 // Endless movements stop while the tab is hidden (html.away in style.css).
 export const syncAway = () => document.documentElement.classList.toggle("away", document.visibilityState === "hidden");
