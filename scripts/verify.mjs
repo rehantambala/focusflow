@@ -20,7 +20,7 @@ const unit = dir => async () => { const r = await run("npm", ["test"], dir); ret
 const files = readdirSync(join(root, "agents/tests")).filter(f => /^test_.*\.py$/.test(f));
 const parts = [step("server lint", lint("server")), step("client lint", lint("client")), step("client tests", unit("client")),
   step("agents tests", async () => { const all = await some(files, 4, async f => ({ f, ...await run(".venv/bin/python", ["-m", "unittest", "discover", "-s", "tests", "-p", f], "agents") })), ran = all.map(r => Number(last(r.out, /Ran (\d+) tests?/g) || 0));
-    return { ok: files.length > 0 && all.every(r => r.ok) && ran.every(n => n > 0), note: `${ran.reduce((a, b) => a + b, 0)} run${all.filter(r => !r.ok).map(r => `, failed: ${r.f}`).join("")}` }; })];
+    return { ok: files.length > 0 && all.every(r => r.ok) && ran.every(n => n > 0), note: `${ran.reduce((a, b) => a + b, 0)} run${all.filter(r => !r.ok).map(r => `, failed: ${r.f} ${(r.out.match(/^(?:FAIL|ERROR): test\w+/gm) || ["no test named"]).join(", ")}`).join("")}` }; })];
 await Promise.all(parts);
 await step("server tests", unit("server"));   // by itself: beside the agents' tests the computer is overloaded, and tests that measure time fail
 const journey = step("journey (stand-in agents)", async () => { const r = await run(process.execPath, ["scripts/stub_e2e.mjs"]); return { ok: r.ok, note: `${(r.out.match(/^PASS/gm) || []).length} steps passed, ${(r.out.match(/^FAIL/gm) || []).length} failed` }; });
