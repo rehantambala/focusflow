@@ -5,8 +5,8 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module"; import { STEPS } from "../landing/story.js";
 const require = createRequire(import.meta.url), espree = require("espree"), estraverse = require("estraverse");
-export const SCREENS = ["landing/Landing.jsx", "landing/Story.jsx", "Shell.jsx", "screens/Test.jsx", "ui/Heatmap.jsx", "ui/PlanSetup.jsx", "ui/parts.jsx", "lib/session.js", "screens/Session.jsx", "screens/Practice.jsx", "screens/Notebook.jsx", "screens/Ask.jsx", "lib/ask.js", "screens/Today.jsx", "screens/Progress.jsx", "ui/charts.jsx", "ui/EndOfDay.jsx", "screens/Methods.jsx", "lib/methodcards.js", "screens/Settings.jsx", "screens/Plan.jsx", "screens/Materials.jsx", "screens/Rooms.jsx", "ui/StateCard.jsx", "screens/PracticeMenu.jsx", "screens/RedSheet.jsx", "ui/screen.jsx", "lib/methods.js", "lib/notebook.js", "ui/Feedback.jsx", "ui/Source.jsx",
-  "landing/Quote.jsx", "ui/Guard.jsx", "screens/Privacy.jsx", "App.jsx", "ui/ui.jsx", "ui/Board.jsx", "ui/DatePicker.jsx", "ui/ThemeToggle.jsx", "lib/planform.js", "lib/heat.js", "lib/testdraft.js", "lib/dates.js", "lib/api.js", "lib/i18n.js"];
+export const SCREENS = ["landing/Landing.jsx", "Shell.jsx", "screens/Test.jsx", "ui/Heatmap.jsx", "ui/PlanSetup.jsx", "ui/parts.jsx", "lib/session.js", "screens/Session.jsx", "screens/Practice.jsx", "screens/Notebook.jsx", "screens/Ask.jsx", "lib/ask.js", "screens/Today.jsx", "screens/Progress.jsx", "ui/charts.jsx", "ui/EndOfDay.jsx", "screens/Methods.jsx", "lib/methodcards.js", "screens/Settings.jsx", "screens/Plan.jsx", "screens/Materials.jsx", "screens/Rooms.jsx", "ui/StateCard.jsx", "screens/PracticeMenu.jsx", "screens/RedSheet.jsx", "ui/screen.jsx", "lib/methods.js", "lib/notebook.js", "ui/Feedback.jsx", "ui/Source.jsx",
+  "ui/Guard.jsx", "screens/Privacy.jsx", "App.jsx", "ui/ui.jsx", "ui/Board.jsx", "ui/DatePicker.jsx", "lib/planform.js", "lib/heat.js", "lib/testdraft.js", "lib/dates.js", "lib/api.js", "lib/i18n.js"];
 const ATTRS = new Set(["aria-label", "placeholder", "title", "alt", "label", "aria-description", "aria-roledescription"]);
 const SKIP_CALLS = new Set(["t", "require", "api", "fetch", "matchMedia", "querySelector", "querySelectorAll", "getElementById", "emit", "on", "off",
   "setItem", "getItem", "setAttribute", "getAttribute", "toLocaleString", "toLocaleDateString", "toLocaleTimeString", "startsWith", "endsWith", "includes",
@@ -79,7 +79,7 @@ export function scan(file) {
   return { keys: [...keys], top: [...top], hard };
 }
 // Words the screens look up by a value that is not written out where it is used.
-const BY_VALUE = ["Analyst", "Planner", "All topics", "Pasted text", "hours", "days", "page", "pages", "slide", "slides", "sheet", "sheets", "part", "parts", "section", "sections", "picture", "pictures", ...STEPS.flat()];
+const BY_VALUE = ["Analyst", "Planner", "All topics", "Pasted text", "hours", "days", "page", "pages", "slide", "slides", "sheet", "sheets", "part", "parts", "section", "sections", "picture", "pictures", ...STEPS.flatMap(x => x.slice(1))];
 const NOT_SHOWN = /agents token|No such job|^Ask for|log\.$|^\{s1\} took|JSON file\. They are listed|has no page for downloading|^The records under "agentCalls"/;   // between the server and the agents, or in the notes inside the downloaded JSON file: never on a screen
 // Sentences the server and the agents send to the screen. Values become {s1}, {s2}..., which is how said() in i18n.js finds them.
 export function serverText() {

@@ -19,7 +19,7 @@ Built and covered by automated tests with stand-in models:
 - Marking by exam rule (JEE Main, GATE, NEET; the NEET figures are UNVERIFIED for 2027), mock tests that can be resumed, mistake tags and reporting of faulty questions.
 - Progress by topic, including how well stated certainty matches results.
 - Study rooms with presence, progress counts, a shared timer and short messages that are not stored.
-- A quotation of the day, an evening colour scheme, reduced-motion support, and an interface in English, Hindi and Telugu.
+- An evening colour scheme, reduced-motion support, and an interface in English, Hindi and Telugu.
 
 Unverified or not finished:
 - The live journey has passed once on 2026-12-13, through the fallback model after the main model refused requests with code 429.
@@ -82,7 +82,6 @@ node scripts/e2e_live.mjs         # one learner journey against the running app 
 node scripts/stub_e2e.mjs         # the same journey with a temporary database and a stand-in for the agents
 node scripts/agent_report.mjs     # model calls, cache hits, retries, failures and latency by agent
 node scripts/backup.mjs           # database backup; see docs/OPERATIONS.md
-node scripts/add_portrait.mjs     # add an author's portrait that you hold the right to use
 node scripts/reports.mjs          # questions that learners have reported
 ```
 
@@ -93,7 +92,7 @@ Browser checks use Python Playwright: see `tests/browser/`. Deployment is descri
 - `client/src/`: React interface. `main.jsx`, `App.jsx`, `Shell.jsx` (signed-in frame) and `style.css` are at the top.
   - `landing/`: the signed-out page. `screens/`: one file for each signed-in screen. `ui/`: shared components.
   - `lib/`: logic without a screen, such as API calls, dates and session rules. `theme/`: colours, evening sky and motion.
-  - `lang/`: English, Hindi and Telugu text. `data/`: quotations.
+  - `lang/`: English, Hindi and Telugu text.
 - `client/tests/`: client unit tests.
 - `server/`: Express API. `index.js` holds the routes.
   - `study/`: scheduling, marking, plans and syllabuses. `intake/`: upload checks and the upload steps. `core/`: security, rate limits and room codes.

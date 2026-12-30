@@ -44,19 +44,6 @@ export const landing = { now: null, load: () => (motionTier() === "reduced" ? Pr
 // Endless movements stop while the tab is hidden (html.away in style.css).
 export const syncAway = () => document.documentElement.classList.toggle("away", document.visibilityState === "hidden");
 
-// Marks each match of `sel` inside `root` as in view when it first scrolls into view (data-rv="in"). Returns a function that stops watching.
-// A fallback timer shows everything after `giveUp` ms, so a stalled observer can never leave content invisible.
-export function reveal(root = document, sel = "[data-rv]", { margin = "0px 0px -8% 0px", giveUp = 1600 } = {}) {
-  const els = [...root.querySelectorAll(sel)].filter(e => e.dataset.rv !== "in");
-  if (!els.length) return () => {};
-  const show = e => { e.dataset.rv = "in"; };
-  if (isStill() || typeof IntersectionObserver !== "function") { els.forEach(show); return () => {}; }
-  const io = new IntersectionObserver(list => list.forEach(x => { if (x.isIntersecting) { show(x.target); io.unobserve(x.target); } }), { rootMargin: margin, threshold: 0.01 });
-  els.forEach(e => io.observe(e));
-  const t = setTimeout(() => { els.forEach(show); io.disconnect(); }, giveUp);
-  return () => { clearTimeout(t); io.disconnect(); };
-}
-
 // A number that counts up to `to`. Digits are tabular, so the width does not change while it runs. With motion removed the final value is set at once.
 export const ease = t => 1 - Math.pow(1 - t, 3);
 export function countUp(el, to, { ms = DUR.slow, format = n => String(Math.round(n)), from = 0 } = {}) {
@@ -93,13 +80,4 @@ export function themeTransition(update, origin, { evening = true, auto = false }
     { duration: auto ? 1400 : DUR.max, easing: EASE.inOut, pseudoElement: "::view-transition-new(root)" })).catch(() => {});
   t.updateCallbackDone.catch(() => {}); t.finished.then(clear, clear);
   return t;
-}
-
-// The tilt toward the cursor on the landing page: writes --px and --py (-1 to 1) on `el`. Only in the full tier. Returns a stop function.
-export function parallax(el) {
-  if (!el || motionTier() !== "full") return () => {};
-  let raf = 0, nx = 0, ny = 0;
-  const move = e => { nx = (e.clientX / innerWidth) * 2 - 1; ny = (e.clientY / innerHeight) * 2 - 1; if (!raf) raf = requestAnimationFrame(() => { raf = 0; el.style.setProperty("--px", nx.toFixed(3)); el.style.setProperty("--py", ny.toFixed(3)); }); };
-  addEventListener("pointermove", move, { passive: true });
-  return () => { removeEventListener("pointermove", move); cancelAnimationFrame(raf); el.style.removeProperty("--px"); el.style.removeProperty("--py"); };
 }
