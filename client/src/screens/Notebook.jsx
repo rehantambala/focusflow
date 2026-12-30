@@ -19,6 +19,6 @@ export default function Notebook() {
         <Chips className="chs flt" label={t("Filter by cause")} value={cause} onChange={setCause} options={[["all", t("All {n}", { n: counts.total })], ...CAUSES.map(c => [c.id, `${t(c.tag)} ${counts.byCause[c.id]}`])]} />
         <p className="sr" role="status">{tn(shown.length, "{n} entry shown", "{n} entries shown")}</p>
         {shown.length ? <ul className="nes">{shown.map(e => <Entry key={e.id} e={e} />)}</ul> : <p>{t("No entry has this cause.")}</p>}
-        {counts.open > 0 && <div className="row"><Go tone="amber" href={redo()}>{tn(counts.open, "Redo the open mistake", "Redo the {n} open mistakes")}</Go></div>}</>}
+        {counts.open > 0 && <div className="row"><Go tone="mark" href={redo()}>{tn(counts.open, "Redo the open mistake", "Redo the {n} open mistakes")}</Go></div>}</>}
   </Screen>);
 }

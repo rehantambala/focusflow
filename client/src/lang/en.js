@@ -1011,7 +1011,7 @@ export default {
 "Your {n} answers, with their marks": "Your {n} answers, with their marks",
 "Q{n}": "Q{n}",
 "When you said you were sure, were you right?": "When you said you were sure, were you right?",
-"The amber mark is the break-even point worked out from the marks.": "The amber mark is the break-even point worked out from the marks.",
+"The upright mark is the break-even point worked out from the marks.": "The upright mark is the break-even point worked out from the marks.",
 "Cards you were sure about": "Cards you were sure about",
 "{n} card you were sure about was not remembered.": "{n} card you were sure about was not remembered.",
 "{n} cards you were sure about were not remembered.": "{n} cards you were sure about were not remembered.",

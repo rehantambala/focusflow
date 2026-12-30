@@ -34,7 +34,7 @@ function Run({ init, resumed }) {
   const [pick, setPick] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [note, setNote] = useState("");
   const [stamp, setStamp] = useState(""), [saved, setSaved] = useState(false), [stored, setStored] = useState("pending"), [status, setStatus] = useState(resumed ? t("Resumed where you stopped.") : "");
   const turning = useRef(false), sent = useRef(false), [book, setBook] = useState(null), at = useRef(n), chain = useRef(Promise.resolve()), item = queue[n], finished = n >= queue.length;
-  useGround(finished || item.kind === "mixed" ? "cream" : null);
+  useGround(finished || item.kind === "mixed" ? "paper" : null);
   const head = useStepFocus(`${n}-${item?.kind === "recall" ? step : ""}-${finished}`); // marking a question leaves the focus where it is: the verdict is announced
   const left = Math.max(1, Math.round(queue.slice(n).reduce((s, x) => s + (x.kind === "recall" ? .8 : 2), 0)));
   const next = () => { setN(n + 1); setStep("ask"); setMine(""); setLevel(0); setPick(null); setErr(""); setBook(null); }; at.current = n;
@@ -95,7 +95,7 @@ function Run({ init, resumed }) {
       <section className="box"><label className="lab acc" htmlFor="note">{t("What was hardest today, and what will you change next?")}</label><textarea id="note" className="in" value={note} onChange={e => { setNote(e.target.value); setSaved(false); }} />
         <div><button type="button" className="lk" onClick={saveNote} disabled={!note.trim()} style={{ opacity: note.trim() ? 1 : .5 }}>{t("Save reflection")}</button>{saved && <span role="status" className="small"> {t("Saved.")}</span>}</div>
         {last && <p className="small">{t("Last time you wrote: {note}", { note: last })}</p>}</section>
-      <div className="row"><Go tone="crimson" href={toBook ? "#app/notebook" : "#app/today"}>{toBook ? t("Return to the notebook") : t("Return to Today")}</Go></div></Result>);
+      <div className="row"><Go tone="slate" href={toBook ? "#app/notebook" : "#app/today"}>{toBook ? t("Return to the notebook") : t("Return to Today")}</Go></div></Result>);
   }
 
   if (item.kind === "recall") {

@@ -28,18 +28,18 @@ function Cards({ queue, due, again }) {
   const store = () => api("/results", { method: "POST", json: { attempt: run.current, elapsed: clock(), topics: byTopic(done), answers: done } }).then(() => setLost(false), e => setLost(e.status !== 409 || e.code === "full"));
   useEffect(() => { if (total && n === total) store(); }, [n]);
   const next = () => { clock(); setN(n + 1); setOpen(false); setRated(null); setErr(null); };
-  const frame = (chips, body) => <Screen ground="crimson" title={t("Red sheet")} method="redsheet" chips={chips} note={t("Think first. Then lift the sheet.")}>{body}</Screen>;
-  if (!total) return frame(null, <Box title={t("Nothing due")}><p>{t("No cards are due right now. Start mixed practice, or add study material.")}</p><div className="row"><Go tone="amber" href="#app/practice">{t("Choose practice")}</Go><a className="lk" href="#app/materials">{t("Add study material")}</a></div></Box>);
+  const frame = (chips, body) => <Screen ground="slate" title={t("Red sheet")} method="redsheet" chips={chips} note={t("Think first. Then lift the sheet.")}>{body}</Screen>;
+  if (!total) return frame(null, <Box title={t("Nothing due")}><p>{t("No cards are due right now. Start mixed practice, or add study material.")}</p><div className="row"><Go tone="mark" href="#app/practice">{t("Choose practice")}</Go><a className="lk" href="#app/materials">{t("Add study material")}</a></div></Box>);
   if (!item) return frame(null, <><h2 ref={head} tabIndex={-1} className="qz-q">{tn(total, "{n} card reviewed", "{n} cards reviewed")}</h2><Stats items={RATE.map(r => ({ label: t(r.label), value: done.filter(x => x.grade === r.grade).length }))} />
-    {lost && <Fail m={t("Your results could not be saved, so they will not shape your plan.")} retry={store} />}<div className="row">{due > total && <Go tone="amber" onClick={again}>{t("Review more due cards")}</Go>}<Go tone={due > total ? "" : "amber"} href="#app/practice">{t("Return to Practice")}</Go></div></>);
+    {lost && <Fail m={t("Your results could not be saved, so they will not shape your plan.")} retry={store} />}<div className="row">{due > total && <Go tone="mark" onClick={again}>{t("Review more due cards")}</Go>}<Go tone={due > total ? "" : "mark"} href="#app/practice">{t("Return to Practice")}</Go></div></>);
   const count = t("Card {n} of {total}", { n: n + 1, total });
-  return frame(<Chip tone="cream">{count}</Chip>, <div className="qz" key={n}><Strip n={rated ? n + 1 : n} total={total} label={count} />
+  return frame(<Chip tone="paper">{count}</Chip>, <div className="qz" key={n}><Strip n={rated ? n + 1 : n} total={total} label={count} />
     <div className="rs box" data-open={open || undefined}><p className="lab acc">{item.topic}</p><h2 ref={head} tabIndex={-1} className="qz-q"><Md inline>{item.q}</Md></h2>
       <div className="field"><label className="fd" htmlFor="rs-in">{t("Say it aloud or write it first (optional)")}</label><input id="rs-in" className="in" autoComplete="off" /></div>
       {/* The answer is put on the page only when the sheet is lifted, so that no reader, search or selection can find it before. */}
       <div className="rs-an">{open && <div className="rs-tx"><Md>{item.a}</Md><Source src={item.src} /></div>}<div className="film" aria-hidden="true"><span>{t("Answer under the sheet")}</span></div></div>
-      {!open ? <div className="row rs-go"><Go tone="amber" onClick={() => setOpen(true)}>{t("Lift the sheet")}</Go><span className="kb"><kbd>{t("Space")}</kbd> {t("also lifts it")}</span></div>
+      {!open ? <div className="row rs-go"><Go tone="mark" onClick={() => setOpen(true)}>{t("Lift the sheet")}</Go><span className="kb"><kbd>{t("Space")}</kbd> {t("also lifts it")}</span></div>
         : <div className="chs" role="group" aria-label={t("How did you do?")}>{RATE.map((r, i) => <button type="button" key={r.grade} ref={i ? undefined : first} className="chp" aria-pressed={rated?.grade === r.grade} aria-disabled={!!rated || busy || undefined} onClick={() => rate(r.grade)}>{t(r.label)}</button>)}</div>}
       <p className="rs-fb" role="status">{rated ? backOn(rated.due) : ""}</p>{err && <Fail m={err.m} retry={() => rate(err.grade)} />}
-      {rated && <div ref={nextRef}><Go tone="amber" onClick={next}>{n + 1 === total ? t("Finish") : t("Next card")}</Go></div>}</div></div>);
+      {rated && <div ref={nextRef}><Go tone="mark" onClick={next}>{n + 1 === total ? t("Finish") : t("Next card")}</Go></div>}</div></div>);
 }

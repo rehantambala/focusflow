@@ -3,7 +3,7 @@ import assert from "node:assert/strict"; import fs from "node:fs"; import { PALE
 const flat = (c, under) => { const m = /^rgba\((\d+),(\d+),(\d+),([.\d]+)\)$/.exec(c); return m ? mix(under, "#" + m.slice(1, 4).map(v => (+v).toString(16).padStart(2, "0")).join(""), +m[4]) : c; };
 const need = (a, b, min, what) => { const v = contrast(a, b); assert.ok(v >= min, `${what}: ${a} on ${b} is ${v.toFixed(2)}:1, needs ${min}`); };
 for (const [name, g] of Object.entries(GROUNDS)) {
-  need(g.ink, g.ground, ["amber", "crimson"].includes(name) ? 4.5 : 7, `${name}: body text`); // amber is 6.06:1 and crimson 6.62:1: both pass AA, neither reaches AAA
+  need(g.ink, g.ground, name === "mark" ? 4.5 : 7, `${name}: body text`); // mark is 6.06:1 and slate 6.62:1: both pass AA, neither reaches AAA
   need(g.accent, g.ground, 3, `${name}: large numerals and headings`);  // 18 px bold or larger only
   need(g.onAction, g.action, 4.5, `${name}: button label`);
   need(g.action, g.ground, name === "evening" ? 3 : 1, `${name}: button against the ground`);
@@ -11,36 +11,35 @@ for (const [name, g] of Object.entries(GROUNDS)) {
   need(g.onFlag, g.flag, 4.5, `${name}: flag label`); need(g.flag, g.ground, 3, `${name}: flag against the ground`);
   need(g.onTile, g.tile, 4.5, `${name}: logo letter`); need(g.tile, g.ground, 2, `${name}: logo tile against the ground`);
 }
-// The light and amber grounds: small text in the accent must also pass as body text
-need(GROUNDS.cream.accent, GROUNDS.cream.ground, 4.5, "crimson text on cream"); need(GROUNDS.amber.accent, GROUNDS.amber.ground, 3, "crimson on amber, large only");
-// Button on the three teal screens and on a crimson ticket
-need(P.cream, P.crimson, 4.5, "cream on crimson"); need(P.cream, P.teal, 4.5, "cream on teal"); need(P.oxblood, P.amber, 4.5, "oxblood on amber highlight");
-need(P.oxblood, P.cream, 7, "oxblood on cream"); need(P.cream, P.oxblood, 7, "cream on the landing panel"); need(P.amber, P.oxblood, 4.5, "amber on the landing panel");
-// Flags: crimson, amber, error and cream flags
-need(P.cream, P.error, 4.5, "cream on error flag"); need(P.oxblood, P.cream, 4.5, "oxblood on cream flag");
-// The perforated ticket on Today: cream on crimson, amber flag on crimson
-need(P.cream, P.crimson, 4.5, "ticket text"); need(P.oxblood, P.amber, 4.5, "Start here flag"); need(P.amber, P.crimson, 3, "amber flag edge against the ticket");
+// The light and mark grounds: small text in the accent must also pass as body text
+need(GROUNDS.paper.accent, GROUNDS.paper.ground, 4.5, "dark text on paper"); need(GROUNDS.mark.accent, GROUNDS.mark.ground, 4.5, "dark text on orange");
+need(P.paper, P.slate, 7, "paper on the dark ground"); need(P.slate, P.mark, 4.5, "dark on the highlighter"); need(P.brown, P.mark, 4.5, "brown on the highlighter");
+need(P.brown, P.paper, 7, "brown on paper"); need(P.brown, P.white, 7, "brown on a card"); need(P.paper, P.brown, 7, "paper on brown"); need(P.mark, P.brown, 4.5, "orange on brown");
+need(P.paper, P.error, 4.5, "paper on error flag"); need(P.white, P.slate, 7, "button label");
+// Orange is never text on a light ground.
+for (const k of ["paper"]) for (const t of ["ink", "accent", "flag", "action"]) assert.notEqual(GROUNDS[k][t], P.mark, `${k} ${t}`);
 // Evening: the values are the screen concept's, and every pairing the theme uses passes. Body text 7:1, the accent and every chip and button label 4.5:1, rules, buttons and focus rings 3:1.
 {
   const E = GROUNDS.evening, G = E.ground;
-  assert.deepEqual([G, E.ink, E.surface, E.soft, E.line, E.shadow, E.shadowHot, E.accent], ["#1B0B0E", "#FBFAF4", "#2A1418", "#241014", "rgba(251,250,244,.72)", "rgba(251,250,244,.2)", "rgba(254,185,20,.38)", "#FEB914"]);
-  const concept = fs.readFileSync(new URL("../../design/concept.html", import.meta.url), "utf8").match(/html\[data-th=eve\]\{([^}]*)\}/)[1];
-  for (const [name, v] of [["bg", G], ["fg", E.ink], ["card", E.surface], ["soft", E.soft], ["ln", E.line], ["sh", E.shadow], ["shh", E.shadowHot], ["acc", E.accent]]) assert.ok(`${concept};`.includes(`--${name}:${v};`), `--${name} is the concept's`);
+  assert.deepEqual([G, E.ink, E.surface, E.soft, E.line, E.shadow, E.shadowHot, E.accent], ["#251009", "#F1E7E2", "#41211A", "#2F170F", "rgba(241,231,226,.6)", "rgba(241,231,226,.2)", "rgba(255,161,37,.38)", "#FFA125"]);
+  // The evening values are the design's (html.ev in design/highlighter/styles.css).
+  const eve = fs.readFileSync(new URL("../../design/highlighter/styles.css", import.meta.url), "utf8").match(/html\.ev\{([^}]*)\}/)[1];
+  for (const [name, v] of [["paper", G], ["brown", E.ink], ["white", E.surface], ["btn", E.action]]) assert.ok(eve.toUpperCase().includes(`--${name}:${v};`.toUpperCase()), `--${name} is the design's`);
   for (const [n, bg] of [["ground", G], ["card", E.surface], ["quiet panel", E.soft]]) {
     need(E.ink, bg, 7, `evening: body text on the ${n}`); need(E.accent, bg, 4.5, `evening: accent on the ${n}`);
     need(flat(E.line, bg), bg, 3, `evening: rules and borders on the ${n}`); need(E.ring, bg, 3, `evening: focus ring on the ${n}`); need(E.action, bg, 3, `evening: button on the ${n}`);
     need(E.hl, bg, 3, `evening: highlight on the ${n}`); need(E.flag, bg, 3, `evening: flag on the ${n}`); need(E.tile, bg, 3, `evening: the F of the mark on the ${n}`);
   }
   // Every chip: flags and the day count, the fixed flag colours, and the chips that sit on a hero.
-  for (const [n, a, b] of [["flag and day count", E.onFlag, E.flag], ["highlight and active tab", E.onHl, E.hl], ["button", E.onAction, E.action], ["amber chip", P.oxblood, P.amber], ["cream chip", P.oxblood, P.cream], ["oxblood chip", P.cream, P.oxblood], ["teal chip", P.cream, P.teal], ["crimson chip", P.cream, P.crimson], ["error chip", P.cream, P.error]]) need(a, b, 4.5, `evening: ${n}`);
-  for (const k of ["heroAmber", "heroCrimson", "heroTeal", "heroSoft"]) { need(P.cream, E[k], 4.5, `evening: text on ${k}`); need(E.moon, E[k], 3, `evening: the moon on ${k}`); }
+  for (const [n, a, b] of [["flag and day count", E.onFlag, E.flag], ["highlight and active tab", E.onHl, E.hl], ["button", E.onAction, E.action], ["mark chip", P.brown, P.mark], ["paper chip", P.brown, P.paper], ["brown chip", P.paper, P.brown], ["slate chip", P.paper, P.slate], ["slate chip", P.paper, P.slate], ["error chip", P.paper, P.error]]) need(a, b, 4.5, `evening: ${n}`);
+  for (const k of ["heroMark", "heroSlate", "heroSlate", "heroSoft"]) { need(P.paper, E[k], 4.5, `evening: text on ${k}`); need(E.moon, E[k], 3, `evening: the moon on ${k}`); }
   need(E.scallop, G, 1.5, "evening: scallop edge is visible"); assert.ok(contrast(E.scallop, G) < 3, "evening: scallop edge stays quiet");
 }
-// By day the frame's own chip and bars: cream on oxblood, the active tab, and the road's two halves told apart from their dashes.
-need(P.cream, P.oxblood, 4.5, "day count"); need(P.amber, P.crimson, 3, "dashes ahead"); need(P.cream, P.teal, 3, "dashes behind");
+// By day the frame's own chip and bars: paper on brown, the active tab, and the road's two halves told apart from their dashes.
+need(P.paper, P.brown, 4.5, "day count"); need(P.mark, P.slate, 3, "dashes ahead"); need(P.paper, P.slate, 3, "dashes behind");
 // Day grounds define no evening-only tokens, so their rules and rings fall back to the ink in style.css and stay exactly as they were
-for (const k of ["cream", "amber", "teal", "crimson"]) for (const t of ["surface", "soft", "line", "ring", "shadow"]) assert.equal(GROUNDS[k][t], undefined, `${k} has no ${t}`);
-assert.ok(contrast(P.tealDeep, P.teal) > 1.5, "heatmap shades differ");
+for (const k of ["paper", "mark", "slate", "slate"]) for (const t of ["surface", "soft", "line", "ring", "shadow"]) assert.equal(GROUNDS[k][t], undefined, `${k} has no ${t}`);
+assert.ok(contrast(P.hair, P.mark) > 1.5 && contrast(P.heat4, P.heat1) > 1.5, "heatmap shades differ");
 assert.equal(mix("#000000", "#FFFFFF", .5), "#808080");
 // Evening mode
 assert.equal(isEvening("auto", 21), true); assert.equal(isEvening("auto", 20), false); assert.equal(isEvening("auto", 4), true); assert.equal(isEvening("auto", 5), false);
@@ -88,7 +87,7 @@ for (const [name, g] of Object.entries(GROUNDS)) {
   }
   assert.doesNotMatch(block, /outline:(none|0)|box-shadow/);
   // The hover colours: button labels keep 4.5:1, and text on the 10% wash keeps 4.5:1 on every ground.
-  for (const [name, g] of Object.entries(GROUNDS)) { need(g.onAction, mix(g.action, P.oxblood, .18), 4.5, `${name}: button label on hover`); for (const under of [g.ground, g.surface].filter(Boolean)) need(g.ink, mix(under, g.ink, .1), 4.5, `${name}: text on the hover wash`); }
-  need(P.cream, mix(P.error, P.oxblood, .18), 4.5, "danger button on hover"); need(P.cream, mix(P.crimson, P.cream, .1), 4.5, "ticket text on the hover wash"); need(P.oxblood, P.amber, 4.5, "skip link on hover");
-  need(P.oxblood, mix(P.cream, P.oxblood, .1), 4.5, "tab on hover");
+  for (const [name, g] of Object.entries(GROUNDS)) { need(g.onAction, mix(g.action, P.brown, .18), 4.5, `${name}: button label on hover`); for (const under of [g.ground, g.surface].filter(Boolean)) need(g.ink, mix(under, g.ink, .1), 4.5, `${name}: text on the hover wash`); }
+  need(P.paper, mix(P.error, P.brown, .18), 4.5, "danger button on hover"); need(P.paper, mix(P.slate, P.paper, .1), 4.5, "button text on the hover wash"); need(P.brown, P.mark, 4.5, "skip link on hover");
+  need(P.brown, mix(P.paper, P.brown, .1), 4.5, "tab on hover");
 }

@@ -75,7 +75,7 @@ CSS keyframes under `[data-intro]` in `style.css`. It plays once in a browser se
 
 CSS only, transform and opacity only, no loops, nothing under reduced motion. The ceiling set by the owner is five approved movements and at most three more.
 
-- Approved: a choice is wiped in amber (0.22 s); the verdict slides in (0.28 s); the score pops once (0.28 s); the progress segment fills (0.45 s); the explanation rises (0.3 s).
+- Approved: a choice is marked in orange (0.22 s); the verdict slides in (0.28 s); the score pops once (0.28 s); the progress segment fills (0.45 s); the explanation rises (0.3 s).
 - Added, one job each: the certainty levels wake (step 2 is open); the ticket button arrives (Check is ready); the tick or cross is stamped (right or wrong, without relying on colour).
 
 ## Measurements (2026-12-24)

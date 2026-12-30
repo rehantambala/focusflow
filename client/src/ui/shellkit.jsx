@@ -37,9 +37,9 @@ export const KIT_STEP = 40, KIT_MAX = 10; // ms between neighbours; from the ten
 const useEnter = () => { const still = useTier() === "reduced"; return (name, delay = 0) => (still ? {} : { animation: `${name} var(--d-base) var(--e-out) ${delay}ms backwards` }); };
 // The ticket card: the body, a dotted divider with its two notches, and the stub. The ticket button in ui.jsx is a different thing.
 const TicketCard = ({ stub, children, style, ...p }) => (<section {...p} className="sess" style={stub ? style : { gridTemplateColumns: "minmax(0,1fr)", ...style }}><div className="sess-main">{children}</div>{stub && <div className="sess-why">{stub}</div>}</section>);
-// The ticket button, amber under the pointer or keyboard focus. Both states are in style.css, under .tk-stub.
+// The ticket button, mark under the pointer or keyboard focus. Both states are in style.css, under .tk-stub.
 const StubButton = p => <div className="tk-wrap tk-stub"><TicketButton {...p} /></div>;
-// One choice from a list. The chosen row is wiped in amber from the left. `disabled` dims the options and never the heading, which says what to do.
+// One choice from a list. The chosen row is wiped in mark from the left. `disabled` dims the options and never the heading, which says what to do.
 function WipeChoice({ label, options, value, onChange, disabled }) {
   const id = useId();
   return (<div className="pr"><h2 className="lab acc" id={id}>{label}</h2><div className="ops" role="group" aria-labelledby={id}>{options.map(o => (<button type="button" key={o.id} className="op" disabled={disabled} aria-pressed={value === o.id} onClick={() => onChange(o.id)}>

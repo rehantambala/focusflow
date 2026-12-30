@@ -15,12 +15,12 @@ const STEPS = [
 ];
 // The words that stand on the road, each with the label under it. They are decoration; the steps say the same in full.
 const WORDS = [["Answer", "first"], ["Sure?", "say how sure"], ["Why", "then learn"], ["Exam day", "planned to it"]];
-const INK = { fill: "none", stroke: "var(--oxblood)", strokeWidth: 8, strokeLinecap: "round", strokeLinejoin: "round" };
+const INK = { fill: "none", stroke: "var(--brown)", strokeWidth: 8, strokeLinecap: "round", strokeLinejoin: "round" };
 const DRAWN = {
-  bubble: <><circle cx="60" cy="60" r="52" {...INK} fill="var(--cream)" /><circle cx="60" cy="60" r="34" fill="var(--amber)" /><path d="M38 62 L54 78 L84 42" {...INK} strokeWidth="10" /></>,
-  clock: <><circle cx="60" cy="60" r="52" {...INK} fill="var(--cream)" /><path d="M60 28 V62 L84 74" {...INK} strokeWidth="9" /><circle cx="60" cy="60" r="7" fill="var(--crimson)" /></>,
-  book: <><rect x="16" y="14" width="88" height="94" {...INK} fill="var(--cream)" /><path d="M34 40H86M34 58H86M34 76H66" {...INK} strokeWidth="7" /><rect x="16" y="14" width="16" height="94" {...INK} fill="var(--amber)" /></>,
-  pencil: <><path d="M20 100 L30 70 L82 18 L102 38 L50 90 Z" {...INK} fill="var(--amber)" /><path d="M30 70 L50 90 L20 100 Z" {...INK} fill="var(--cream)" /></>,
+  bubble: <><circle cx="60" cy="60" r="52" {...INK} fill="var(--paper)" /><circle cx="60" cy="60" r="34" fill="var(--mark)" /><path d="M38 62 L54 78 L84 42" {...INK} strokeWidth="10" /></>,
+  clock: <><circle cx="60" cy="60" r="52" {...INK} fill="var(--paper)" /><path d="M60 28 V62 L84 74" {...INK} strokeWidth="9" /><circle cx="60" cy="60" r="7" fill="var(--slate)" /></>,
+  book: <><rect x="16" y="14" width="88" height="94" {...INK} fill="var(--paper)" /><path d="M34 40H86M34 58H86M34 76H66" {...INK} strokeWidth="7" /><rect x="16" y="14" width="16" height="94" {...INK} fill="var(--mark)" /></>,
+  pencil: <><path d="M20 100 L30 70 L82 18 L102 38 L50 90 Z" {...INK} fill="var(--mark)" /><path d="M30 70 L50 90 L20 100 Z" {...INK} fill="var(--paper)" /></>,
 };
 const Road = () => (<div className="view" aria-hidden="true"><div className="haze" /><div className="sun" /><div className="ground"><i /></div><div className="fog" />
   <div className="road"><div className="cl"><i /></div><i className="ed" /><i className="ed" /><div className="lane"><div className="wm"><span>{[..."focusflow"].map((c, i) => <b key={i} style={{ "--i": i }}>{c}</b>)}</span></div></div></div>
@@ -125,7 +125,7 @@ export function Setup({ onDone }) {
     catch (x) { setErr(x.message); setBusy(false); }
   }
   const pick = (k, list) => (<div className="ops">{list.map((o, i) => <button type="button" key={o} className="op" aria-pressed={f[k] === o} onClick={() => setF({ ...f, [k]: o })}><b className="l">{String.fromCharCode(65 + i)}</b><span className="t">{t(o)}</span></button>)}</div>);
-  return (<div className="app" data-ground="cream"><header className="top"><Logo /><span style={{ marginLeft: "auto" }}><ThemeToggle /></span><button type="button" className="lk" onClick={() => { session.end(); onDone(); }}>{t("Sign out")}</button></header>
+  return (<div className="app" data-ground="paper"><header className="top"><Logo /><span style={{ marginLeft: "auto" }}><ThemeToggle /></span><button type="button" className="lk" onClick={() => { session.end(); onDone(); }}>{t("Sign out")}</button></header>
     <main className="page setup"><form className="cols" style={{ "--a": "5fr", "--b": "6fr", "--gap": "80px" }} onSubmit={save}>
       <section><Flag>{t("Step 2 of 2")}</Flag><h1 className="H h1" style={{ ...sz(52, 104), marginTop: 14 }}>{t("Your exam")}</h1>
         <p className="sub" style={{ marginTop: 18, maxWidth: 420 }}>{t("The date sets how the plan is worked backwards. The language sets how explanations are written. You can change either later in Settings.")}</p>

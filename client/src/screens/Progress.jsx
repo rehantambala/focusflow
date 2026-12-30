@@ -60,7 +60,7 @@ const certainty = (cal, conf) => { const top = cal[2], sure = top && top.n >= 5 
 const figures = (runs, cal) => { const top = cal[2]; return (<Stats items={[...(runs ? [{ value: signed(runs.week.marks), label: t("marks this week") }] : []), ...(top?.n ? [{ value: pc(top.right, top.n), label: t("right when certain ({right} of {n})", { right: top.right, n: top.n }) }, { value: top.n - top.right, label: t("certain and wrong, to bring down") }] : [])]} />); };
 const trend = runs => (<Box title={t("Marks per session, as a share of the possible marks")}><p>{t("A wrong answer you were sure about costs marks, so a session can score below zero.")}</p><Spark sessions={runs.sessions} /></Box>);
 const time = week => (<Box title={t("Time studied this week")}><p>{t("Minutes a day. The dashed line is your goal of {goal}.", { goal: week.goalMinutes })}{week.restDay !== "none" && ` ${week.restDay === "sunday" ? t("Sunday is your rest day.") : t("Saturday is your rest day.")}`}</p><WeekBars days={week.days} goal={week.goalMinutes} /></Box>);
-const notebook = book => (<Box title={t("Mistake notebook")}><p>{tn(book.open, "{n} mistake is open.", "{n} mistakes are open.")} {t("{n} cleared this week.", { n: book.clearedThisWeek })} {t("A mistake is cleared when you get it right twice in a row.")}</p><div className="row"><Go tone="amber" href="#app/notebook">{t("Open the notebook")}</Go></div></Box>);
+const notebook = book => (<Box title={t("Mistake notebook")}><p>{tn(book.open, "{n} mistake is open.", "{n} mistakes are open.")} {t("{n} cleared this week.", { n: book.clearedThisWeek })} {t("A mistake is cleared when you get it right twice in a row.")}</p><div className="row"><Go tone="mark" href="#app/notebook">{t("Open the notebook")}</Go></div></Box>);
 
 // The screen for one set of answers from the API. The one entrance is the Stagger; a refresh keeps the screen in place, so it is not played again.
 export function View({ data: [rows, cal, conf, analysis, mistakes, summary, week, runs, book], retry }) {
@@ -72,7 +72,7 @@ export function View({ data: [rows, cal, conf, analysis, mistakes, summary, week
     {failed && <Fail m={failed} retry={retry} />}</header>);
   const map = (<section className="pg-wide" key="map"><Heatmap analysis={analysis} />{analysis.syllabus && <Refile onFiled={retry} />}
     {mistakes.length > 0 && <><h2 className="lab acc">{t("Your mistake tags")}</h2><ul className="rule">{mistakes.map(m => <li key={m.topic}><strong>{m.topic}</strong>: {mistakeLine(m.mistakes)}</li>)}</ul></>}</section>);
-  const framed = body => <Screen ground="teal" title={t("Progress")} method="progress" chips={flag && <Chip>{flag}</Chip>} rail={<Rail />}>{!none && <>{figures(runs, cal || [])}{runs?.sessions.length > 0 && trend(runs)}{week && time(week)}{book && notebook(book)}</>}{body}</Screen>;
+  const framed = body => <Screen ground="slate" title={t("Progress")} method="progress" chips={flag && <Chip>{flag}</Chip>} rail={<Rail />}>{!none && <>{figures(runs, cal || [])}{runs?.sessions.length > 0 && trend(runs)}{week && time(week)}{book && notebook(book)}</>}{body}</Screen>;
   if (none) return framed(<Stagger className="pg" data-exam={exam?.key}>{top}
     <StateCard className="pg-wide" key="none" art="progress" title={t("No practice evidence yet.")} text={t("Finish a session or a mock test and your results appear here, by topic.")} action={<Ticket href="#app/practice">{t("Go to Practice")}</Ticket>} />{map}</Stagger>);
   return framed(<Stagger className="pg" data-exam={exam?.key}>{top}{paper && hero(exam, mock)}{paper && mock && lost(mock)}{exam?.sections.length > 0 && strip(exam, analysis)}{weak.length > 0 && <Weakest key="chapters" list={weak} />}{certainty(cal || [], conf)}{map}</Stagger>);
@@ -82,7 +82,7 @@ function Progress() {
   const s = useAsync(() => Promise.all([api("/progress"), api("/calibration"), api("/confidence"), api("/analysis"), api("/mistakes/topics").catch(() => []), api("/progress/exam").catch(e => ({ failed: e.message })),
     api("/me/week").catch(() => null), api("/progress/sessions").catch(() => null), api("/mistakes?status=open").then(d => d.counts, () => null)]), []);
   const kept = useRef(null), data = s.data || (s.error ? null : kept.current); useEffect(() => { if (s.data) kept.current = s.data; }, [s.data]);
-  useGround("cream");
+  useGround("paper");
   if (s.error) return <Failed title={t("Progress")} s={s} />;
   return data ? <View data={data} retry={s.retry} /> : <Load>{t("Loading evidence…")}</Load>;
 }

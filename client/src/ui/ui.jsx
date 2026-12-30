@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"; import { countUp, motionTier, setReduced } from "../theme/fx.js"; import { t } from "../lib/i18n.js";
 // Shared building blocks: the ticket button, the flag, the arrow.
-export const Arrow = () => (<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9 H14 M10 4 L15 9 L10 14" fill="none" stroke="#FBFAF4" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>);
+export const Arrow = () => (<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9 H14 M10 4 L15 9 L10 14" fill="none" stroke="var(--paper)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>);
 // A ticket button is a <button> by default, or a link when `href` is given.
 // `done` swaps the arrow for a tick that is stamped on (see .stamped in style.css).
 export function Ticket({ children, href, busy, done, className = "", ...p }) {
@@ -9,7 +9,7 @@ export function Ticket({ children, href, busy, done, className = "", ...p }) {
     : <button type="button" className={"tk " + className} aria-busy={busy || undefined} disabled={p.disabled || busy} {...p}>{inner}</button>;
 }
 export const Flag = ({ tone = "", className = "", children, ...p }) => <span className={`fl ${tone} ${className}`.trim()} {...p}>{children}</span>;
-export const Cross = () => (<svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3 L11 11 M11 3 L3 11" fill="none" stroke="#FBFAF4" strokeWidth="2.4" strokeLinecap="round" /></svg>);
+export const Cross = () => (<svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3 L11 11 M11 3 L3 11" fill="none" stroke="var(--paper)" strokeWidth="2.4" strokeLinecap="round" /></svg>);
 export const Tick = () => (<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7.5 L5.5 11 L12 3" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>);
 export const sz = (m, x) => ({ "--m": m, "--x": x }); // page-title size: the smallest (phone) and the largest (laptop), in pixels
 // A sentence with formatted parts in it: the sentence is translated whole, then each {name} is replaced by its element.

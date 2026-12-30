@@ -14,11 +14,11 @@ const show = (language, exam) => { store.set("ff.user", JSON.stringify({ languag
 const MESSAGE = "No session is planned for today. Take what you need to the centre and arrive early.";
 
 for (const [language, words] of [["English", en], ["Hindi", hi], ["Telugu", te]])
-  test(`exam day in ${language}: the headline is in the teal band and the message below it`, () => {
+  test(`exam day in ${language}: the headline is in the slate band and the message below it`, () => {
     const [band, below] = show(language, "GATE").split("</header>");
-    assert.match(band, /class="hero" data-hero="teal"/, language); assert.ok(band.includes(`<span class="sr">${words["Exam day"]}</span>`), language);
+    assert.match(band, /class="hero" data-hero="slate"/, language); assert.ok(band.includes(`<span class="sr">${words["Exam day"]}</span>`), language);
     assert.ok(below?.includes(words[MESSAGE]), language); assert.ok(!band.includes(words[MESSAGE]), language);
     assert.ok(!`${band}${below}`.includes(words["Exam today"]), `${language}: the bar at the top already says it`);
     assert.match(band, /class="chip"[^>]*>GATE</, language);
   });
-test("exam day: there is no chip without the name of an exam", () => { for (const exam of [undefined, "Other"]) { const html = show("English", exam); assert.match(html, /data-hero="teal"/); assert.doesNotMatch(html, /class="chip"/); } });
+test("exam day: there is no chip without the name of an exam", () => { for (const exam of [undefined, "Other"]) { const html = show("English", exam); assert.match(html, /data-hero="slate"/); assert.doesNotMatch(html, /class="chip"/); } });

@@ -29,7 +29,7 @@ test("the button's hover and focus are in the style sheet, not in script", () =>
   assert.doesNotMatch(src, /onPointer(Enter|Leave)|onMouse|onFocus|onBlur/); assert.doesNotMatch(show(KIT.StubButton), /style=/);
   for (const state of ["hover", "focus-visible"]) { const on = buttonRules(css, state); assert.ok(on.some(([s, d]) => s.startsWith(".tk-stub .tk") && d === "--action:var(--hl);--on-action:var(--on-hl)"), state); assert.ok(on.some(([s, d]) => s.endsWith(" .st svg") && d === "transform:translateX(4px)"), state); }
 });
-test("reduced motion removes the arrow shift and keeps the amber", () => {
+test("reduced motion removes the arrow shift and keeps the mark", () => {
   const still = css.split("\n").filter(l => /\.tk-stub .*\.st svg\{transform:none\}/.test(l)); assert.equal(still.length, 2);
   assert.match(still[0], /^@media \(prefers-reduced-motion:reduce\)\{html:not\(\[data-motion="on"\]\) /); assert.match(still[1], /^html\[data-motion="reduce"\] /);
   for (const l of still) { assert.doesNotMatch(l, /--action/); assert.ok(css.indexOf(l) > css.lastIndexOf(":focus-visible .st svg{transform:translateX(4px)}")); }
@@ -59,7 +59,7 @@ test("a step that is not open dims its options and never its heading", () => {
   const ask = show(h(Question, { item: { type: "mcq", topic: "T", q: "Q", options: ["w", "x"], answer: 0 }, pick: null, level: 0, n: 0, total: 1, left: 1, onPick: none, onLevel: none, onNext: none }));
   for (const html of [show(choice({ disabled: true })), ask]) { assert.match(html, /<button[^>]*class="op" disabled=""/); for (const tag of html.match(/<(aside|h2|p|div)\b[^>]*>/g)) assert.doesNotMatch(tag, /opacity|aria-disabled/); }
   for (const [, sel] of css.matchAll(/^([^{}@\n]*(?:\.pr|\.qs|\.qz|\.lab)\b[^{}\n]*)\{[^}]*\bopacity:\s*0?\./gm)) assert.match(sel, /\.op:disabled$/, sel);
-  for (const [accent, panel] of [[GROUNDS.cream.accent, PALETTE.light], [GROUNDS.evening.accent, GROUNDS.evening.surface]]) assert.ok(contrast(accent, panel) >= 4.5);
+  for (const [accent, panel] of [[GROUNDS.paper.accent, PALETTE.rule], [GROUNDS.evening.accent, GROUNDS.evening.surface]]) assert.ok(contrast(accent, panel) >= 4.5);
 });
 
 // AsyncButton is run for real, with a small stand-in for React's hooks because there is no page here. `press` clicks it; `html` is what it shows now.

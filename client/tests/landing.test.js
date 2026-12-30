@@ -37,13 +37,13 @@ test("the opening is over in 2.6 seconds and changes transform and opacity only"
   for (const [, body] of block.matchAll(/@keyframes [\w-]+\{((?:[^{}]*\{[^{}]*\})*)\}/g)) for (const [, prop] of body.matchAll(/[{;]([\w-]+):/g)) assert.ok(["transform", "opacity"].includes(prop), prop); assert.doesNotMatch(block, /clip-path|filter:/);
 });
 test("every pair of text and ground on the page keeps 4.5:1", () => {
-  const pairs = [["oxblood", "cream"], ["crimson", "cream"], ["cream", "crimson"], ["cream", "teal"], ["cream", "oxblood"], ["oxblood", "amber"], ["oxblood", "light"]]; for (const [a, b] of pairs) assert.ok(contrast(P[a], P[b]) >= 4.5, `${a} on ${b}`);
-  assert.ok(contrast(P.oxblood, mix(P.cream, P.oxblood, .1)) >= 4.5, "a choice under the pointer"); assert.ok(contrast(P.cream, mix(P.oxblood, P.oxblood, .18)) >= 4.5);
-  for (const ground of ["teal", "crimson"]) assert.ok(contrast(P.cream, mix(P[ground], P.cream, .1)) >= 4.5, `Try again under the pointer, on ${ground}`);
-  assert.doesNotMatch(block, /[;{]color:var\(--amber\)/); // amber text needs an oxblood ground, and there is none here
+  const pairs = [["brown", "paper"], ["slate", "paper"], ["paper", "slate"], ["paper", "slate"], ["paper", "brown"], ["brown", "mark"], ["brown", "rule"]]; for (const [a, b] of pairs) assert.ok(contrast(P[a], P[b]) >= 4.5, `${a} on ${b}`);
+  assert.ok(contrast(P.brown, mix(P.paper, P.brown, .1)) >= 4.5, "a choice under the pointer"); assert.ok(contrast(P.paper, mix(P.brown, P.brown, .18)) >= 4.5);
+  for (const ground of ["slate", "slate"]) assert.ok(contrast(P.paper, mix(P[ground], P.paper, .1)) >= 4.5, `Try again under the pointer, on ${ground}`);
+  assert.doesNotMatch(block, /[;{]color:var\(--mark\)/); // mark text needs an brown ground, and there is none here
 });
-test("the giant words have an edge of at least 3:1 on every ground they cross, which cream alone does not have", () => {
-  for (const ground of ["amber", "amberDeep", "cream"]) assert.ok(contrast(P.oxblood, P[ground]) >= 3, ground); assert.ok(contrast(P.cream, P.oxblood) >= 3); assert.ok(contrast(P.cream, P.amber) < 3); assert.match(block, /\.ext\{[^}]*-webkit-text-stroke:\.025em var\(--oxblood\);paint-order:stroke fill/);
+test("the giant words have an edge of at least 3:1 on every ground they cross, which paper alone does not have", () => {
+  for (const ground of ["mark", "jacket", "paper"]) assert.ok(contrast(P.brown, P[ground]) >= 3, ground); assert.ok(contrast(P.paper, P.brown) >= 3); assert.ok(contrast(P.paper, P.mark) < 3); assert.match(block, /\.ext\{[^}]*-webkit-text-stroke:\.025em var\(--brown\);paint-order:stroke fill/);
 });
 test("the page keeps its promises in the markup: one h1, no raw HTML, hover only where there is hover", () => {
   const landing = page.slice(0, page.indexOf("export function Setup")); assert.equal(landing.match(/<h1/g).length, 1); for (const s of [page, motion]) assert.doesNotMatch(s, /innerHTML|dangerouslySetInnerHTML/); assert.doesNotMatch(block.replace(/@media \(hover:hover\)\{[^{}]*\{[^{}]*\}\}/g, ""), /:hover/); assert.equal((motion.match(/"scroll"/g) || []).length, 1); assert.match(motion, /passive: true/);

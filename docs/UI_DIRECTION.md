@@ -1,30 +1,32 @@
 # UI direction
 
-One page, for every screen. The look is a printed ticket: flat grounds, ruled lines, sharp type, amber for what is chosen. How long things move is in `docs/MOTION.md`; the pieces named here are in `client/src/ui/shellkit.jsx`.
+One page, for every screen. The look is notes and a highlighter: a paper ground, brown type, white cards, and one orange mark for what is chosen, done or known. The spec is `design/highlighter/`. How long things move is in `docs/MOTION.md`; the pieces named here are in `client/src/ui/shellkit.jsx`.
 
 ## Tokens
 
 - Colours come only from `client/src/theme/tokens.js`. Components use the ground's names (`--ink`, `--accent`, `--action`, `--hl`, `--line`), never a hex value, so day and evening both work.
-- Amber (`--hl`) means chosen or active. It is a fill with `--on-hl` on top, never a text colour on a light ground. On the amber ground `--hl` is cream.
+- Orange (`--mark`, `--hl`) means done, chosen, certain, known or read, or the main button on a dark ground. It is a fill with dark text on top, never a text colour on a light ground. On the orange ground `--hl` is white.
 - Times and easings are `--d-*` and `--e-*`. New work uses `--d-fast` and `--d-base` on app screens. Press, hover and focus have their own set, below.
 
 ## Three type roles
 
 | Role | Face | Classes | Use |
 |---|---|---|---|
-| Heading | Archivo, expanded, capitals | `.H`, `.E` | page titles, buttons, flags |
-| Numeral and label | Barlow Condensed | `.N`, `.lab` | figures, option letters, step headings |
-| Body | Source Sans 3 | `.sub`, `.small`, `.tiny` | everything that is read |
+| Heading | Poppins 800, capitals | `.H`, `.E`, `.cap` | page titles, buttons, large figures |
+| Line | Instrument Serif | `.ser` | the sentence under a title, card headings |
+| Body | Poppins 400 and 600 | `.sub`, `.small`, `.tiny` | everything that is read |
 
-Devanagari and Telugu fall back to Noto Sans in all three. **No label is smaller than 12 px** (`.75rem`).
+Kalam 700 is used only for words chalked on the board.
+
+Devanagari and Telugu fall back to Noto Sans in every role. **No label is smaller than 12 px** (`.75rem`).
 
 ## Pieces
 
 | Piece | What it is | Rule |
 |---|---|---|
 | `TicketCard` | a card: body, dotted divider with two notches, stub | one main ticket on a screen; the stub holds the reason or the detail, and the button goes below the card |
-| `StubButton` | the ticket button | amber on hover and keyboard focus, and the arrow slides 4 px (under reduced motion, only the colour, here and on the plain ticket button); a disabled or busy button does not change |
-| `WipeChoice` | one choice from a list | the chosen row is wiped in amber (`scaleX`, from the left) |
+| `StubButton` | the ticket button | orange on hover and keyboard focus, and the arrow slides 4 px (under reduced motion, only the colour, here and on the plain ticket button); a disabled or busy button does not change |
+| `WipeChoice` | one choice from a list | the chosen row is wiped in orange (`scaleX`, from the left) |
 | `GrowBar` | a progress bar | grows from its left edge, once; the number is also given to screen readers |
 | `Stagger` | children that rise in turn | 40 ms apart, at most 10 steps; later items arrive with the tenth |
 | `AsyncButton` | a ticket button for work that takes time | `onClick` returns a promise; all words, including the error, come from the caller |
@@ -47,7 +49,7 @@ One set for every control, in block (m) of `style.css`. A new interactive class 
 
 - **Spring:** a damped spring from rest with damping ratio 0.72 and natural frequency 20 rad/s, sampled over 400 ms. It peaks at 1.038 at 226 ms and stays within 0.5% of its end from 354 ms. The 15 stops differ from the curve by at most 0.015.
 - **Press:** `scale(.97)` for buttons, chips and toggles; `scale(.985)` for cards and full-width rows.
-- **Hover:** the ticket button darkens; other controls take a 10% wash of their own text colour, which keeps text at 4.5:1 on every ground; an input's rule takes the accent. Only the day in the plan and the large row lift, by 2 px. A choice already filled in amber does not change. A native checkbox has no hover colour.
+- **Hover:** the ticket button darkens; other controls take a 10% wash of their own text colour, which keeps text at 4.5:1 on every ground; an input's rule takes the accent. Only the day in the plan and the large row lift, by 2 px. A choice already filled in orange does not change. A native checkbox has no hover colour.
 - **Focus:** a 2 px ring, 2 px outside the control. On the ticket button it is 2 px inside, because the mask that cuts the notches would hide a ring outside.
 - **Still:** movement and its timing are written under `html.fx`, so reduced motion leaves the colour change alone, and it is immediate. Disabled and busy controls do not answer.
 - **`AsyncButton`:** idle, busy (width held, spinner, `aria-busy`), success (a tick, 1200 ms), error (one 4 px shake and an alert). It keeps keyboard focus while busy and ignores a second press. Under reduced motion only the label changes.

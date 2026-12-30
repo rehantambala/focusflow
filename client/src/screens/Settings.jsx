@@ -15,7 +15,7 @@ import { methodsOf } from "../lib/methods.js"; import { Chip, Screen, Switch } f
 /* ---------- Settings and Help ---------- */
 function Settings({ onGone }) {
   const u = session.user(), [lang, setLang] = useState(u?.language || LANGS[0]), [exam, setExam] = useState(u?.exam || EXAMS[1]), [date, setDate] = useState(String(u?.examDate || "").slice(0, 10)), [msg, setMsg] = useState(""), [err, setErr] = useState(""), [ask, setAsk] = useState(false), [busy, setBusy] = useState(false), [pw, setPw] = useState(""), [pwErr, setPwErr] = useState("");
-  useGround("cream"); const [p, setP] = useState(u?.preferences || {}), [at, setAt] = useState(p.reminderTime || "18:00");
+  useGround("paper"); const [p, setP] = useState(u?.preferences || {}), [at, setAt] = useState(p.reminderTime || "18:00");
   useEffect(() => { api("/me").then(d => { const now = d?.user?.preferences; if (now) { session.set({ ...session.user(), preferences: now }); setP(now); setAt(now.reminderTime); } }, () => { /* the saved choices are shown */ }); }, []);
   const [text, setText] = useState(localStorage.getItem("ff.text") || ""), [motion, setMotion] = useState(localStorage.getItem("ff.motion") || ""), [evening, setEvening] = useState(localStorage.getItem("ff.evening") || "auto");
   const pref = (k, v, set, e) => { set(v); if (k === "ff.text" || k === "ff.motion") document.documentElement.dataset[k.slice(3)] = v; setPref(k, v, e); };
@@ -29,7 +29,7 @@ function Settings({ onGone }) {
   }
   const group = (cur, opts, on, label) => <div className="ops" role="group" aria-label={label}>{opts.map(([v, l], i) => <button type="button" key={l} className="op" aria-pressed={cur === v} onClick={e => on(v, e)}><b className="l">{String.fromCharCode(65 + i)}</b><span className="t">{l}</span></button>)}</div>;
   const prefer = json => { setErr(""); setMsg(""); return api("/me/preferences", { method: "PATCH", json }).then(d => { session.set({ ...session.user(), preferences: d.preferences }); setP(d.preferences); setMsg(t("Saved.")); }, e => setErr(e.message)); };
-  return (<><Screen ground="soft" title={t("Settings")} chips={<Chip tone="cream">{t("Changes are saved as you make them, except the exam, which has its own button.")}</Chip>}>
+  return (<><Screen ground="soft" title={t("Settings")} chips={<Chip tone="paper">{t("Changes are saved as you make them, except the exam, which has its own button.")}</Chip>}>
     <div className="set-say"><div role="status" className="small">{msg}</div>{err && <Fail m={err} />}</div>
     <div className="set"><section className="stack" style={{ "--g": "30px" }}>
       <p className="set-why"><b>{t("Why the stop time matters.")}</b> {t("No new tasks are shown between your stop time and the start of the study day, so you sleep.")}</p>

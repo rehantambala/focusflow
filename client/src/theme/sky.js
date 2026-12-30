@@ -6,7 +6,7 @@ const SPREAD = 0.618034; // the golden ratio spreads the marks evenly without a 
 const frac = n => n - Math.floor(n);
 const BURST = '<svg viewBox="0 0 20 20" focusable="false"><path d="M10 1.5V6M10 14V18.5M1.5 10H6M14 10H18.5M4 4L7 7M13 13L16 16M16 4L13 7M7 13L4 16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>';
 
-const CLOUD = '<svg viewBox="0 0 120 48" focusable="false"><path d="M4 46 A16 16 0 0 1 18 22 A22 22 0 0 1 58 12 A18 18 0 0 1 92 20 A14 14 0 0 1 116 46 Z" fill="currentColor" stroke="#7C1820" stroke-width="2"/></svg>';
+const CLOUD = '<svg viewBox="0 0 120 48" focusable="false"><path d="M4 46 A16 16 0 0 1 18 22 A22 22 0 0 1 58 12 A18 18 0 0 1 92 20 A14 14 0 0 1 116 46 Z" fill="currentColor" stroke="var(--brown)" stroke-width="2"/></svg>';
 export const CLOUDS = [[8, 14, 150], [58, 8, 190], [34, 34, 120]]; // left %, top %, width in px
 export const starAt = i => ({ left: +(2 + frac((i + 1) * SPREAD) * 94).toFixed(1), top: +(3 + frac((i + 1) * SPREAD * SPREAD * 7) * 66).toFixed(1), delay: Math.round(((i * 7) % STARS) / STARS * 600), size: 10 + (i % 4) * 4 });
 

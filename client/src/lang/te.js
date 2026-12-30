@@ -1011,7 +1011,7 @@ export default {
 "Your {n} answers, with their marks": "మీ {n} సమాధానాలు, వాటి మార్కులతో",
 "Q{n}": "ప్ర{n}",
 "When you said you were sure, were you right?": "మీకు నమ్మకం ఉందని చెప్పినప్పుడు, మీరు సరైనవారేనా?",
-"The amber mark is the break-even point worked out from the marks.": "అంబర్ గుర్తు మార్కుల నుండి లెక్కించిన సమతుల్య బిందువు.",
+"The upright mark is the break-even point worked out from the marks.": "నిలువు గుర్తు మార్కుల నుండి లెక్కించిన సమతుల్య బిందువు.",
 "Cards you were sure about": "మీకు నమ్మకం ఉన్న కార్డులు",
 "{n} card you were sure about was not remembered.": "మీకు నమ్మకం ఉన్న {n} కార్డు గుర్తులేదు.",
 "{n} cards you were sure about were not remembered.": "మీకు నమ్మకం ఉన్న {n} కార్డులు గుర్తులేవు.",

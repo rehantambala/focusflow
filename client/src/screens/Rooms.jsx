@@ -23,7 +23,7 @@ function RoomTalk({ st }) {
 // A lane for each person, in the order the server gives. The marker is how far through their session they are; the words say the same.
 export const Lanes = ({ members, me }) => (<ul className="lanes">{members.map((m, i) => <li key={i} className="lane" data-me={m.k === me || undefined}><b>{m.k === me ? t("{name} (you)", { name: m.name }) : m.name}</b><span className="lane-r" aria-hidden="true">{m.total > 0 && <i style={{ "--p": Math.min(1, m.done / m.total) }}>{m.done}</i>}</span><span>{m.total ? t("{right} of {n}", { right: m.done, n: m.total }) : t("Not in a session")}</span></li>)}</ul>);
 function Rooms() {
-  useGround("cream");
+  useGround("paper");
   const [code, setCode] = useState(""), [label, setLabel] = useState(""), [st, setSt] = useState({ room: null, members: [], connected: false }), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [copied, setCopied] = useState(false);
   useEffect(() => { resumeRoom(); return watchRoom(setSt); }, []);
   const run = async f => { setErr(""); setBusy(true); try { await f(); } catch (x) { setErr(x.message); } setBusy(false); };
@@ -36,7 +36,7 @@ function Rooms() {
   const Join = <form className="box" onSubmit={go} noValidate><h2 className="lab acc">{st.room ? t("Join another room") : t("Join a room")}</h2><label htmlFor="r" className="fd" style={{ marginTop: 6 }}>{t("Room code")}</label>
     <input id="r" className="in" value={code} onChange={e => setCode(e.target.value)} autoComplete="off" aria-describedby="rh" /><p id="rh" className="help" style={{ marginTop: 6 }}>{t("Enter the code a friend shared with you. Only people who have the code can join.")}</p>
     {err && <div style={{ marginTop: 10 }}><Fail m={err} /></div>}<div className="tk-wrap" style={{ marginTop: 20 }}><Ticket type="submit" disabled={busy}>{t("Join room")}</Ticket></div></form>;
-  return (<Screen ground="amber" title={t("Rooms")} method="rooms" chips={<Chip tone="cream">{t("Names, counts and short messages are shared, never answers")}</Chip>}>
+  return (<Screen ground="mark" title={t("Rooms")} method="rooms" chips={<Chip tone="paper">{t("Names, counts and short messages are shared, never answers")}</Chip>}>
     {!st.room && <p>{t("Study alongside friends. Everyone in a room sees how many items the others have finished, a shared timer and short messages.")}</p>}
     <div className="set">{st.room && <section className="box"><h2 className="lab acc">{t("Room:")}{" "}{st.name || st.room}</h2><p className="small">{st.connected ? t("Connected.") : t("Reconnecting…")} {t("Room code:")} <strong className="N">{st.room}</strong></p>
       <Lanes members={st.members} me={myKey()} />

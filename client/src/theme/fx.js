@@ -84,7 +84,7 @@ export function themeTransition(update, origin, { evening = true, auto = false }
   if (document.visibilityState === "hidden" || root.dataset.nav) { update(); return undefined; }
   if (isStill()) { update(); document.body?.animate?.([{ opacity: .4 }, { opacity: 1 }], { duration: 150, easing: "linear" }); return undefined; }
   const native = typeof document.startViewTransition === "function";
-  const sky = buildSky({ evening, auto, veil: native ? null : evening ? PALETTE.cream : GROUNDS.evening.ground });
+  const sky = buildSky({ evening, auto, veil: native ? null : evening ? PALETTE.paper : GROUNDS.evening.ground });
   if (!native) { update(); sky?.mount(); return undefined; }
   const x = origin?.x ?? innerWidth / 2, y = origin?.y ?? innerHeight / 2, r = circleRadius(x, y, innerWidth, innerHeight);
   root.dataset.nav = "theme";

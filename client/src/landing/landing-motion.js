@@ -27,7 +27,7 @@ export const follow = (P, to, ms = 1000 / 60) => { const next = P + (to - P) * (
 export const wordWidth = width => width * (width < 760 ? 1.2 : 1.3), PROBE = 300, LARGEST = 520;
 export const wordSize = (width, atProbe) => Math.min(LARGEST, Math.floor(PROBE * wordWidth(width) / atProbe));
 
-const SIDE = Array.from({ length: 34 }, (_, i) => `${i + 1}px ${Math.round((i + 1) * .9)}px 0 var(--oxblood)`).join(); // the thickness of the letters
+const SIDE = Array.from({ length: 34 }, (_, i) => `${i + 1}px ${Math.round((i + 1) * .9)}px 0 var(--brown)`).join(); // the thickness of the letters
 
 // Sets the page moving and returns what makes it an ordinary page again.
 export function mount(root, first) {

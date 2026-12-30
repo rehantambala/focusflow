@@ -13,7 +13,7 @@ const STAGE = ["Reading", "Summary", "Cards", "Ready"];
 // A long file name keeps its beginning and its ending, so that the button stays a button.
 const short = n => (n.length > 34 ? `${n.slice(0, 20)}…${n.slice(-12)}` : n);
 function Materials() {
-  const pick = useRef(); useGround("cream");
+  const pick = useRef(); useGround("paper");
   const [tick, setTick] = useState(0), decks = useAsync(() => api("/decks"), [tick]), allow = useAsync(() => api("/allowance"), [tick]), zone = session.user()?.timezone, [file, setFile] = useState(null), [url, setUrl] = useState(""), [stage, setStage] = useState(-1), [err, setErr] = useState(""), [del, setDel] = useState(null), [busy, setBusy] = useState(false), [over, setOver] = useState(false), [formulas, setFormulas] = useState(false), [reading, setReading] = useState(null), [retry, setRetry] = useState(null), [clock, setClock] = useState(Date.now()), [gapsFor, setGapsFor] = useState(null), [info, setInfo] = useState("");
   useEffect(() => { if (!decks.data?.some(d => deckState(d) === "working")) return; const i = setInterval(() => setClock(Date.now()), 10_000); return () => clearInterval(i); }, [decks.data]);
   useEffect(() => { const s = io();
@@ -36,7 +36,7 @@ function Materials() {
       {makeable && !working && <button type="button" className="lk" onClick={choose}>{t("Choose another file")}</button>}
       <label htmlFor="u" className="fd" style={{ marginTop: 18 }}>{t("Or paste a YouTube link")}</label><input id="u" className="in" type="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://" />
       <button type="button" className="lk" disabled={!url || working} onClick={() => { const fd = new FormData(); fd.append("url", url); send(fd); }} style={{ opacity: !url || working ? .5 : 1 }}>{t("Add video link")}</button></div>);
-  return (<><Screen ground="soft" title={t("Materials")} method="materials" chips={allowed && <Chip tone="amber">{allowed}</Chip>}><div className="set"><section>
+  return (<><Screen ground="soft" title={t("Materials")} method="materials" chips={allowed && <Chip tone="mark">{allowed}</Chip>}><div className="set"><section>
     <p>{t("Cards and questions are written from your own files. Delete a file and what was made from it goes too. Your answers to it go as well, and scores are recalculated.")}</p>
     {allowed && <p className="small" style={{ marginTop: 10 }}>{resetLine(allow.data.resetAt, zone)}{" "}{t("Reviews, the plan and tests already made do not use it.")}</p>}
     {empty ? <StateCard where={t("Materials")} icon="file" title={t("No files yet")} text={t("Questions are made only from your own notes. Add a file or a YouTube link to begin.")}>{adder}</StateCard> : adder}</section>
@@ -53,7 +53,7 @@ function Materials() {
             {waiting && d.chapters?.length > 0 && <Chapters deck={d} onSent={() => { setErr(""); setStage(0); setTick(x => x + 1); }} onError={setErr} />}
             {retryLabel(d, due) && <button type="button" className="lk" onClick={async () => { try { await api(`/decks/${d._id}/retry`, { method: "POST", json: {} }); setErr(""); setStage(0); setTick(x => x + 1); } catch (x) { setErr(x.message); } }}>{retryLabel(d, due)}</button>}{state === "gaps" && d.coverage?.routes?.failed > 0 && gapsFor !== d._id && <button type="button" className="lk" onClick={() => setGapsFor(d._id)}>{t("Read the pages that failed again")}</button>}{gapsFor === d._id && <Gaps deck={d} onCancel={() => setGapsFor(null)} onError={setErr} onSent={() => { setErr(""); setGapsFor(null); setStage(0); setTick(x => x + 1); }} />}{state === "gaps" && !(d.coverage?.routes?.failed > 0) && (d.progress?.error || stoppedBySetup(d)) && d.progress.done < d.progress.of && <button type="button" className="lk" onClick={async () => { try { await api(`/decks/${d._id}/retry`, { method: "POST", json: {} }); setErr(""); setStage(0); setTick(x => x + 1); } catch (x) { setErr(x.message); } }}>{stoppedBySetup(d) ? t("Check again") : t("Write the remaining parts")}</button>}{" "}
             <button type="button" className="lk" onClick={() => setDel(d)}>{t("Delete uploaded file")}</button></div>
-            <Flag tone={state === "ready" ? "teal" : state === "attention" ? "err" : "amber"}>{t(STATE_FLAG[state])}</Flag></div>); })}</div></section></div></Screen>
+            <Flag tone={state === "ready" ? "slate" : state === "attention" ? "err" : "mark"}>{t(STATE_FLAG[state])}</Flag></div>); })}</div></section></div></Screen>
     <Dialog open={!!del} title={t("Delete this uploaded file?")} confirm={t("Delete uploaded file")} cancel={t("Keep file")} danger busy={busy} onConfirm={remove} onCancel={() => setDel(null)}>
       <p>{t("This removes {title}, the {cards} and {questions} made from it, and the answers you gave to them. This cannot be undone.", { title: del?.title, cards: tn(del?.cards?.length || 0, "{n} card", "{n} cards"), questions: tn(del?.mcqs?.length || 0, "{n} question", "{n} questions") })}</p></Dialog></>);
 }

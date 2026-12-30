@@ -13,7 +13,7 @@ const toPractice = () => { location.hash = "#app/practice"; };
 
 export default function Test() {
   const draft = useMemo(savedTest, []), [use, setUse] = useState(draft ? "ask" : "new"), saved = use === "resume" ? draft : null, s = useAsync(() => (use === "new" ? api("/decks") : Promise.resolve(null)), [use]);
-  if (use === "ask") return (<Screen ground="crimson" title={t("Mock test")}><StateCard where={t("Practice")} icon="resume" title={t("You left a test halfway")} text={resumeLine(draft)} action={<><Go tone="amber" onClick={() => setUse("resume")}>{t("Resume test")}</Go><button type="button" className="lk" onClick={() => { clearSavedTest(); setUse("new"); }}>{t("Discard it and start a new test")}</button></>}>
+  if (use === "ask") return (<Screen ground="slate" title={t("Mock test")}><StateCard where={t("Practice")} icon="resume" title={t("You left a test halfway")} text={resumeLine(draft)} action={<><Go tone="mark" onClick={() => setUse("resume")}>{t("Resume test")}</Go><button type="button" className="lk" onClick={() => { clearSavedTest(); setUse("new"); }}>{t("Discard it and start a new test")}</button></>}>
     <p className="help">{t("Your answers stay on this device until you submit the paper or discard it.")}</p></StateCard></Screen>);
   if (!saved && !s.error && (s.loading || !s.data)) return <p role="status" className="sub">{t("Loading questions…")}</p>;
   if (!saved && s.error) return <Fail m={s.error} retry={s.retry} />;
@@ -29,7 +29,7 @@ function Paper({ init, resumed }) {
   const [i, setI] = useState(init.i), [log, setLog] = useState(init.log), [step, setStep] = useState(pending ? "review" : "choose"), [pick, setPick] = useState(pending ? pending.chosen : null), [level, setLevel] = useState(pending ? pending.level : 0), [why, setWhy] = useState("");
   const [busy, setBusy] = useState(false), [score, setScore] = useState(null), [err, setErr] = useState(""), [retry, setRetry] = useState(""), [status, setStatus] = useState(resumed ? t("Resumed where you stopped.") : ""), certRef = useRef(), began = useRef(Date.now() - (init.elapsed || 0) * 1000), secs = () => elapsedSince(began.current), latest = useRef();
   const done = i >= qs.length, q = qs[i];
-  useGround(done ? "crimson" : null);
+  useGround(done ? "slate" : null);
   const head = useStepFocus(`${i}-${step}-${done}`);
   latest.current = { attempt, qs, i, log };
   const keep = () => writeDraft(localStorage, { ...latest.current, elapsed: secs() });
@@ -53,7 +53,7 @@ function Paper({ init, resumed }) {
   const exit = <div style={{ marginTop: 20 }}><button type="button" className="lk" onClick={toPractice}>{t("Save and exit test")}</button><p className="help" role="status" style={{ marginTop: 2 }}>{status}</p></div>;
 
   if (done) { const sm = summarise(log), rule = session.user()?.scoring;
-    return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr", "--gap": "72px" }}><section><Flag tone="amber">{t("Paper complete")}</Flag>
+    return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr", "--gap": "72px" }}><section><Flag tone="mark">{t("Paper complete")}</Flag>
       <h1 ref={head} tabIndex={-1} className="H h1" style={{ ...sz(40, 96), marginTop: 14 }}>{t("{right} of {total} right", { right: sm.right, total: sm.total })}</h1>
       {!rule || rule.id === "generic" ? <div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}><Count n={sm.score} format={v => fmt(Math.round(v))} /> {t("marks")}</div>
         : score ? <><div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}><Count n={score.net} format={v => fmt(Math.round(v * 100) / 100)} /> {t("of {max} marks", { max: fmt(score.maxMarks) })}</div><p className="small" style={{ marginTop: 6 }}>{t("{v1} earned, {v2} deducted, {v3} not attempted.", { v1: fmt(score.marks), v2: fmt(score.penalty), v3: tn(score.unattempted, "{n} question", "{n} questions") })}</p></>
@@ -65,7 +65,7 @@ function Paper({ init, resumed }) {
       <div className="tk-wrap" style={{ marginTop: 22 }}>{score ? <Ticket href="#app/plan">{t("Open my plan")}</Ticket> : <Ticket busy={busy} onClick={update}>{busy ? t("Updating your plan…") : t("Update my plan")}</Ticket>}</div>
       <p style={{ marginTop: 16 }}><button type="button" className="lk" onClick={toPractice}>{t("Back to Practice without updating")}</button></p></section>
       <section style={{ paddingTop: 34 }}><h2 className="lab acc">{t("Certainty and accuracy")}</h2><div className="cal">{sm.by.map(b => <div key={b.level}><div className="N">{b.n ? t("{right} of {n}", { right: b.right, n: b.n }) : "–"}</div><div className="small">{t(b.label)}</div></div>)}</div><p className="small" style={{ marginTop: 8 }}>{t("Answers that were right, at each level of certainty.")}</p>
-        {sm.confidentWrong > 0 && <div className="rule acc" style={{ marginTop: 14, paddingTop: 8, borderTopColor: "#FEB914" }}><h2 className="lab acc" style={{ fontSize: "1.25rem" }}>{t("Confident errors")}</h2>
+        {sm.confidentWrong > 0 && <div className="rule acc" style={{ marginTop: 14, paddingTop: 8, borderTopColor: "var(--mark)" }}><h2 className="lab acc" style={{ fontSize: "1.25rem" }}>{t("Confident errors")}</h2>
           <p style={{ fontSize: "1.0625rem" }}>{tn(sm.confidentWrong, "{n} answer you were sure about was incorrect.", "{n} answers you were sure about were incorrect.")} {t("These are the answers worth studying first, and they return in your plan.")}</p></div>}</section></div>); }
 
   const head1 = <div className="pcount"><div className="N" aria-hidden="true">{i + 1} / {qs.length}</div><span className="E"><span className="hl" style={{ padding: "4px 8px", margin: 0 }}>{t("Mock test")}</span></span></div>;

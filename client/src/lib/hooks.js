@@ -13,7 +13,7 @@ export function useStill() {
   useEffect(() => { const m = matchMedia("(prefers-reduced-motion: reduce)"), h = () => set(read()); m.addEventListener("change", h); return () => m.removeEventListener("change", h); }, []);
   return still;
 }
-// A screen can ask the frame for a different ground (for example Practice results on crimson). It is reset when the screen leaves.
+// A screen can ask the frame for a different ground (for example Practice results on slate). It is reset when the screen leaves.
 import { createContext, useContext, useLayoutEffect } from "react";
 export const GroundCtx = createContext(() => {});
 export function useGround(g) { const set = useContext(GroundCtx); useLayoutEffect(() => { set(g || null); return () => set(null); }, [g]); }

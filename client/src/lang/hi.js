@@ -1011,7 +1011,7 @@ export default {
 "Your {n} answers, with their marks": "आपके {n} उत्तर, अंकों के साथ",
 "Q{n}": "प्र{n}",
 "When you said you were sure, were you right?": "जब आपने कहा कि आप निश्चित हैं, क्या आप सही थे?",
-"The amber mark is the break-even point worked out from the marks.": "पीला चिह्न अंकों से निकाला गया संतुलन बिंदु है।",
+"The upright mark is the break-even point worked out from the marks.": "खड़ा चिह्न अंकों से निकाला गया संतुलन बिंदु है।",
 "Cards you were sure about": "कार्ड जिनके बारे में आप निश्चित थे",
 "{n} card you were sure about was not remembered.": "{n} कार्ड जिसके बारे में आप निश्चित थे, याद नहीं रहा।",
 "{n} cards you were sure about were not remembered.": "{n} कार्ड जिनके बारे में आप निश्चित थे, याद नहीं रहे।",

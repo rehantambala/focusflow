@@ -48,7 +48,7 @@ const Icon = ({ k }) => <svg className="ic" viewBox="0 0 24 24" aria-hidden="tru
 const Tabs = ({ route }) => (<nav className="tabs" aria-label={t("Sections")}>{NAV.map(([k, l]) => <a key={k} href={`#app/${k}`} className="tab" aria-current={route === k ? "page" : undefined}><Icon k={k} /><span>{t(l)}</span></a>)}</nav>);
 const MenuButton = ({ className, onOpen }) => <button type="button" className={className} aria-haspopup="dialog" onClick={onOpen}><Icon k="menu" /><span className="lb">{t("Menu")}</span></button>;
 
-// The road to the exam: teal behind, crimson ahead, and a flag at today. The day count beside it says the same in words, so this is drawn for the eye only.
+// The road to the exam: slate behind, slate ahead, and a flag at today. The day count beside it says the same in words, so this is drawn for the eye only.
 const Road = ({ share }) => share == null ? null : <div className="way" aria-hidden="true" data-end={share > .9 || undefined} style={{ "--p": `${(share * 100).toFixed(2)}%` }}><i /><b /></div>;
 // The number is set larger wherever the learner's language puts it.
 const counted = (text, n) => { const [before, after] = text.split(String(n)); return after === undefined ? text : <>{before}<b>{n}</b>{after}</>; };
@@ -62,10 +62,10 @@ function Frame({ route, ground, onSignOut, children }) {
   useEffect(() => { const has = u => u?.planStart && u.preferences; if (has(session.user())) return; let live = true;
     api("/me").then(d => { const now = session.user(); if (live && now && d?.user) { session.set({ ...now, planStart: d.user.planStart || now.planStart, preferences: d.user.preferences }); redraw(); } }, () => { /* no road is shown */ }); return () => { live = false; }; }, [route]);
   return (<div className="app" data-ground={ground} data-script={["Hindi", "Telugu"].includes(u?.language) ? "indic" : undefined}><a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById("main")?.focus(); }}>{t("Skip to content")}</a>
-    <header className="top shell" data-ground="cream"><div className="nbar"><a href="#app/today" className="brand" aria-label={t("Focus Flow, Today")}><Logo size={36} /></a>
+    <header className="top shell" data-ground="paper"><div className="nbar"><a href="#app/today" className="brand" aria-label={t("Focus Flow, Today")}><Logo size={36} /></a>
       <Tabs route={route} />{share != null && <DaysChip n={v.daysToExam} />}<ThemeToggle /><MenuButton className="ib" onOpen={menu} /></div><Road share={share} /></header>
     <main id="main" className="page" data-route={route} tabIndex={-1}>{children}</main>
-    <div className="dock shell" data-ground="cream"><Road share={share} /><div className="dock-in"><Tabs route={route} /><MenuButton className="tab" onOpen={menu} /></div></div>
+    <div className="dock shell" data-ground="paper"><Road share={share} /><div className="dock-in"><Tabs route={route} /><MenuButton className="tab" onOpen={menu} /></div></div>
     <div className="scallop" aria-hidden="true" />
     <MenuSheet open={open} onClose={() => setOpen(false)} route={route} onSignOut={onSignOut} /></div>);
 }
@@ -80,6 +80,6 @@ export default function Shell({ onSignOut }) {
   useEffect(() => { const id = setTimeout(fetchLater, 1200); return () => clearTimeout(id); }, []);
   useEffect(() => { document.title = `${t(TITLES[r] || "Today")} · FocusFlow`; }, [r]);
   const V = { today: Today, length: Length, learn: Learn, ask: Ask, practice: PracticeMenu, plan: Plan, materials: Materials, progress: Progress, rooms: Rooms, settings: Settings, help: Help, notebook: Notebook, "red-sheet": RedSheet, methods: Methods, session: Session, test: Test }[r] || Today;
-  const ground = over || GROUND_OF[r] || "cream";
+  const ground = over || GROUND_OF[r] || "paper";
   return <GroundCtx.Provider value={setOver}><Frame route={r} ground={ground} onSignOut={onSignOut}><Suspense fallback={<Load>{t("Loading…")}</Load>}><V key={r} /></Suspense></Frame></GroundCtx.Provider>;
 }

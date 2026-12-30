@@ -23,7 +23,7 @@ export default function Feedback({ item, pick, level, n, total, last, headRef, o
   const right = judge(item, pick);
   const choose = id => { setEtype(id); onType(id); };
   return (<div className="cols" style={{ "--a": "6fr", "--b": "6fr", "--gap": "72px" }}><section>
-    <div className="row" style={{ gap: 20 }}><span className={"fl" + (right ? " teal" : " err")} role="status">{right ? "✓ " : <Cross />}{verdictFlag(level, right)}</span><span className="N" style={{ fontSize: "2.25rem", lineHeight: 1 }}>{n + 1} / {total}</span></div>
+    <div className="row" style={{ gap: 20 }}><span className={"fl" + (right ? " slate" : " err")} role="status">{right ? "✓ " : <Cross />}{verdictFlag(level, right)}</span><span className="N" style={{ fontSize: "2.25rem", lineHeight: 1 }}>{n + 1} / {total}</span></div>
     <h1 ref={headRef} tabIndex={-1} className="H h1" style={{ ...sz(40, 72), marginTop: 14, lineHeight: .95 }}>{t("Answer")}: {answerText(item)}</h1>
     <p className="sub" style={{ marginTop: 16, fontSize: "1.25rem", maxWidth: 600 }}><strong>{right ? t("You chose {answer}, and it is right.", { answer: answerText(item, pick) }) : kindOf(item) === "mcq" ? <Rich text={t("You chose {letter}, {option}.")} parts={{ letter: letter(pick), option: <Md inline>{item.options[pick]}</Md> }} /> : t("You answered {answer}.", { answer: answerText(item, pick) })}</strong> <Md inline>{item.explanation}</Md></p>
     <Source src={item.src} />

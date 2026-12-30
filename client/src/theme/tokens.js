@@ -1,4 +1,4 @@
-// Colours and type follow the Topas reference the learner chose. Hex values were sampled from it.
+// Colours and type follow design/highlighter: one object, the highlighter.
 // Every pair a component uses is checked in tokens.test.js.
 const h2 = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
 const hex = c => "#" + c.map(v => Math.round(v).toString(16).padStart(2, "0")).join("").toUpperCase();
@@ -7,36 +7,37 @@ const lum = c => { const [r, g, b] = h2(c).map(v => { v /= 255; return v <= .039
 export const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
 
 export const PALETTE = {
-  cream: "#FBFAF4",    // page ground and text on dark grounds
-  oxblood: "#7C1820",  // text and rules on light grounds
-  crimson: "#B21236",  // actions, numerals, the Progress ground
-  teal: "#1D5F61",     // Plan, Materials and Rooms grounds; completed squares
-  tealDeep: "#0F3A3C", // the strongest heatmap shade
-  amber: "#FEB914",    // the Today ground and highlights; fill only, with oxblood on top
-  amberDeep: "#F5AA00", // the second band of the landing page's ground; derived from amber
-  amberSoft: "#F6D470",
-  light: "#EFEFE3",    // empty squares and quiet panels
+  paper: "#EDE8E6",    // the page ground, and text on dark grounds
+  brown: "#47220E",    // text and rules on light grounds
+  slate: "#3B1A14",    // the design's ink: dark grounds, main buttons and large numerals
+  mark: "#FFA125",     // the highlighter: done, chosen, known, read, or the main button on a dark ground; never text on a light ground
+  white: "#FFFFFF",    // cards
+  rule: "#E3DAD6",     // empty squares, quiet panels and empty tracks
+  jacket: "#CFC6C1",
+  jacketShade: "#8F837D",
+  ledge: "#7A4227",
+  skin: "#C68A60",
+  hair: "#1E0B07",     // outlines of the drawing and the strongest heatmap shade
   error: "#B92C0E",
+  heat1: "#4A2A20", heat2: "#6E4233", heat3: "#C9A99B", heat4: "#EBDAD2", // the evening heatmap, from fewest to most
 };
-// Ground, ink (text and rules), accent (numerals and small headings) and action (the ticket button) for each screen.
+// Ground, ink (text and rules), accent (numerals and small headings) and action (the main button) for each screen.
 export const GROUNDS = {
-  cream:   { ground: "#FBFAF4", ink: "#7C1820", accent: "#B21236", action: "#B21236", onAction: "#FBFAF4", hl: "#FEB914", onHl: "#7C1820", flag: "#B21236", onFlag: "#FBFAF4", tile: "#B21236", onTile: "#FBFAF4", scallop: "#1D5F61" },
-  amber:   { ground: "#FEB914", ink: "#7C1820", accent: "#B21236", action: "#B21236", onAction: "#FBFAF4", hl: "#FBFAF4", onHl: "#7C1820", flag: "#B21236", onFlag: "#FBFAF4", tile: "#B21236", onTile: "#FBFAF4", scallop: "#1D5F61" },
-  teal:    { ground: "#1D5F61", ink: "#FBFAF4", accent: "#FEB914", action: "#B21236", onAction: "#FBFAF4", hl: "#FEB914", onHl: "#7C1820", flag: "#FBFAF4", onFlag: "#7C1820", tile: "#FBFAF4", onTile: "#7C1820", scallop: "#0F3A3C" },
-  crimson: { ground: "#B21236", ink: "#FBFAF4", accent: "#FEB914", action: "#FBFAF4", onAction: "#7C1820", hl: "#FEB914", onHl: "#7C1820", flag: "#FBFAF4", onFlag: "#7C1820", tile: "#FBFAF4", onTile: "#7C1820", scallop: "#7C1820" },
-  // Evening: the screen concept's own set (design/concept.html). A near-black oxblood ground, cream text, and amber for accents, buttons, flags and the active tab, with oxblood on it.
-  // surface is a card and soft a quiet panel. line, shadow, shadowHot (under an amber card) and ring (focus) exist only here; the day grounds fall back to their ink in style.css.
-  evening: { ground: "#1B0B0E", surface: "#2A1418", soft: "#241014", ink: "#FBFAF4", accent: "#FEB914", action: "#FEB914", onAction: "#7C1820", hl: "#FEB914", onHl: "#7C1820", flag: "#FEB914", onFlag: "#7C1820", tile: "#FBFAF4", onTile: "#7C1820", dash: "#7C1820", scallop: "#5E444A",
-    line: "rgba(251,250,244,.72)", shadow: "rgba(251,250,244,.2)", shadowHot: "rgba(254,185,20,.38)", ring: "#FEB914",
-    heroAmber: "#8F6200", heroCrimson: "#6E0F22", heroTeal: "#103A3C", heroSoft: "#3A0E13", moon: "#FFF1C4" }, // the darkened bands behind a screen's title, and the moon on them
+  paper: { ground: "#EDE8E6", ink: "#47220E", accent: "#3B1A14", action: "#3B1A14", onAction: "#FFFFFF", hl: "#FFA125", onHl: "#3B1A14", flag: "#3B1A14", onFlag: "#EDE8E6", tile: "#3B1A14", onTile: "#EDE8E6", scallop: "#CFC6C1" },
+  mark:  { ground: "#FFA125", ink: "#3B1A14", accent: "#3B1A14", action: "#3B1A14", onAction: "#FFFFFF", hl: "#FFFFFF", onHl: "#3B1A14", flag: "#3B1A14", onFlag: "#EDE8E6", tile: "#3B1A14", onTile: "#EDE8E6", scallop: "#3B1A14" },
+  slate: { ground: "#3B1A14", ink: "#EDE8E6", accent: "#FFA125", action: "#FFA125", onAction: "#3B1A14", hl: "#FFA125", onHl: "#3B1A14", flag: "#EDE8E6", onFlag: "#3B1A14", tile: "#EDE8E6", onTile: "#3B1A14", scallop: "#1E0B07" },
+  // Evening. surface is a card and soft a quiet panel. line, shadow, shadowHot and ring (focus) exist only here; the day grounds fall back to their ink in style.css.
+  evening: { ground: "#251009", surface: "#41211A", soft: "#2F170F", ink: "#F1E7E2", accent: "#FFA125", action: "#FFA125", onAction: "#3B1A14", hl: "#FFA125", onHl: "#3B1A14", flag: "#FFA125", onFlag: "#3B1A14", tile: "#F1E7E2", onTile: "#3B1A14", dash: "#3B1A14", scallop: "#5B382F",
+    line: "rgba(241,231,226,.6)", shadow: "rgba(241,231,226,.2)", shadowHot: "rgba(255,161,37,.38)", ring: "#FFA125",
+    heroMark: "#6B4412", heroSlate: "#160805", heroSoft: "#2F170F", moon: "#F1E7E2" }, // the darkened bands behind a screen's title, and the moon on them
 };
 // Which ground each screen sits on. Today changes with the exam date; see Shell.
 export const GROUND_OF = { today: "cream", plan: "cream", progress: "cream", materials: "cream", rooms: "cream", learn: "cream", ask: "cream", practice: "cream", settings: "cream", help: "cream", notebook: "cream", "red-sheet": "cream", methods: "cream" };
 export const TYPE = [
-  ["Display", "Archivo, expanded, 900, capitals", "Page titles, 52 to 132 px"],
-  ["Label", "Archivo, expanded, 800, capitals", "Flags, navigation, small headings"],
-  ["Numeral", "Barlow Condensed 700 and 800", "Minutes, counts, option letters"],
-  ["Body", "Source Sans 3, 400, 600 and 700", "16 to 20 px"],
+  ["Display", "Poppins 800, capitals", "Page titles"],
+  ["Line", "Instrument Serif", "The sentence under a title"],
+  ["Body", "Poppins 400 and 600", "16 to 20 px"],
+  ["Chalk", "Kalam 700", "Words on the board"],
 ];
 const kv = o => Object.entries(o).map(([k, v]) => `--${k.replace(/[A-Z]/g, m => "-" + m.toLowerCase())}:${v}`).join(";");
 export const groundCss = () => Object.entries(GROUNDS).map(([k, v]) => k === "evening" ? `html[data-theme="evening"] :is(.app,.shell){${kv(v)}}` : `:is(.app,.land-m,.shell)[data-ground="${k}"]{${kv(v)}}`).join("\n");
