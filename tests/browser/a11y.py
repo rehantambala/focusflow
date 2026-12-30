@@ -14,7 +14,7 @@ new = dict(user()); new.pop("examDate")
 SCREENS = [("landing", "", None, ".land"), ("onboarding", "", new, "form"), ("today", "#app/today", user(), ".wkx"), ("done", "#app/today?done", user(), ".stats"), ("exam day", "#app/today", user(0), ".hb .sub"), ("exam passed", "#app/today", user(-5), ".tasks"), ("session", "#app/session?new=1&minutes=25&mode=both", user(), ".cert"),
            ("answer", "#app/session", user(), ".qs"), ("result", "#app/session", user(), ".qs"),
            ("test", "#app/test", user(), ".ops"), ("heatmap", "#app/progress", user(), ".heat"), ("settings", "#app/settings", user(), "h1"), ("methods", "#app/methods", user(), ".mc"), ("plan", "#app/plan", user(), ".wl"), ("materials", "#app/materials", user(), ".mrow"), ("rooms", "#app/rooms", user(), ".mth"), ("notebook", "#app/notebook", user(), ".ne"), ("ask", "#app/ask", user(), "#ask-q"), ("practice", "#app/practice", user(), ".tile"), ("red sheet", "#app/red-sheet", user(), ".rs")]
-THEMES = ("off", "on")
+THEMES = tuple(sys.argv[1:]) or ("off", "on")   # one theme can be named, so that scripts/verify.mjs runs the two side by side
 print(f"screens to check: {len(SCREENS) * len(THEMES)}", flush=True)   # read by scripts/verify.mjs
 failed = 0
 with sync_playwright() as pw:

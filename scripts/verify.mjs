@@ -22,8 +22,8 @@ const parts = [step("server lint", lint("server")), step("server tests", unit("s
   step("agents tests", async () => { const all = await some(files, 4, f => run(".venv/bin/python", ["-m", "unittest", "discover", "-s", "tests", "-p", f], "agents")), ran = all.map(r => Number(last(r.out, /Ran (\d+) tests?/g) || 0));
     return { ok: files.length > 0 && all.every(r => r.ok) && ran.every(n => n > 0), note: `${ran.reduce((a, b) => a + b, 0)} run` }; })];
 await Promise.all(parts);
-await step("journey (stand-in agents)", async () => { const r = await run(process.execPath, ["scripts/stub_e2e.mjs"]); return { ok: r.ok, note: `${(r.out.match(/^PASS/gm) || []).length} steps passed, ${(r.out.match(/^FAIL/gm) || []).length} failed` }; });
-const built = await step("client build", async () => ({ ok: (await run("npm", ["run", "build"], "client")).ok, note: "vite" }));
+const journey = step("journey (stand-in agents)", async () => { const r = await run(process.execPath, ["scripts/stub_e2e.mjs"]); return { ok: r.ok, note: `${(r.out.match(/^PASS/gm) || []).length} steps passed, ${(r.out.match(/^FAIL/gm) || []).length} failed` }; });
+const built = await step("client build", async () => ({ ok: (await run("npm", ["run", "build"], "client")).ok, note: "vite" })); await journey;
 // Budgets are gzipped sizes, set a little above today's, so that growth is noticed.
 await step("bundle budget", () => { const dir = join(root, "client/dist/assets"), size = re => readdirSync(dir).filter(f => re.test(f)).reduce((n, f) => n + gzipSync(readFileSync(join(dir, f))).length, 0) / 1024;
   const parts = [["first script", size(/^index-.*\.js$/), 125], ["style sheet", size(/^index-.*\.css$/), 24], ["formatted text", size(/^rich-view-.*\.js$/), 140], ["landing motion", size(/^landing-motion-.*\.js$/), 100], ["ask your notes", size(/^Ask-.*\.js$/), 4]];
@@ -33,8 +33,8 @@ if (!existsSync(join(root, python))) rows.push({ name: "accessibility", ok: fals
 else {
   const port = 4300 + (process.pid % 200), preview = spawn("npx", ["vite", "preview", "--port", String(port), "--strictPort"], { cwd: join(root, "client"), stdio: "ignore", detached: true });
   await new Promise(r => setTimeout(r, 4000));
-  await step("accessibility (axe, 2 themes)", async () => { const r = await run(python, ["tests/browser/a11y.py"], ".", { BASE: `http://localhost:${port}/` });
-    return { ok: r.ok, note: `${(r.out.match(/serious or critical: none/g) || []).length} of ${last(r.out, /^screens to check: (\d+)/gm) || "unknown"} screens without serious or critical findings` }; });
+  await step("accessibility (axe, 2 themes)", async () => { const both = await Promise.all(["off", "on"].map(theme => run(python, ["tests/browser/a11y.py", theme], ".", { BASE: `http://localhost:${port}/` }))), out = both.map(r => r.out).join("\n"), due = both.map(r => Number(last(r.out, /^screens to check: (\d+)/gm)));
+    return { ok: both.every(r => r.ok) && due.every(n => n > 0), note: `${(out.match(/serious or critical: none/g) || []).length} of ${due.reduce((a, b) => a + b, 0) || "unknown"} screens without serious or critical findings` }; });
   try { process.kill(-preview.pid); } catch { preview.kill(); }
 }
 const commit = (await run("git", ["rev-parse", "--short", "HEAD"])).out.trim(), dirty = (await run("git", ["status", "--porcelain", "--untracked-files=no"])).out.trim() ? " with uncommitted changes" : "";
