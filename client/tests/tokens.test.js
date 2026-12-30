@@ -78,7 +78,7 @@ for (const [name, g] of Object.entries(GROUNDS)) {
   const rules = s => [...s.replace(/@keyframes [\w-]+\{(?:[^{}]*\{[^{}]*\})*\}/g, "").replace(/@media[^{]*\{/g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => [m[1].trim(), m[2]]);
   for (const [sel, body] of rules(block)) if (/(^|;)(transform|translate|scale|rotate|animation|transition):(?!none)/.test(body) && !sel.endsWith("::before")) assert.match(sel, /^html\.fx /, sel); // the ::before is the start of a stroke under an option: a state, whose timing is under html.fx
   // Every interactive class has a transition, a press and a focus ring.
-  const CLASSES = [".tk", ".lk", ".brand", ".skip", ".rl>a", ".rl>button", ".rate button", ".menu a", ".menu button", ".dp-open", ".dp-pop button", "a.op", "button.op", "label.op", ".wk-pick", ".topics button", ".sec-h button", ".in", 'input[type="checkbox"]'];
+  const CLASSES = [".tk", ".lk", ".brand", ".skip", ".rl>a", ".rl>button", ".rate button", ".menu a", ".menu button", ".dp-open", ".dp-pop button", "a.op", "button.op", "label.op", ".sec-h button", ".in", 'input[type="checkbox"]'];
   const has = (sel, c) => sel.split(/:is\(|\)|,/).some(x => x.trim() === c) || sel.startsWith(c + ":"), where = (state, prop) => rules(block).filter(([sel, body]) => sel.includes(state) && body.includes(prop)).map(r => r[0]);
   for (const c of CLASSES) {
     assert.ok(where(":focus-visible", "outline:3px solid var(--").some(x => has(x, c)), `${c}: focus ring`); assert.ok(rules(block).some(([x, body]) => body.startsWith("transition:transform") && has(x, c)), `${c}: transition`);

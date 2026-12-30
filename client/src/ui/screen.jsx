@@ -26,5 +26,5 @@ export const Chips = ({ label, options, value, onChange, none, className = "chs"
   <button type="button" key={id} className="chp" aria-pressed={value === id} onClick={() => onChange(none && value === id ? null : id)}>{words}</button>)}</div>);
 // The main button. tone "out" is the outlined one, for the second choice.
 export const Go = ({ tone = "", ...p }) => <Ticket className={tone} {...p} />;
-// On or off, with the word in the control. The change is reported by the page once it is saved.
-export const Switch = ({ on, label, onChange }) => <button type="button" role="switch" className="sw" aria-checked={!!on} aria-label={label} onClick={() => onChange(!on)}><i aria-hidden="true" /><span aria-hidden="true">{on ? t("On") : t("Off")}</span></button>;
+// On or off. The change is reported by the page once it is saved.
+export const Switch = ({ on, label, onChange }) => <button type="button" role="switch" className="sw" aria-checked={!!on} aria-label={label} onClick={() => onChange(!on)}><i aria-hidden="true" /></button>;

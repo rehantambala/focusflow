@@ -8,7 +8,7 @@ export default function App() {
   const [, bump] = useReducer(n => n + 1, 0), u = session.user();
   useEveningPage();
   useEffect(() => { const on = ["hashchange", "ff-language"]; on.forEach(e => addEventListener(e, bump)); return () => on.forEach(e => removeEventListener(e, bump)); }, []);
-  useEffect(() => { document.title = u ? "FocusFlow" : t("FocusFlow: a study coach for Indian exams"); });
+  useEffect(() => { if (!u) document.title = t("FocusFlow: a study coach for Indian exams"); }); // signed in, each page names itself
   // Signing in, finishing set-up and signing out move under the stroke as pages do. The address is cleared without adding a history entry.
   const done = () => transition(bump);
   const signOut = () => { leaveRoom(); closeRooms(); session.end(); history.replaceState(null, "", location.pathname + location.search); setBook(null); transition(bump); };
