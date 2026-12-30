@@ -1296,7 +1296,6 @@ export default {
 "Until the day before": "Until the day before",
 "A paper each morning. Nothing new.": "A paper each morning. Nothing new.",
 "The day before": "The day before",
-"The mistake book, for 20 minutes.": "The mistake book, for 20 minutes.",
 "Days to your exam. When is it?": "Days to your exam. When is it?",
 "{n} day to your exam": "{n} day to your exam",
 "{n} days to your exam": "{n} days to your exam",
@@ -1318,4 +1317,6 @@ export default {
 "Your mistakes go into one book.": "Your mistakes go into one book.",
 "It is the only thing you are asked to read on the evening before.": "It is the only thing you are asked to read on the evening before.",
 "The method is chosen from the hour and from the days that remain.": "The method is chosen from the hour and from the days that remain.",
+"That kind of question is not known.": "That kind of question is not known.",
+"Only the mistake book.": "Only the mistake book.",
 };

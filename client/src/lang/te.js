@@ -1296,7 +1296,6 @@ export default {
 "Until the day before": "ముందు రోజు వరకు",
 "A paper each morning. Nothing new.": "ప్రతి ఉదయం ఒక ప్రశ్నపత్రం. కొత్తది ఏదీ లేదు.",
 "The day before": "ముందు రోజు",
-"The mistake book, for 20 minutes.": "తప్పుల పుస్తకం, 20 నిమిషాలు.",
 "Days to your exam. When is it?": "మీ పరీక్షకు మిగిలిన రోజులు. పరీక్ష ఎప్పుడు?",
 "{n} day to your exam": "మీ పరీక్షకు {n} రోజు",
 "{n} days to your exam": "మీ పరీక్షకు {n} రోజులు",
@@ -1318,4 +1317,6 @@ export default {
 "Your mistakes go into one book.": "మీ తప్పులు ఒకే పుస్తకంలోకి వెళ్తాయి.",
 "It is the only thing you are asked to read on the evening before.": "పరీక్ష ముందు సాయంత్రం మిమ్మల్ని చదవమని అడిగేది ఇదొక్కటే.",
 "The method is chosen from the hour and from the days that remain.": "సమయం, మిగిలిన రోజులను బట్టి పద్ధతి ఎంచుకుంటారు.",
+"That kind of question is not known.": "ఆ రకం ప్రశ్న తెలియదు.",
+"Only the mistake book.": "తప్పుల పుస్తకం మాత్రమే.",
 };

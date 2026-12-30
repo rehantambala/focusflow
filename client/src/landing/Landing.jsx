@@ -14,7 +14,7 @@ const Marked = ({ text }) => { const words = text.split(" "), end = words.pop();
 
 // The days to a date of the visitor's choice, and what each part of them is for. It starts at 120 days; nothing is saved.
 const PHASES = n => [n > 30 && [t("Until 30 days"), t("Learn something new each morning. Recall it each evening.")], n > 7 && [n > 30 ? t("30 to 8 days") : t("Until 8 days"), t("Weakest topics first, then topics mixed.")],
-  n > 1 && [n > 7 ? t("The last week") : t("Until the day before"), t("A paper each morning. Nothing new.")], [t("The day before"), t("The mistake book, for 20 minutes.")]].filter(Boolean);
+  n > 1 && [n > 7 ? t("The last week") : t("Until the day before"), t("A paper each morning. Nothing new.")], [t("The day before"), t("Only the mistake book.")]].filter(Boolean);
 function When() {
   const today = todayStr(), [date, setDate] = useState(() => addDays(today, 120)), n = date ? Math.round((Date.parse(date) - Date.parse(today)) / 864e5) : null;
   return (<section className="when"><div className="big-n cap" aria-hidden="true">{n ?? "–"}</div><div><h2 className="ser">{t("Days to your exam. When is it?")}</h2>

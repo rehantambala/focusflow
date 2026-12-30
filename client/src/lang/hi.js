@@ -1296,7 +1296,6 @@ export default {
 "Until the day before": "एक दिन पहले तक",
 "A paper each morning. Nothing new.": "हर सुबह एक प्रश्नपत्र। कुछ नया नहीं।",
 "The day before": "एक दिन पहले",
-"The mistake book, for 20 minutes.": "ग़लतियों की किताब, 20 मिनट।",
 "Days to your exam. When is it?": "आपकी परीक्षा तक के दिन। परीक्षा कब है?",
 "{n} day to your exam": "आपकी परीक्षा में {n} दिन",
 "{n} days to your exam": "आपकी परीक्षा में {n} दिन",
@@ -1318,4 +1317,6 @@ export default {
 "Your mistakes go into one book.": "आपकी ग़लतियाँ एक ही किताब में जाती हैं।",
 "It is the only thing you are asked to read on the evening before.": "परीक्षा से पहले की शाम आपसे केवल यही पढ़ने को कहा जाता है।",
 "The method is chosen from the hour and from the days that remain.": "तरीका समय और बचे हुए दिनों से चुना जाता है।",
+"That kind of question is not known.": "इस प्रकार का प्रश्न मौजूद नहीं है।",
+"Only the mistake book.": "केवल ग़लतियों की किताब।",
 };

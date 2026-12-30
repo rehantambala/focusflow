@@ -23,7 +23,7 @@ const makeDeck = (user, o = {}) => { const _id = hex(), cards = [{ _id: hex(), d
   const d = { _id, id: _id, user, status: "ready", title: "Notes", cards: Object.assign(cards, { id: i => cards.find(c => same(c._id, i)) ?? null }), mcqs: [{ q: "What is a mole?" }], save: async () => { writes.push("Deck.save"); }, ...o }; decks.push(d); return d; };
 const matches = (d, f) => same(d._id, f._id) && same(d.user, f.user);
 Deck.findOne = f => q(decks.find(d => matches(d, f)) ?? null);
-Deck.find = () => q([]);
+Deck.find = () => q([]); Mistake.countDocuments = async () => 0;
 Deck.findOneAndDelete = f => { const d = decks.find(x => matches(x, f)); if (d) { writes.push("Deck.delete"); decks = decks.filter(x => x !== d); } return q(d ?? null); };
 Deck.updateOne = async (f, upd) => { const d = decks.find(x => matches(x, f)); if (d) { writes.push("Deck.updateOne"); d.touched = upd; } return {}; };
 Material.findOne = f => q(materials.find(m => same(m.user, f.user) && same(m.deck, f.deck)) ?? null);
