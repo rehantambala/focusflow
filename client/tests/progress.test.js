@@ -31,7 +31,7 @@ test("each exam has its own header and marking rule, and only the blocks its pro
     assert.match(html, new RegExp(`data-exam="${key}"`)); assert.match(html, new RegExp(`pg-exam">${name}<`)); assert.ok(words.includes(rule.line), name);
     for (const s of ["Latest mock test", "Paper total", "practice marks, not a prediction", "Where marks are lost", "The paper, section by section"]) assert.equal(words.includes(s), paper, `${name}: ${s}`);
     for (const s of ["Weakest first", "How sure you were, and how right", "Practise the weakest chapters", "View as a table"]) assert.ok(words.includes(s), `${name}: ${s}`);
-    if (paper) { assert.match(html, new RegExp(`pg-big">${PROFILES[key].totalMarks}<`)); assert.match(words, /21\.33 .*of 41 marks/); assert.match(html, /pg-big">37<.*pg-big">19</); } }
+    if (paper) { assert.match(html, new RegExp(`Paper total: <b>${PROFILES[key].totalMarks}<`)); assert.match(words, /21\.33 .*of 41 marks/); assert.match(html, /pg-big">37<.*pg-big">19</); } }
 });
 test("the provisional text shows only when the account data flags it", () => {
   for (const [name, [, , rule]] of Object.entries(EXAMS)) assert.equal(text(show(name)).includes("provisional pattern"), !!rule.provisional, name);

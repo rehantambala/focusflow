@@ -1,6 +1,6 @@
 import { useEffect, useReducer } from "react";
 import Privacy from "./screens/Privacy.jsx";
-import { session } from "./lib/api.js"; import { t } from "./lib/i18n.js"; import { transition } from "./lib/nav.js"; import { close as closeRooms, leave as leaveRoom } from "./lib/rooms.js";
+import { session } from "./lib/api.js"; import { t } from "./lib/i18n.js"; import { transition } from "./lib/nav.js"; import { setBook } from "./lib/book.js"; import { close as closeRooms, leave as leaveRoom } from "./lib/rooms.js";
 import Landing, { Setup } from "./landing/Landing.jsx"; import Shell from "./Shell.jsx"; import { useEveningPage } from "./theme/theme.js";
 
 // Three states, with no route of their own: signed out, signed in without an exam date, and the app itself.
@@ -9,9 +9,9 @@ export default function App() {
   useEveningPage();
   useEffect(() => { const on = ["hashchange", "ff-language"]; on.forEach(e => addEventListener(e, bump)); return () => on.forEach(e => removeEventListener(e, bump)); }, []);
   useEffect(() => { document.title = u ? "FocusFlow" : t("FocusFlow: a study coach for Indian exams"); });
-  // Signing in, finishing set-up and signing out have no direction: one page fades into the other. The address is cleared without adding a history entry.
-  const done = () => transition(bump, "swap");
-  const signOut = () => { leaveRoom(); closeRooms(); session.end(); history.replaceState(null, "", location.pathname + location.search); transition(bump, "swap"); };
+  // Signing in, finishing set-up and signing out move under the stroke as pages do. The address is cleared without adding a history entry.
+  const done = () => transition(bump);
+  const signOut = () => { leaveRoom(); closeRooms(); session.end(); history.replaceState(null, "", location.pathname + location.search); setBook(null); transition(bump); };
   if (location.hash === "#privacy") return <Privacy />;
   if (!u) return <Landing onDone={done} />;
   if (!u.examDate) return <Setup onDone={done} />;

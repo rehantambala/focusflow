@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module"; import { STEPS } from "../landing/story.js";
 const require = createRequire(import.meta.url), espree = require("espree"), estraverse = require("estraverse");
 export const SCREENS = ["landing/Landing.jsx", "landing/Story.jsx", "Shell.jsx", "screens/Test.jsx", "ui/Heatmap.jsx", "ui/PlanSetup.jsx", "ui/parts.jsx", "lib/session.js", "screens/Session.jsx", "screens/Practice.jsx", "screens/Notebook.jsx", "screens/Ask.jsx", "lib/ask.js", "screens/Today.jsx", "screens/Progress.jsx", "ui/charts.jsx", "ui/EndOfDay.jsx", "screens/Methods.jsx", "lib/methodcards.js", "screens/Settings.jsx", "screens/Plan.jsx", "screens/Materials.jsx", "screens/Rooms.jsx", "ui/StateCard.jsx", "screens/PracticeMenu.jsx", "screens/RedSheet.jsx", "ui/screen.jsx", "lib/methods.js", "lib/notebook.js", "ui/Feedback.jsx", "ui/Source.jsx",
-  "landing/Quote.jsx", "ui/Guard.jsx", "screens/Privacy.jsx", "App.jsx", "ui/ui.jsx", "ui/DatePicker.jsx", "ui/ThemeToggle.jsx", "lib/planform.js", "lib/heat.js", "lib/testdraft.js", "lib/dates.js", "lib/api.js", "lib/i18n.js"];
+  "landing/Quote.jsx", "ui/Guard.jsx", "screens/Privacy.jsx", "App.jsx", "ui/ui.jsx", "ui/Board.jsx", "ui/DatePicker.jsx", "ui/ThemeToggle.jsx", "lib/planform.js", "lib/heat.js", "lib/testdraft.js", "lib/dates.js", "lib/api.js", "lib/i18n.js"];
 const ATTRS = new Set(["aria-label", "placeholder", "title", "alt", "label", "aria-description", "aria-roledescription"]);
 const SKIP_CALLS = new Set(["t", "require", "api", "fetch", "matchMedia", "querySelector", "querySelectorAll", "getElementById", "emit", "on", "off",
   "setItem", "getItem", "setAttribute", "getAttribute", "toLocaleString", "toLocaleDateString", "toLocaleTimeString", "startsWith", "endsWith", "includes",
@@ -22,7 +22,7 @@ const sentence = s => visible(s) && /^[A-Z0-9"“(]/.test(s.trim()) && (/\s/.tes
 
 // What an expression between tags can show: any word in it must come through t(), even a short one such as "min".
 function shownIn(e, at, hard) {
-  const word = s => /[A-Za-z]{2,}/.test(s) && s !== "focusflow";   // the name of the app stays
+  const word = s => /[A-Za-z]{2,}/.test(s) && s.toLowerCase() !== "focusflow";   // the name of the app stays
   if (e.type === "Literal" && typeof e.value === "string" && word(e.value)) hard.push(`${at(e)} "${e.value}"`);
   if (e.type === "TemplateLiteral") { if (e.quasis.some(q => word(q.value.cooked))) hard.push(`${at(e)} \`${e.quasis.map(q => q.value.cooked).join("…")}\``); e.expressions.forEach(x => shownIn(x, at, hard)); }
   if (e.type === "ConditionalExpression") { shownIn(e.consequent, at, hard); shownIn(e.alternate, at, hard); }
@@ -64,7 +64,7 @@ export function scan(file) {
         return;
       }
       if (node.type === "JSXExpressionContainer" && /^JSX(Element|Fragment)$/.test(parent.type)) shownIn(node.expression, at, hard);
-      if (node.type === "JSXText" && /[A-Za-z]{2,}/.test(node.value)) hard.push(`${at(node)} text "${node.value.trim()}"`);
+      if (node.type === "JSXText" && /[A-Za-z]{2,}/.test(node.value) && node.value !== "FocusFlow") hard.push(`${at(node)} text "${node.value.trim()}"`);
       if (node.type === "Literal" && typeof node.value === "string" && sentence(node.value)) {
         if ((parent.type === "Property" && parent.key === node) || parent.type === "BinaryExpression" || parent.type === "SwitchCase" || (parent.type === "MemberExpression" && parent.property === node)) return;
         if (!depth.length) top.add(node.value); else hard.push(`${at(node)} "${node.value}"`);

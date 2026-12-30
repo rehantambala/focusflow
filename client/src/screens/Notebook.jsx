@@ -13,12 +13,12 @@ export default function Notebook() {
   const s = useAsync(() => api("/mistakes"), []), [cause, setCause] = useState("all");
   if (s.loading) return <Load>{t("Loading your notebook…")}</Load>; if (s.error) return <Failed title={t("Notebook")} s={s} />;
   const { counts, items } = s.data, shown = items.filter(e => cause === "all" || e.cause === cause), top = commonest(counts.byCause);
-  return (<Screen ground="soft" title={t("Notebook")} method="notebook" chips={counts.total > 0 && <Chip n={counts.open}>{t("open")}</Chip>} note={t("Wrong answers, why they went wrong, and when they come back.")}>
+  return (<Screen title={t("Notebook")} method="notebook" chips={counts.total > 0 && <Chip n={counts.open}>{t("open")}</Chip>} note={t("Wrong answers, why they went wrong, and when they come back.")}>
     {!counts.total ? <section className="box"><h2 className="lab acc">{t("No mistakes yet")}</h2><p>{t("This notebook keeps each question you answer wrongly, with your reason and the day it returns. Wrong answers appear here automatically. Two right answers in a row clear one.")}</p><div className="row"><Go href="#app/practice">{t("Choose practice")}</Go></div></section>
       : <><Stats items={[{ value: counts.open, label: tn(counts.open, "mistake open", "mistakes open") }, { value: counts.clearedThisWeek, label: t("cleared this week") }, top ? { value: t(top.cause.tag), label: t("most common cause, {n} of {total}", { n: top.n, total: counts.total }) } : { value: "–", label: t("most common cause, none named yet") }]} />
         <Chips className="chs flt" label={t("Filter by cause")} value={cause} onChange={setCause} options={[["all", t("All {n}", { n: counts.total })], ...CAUSES.map(c => [c.id, `${t(c.tag)} ${counts.byCause[c.id]}`])]} />
         <p className="sr" role="status">{tn(shown.length, "{n} entry shown", "{n} entries shown")}</p>
         {shown.length ? <ul className="nes">{shown.map(e => <Entry key={e.id} e={e} />)}</ul> : <p>{t("No entry has this cause.")}</p>}
-        {counts.open > 0 && <div className="row"><Go tone="mark" href={redo()}>{tn(counts.open, "Redo the open mistake", "Redo the {n} open mistakes")}</Go></div>}</>}
+        {counts.open > 0 && <div className="row"><Go href={redo()}>{tn(counts.open, "Redo the open mistake", "Redo the {n} open mistakes")}</Go></div>}</>}
   </Screen>);
 }

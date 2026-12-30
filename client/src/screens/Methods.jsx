@@ -8,7 +8,7 @@ export default function Methods() {
   const keep = preferences => { const next = { ...session.user(), preferences }; session.set(next); setUser(next); };
   useEffect(() => { api("/me").then(d => d?.user?.preferences && keep(d.user.preferences), () => { /* the saved choice is shown */ }); }, []);
   async function set(id, value) { setErr(""); setMsg(""); try { keep((await api("/me/preferences", { method: "PATCH", json: { methods: { [id]: value } } })).preferences); setMsg(t("Saved")); } catch (e) { setErr(e.message); } }
-  return (<Screen ground="mark" title={t("Methods")} method="methods" chips={<Chip>{t("{n} of {total} on", { n: CARDS.filter(c => on[c.id]).length, total: CARDS.length })}</Chip>} note={t("Each method says where it comes from and what the evidence is.")}>
+  return (<Screen title={t("Methods")} method="methods" chips={<Chip>{t("{n} of {total} on", { n: CARDS.filter(c => on[c.id]).length, total: CARDS.length })}</Chip>} note={t("Each method says where it comes from and what the evidence is.")}>
     <Chips className="chs flt" label={t("Show methods")} value={from} onChange={setFrom} options={[["all", t("All {n}", { n: CARDS.length })], ...FROM.map(([id, words]) => [id, t(words, { n: CARDS.filter(c => c.from === id).length })])]} />
     <p className="small mg-say" role="status">{msg}</p>{err && <Fail m={err} />}
     <div className="mg">{CARDS.filter(c => from === "all" || c.from === from).map(c => <article className="box mc" key={c.id}><span className="mc-from" data-from={c.from}>{t(c.tag)}</span><h2>{t(c.name)}</h2><p>{t(c.about)}</p><p className="mc-ev"><b>{t("Evidence.")}</b> {t(c.evidence)}</p>

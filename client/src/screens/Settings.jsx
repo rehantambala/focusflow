@@ -29,7 +29,7 @@ function Settings({ onGone }) {
   }
   const group = (cur, opts, on, label) => <div className="ops" role="group" aria-label={label}>{opts.map(([v, l], i) => <button type="button" key={l} className="op" aria-pressed={cur === v} onClick={e => on(v, e)}><b className="l">{String.fromCharCode(65 + i)}</b><span className="t">{l}</span></button>)}</div>;
   const prefer = json => { setErr(""); setMsg(""); return api("/me/preferences", { method: "PATCH", json }).then(d => { session.set({ ...session.user(), preferences: d.preferences }); setP(d.preferences); setMsg(t("Saved.")); }, e => setErr(e.message)); };
-  return (<><Screen ground="soft" title={t("Settings")} chips={<Chip tone="paper">{t("Changes are saved as you make them, except the exam, which has its own button.")}</Chip>}>
+  return (<><Screen title={t("Settings")} chips={<Chip tone="paper">{t("Changes are saved as you make them, except the exam, which has its own button.")}</Chip>}>
     <div className="set-say"><div role="status" className="small">{msg}</div>{err && <Fail m={err} />}</div>
     <div className="set"><section className="stack" style={{ "--g": "30px" }}>
       <p className="set-why"><b>{t("Why the stop time matters.")}</b> {t("No new tasks are shown between your stop time and the start of the study day, so you sleep.")}</p>

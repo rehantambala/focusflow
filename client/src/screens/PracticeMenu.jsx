@@ -15,7 +15,7 @@ export default function PracticeMenu() {
     ["redSheet", { head: t("Red sheet"), off: !dueCount, href: "#app/red-sheet", text: dueCount ? t("Cards with the answer hidden. Think, lift the sheet, then say how you did.") : none }],
     ["notebook", { head: t("Redo mistakes"), off: !open, href: "#app/session?only=mistakes", text: book.loading ? t("Loading your notebook…") : book.error ? t("Your notebook could not be loaded.") : open ? tn(open, "{n} question you got wrong is open. Right twice in a row clears it.", "{n} questions you got wrong are open. Right twice in a row clears them.") : t("No mistakes are open.") }],
   ];
-  return (<Screen ground="slate" title={t("Practice")} method="practice" chips={<Chip tone="paper">{t("Each one asks for your answer and your certainty")}</Chip>}><div className="tiles">
+  return (<Screen title={t("Practice")} method="practice" chips={<Chip tone="paper">{t("Each one asks for your answer and your certainty")}</Chip>}><div className="tiles">
     {tiles.filter(x => x[0] === true || isOn(x[0])).map(([, tile], i) => <Tile key={tile.head} n={i + 1} {...tile} />)}
   </div></Screen>);
 }

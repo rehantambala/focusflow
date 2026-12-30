@@ -36,7 +36,7 @@ function Materials() {
       {makeable && !working && <button type="button" className="lk" onClick={choose}>{t("Choose another file")}</button>}
       <label htmlFor="u" className="fd" style={{ marginTop: 18 }}>{t("Or paste a YouTube link")}</label><input id="u" className="in" type="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://" />
       <button type="button" className="lk" disabled={!url || working} onClick={() => { const fd = new FormData(); fd.append("url", url); send(fd); }} style={{ opacity: !url || working ? .5 : 1 }}>{t("Add video link")}</button></div>);
-  return (<><Screen ground="soft" title={t("Materials")} method="materials" chips={allowed && <Chip tone="mark">{allowed}</Chip>}><div className="set"><section>
+  return (<><Screen title={t("Materials")} method="materials" chips={allowed && <Chip tone="mark">{allowed}</Chip>}><div className="set"><section>
     <p>{t("Cards and questions are written from your own files. Delete a file and what was made from it goes too. Your answers to it go as well, and scores are recalculated.")}</p>
     {allowed && <p className="small" style={{ marginTop: 10 }}>{resetLine(allow.data.resetAt, zone)}{" "}{t("Reviews, the plan and tests already made do not use it.")}</p>}
     {empty ? <StateCard where={t("Materials")} icon="file" title={t("No files yet")} text={t("Questions are made only from your own notes. Add a file or a YouTube link to begin.")}>{adder}</StateCard> : adder}</section>

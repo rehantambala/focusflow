@@ -22,7 +22,7 @@ export default function Ask() {
     if (mine !== turn.current) return; setR(next); requestAnimationFrame(() => head.current?.focus()); // the answer is read out from its heading
   }
   const heading = { found: t("Answer from your notes"), none: t("Your notes do not answer this"), limit: t("No more questions for now"), error: t("The question was not answered") }[r.state];
-  return (<Screen ground="soft" title={t("Ask your notes")} chips={ready.length > 0 && <Chip n={ready.length}>{tn(ready.length, "upload", "uploads")}</Chip>} note={t("Answers come only from your own uploads, with the words they rest on.")}>
+  return (<Screen title={t("Ask your notes")} chips={ready.length > 0 && <Chip n={ready.length}>{tn(ready.length, "upload", "uploads")}</Chip>} note={t("Answers come only from your own uploads, with the words they rest on.")}>
     {!ready.length ? <Box title={t("No topics yet.")}><p>{t("Add study material first. Questions are answered only from what you have added.")}</p><div className="row"><Go href="#app/materials">{t("Add study material")}</Go></div></Box>
       : <><form className="box ask" onSubmit={ask}>
         <label className="lab acc" htmlFor="ask-q">{t("Your question")}</label>

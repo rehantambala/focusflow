@@ -1,13 +1,12 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"; import { countUp, motionTier, setReduced } from "../theme/fx.js"; import { t } from "../lib/i18n.js";
-// Shared building blocks: the ticket button, the flag, the arrow.
-export const Arrow = () => (<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9 H14 M10 4 L15 9 L10 14" fill="none" stroke="var(--paper)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>);
-// A ticket button is a <button> by default, or a link when `href` is given.
-// `done` swaps the arrow for a tick that is stamped on (see .stamped in style.css).
-export function Ticket({ children, href, busy, done, className = "", ...p }) {
-  const inner = <><span>{children}</span><span className="st">{done ? <span className="stamped"><Tick /></span> : <Arrow />}</span></>;
-  return href ? <a className={"tk " + className} href={href} {...p}>{inner}</a>
-    : <button type="button" className={"tk " + className} aria-busy={busy || undefined} disabled={p.disabled || busy} {...p}>{inner}</button>;
+// The main button, a pill: a <button> by default, or a link when `href` is given.
+export function Ticket({ children, href, busy, className = "", ...p }) {
+  const cls = `tk ${className}`.trim();
+  return href ? <a className={cls} href={href} {...p}>{children}</a> : <button type="button" className={cls} aria-busy={busy || undefined} disabled={p.disabled || busy} {...p}>{children}</button>;
 }
+// The stroke that covers the page between two pages (lib/nav.js), and the one that opens the landing page.
+export const RUN = "M-120 40C380-40 1060-30 1520 70C1040 60 330 110-120 190C420 150 1080 170 1520 250C1000 240 380 290-120 370C400 330 1060 350 1520 430C1020 420 360 470-120 550C420 510 1060 530 1520 610C1000 600 380 650-120 730C420 690 1060 710 1520 800C1000 790 400 830-120 860";
+export const Wipe = () => <svg className="wipe" viewBox="0 0 1400 840" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d={RUN} /></svg>;
 export const Flag = ({ tone = "", className = "", children, ...p }) => <span className={`fl ${tone} ${className}`.trim()} {...p}>{children}</span>;
 export const Cross = () => (<svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3 L11 11 M11 3 L3 11" fill="none" stroke="var(--paper)" strokeWidth="2.4" strokeLinecap="round" /></svg>);
 export const Tick = () => (<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7.5 L5.5 11 L12 3" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>);
@@ -16,7 +15,6 @@ export const sz = (m, x) => ({ "--m": m, "--x": x }); // page-title size: the sm
 export const Rich = ({ text, parts }) => text.split(/\{(\w+)\}/).map((x, i) => <Fragment key={i}>{i % 2 ? parts[x] : x}</Fragment>);
 // A short label stamped onto the page: it lands with a small overshoot. Used for a confirmed rating and for a finished upload.
 export const Stamp = ({ tone = "", children, ...p }) => <span className={`stamp ${tone}`.trim()} {...p}>{children}</span>;
-// The stamp at the end of a review: it comes down, presses two pixels into the page and settles.
 // A number that counts up when it appears. The final value is in the markup, and the count starts before the first paint, so there is no flash;
 // with reduced motion the final value simply stands.
 export function Count({ n, format = v => String(Math.round(v)) }) {
@@ -33,7 +31,4 @@ export function useTier() {
 export const MotionToggle = () => { const on = useTier() === "reduced"; return <label className="row rm"><input type="checkbox" checked={on} onChange={e => setReduced(e.target.checked)} />{t("Reduce motion")}</label>; };
 // Loading: grey bars with a light band passing over them, in place of a line of text. The words stay for screen readers.
 export const Skeleton = ({ label = t("Loading…") }) => <div role="status" aria-busy="true" className="skel"><span className="sr">{label}</span><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" /></div>;
-
-// A ring filled to a percentage. It is drawn once and swept into view with a clip, so nothing is laid out again while it moves.
-export const Ring = ({ pct, children }) => (<div className="ring"><span className="ring-arc" aria-hidden="true" style={{ "--p": Math.max(0, Math.min(100, pct)) }} /><span className="ring-in">{children}</span></div>);
 

@@ -7,7 +7,7 @@ for (const [name, g] of Object.entries(GROUNDS)) {
   need(g.accent, g.ground, 3, `${name}: large numerals and headings`);  // 18 px bold or larger only
   need(g.onAction, g.action, 4.5, `${name}: button label`);
   need(g.action, g.ground, name === "evening" ? 3 : 1, `${name}: button against the ground`);
-  need(g.onHl, g.hl, 4.5, `${name}: highlighted label`); need(g.hl, g.ground, 1.3, `${name}: highlight against the ground`);
+  need(g.onHl, g.hl, 4.5, `${name}: highlighted label`); need(g.onOver, g.over, 4.5, `${name}: button label on hover`); need(g.hl, g.ground, 1.3, `${name}: highlight against the ground`);
   need(g.onFlag, g.flag, 4.5, `${name}: flag label`); need(g.flag, g.ground, 3, `${name}: flag against the ground`);
   need(g.onTile, g.tile, 4.5, `${name}: logo letter`); need(g.tile, g.ground, 2, `${name}: logo tile against the ground`);
 }
@@ -22,7 +22,7 @@ for (const k of ["paper"]) for (const t of ["ink", "accent", "flag", "action"]) 
 // Evening: the values are the screen concept's, and every pairing the theme uses passes. Body text 7:1, the accent and every chip and button label 4.5:1, rules, buttons and focus rings 3:1.
 {
   const E = GROUNDS.evening, G = E.ground;
-  assert.deepEqual([G, E.ink, E.surface, E.soft, E.line, E.shadow, E.shadowHot, E.accent], ["#251009", "#F1E7E2", "#41211A", "#2F170F", "rgba(241,231,226,.6)", "rgba(241,231,226,.2)", "rgba(255,161,37,.38)", "#FFA125"]);
+  assert.deepEqual([G, E.ink, E.surface, E.soft, E.line, E.accent], ["#251009", "#F1E7E2", "#41211A", "#2F170F", "rgba(241,231,226,.6)", "#FFA125"]);
   // The evening values are the design's (html.ev in design/highlighter/styles.css).
   const eve = fs.readFileSync(new URL("../../design/highlighter/styles.css", import.meta.url), "utf8").match(/html\.ev\{([^}]*)\}/)[1];
   for (const [name, v] of [["paper", G], ["brown", E.ink], ["white", E.surface], ["btn", E.action]]) assert.ok(eve.toUpperCase().includes(`--${name}:${v};`.toUpperCase()), `--${name} is the design's`);
@@ -33,13 +33,12 @@ for (const k of ["paper"]) for (const t of ["ink", "accent", "flag", "action"]) 
   }
   // Every chip: flags and the day count, the fixed flag colours, and the chips that sit on a hero.
   for (const [n, a, b] of [["flag and day count", E.onFlag, E.flag], ["highlight and active tab", E.onHl, E.hl], ["button", E.onAction, E.action], ["mark chip", P.brown, P.mark], ["paper chip", P.brown, P.paper], ["brown chip", P.paper, P.brown], ["slate chip", P.paper, P.slate], ["slate chip", P.paper, P.slate], ["error chip", P.paper, P.error]]) need(a, b, 4.5, `evening: ${n}`);
-  for (const k of ["heroMark", "heroSlate", "heroSlate", "heroSoft"]) { need(P.paper, E[k], 4.5, `evening: text on ${k}`); need(E.moon, E[k], 3, `evening: the moon on ${k}`); }
-  need(E.scallop, G, 1.5, "evening: scallop edge is visible"); assert.ok(contrast(E.scallop, G) < 3, "evening: scallop edge stays quiet");
+  need(P.paper, E.dark, 7, "evening: chalk and the menu on the dark board"); need(P.mark, E.dark, 4.5, "evening: the marked term on the board");
 }
-// By day the frame's own chip and bars: paper on brown, the active tab, and the road's two halves told apart from their dashes.
-need(P.paper, P.brown, 4.5, "day count"); need(P.mark, P.slate, 3, "dashes ahead"); need(P.paper, P.slate, 3, "dashes behind");
+// The menu fills the screen in the dark: its words, and its large entries.
+need(P.paper, P.slate, 7, "menu: small entries"); need(P.mark, P.slate, 4.5, "menu: large entries");
 // Day grounds define no evening-only tokens, so their rules and rings fall back to the ink in style.css and stay exactly as they were
-for (const k of ["paper", "mark", "slate", "slate"]) for (const t of ["surface", "soft", "line", "ring", "shadow"]) assert.equal(GROUNDS[k][t], undefined, `${k} has no ${t}`);
+for (const k of ["paper", "mark", "slate", "slate"]) for (const t of ["surface", "soft", "line", "ring", "dark"]) assert.equal(GROUNDS[k][t], undefined, `${k} has no ${t}`);
 assert.ok(contrast(P.hair, P.mark) > 1.5 && contrast(P.heat4, P.heat1) > 1.5, "heatmap shades differ");
 assert.equal(mix("#000000", "#FFFFFF", .5), "#808080");
 // Evening mode
@@ -71,24 +70,23 @@ for (const [name, g] of Object.entries(GROUNDS)) {
   for (const [, list] of block.matchAll(/transition-(?:duration|timing-function):([^;}]*)/g)) assert.match(list, /^var\(--(dur|ease)-[a-z]+\)$/);
   for (const [, a] of block.matchAll(/animation:([^;}]*)/g)) if (a !== "none") assert.match(a, /^as-\w+ (calc\()?var\(--dur-\w+\).* var\(--ease-out\)/);
   // An easing named "linear" elsewhere: only the lines that had it before (progress, loops, the sky).
-  assert.equal((bare(css).replace(tokens, "").match(/[\s,]linear(?=[\s,;}])/g) || []).length, 5, "no new linear easing");
-  // Hover rules sit inside the hover query. The one exception takes older hover marks away where nothing hovers.
+  assert.equal((bare(css).replace(tokens, "").match(/[\s,]linear(?=[\s,;}])/g) || []).length, 3, "no new linear easing");
+  // Hover rules sit inside the hover query.
   const parts = [...block.matchAll(/@media \(hover:(hover|none)\)\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)], outside = parts.reduce((s, m) => s.replace(m[0], ""), block);
-  assert.deepEqual(parts.map(m => m[1]), ["hover", "none"]); assert.doesNotMatch(outside, /:hover/); for (const [, body] of parts[1][2].matchAll(/\{([^}]*)\}/g)) assert.match(body, /^(text-decoration:none|clip-path:inset\(0 100% 0 0\))$/);
+  assert.deepEqual(parts.map(m => m[1]), ["hover"]); assert.doesNotMatch(outside, /:hover/);
   // Movement is written under html.fx, which is absent under reduced motion; what is left there holds things still.
   const rules = s => [...s.replace(/@keyframes [\w-]+\{(?:[^{}]*\{[^{}]*\})*\}/g, "").replace(/@media[^{]*\{/g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => [m[1].trim(), m[2]]);
-  for (const [sel, body] of rules(block)) if (/(^|;)(transform|translate|scale|rotate|animation|transition):(?!none)/.test(body)) assert.match(sel, /^html\.fx /, sel);
-  assert.ok(rules(block).some(([sel, body]) => sel.startsWith("html:not(.fx) :is(.tk,.tk .st,.tk .st svg)") && body === "transform:none!important"), "the plain ticket arrow is held still");
+  for (const [sel, body] of rules(block)) if (/(^|;)(transform|translate|scale|rotate|animation|transition):(?!none)/.test(body) && !sel.endsWith("::before")) assert.match(sel, /^html\.fx /, sel); // the ::before is the start of a stroke under an option: a state, whose timing is under html.fx
   // Every interactive class has a transition, a press and a focus ring.
-  const CLASSES = [".tk", ".lk", ".brand", ".skip", ".rl>a", ".rl>button", ".rate button", ".theme-toggle", ".tab", ".ib", ".dp-open", ".dp-pop button", "a.op", "button.op", "label.op", ".wk-pick", ".topics button", ".sec-h button", "dialog.sheet .ops a", ".in", 'input[type="checkbox"]'];
+  const CLASSES = [".tk", ".lk", ".brand", ".skip", ".rl>a", ".rl>button", ".rate button", ".theme-toggle", ".menu a", ".menu button", ".dp-open", ".dp-pop button", "a.op", "button.op", "label.op", ".wk-pick", ".topics button", ".sec-h button", ".in", 'input[type="checkbox"]'];
   const has = (sel, c) => sel.split(/:is\(|\)|,/).some(x => x.trim() === c) || sel.startsWith(c + ":"), where = (state, prop) => rules(block).filter(([sel, body]) => sel.includes(state) && body.includes(prop)).map(r => r[0]);
   for (const c of CLASSES) {
-    assert.ok(where(":focus-visible", "outline:2px solid var(--").some(x => has(x, c)), `${c}: focus ring`); assert.ok(rules(block).some(([x, body]) => body.startsWith("transition:transform") && has(x, c)), `${c}: transition`);
+    assert.ok(where(":focus-visible", "outline:3px solid var(--").some(x => has(x, c)), `${c}: focus ring`); assert.ok(rules(block).some(([x, body]) => body.startsWith("transition:transform") && has(x, c)), `${c}: transition`);
     if (c !== ".in") assert.ok(where(":active", "transform:scale(").some(x => has(x, c) && /:not\(\[disabled\],\[aria-disabled="true"\],\[aria-busy="true"\]\):active/.test(x)), `${c}: press`);
   }
-  assert.doesNotMatch(block, /outline:(none|0)|box-shadow/);
+  assert.doesNotMatch(block, /outline:(none|0)|box-shadow:(?!none)/);
   // The hover colours: button labels keep 4.5:1, and text on the 10% wash keeps 4.5:1 on every ground.
-  for (const [name, g] of Object.entries(GROUNDS)) { need(g.onAction, mix(g.action, P.brown, .18), 4.5, `${name}: button label on hover`); for (const under of [g.ground, g.surface].filter(Boolean)) need(g.ink, mix(under, g.ink, .1), 4.5, `${name}: text on the hover wash`); }
+  for (const [name, g] of Object.entries(GROUNDS)) { for (const under of [g.ground, g.surface].filter(Boolean)) need(g.ink, mix(under, g.ink, .1), 4.5, `${name}: text on the hover wash`); }
   need(P.paper, mix(P.error, P.brown, .18), 4.5, "danger button on hover"); need(P.paper, mix(P.slate, P.paper, .1), 4.5, "button text on the hover wash"); need(P.brown, P.mark, 4.5, "skip link on hover");
   need(P.brown, mix(P.paper, P.brown, .1), 4.5, "tab on hover");
 }

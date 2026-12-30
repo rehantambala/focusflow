@@ -95,7 +95,7 @@ function Run({ init, resumed }) {
       <section className="box"><label className="lab acc" htmlFor="note">{t("What was hardest today, and what will you change next?")}</label><textarea id="note" className="in" value={note} onChange={e => { setNote(e.target.value); setSaved(false); }} />
         <div><button type="button" className="lk" onClick={saveNote} disabled={!note.trim()} style={{ opacity: note.trim() ? 1 : .5 }}>{t("Save reflection")}</button>{saved && <span role="status" className="small"> {t("Saved.")}</span>}</div>
         {last && <p className="small">{t("Last time you wrote: {note}", { note: last })}</p>}</section>
-      <div className="row"><Go tone="slate" href={toBook ? "#app/notebook" : "#app/today"}>{toBook ? t("Return to the notebook") : t("Return to Today")}</Go></div></Result>);
+      <div className="row"><Go href={toBook ? "#app/notebook" : "#app/today"}>{toBook ? t("Return to the notebook") : t("Return to Today")}</Go></div></Result>);
   }
 
   if (item.kind === "recall") {

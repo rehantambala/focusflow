@@ -16,9 +16,9 @@ The look of this motion is **unjudged**: it has been measured and checked for fa
 | Duration | `slow` | 480 ms | the landing page only, in new work |
 | Stagger | `STEP` | 55 ms | between neighbours, less when the list is long |
 
-Older work also uses `tap` (120 ms), `max` (700 ms, the day and evening wipe and the rings) and the easing `nav`, which nothing uses since the page movement was calmed. New work does not add to them.
+Older work also uses `tap` (120 ms), `max` (700 ms, the day and evening wipe and the rings) and the easing `nav`, which nothing uses. New work does not add to them.
 
-Movement between pages uses `fast` for the page that leaves, `base` for the page that arrives and the easing `out`: a fade, with 16 px of travel only where the depth changes; a move between two main pages also leaves out the page's own entrance (`ff-wipe`, `ff-rise`, `ff-day`), which stays for forward, back, the first load and signing in. The header and the tab bar keep still. `docs/OPERATIONS.md` has the rules.
+Movement between pages is one stroke of the highlighter (`lib/nav.js`, `.wipe`): it covers the page in 560 ms, the page changes under it, and it leaves in 560 ms. A change asked for meanwhile joins the same stroke. Under reduced motion, or in a hidden tab, the page changes at once.
 
 ## How much motion a visit gets: `motionTier()`
 

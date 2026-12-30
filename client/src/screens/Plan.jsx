@@ -9,7 +9,7 @@ import { Flag, Ticket, Tick } from "../ui/ui.jsx";
 import { addDays, dayName, daysLeft, examFlag, longDay, shortDay, todayStr, weekOf } from "../lib/dates.js";
 import { hasReadyMaterial, planKey } from "../lib/session.js";
 import Md from "../ui/Md.jsx";
-import { Chip, Go, Rail, Screen } from "../ui/screen.jsx";
+import { Chip, Go, Screen } from "../ui/screen.jsx";
 import { Failed, Load, KIND } from "../ui/shellkit.jsx"; import StateCard from "../ui/StateCard.jsx"; import { useNow, viewNow } from "../lib/now.js";
 
 /* ---------- Plan ---------- */
@@ -50,13 +50,13 @@ function Plan() {
       : days === 0 ? { art: "passed", title: t("Exam day"), text: t("No session is planned for today. Take what you need to the centre and arrive early."), action: <Ticket href="#app/today">{t("Go to Today")}</Ticket> }
       : !p ? { title: t("Your plan is not built yet."), text: t("It is made from your exam date and your topics once you build it."), action: <Ticket busy={busy} onClick={build}>{busy ? t("Building…") : t("Build my plan")}</Ticket>, link: noMaterial ? <a className="lk" href={files}>{t("Add study material")}</a> : settings }
         : noMaterial ? { title: t("No study material yet."), text: t("Add study material and the topics found in it appear here."), action: <Ticket href={files}>{t("Add study material")}</Ticket>, link: settings } : null;
-  if (empty) return (<Screen ground="slate" title={t("Plan")} method="plan" chips={flag && <Chip>{flag}</Chip>} rail={<Rail />}><StateCard art="plan" {...empty} />{err && <Fail m={err} />}{p?.feasibility && <Feasibility report={p.feasibility} />}</Screen>);
+  if (empty) return (<Screen title={t("Plan")} method="plan" chips={flag && <Chip>{flag}</Chip>}><StateCard art="plan" {...empty} />{err && <Fail m={err} />}{p?.feasibility && <Feasibility report={p.feasibility} />}</Screen>);
   const first = weekOf(today)[0], strip = Array.from({ length: 14 }, (_, i) => addDays(first, i)), by = Object.fromEntries((p.days || []).map(d => [d.date, d])), chosen = sel || (by[today] ? today : strip.find(d => by[d]?.tasks?.length) || first), cur = by[chosen], week = weekOf(chosen), ahead = week[0] !== first;
   const can = { complete: cur && !cur.rest && cur.status !== "done" && chosen <= today, defer: cur && !cur.rest && chosen >= today, shorten: cur && !cur.rest && chosen >= today && cur.minutes > 10, skip: cur && !cur.rest && chosen >= today };
   async function act(action) { setErr(""); setMsg(""); try { setLocal(await api("/plan/day", { method: "PATCH", json: { date: chosen, action } })); setMsg({ complete: t("Marked complete."), defer: t("Moved to the next day."), shorten: t("Shortened."), skip: t("Skipped. Nothing is counted as missed.") }[action]); } catch (e) { setErr(e.message); } }
   const weak = p.weakTopics?.[0]?.topic, more = (p.days || []).filter(d => d.date > strip[13]).length;
   const told = d => { const x = by[d]; return !x ? t("No plan") : x.rest ? t("Rest") : x.status === "done" ? t("Complete") : tn(x.tasks.length, "{n} task", "{n} tasks"); };
-  return (<Screen ground="slate" title={t("Plan")} method="plan" rail={<Rail />} chips={chips} note={weak ? t("{weak} is the largest gap.", { weak }) : t("Worked out from your deadline, your topics and your results. It is worked out again after each mock test.")}>
+  return (<Screen title={t("Plan")} method="plan" chips={chips} note={weak ? t("{weak} is the largest gap.", { weak }) : t("Worked out from your deadline, your topics and your results. It is worked out again after each mock test.")}>
     {before && <p role="status" className="small rebuilt">{t("The timetable was rebuilt since you last looked. A day that changed shows how long it was before.")}</p>}
     <section><h2 className="lab acc">{t("The next 14 days")}</h2><div className="wk" role="group" aria-label={t("The next 14 days")}>{strip.map((d, i) => <div key={d} ref={d === today ? openAt : undefined} className="wk-day" style={{ "--k": Math.min(i, 6) }} data-state={d === today ? "today" : by[d]?.rest ? "rest" : by[d]?.status}>
       <button type="button" className="wk-pick" aria-pressed={d === chosen} onClick={() => setSel(d)}><span>{dayName(d)}</span><b>{+d.slice(8)}</b><span>{told(d)}</span>{d === today && <span className="sr">{t("Today")}</span>}</button></div>)}</div></section>

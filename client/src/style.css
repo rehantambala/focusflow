@@ -1,182 +1,154 @@
-/* FocusFlow interface. Colours come from tokens.js, which writes the custom properties for each ground.
-   Rules: wavy links, ticket buttons, rulers, underline inputs and ruled rows. No cards, no shadows, no rounded buttons. */
+/* FocusFlow interface, after design/highlighter. Colours come from tokens.js, which writes the custom properties for each ground.
+   One object, the highlighter: it marks what is done, chosen, known or read. Nothing else is orange, except the main button on a dark ground. */
 /* Fallback faces sized to match each web font, so a late font does not move the layout. Metrics measured from the shipped files against Arial. */
 @font-face{font-family:'Poppins Fallback';src:local('Arial'),local('Liberation Sans');size-adjust:112.5%;ascent-override:93.3%;descent-override:31.1%;line-gap-override:8.9%}
 :root{--f-head:Poppins,'Poppins Fallback','Noto Sans Devanagari','Noto Sans Telugu',sans-serif;--f-body:var(--f-head);--f-serif:'Instrument Serif','Noto Sans Devanagari','Noto Sans Telugu',Georgia,serif}
 /* The two small sizes: sentences are never under 16px, and labels never under 13px. */
-:root{--t-body:1rem;--t-cap:.8125rem}
+:root{--t-body:1rem;--t-cap:.8125rem;--pad:max(20px,6.5vw);--card:var(--surface,var(--white))}
+.app,.shell{--card:var(--surface,var(--white))}
 *{box-sizing:border-box}
 input:is([type="checkbox"],[type="radio"]){min-width:24px;min-height:24px}
 html{-webkit-text-size-adjust:100%}html.fx{scroll-behavior:smooth}
 html[data-text="large"]{font-size:112.5%}
-body{margin:0;background:var(--paper);color:var(--brown);font-family:var(--f-body);font-size:1rem;line-height:1.5}
+body{margin:0;background:var(--paper);color:var(--brown);font-family:var(--f-body);font-size:1rem;font-weight:400;line-height:1.5;-webkit-font-smoothing:antialiased}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer}
-h1,h2,h3,p,ul,ol,dl,figure{margin:0}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0}
 ul,ol{padding:0;list-style:none}
 fieldset{border:0;padding:0;margin:0;min-width:0}
-.cert legend{font-size:1.375rem;font-weight:700;padding:0;margin-bottom:14px}
 a{color:inherit}
 svg{display:block}
+b,strong{font-weight:600}
 .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
-.skip{position:absolute;left:12px;top:-60px;z-index:50;background:var(--paper);color:var(--brown);padding:10px 14px;font-weight:700}
+.skip{position:fixed;left:12px;top:-60px;z-index:50;background:var(--paper);color:var(--brown);padding:10px 14px;font-weight:600}
 .skip:focus{top:12px}
 
-/* Type */
-.H{font-family:var(--f-head);font-weight:900;text-transform:uppercase;overflow-wrap:break-word}
-.E{font-family:var(--f-head);font-weight:800;font-size:var(--t-cap);letter-spacing:.05em;text-transform:uppercase}
-.N{font-family:var(--f-head);font-weight:800;text-transform:uppercase}
-.h1{font-size:clamp(calc(var(--m,40)/16*1rem),calc(var(--x,96)/14.4*1vw),calc(var(--x,96)/16*1rem));line-height:.92;margin:0}
+/* Type: capitals for titles and labels, the serif for the line under a title and for headings, the sans for the rest. */
+.cap,.H,.N,.E{font-family:var(--f-head);font-weight:800;text-transform:uppercase;letter-spacing:-.055em;word-spacing:.07em;line-height:.93;overflow-wrap:break-word}
+.N{text-transform:none;letter-spacing:-.03em;line-height:1.1}.E{font-size:var(--t-cap);letter-spacing:0;line-height:1.3}
+.ser,h2.lab,h3.lab{font-family:var(--f-serif);font-weight:400;letter-spacing:-.015em;line-height:1;text-transform:none}
+.h1{font-size:clamp(calc(var(--m,40)/16*1rem),calc(var(--x,96)/14.4*1vw),calc(var(--x,96)/16*1rem));margin:0}
+h1:focus,h2:focus,h1:focus-visible,h2:focus-visible,.page:focus,.page:focus-visible{outline:none}
 .num{font-variant-numeric:tabular-nums}
-.sub{font-size:1.25rem;line-height:1.5;max-width:34rem}
+.sub{font-size:1.25rem;line-height:1.45;max-width:34rem}
 .small{font-size:var(--t-body);line-height:1.45}
 .tiny{font-size:.875rem;line-height:1.45}
-.lab{font-family:var(--f-head);font-weight:700;font-size:1.375rem;letter-spacing:.06em;text-transform:uppercase}
-.lab.acc{color:var(--accent)}
-.rule{border-top:3px solid var(--line, var(--ink))}
-.rule.acc{border-top-color:var(--accent)}
+.lab{font-weight:800;font-size:.98rem;line-height:1.25;letter-spacing:-.03em;text-transform:uppercase}
+h2.lab{font-size:clamp(1.8rem,2.7vw,2.7rem)}h3.lab{font-size:1.5rem}
+.rule{border-top:3px solid var(--line,var(--ink))}
 .stack{display:grid;gap:var(--g,16px)}
-.row{display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px}
-.hl{background:linear-gradient(transparent 12%,var(--hl) 12%,var(--hl) 88%,transparent 88%);color:var(--on-hl);padding:0 6px;margin-left:-6px}
-.fl{display:inline-block;padding:9px 22px 9px 14px;clip-path:polygon(0 0,100% 0,calc(100% - 10px) 50%,100% 100%,0 100%);font-family:var(--f-head);font-weight:800;font-size:var(--t-cap);line-height:1.2;letter-spacing:.05em;text-transform:uppercase;background:var(--flag);color:var(--on-flag);white-space:nowrap}
-.fl.err{background:var(--error);color:var(--paper);display:inline-flex;align-items:center;gap:8px}
-.fl.mark{background:var(--mark);color:var(--brown)}.fl.paper{background:var(--paper);color:var(--brown)}.fl.slate{background:var(--slate);color:var(--paper)}.fl.slate{background:var(--slate);color:var(--paper)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:12px 26px}
+/* The stroke behind words */
+.hl{position:relative;display:inline-block;isolation:isolate;color:var(--on-hl)}
+.hl::before{content:"";position:absolute;z-index:-1;inset:.1em -.16em .02em -.14em;background:var(--hl);border-radius:.5em .3em .46em .34em/.6em .5em .42em .5em;rotate:-1.1deg;transform-origin:0 50%}
+html.fx .hl::before{animation:ff-stroke var(--d-max) var(--e-out) .75s backwards}
+.fl{display:inline-flex;align-items:center;gap:8px;padding:5px 14px;border-radius:99px;font-weight:600;font-size:.95rem;line-height:1.3;background:var(--flag);color:var(--on-flag)}
+.fl.err{background:var(--error);color:var(--paper)}.fl.mark{background:var(--mark);color:var(--slate)}.fl.slate{background:var(--slate);color:var(--paper)}
 
-/* Wavy link */
-.lk{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;color:inherit;font-weight:700;font-size:1rem;text-decoration:underline wavy var(--accent) 2px;text-underline-offset:6px}
-a.lk{cursor:pointer}
-:focus-visible{outline:3px solid var(--ring, var(--ink));outline-offset:3px}
-
-/* Ticket button: notched sides, dashed stub, arrow */
-.tk{border:0;border-radius:0;color:var(--on-action);background:var(--action);min-height:56px;width:100%;display:flex;align-items:center;justify-content:space-between;padding:0 0 0 24px;font-family:var(--f-head);font-weight:800;font-size:.875rem;letter-spacing:.05em;text-transform:uppercase;text-decoration:none;text-align:left;
-  -webkit-mask:radial-gradient(circle 9px at 0 50%,#0000 8.5px,#000 9px) left/51% 100% no-repeat,radial-gradient(circle 9px at 100% 50%,#0000 8.5px,#000 9px) right/51% 100% no-repeat;mask:radial-gradient(circle 9px at 0 50%,#0000 8.5px,#000 9px) left/51% 100% no-repeat,radial-gradient(circle 9px at 100% 50%,#0000 8.5px,#000 9px) right/51% 100% no-repeat}
-.tk .st{display:flex;align-items:center;justify-content:center;width:64px;align-self:stretch;border-left:2px dashed var(--on-action);flex:none}
-.tk .st svg path{stroke:var(--on-action)}
-.tk:focus-visible{outline:3px solid var(--on-action);outline-offset:-8px}
-@media (hover:hover){.tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{filter:brightness(.93)}}
-.tk:active{transform:translateY(1px)}
-.tk[disabled],.tk[aria-disabled="true"]{opacity:.5;cursor:not-allowed;filter:none;transform:none}
-.tk.danger{background:var(--error);color:var(--paper)}.tk.danger .st{border-color:var(--paper)}.tk.danger .st svg path{stroke:var(--paper)}
+/* The plain link, and the pill, which is the one kind of main button */
+.lk{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;border-radius:8px;background:none;color:inherit;font-weight:600;font-size:1rem;text-align:left;text-decoration:underline 2px;text-underline-offset:5px}
+.lk:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--ring,var(--ink));outline-offset:3px}
+.tk{display:inline-flex;align-items:center;justify-content:center;min-height:52px;max-width:100%;padding:8px 28px;border:0;border-radius:99px;background:var(--action);color:var(--on-action);font-family:var(--f-head);font-weight:800;font-size:1.0625rem;line-height:1.1;letter-spacing:-.045em;word-spacing:.06em;text-transform:uppercase;text-decoration:none;text-align:center}
+.tk.big{min-height:62px;padding:8px 32px;font-size:1.2rem}
+.tk.out{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2.5px var(--ink)}
+.tk.danger{background:var(--error);color:var(--paper)}
+.tk[disabled],.tk[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
+.tk[aria-busy="true"]{opacity:1;cursor:progress}
 .tk-wrap{max-width:440px}
-.tk[aria-busy="true"] .st svg{animation:nudge 1s ease-in-out infinite}
-@keyframes nudge{50%{transform:translateX(4px)}}
 
-/* Underline inputs */
-.in{display:block;width:100%;height:48px;border:0;border-bottom:3px solid var(--line, var(--ink));border-radius:0;background:transparent;padding:0 2px;font-size:1.125rem;color:var(--ink);appearance:none}
-textarea.in{height:auto;min-height:104px;padding:8px 2px;resize:vertical;line-height:1.4}
-.in::placeholder{color:var(--ink);opacity:1;font-style:italic}
-.in:focus-visible{outline:3px solid var(--ring, var(--ink));outline-offset:3px}
-label.fd{display:block;font-weight:700;font-size:1rem}
+/* Fields: one line under them */
+.in{display:block;width:100%;min-height:56px;border:0;border-bottom:3px solid var(--line,var(--ink));border-radius:0;background:transparent;padding:0 2px;font-size:1.15rem;color:var(--ink);appearance:none}
+textarea.in{min-height:104px;padding:12px 2px;resize:vertical;line-height:1.4}
+label.fd{display:block;font-weight:600;font-size:1rem}
 .field{display:grid;gap:6px}
-.help{font-size:.875rem;line-height:1.4}
+.help{font-size:.95rem;line-height:1.4}
 .pw{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}
 
-/* Ruled option rows, with a highlighter band when selected */
-.ops{border-top:2px solid var(--line, var(--ink))}
-.op{display:flex;align-items:center;gap:16px;width:100%;min-height:64px;border:0;border-bottom:2px solid var(--line, var(--ink));background:transparent;text-align:left;font-size:1.25rem;color:var(--ink);padding:6px 6px;font-family:inherit}
-.op .l{font-family:var(--f-head);font-weight:800;font-size:2.125rem;color:var(--accent);min-width:26px;line-height:1}
+/* Answers and choices as ruled rows. The chosen one has a stroke under it. */
+.op{position:relative;isolation:isolate;display:flex;align-items:center;gap:18px;width:100%;min-height:clamp(58px,8vh,74px);border:0;border-top:3px solid var(--line,var(--ink));background:none;color:var(--ink);text-align:left;font-weight:600;font-size:clamp(1.1rem,1.55vw,1.4rem);line-height:1.25;padding:10px 14px}
+.ops>.op:last-child{border-bottom:3px solid var(--line,var(--ink))}
+.op::before{content:"";position:absolute;z-index:-1;left:-6px;right:-6px;bottom:10px;height:var(--h,calc(100% - 20px));background:var(--hl);border-radius:30px 18px 28px 20px/50%;rotate:-.5deg;transform:scaleX(0);transform-origin:0 50%}
+.op[aria-pressed="true"]::before,.op.right::before,label.op:has(:checked)::before{transform:none}
+.op[aria-pressed="true"],.op.right,label.op:has(:checked){color:var(--on-hl)}
+.op .l{flex:none;font-family:var(--f-serif);font-weight:400;font-size:1.9rem;line-height:1;width:1em;text-transform:lowercase}
 .op .t{min-width:0;overflow-wrap:anywhere}
-.op[aria-pressed="true"] .t,.op.right .t{position:relative;z-index:0;color:var(--on-hl);font-weight:700;padding:2px 6px;margin-left:-6px}
-.op[aria-pressed="true"] .t::before,.op.right .t::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--hl)}
-.op:hover .t{text-decoration:underline wavy var(--accent) 2px;text-underline-offset:6px}
-li.op,div.op{cursor:default}
+.op .tg{margin-left:auto;font-weight:800;text-align:right;display:inline-flex;align-items:center;gap:6px}
+.op.wrong .t{text-decoration:line-through 4px}
+.op:disabled{opacity:.5;cursor:not-allowed}
+li.op{cursor:default}
 
-.op .tg{flex:none;margin-left:auto;font-family:var(--f-head);font-weight:800;font-size:var(--t-cap);letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
-.op.wrong .tg{background:var(--error);color:var(--paper);padding:6px 10px}
-.op.right .tg{border:2px solid var(--line, var(--ink));padding:4px 8px}
-.op.big{min-height:72px}.op.big .l{font-size:2.75rem;min-width:64px}
+/* A row of equal choices: grades, certainty and the actions of the plan */
+.rl{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.rl>*{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:56px;padding:12px 8px;border:0;border-radius:20px;background:var(--card);color:var(--ink);text-align:center;font-family:inherit}
+.rl>[aria-pressed="true"]{background:var(--hl);color:var(--on-hl)}
+.rl .nu{font-weight:800;font-size:2.25rem;line-height:1}.rl .nm{font-size:1rem;font-weight:600}
+.cert legend{font-family:var(--f-serif);font-size:2rem;line-height:1;padding:0;margin-bottom:14px}
 
-/* Ruler: ticks above a baseline. Used for navigation, certainty and plan actions */
-.rl{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border-top:3px solid var(--line, var(--ink))}
-.rl>*{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;background:none;color:inherit;padding:18px 4px 8px;min-height:56px;text-align:center;text-decoration:none;font-family:inherit}
-.rl>*::before{content:"";position:absolute;left:0;top:-3px;width:3px;height:14px;background:var(--line, var(--ink))}
-.rl>*:last-child::after{content:"";position:absolute;right:0;top:-3px;width:3px;height:14px;background:var(--line, var(--ink))}
-.rl>*:hover .lb{text-decoration:underline wavy var(--accent) 2px;text-underline-offset:6px}
-.rl>*:focus-visible{outline-offset:-4px}
-.rl .lb{padding:0 6px}
-.rl>[aria-pressed="true"] .lb,.rl>[aria-current="page"] .lb{background:linear-gradient(transparent 12%,var(--hl) 12%,var(--hl) 88%,transparent 88%);color:var(--on-hl)}
-.rl .nu{font-family:var(--f-head);font-weight:800;font-size:2.75rem;line-height:1}
-.rl .nm{font-size:1rem;font-weight:700}
-.rl[aria-disabled="true"]{opacity:.45;pointer-events:none}
+/* How far: one stroke for each question, and a bar */
+.strip{display:flex;gap:6px;margin-top:14px}
+.strip i{flex:1;height:12px;border-radius:9px;background:var(--soft,var(--rule))}
+.strip i.d{background:var(--hl)}.strip i.n{background:var(--ink)}
+.bar{height:14px;border-radius:9px;overflow:hidden;background:var(--soft,var(--rule))}
+.bar i{display:block;height:100%;border-radius:9px;background:var(--hl)}
 
-/* Progress strip */
-.strip{display:flex;gap:4px;margin-top:14px}
-.strip i{flex:1;height:12px;box-shadow:inset 0 0 0 2px var(--line, var(--ink))}
-.strip i.d{background:var(--slate);box-shadow:none}
-.strip i.n{background:var(--hl);box-shadow:inset 0 0 0 2px var(--line, var(--ink))}
-.bar{height:12px;box-shadow:inset 0 0 0 2px var(--line, var(--ink));position:relative}
-.bar i{display:block;height:100%;background:var(--slate)}
-
-/* Frame */
-.app{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;background:var(--ground);color:var(--ink);position:relative;overflow-x:clip}
-.app .help,.app .small{color:inherit}
-.top{display:flex;align-items:center;gap:28px;padding:28px 56px 0;max-width:1440px;margin:0 auto;width:100%}
-.top .lk{flex:none}
-.brand{display:inline-flex;align-items:center;min-height:44px;text-decoration:none;color:var(--ink)}
-.logo{display:inline-flex;align-items:center;gap:10px}
-.logo .word{font-size:1.25rem;line-height:1;white-space:nowrap}
-.logo .word .hl{margin-left:2px;padding:2px 6px}
-.logo svg{flex:none}
-.page{flex:1;width:100%;max-width:1440px;margin:0 auto;padding:30px 56px 64px}
-.cols{display:grid;grid-template-columns:minmax(0,var(--a,7fr)) minmax(0,var(--b,5fr));gap:var(--gap,64px);align-items:start}
-.scallop{height:22px;flex:none;background:radial-gradient(circle at 22px 22px,var(--scallop) 22px,transparent 23px) 0 0/44px 22px repeat-x}
-
-/* ---------- The signed-in frame: the top bar, the phone's tab bar and the road along their edge. Both bars keep the paper ground (or the evening one) on every screen. ---------- */
-.top.shell{display:block;position:sticky;top:var(--off,0px);z-index:20;max-width:none;padding:0;background:var(--ground);color:var(--ink)}
-.nbar{display:flex;align-items:center;gap:8px;max-width:1440px;min-height:68px;margin:0 auto;padding:4px 56px}
-.shell .brand{min-width:44px;justify-content:center}.shell .logo{gap:9px}.shell .word{font-size:.9375rem}
-.tabs{display:flex;gap:4px}.nbar .tabs{flex:1;margin-left:18px}
-.tab{position:relative;z-index:0;display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 16px;border:0;background:none;color:inherit;font-family:var(--f-head);font-weight:700;font-size:1.1875rem;line-height:1.15;letter-spacing:.07em;text-transform:uppercase;text-decoration:none;white-space:nowrap}
-.ic{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-.tab[aria-current]{color:var(--on-hl)}
-.tab[aria-current]::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--hl);clip-path:polygon(0 0,100% 0,100% 30%,calc(100% - 7px) 50%,100% 70%,100% 100%,0 100%,0 70%,7px 50%,0 30%)}
-.dchip{flex:none;display:inline-flex;align-items:center;min-height:38px;padding:4px 12px;background:var(--ink);color:var(--ground);font-family:var(--f-head);font-weight:800;font-size:var(--t-cap);text-transform:uppercase;white-space:nowrap}
-.dchip span{display:inline-flex;align-items:center;gap:8px;white-space:pre}.dchip .ds{display:none}
-.dchip b{font-family:var(--f-head);font-weight:800;font-size:1.75rem;line-height:1}
-html[data-theme="evening"] .dchip{background:var(--hl);color:var(--on-hl)}
-.ib{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:46px;min-height:46px;padding:0 10px;border:2px solid var(--line,var(--ink));background:none;color:inherit;font-family:var(--f-head);font-weight:700;font-size:1.125rem;letter-spacing:.07em;text-transform:uppercase}
-.shell .theme-toggle{width:46px;height:46px}
-.way{position:relative;height:12px;background:var(--slate)}
-.way::before,.way i::after{content:"";position:absolute;left:0;right:0;top:4.5px;height:3px;background:repeating-linear-gradient(90deg,var(--mark) 0 22px,transparent 22px 44px)}
-.way i{position:absolute;left:0;top:0;bottom:0;width:var(--p);overflow:hidden;background:var(--slate)}
-.way i::after{background:repeating-linear-gradient(90deg,var(--paper) 0 22px,transparent 22px 44px)}
-.way b{position:absolute;top:-14px;left:min(var(--p),100% - 12px);width:3px;height:26px;background:var(--ink)}
-.way b::before,.way b::after{content:"";position:absolute;left:3px;top:0;width:16px;height:11px;background:var(--mark);clip-path:polygon(0 0,100% 0,78% 50%,100% 100%,0 100%)}
-.way b::before{top:-2px;width:21px;height:15px;background:var(--ink)} /* the flag's outline: mark alone is lost on an mark ground */
-.way[data-end] b::before,.way[data-end] b::after{left:auto;right:3px;transform:scaleX(-1)}
-.shell:not(:has(.way)){border-bottom:3px solid var(--line,var(--ink))}
-.dock{display:none}
+/* ---------- Frame: the pill bar, the menu that fills the screen, and the page ---------- */
+.app{min-height:100vh;min-height:100svh;background:var(--ground);color:var(--ink);position:relative;overflow-x:clip}
+html:has(.nbar){scroll-padding:calc(92px + var(--off,0px)) 0 24px}
 html:has(.offline){scroll-padding-top:calc(var(--off,0px) + 12px)}
-html:has(.shell){scroll-padding:calc(96px + var(--off,0px)) 0 24px}
-@media (max-width:1200px){.shell .word{display:none}.nbar{padding:4px 20px}.nbar .tabs{margin-left:4px}.nbar .tab{padding:0 10px}.dchip .ds{display:inline-flex}.dchip .dl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
-@media (min-width:761px) and (max-width:900px){.nbar .tab .ic{display:none}}
-@media (max-width:760px){
-  .nbar{min-height:60px;padding:4px 12px;gap:6px}.nbar .tabs,.top.shell .way{display:none}.top.shell .logo .word{display:inline;font-size:.75rem}.shell .logo .word .hl{padding:2px 4px}.shell .logo{gap:7px}.shell .brand{flex:1;justify-content:flex-start}.shell .logo svg{width:32px;height:32px}
-  .dchip{padding:4px 8px}.dchip b{font-size:1.5rem}.ib .lb{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .dock{display:block;position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface,var(--ground));color:var(--ink);padding-bottom:env(safe-area-inset-bottom,0px)}
-  .dock.shell:not(:has(.way)){border-bottom:0;border-top:3px solid var(--line,var(--ink))}
-  .dock-in{display:flex}.dock .tabs{flex:4;gap:0;min-width:0}.dock .tab{flex:1;min-width:0;flex-direction:column;gap:3px;min-height:60px;padding:6px 0 4px;font-size:max(13px,var(--t-cap));letter-spacing:.02em}.dock .tab::before{clip-path:none}
-  html:has(.shell){scroll-padding:calc(72px + var(--off,0px)) 0 96px}}
-@media (max-width:420px){.top.shell .nbar:has([data-words]) .word{display:none}}
-@media (max-width:360px){.top.shell .logo .word{display:none}}
-dialog{background:var(--paper);color:var(--brown);border:3px solid var(--brown);border-radius:0;padding:28px;width:min(520px,calc(100% - 32px));--ink:var(--brown);--accent:var(--slate);--hl:var(--mark);--on-hl:var(--brown);--action:var(--slate);--on-action:var(--paper)}
-dialog::backdrop{background:rgba(42,26,29,.7)}
-dialog h2{font-size:1.625rem;line-height:1.1;margin-bottom:12px}
-dialog .row{margin-top:20px}
-dialog.sheet{margin:0 0 0 auto;height:100%;max-height:none;width:min(360px,88vw);padding:22px 24px;border-width:0 0 0 3px;overflow:auto}
-.sheet-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.sheet-out{margin-top:22px}
-dialog.sheet .ops{counter-reset:p}
-dialog.sheet .ops a{display:flex;align-items:center;gap:14px;min-height:56px;border-bottom:2px solid var(--line,var(--ink));text-decoration:none;font-family:var(--f-head);font-weight:900;font-size:1.25rem;line-height:1.2;text-transform:uppercase;padding:4px}
-dialog.sheet .ops a::before{counter-increment:p;content:counter(p);content:counter(p) / "";flex:none;width:26px;font-family:var(--f-head);font-weight:800;font-size:1.75rem;color:var(--accent)}
-dialog.sheet .ops a[aria-current="page"]{background:var(--hl);color:var(--on-hl)}dialog.sheet .ops a[aria-current="page"]::before{color:inherit}
-.note{border-left:4px solid var(--line, var(--ink));padding:6px 0 6px 14px;font-size:1rem;line-height:1.45}
-.note.error{border-left-width:8px}
-.note.error strong{font-family:var(--f-head);font-size:var(--t-cap);letter-spacing:.05em;text-transform:uppercase;margin-right:6px}
-.note .lk{min-height:32px}
+.nbar{position:fixed;z-index:20;top:calc(10px + var(--off,0px));left:50%;translate:-50% 0;width:min(690px,calc(100vw - 20px));display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:8px;border-radius:99px;background:var(--card);color:var(--ink)}
+.nbar .tk{min-height:48px;padding:0 22px;font-size:1rem;white-space:nowrap}.nbar>.tk{justify-self:start}
+.nbar-r{display:flex;gap:6px;justify-self:end}.nbar .out{padding:0 18px}
+.nbar .out i{display:inline-grid;place-items:center;min-width:1.7em;height:1.7em;padding:0 .3em;margin:0 -8px 0 8px;border-radius:99px;background:var(--mark);color:var(--slate);font-style:normal;letter-spacing:-.02em}
+.brand{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;border-radius:12px;color:inherit;font-weight:800;font-size:1.7rem;letter-spacing:-.06em;line-height:1;text-decoration:none}
+.menu{position:fixed;inset:0;z-index:18;overflow:auto;display:grid;align-content:center;padding:96px var(--pad) 60px;background:var(--dark,var(--slate));color:var(--paper);--ink:var(--paper);--ring:var(--white)}
+.menu a,.menu button{border:0;border-radius:14px;background:none;color:inherit;font:inherit;text-decoration:none;text-align:left}
+.menu li>a:has(.cap){display:flex;flex-wrap:wrap;align-items:baseline;gap:0 24px;padding:4px 0;color:var(--mark)}
+.menu .cap{font-size:clamp(2.6rem,min(7.6vw,11.6vh),7.6rem)}.menu .ser{font-size:clamp(1.4rem,2.4vw,2.3rem);color:var(--paper)}.menu [aria-current] .cap{text-decoration:underline .06em;text-underline-offset:.1em}
+.menu-m{display:flex;flex-wrap:wrap;gap:4px 26px;margin-top:18px}.menu-m :is(a,button){display:inline-flex;align-items:center;min-height:44px;padding:0;font-weight:600;font-size:1.1rem}.menu-m [aria-current]{text-decoration:underline 2px;text-underline-offset:5px}
+@media (hover:hover){.menu a:hover .cap{color:var(--paper)}}
+html.fx .menu{animation:ff-menu var(--d-slow) var(--e-out)}
+@keyframes ff-menu{from{clip-path:inset(0 0 100% 0 round 0 0 60px 60px)}to{clip-path:inset(0)}}
+html[data-menu]{overflow:hidden}
+.page{width:100%;max-width:1680px;min-height:100svh;margin:0 auto;padding:clamp(104px,15vh,150px) var(--pad) clamp(70px,11vh,120px)}
+.pgh{display:flex;flex-wrap:wrap;gap:14px 40px;align-items:flex-end}
+.pgh h1{font-size:clamp(3rem,8.4vw,9rem)}.pgh[data-size="small"] h1{font-size:clamp(2.6rem,5.4vw,5.6rem)}
+.pgh .ser{flex:1 1 15em;max-width:24em;font-size:clamp(1.5rem,2.5vw,2.5rem);text-wrap:balance}
+.pgh-c{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:8px}
+.hb{--cd:var(--card);--sf:var(--soft,var(--rule));--ln:var(--line,var(--ink));margin-top:clamp(34px,6vh,64px);font-size:1.0625rem}.hb>*+*{margin-top:clamp(28px,4.5vh,48px)}
+.cols{display:grid;grid-template-columns:minmax(0,var(--a,7fr)) minmax(0,var(--b,5fr));gap:var(--gap,64px);align-items:start}
+.top{display:flex;align-items:center;gap:28px;padding:28px var(--pad) 0}
+.logo{display:inline-flex;align-items:center;gap:10px}.logo svg{flex:none}.logo .word{font-size:1.25rem;line-height:1;white-space:nowrap}
+@media (max-width:820px){.nbar{padding:6px}.nbar .tk{padding:0 15px;font-size:.92rem}.nbar .nbar-a{display:none}.brand{font-size:1.2rem}.menu .cap{font-size:11.5vw}.menu .ser{display:none}
+  .pgh h1{font-size:14vw}.pgh .ser{flex-basis:100%}.page{padding-bottom:90px}.cols{grid-template-columns:minmax(0,1fr);gap:28px}.top{padding-top:20px;gap:12px}}
+
+/* A card, and what stands on it. On the dark ground a card keeps the colours of paper. */
+.box{padding:clamp(22px,2.4vw,36px);border-radius:32px;background:var(--card);color:var(--ink)}
+html:not([data-theme="evening"]) [data-ground="slate"] :is(.box,.stats>div,.chp){--ink:var(--brown);--accent:var(--slate);--action:var(--slate);--on-action:var(--white);--over:var(--mark);--on-over:var(--slate);--flag:var(--slate);--on-flag:var(--paper)}
+.box>h2{margin-bottom:12px}.box>.row{margin-top:22px}.box h3{margin:18px 0 8px;font-weight:600;font-size:1.0625rem}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:4px 16px;border-radius:99px;background:var(--soft,var(--rule));color:var(--ink);font-weight:600}.chip[data-tone="mark"]{background:var(--mark);color:var(--slate)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:clamp(12px,1.8vw,28px)}
+.stats>div{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:10px;padding:26px 24px;border-radius:32px;background:var(--card);color:var(--ink)}
+.stats dd{font-weight:800;font-size:clamp(3rem,5.6vw,5.4rem);line-height:.93;letter-spacing:-.055em;overflow-wrap:anywhere}
+.chs{display:flex;flex-wrap:wrap;gap:8px}
+.chp{min-height:46px;padding:6px 20px;border:0;border-radius:99px;background:var(--card);color:var(--ink);font-weight:600}.box .chp{background:var(--soft,var(--paper))}
+.chp[aria-pressed="true"]{background:var(--mark)!important;color:var(--slate)}
+.sw{flex:none;position:relative;width:74px;height:44px;border:0;border-radius:99px;background:var(--off-track,var(--jacket))}
+.sw i{position:absolute;top:6px;left:6px;width:32px;height:32px;border-radius:50%;background:var(--white)}.sw[aria-checked="true"]{background:var(--mark)}.sw[aria-checked="true"] i{translate:30px 0}
+html.fx .sw i{transition:translate var(--d-base) var(--e-out)}html[data-theme="evening"] .sw:not([aria-checked="true"]){background:var(--scallop)}
+.mth{display:grid;gap:4px;max-width:62rem;padding-top:16px;border-top:3px solid var(--line,var(--ink))}.mth .lab{display:none}
+
+dialog{background:var(--white);color:var(--brown);border:0;border-radius:32px;padding:clamp(22px,3vw,36px);width:min(560px,calc(100% - 32px));--ink:var(--brown);--accent:var(--slate);--hl:var(--mark);--on-hl:var(--slate);--action:var(--slate);--on-action:var(--white);--over:var(--mark);--on-over:var(--slate)}
+dialog::backdrop{background:rgba(30,11,7,.72)}
+dialog h2{font-family:var(--f-serif);font-weight:400;font-size:2.2rem;line-height:1;letter-spacing:-.015em;text-transform:none;margin-bottom:12px}
+dialog .row{margin-top:22px}
+html[data-theme="evening"] dialog{background:var(--surface);color:var(--ink);--ink:inherit;--accent:inherit;--hl:inherit;--on-hl:inherit;--action:inherit;--on-action:inherit;--over:inherit;--on-over:inherit}
+.note{padding:14px 0 0;border-top:4px solid var(--mark);line-height:1.45}
+.note strong{margin-right:4px}
 
 /* Today */
 .today .h1{margin-top:12px}
-.sess{position:relative;margin-top:26px;background:var(--slate);color:var(--paper);border-radius:10px;display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:230px;--ink:var(--paper)}
+.sess{position:relative;background:var(--slate);color:var(--paper);border-radius:32px;display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:230px;--ink:var(--paper)}
 .sess-main{padding:26px 30px}
 .sess-main .tp{font-family:var(--f-head);font-weight:700;font-size:1.75rem;letter-spacing:.04em;text-transform:uppercase;overflow-wrap:anywhere}
 .sess-main .big{font-family:var(--f-head);font-weight:800;font-size:clamp(4.5rem,8.2vw,7.375rem);line-height:1;text-transform:uppercase}
@@ -246,7 +218,6 @@ dialog.sheet .ops a[aria-current="page"]{background:var(--hl);color:var(--on-hl)
 .land-q .fine{margin-top:10px;font-size:.8125rem;color:var(--rule)}
 .signin{max-width:460px;display:flex;flex-direction:column;gap:10px}
 .setup{padding-top:30px}
-
 /* Motion: Settings and the system setting can remove it */
 @media (prefers-reduced-motion:reduce){html:not([data-motion="on"]) .tk[aria-busy="true"] .st svg{animation:none}html{scroll-behavior:auto}}
 html[data-motion="reduce"] .tk[aria-busy="true"] .st svg{animation:none}
@@ -255,9 +226,7 @@ html[data-motion="reduce"] .tk[aria-busy="true"] .st svg{animation:none}
 @media (max-width:860px){
   .top{padding:24px 20px 0;gap:14px}
   .top .logo .word{display:none}
-  .page{padding:18px 20px 150px}
   .cols{grid-template-columns:minmax(0,1fr);gap:28px}
-  .scallop{display:none}
   .land-q{order:2;padding:32px 20px 64px}
   .sess{grid-template-columns:minmax(0,1fr);min-height:0}
   .sess-main{padding:18px 18px 14px}
@@ -280,41 +249,33 @@ label.pick:focus-within{outline:3px solid currentColor;outline-offset:3px}
 @media (max-width:860px){.lg-only{display:none!important}.sm-only{display:block}}
 @media (max-width:420px){.rl .nu{font-size:2.25rem}.cal .N{font-size:2rem}}
 
-/* ---------- Movement between pages (see nav.js) ----------
-   data-nav is on <html> only while a transition runs: forward, back or swap, or still (reduced motion: one short fade of the whole screen). */
-.page:focus,.page:focus-visible{outline:none}
-html[data-nav]::view-transition-group(root){animation:none}
-html[data-nav=still]::view-transition-group(root){animation-duration:180ms}
-/* The header, the phone's tab bar and the menu sheet are named only during a page change, so the day and evening circle still covers them. They keep their place and only fade between their two states. */
-html.fx:is([data-nav=forward],[data-nav=back],[data-nav=swap]) .top{view-transition-name:ff-top}
-html.fx:is([data-nav=forward],[data-nav=back],[data-nav=swap]) .dock{view-transition-name:ff-dock}
-html.fx:is([data-nav=forward],[data-nav=back],[data-nav=swap]) dialog.sheet{view-transition-name:ff-sheet}
-html.fx:is([data-nav=forward],[data-nav=back],[data-nav=swap])::view-transition-group(ff-top),html.fx:is([data-nav=forward],[data-nav=back],[data-nav=swap])::view-transition-group(ff-dock),html.fx:is([data-nav=forward],[data-nav=back],[data-nav=swap])::view-transition-group(ff-sheet){animation:none;animation-duration:var(--d-base)}
-html.fx:is([data-nav=forward],[data-nav=back],[data-nav=swap])::view-transition{background:var(--nav-ground)}
-html.fx:is([data-nav=forward],[data-nav=back],[data-nav=swap])::view-transition-old(root){mix-blend-mode:normal;animation:ff-nav-off var(--d-fast) var(--e-out) both}
-html.fx:is([data-nav=forward],[data-nav=back],[data-nav=swap])::view-transition-new(root){mix-blend-mode:normal;animation:ff-fade var(--d-base) var(--e-out) both}
-html.fx[data-nav=forward]::view-transition-old(root){animation-name:ff-nav-out-l}
-html.fx[data-nav=forward]::view-transition-new(root){animation-name:ff-nav-in-r}
-html.fx[data-nav=back]::view-transition-old(root){animation-name:ff-nav-out-r}
-html.fx[data-nav=back]::view-transition-new(root){animation-name:ff-nav-in-l}
-@keyframes ff-nav-off{to{opacity:0}}
-@keyframes ff-nav-out-l{to{opacity:0;transform:translateX(-16px)}}
-@keyframes ff-nav-in-r{from{opacity:0;transform:translateX(16px)}}
-@keyframes ff-nav-out-r{to{opacity:0;transform:translateX(16px)}}
-@keyframes ff-nav-in-l{from{opacity:0;transform:translateX(-16px)}}
+/* ---------- Movement between pages (lib/nav.js): the stroke covers the page, then leaves it. data-run is set only while it moves. ---------- */
+.wipe{position:fixed;inset:0;z-index:70;width:100%;height:100%;pointer-events:none;visibility:hidden}
+.wipe path{fill:none;stroke:var(--mark);stroke-width:190;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 1;stroke-dashoffset:1}
+html.fx .wipe[data-run]{visibility:visible}
+html.fx .wipe[data-run="cover"] path{animation:wipe-on 560ms cubic-bezier(.5,0,.4,1) both}
+html.fx .wipe[data-run="leave"] path{animation:wipe-off 560ms cubic-bezier(.5,0,.3,1) both}
+@keyframes wipe-on{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes wipe-off{from{stroke-dashoffset:0}to{stroke-dashoffset:-1}}
 /* ---------- end of movement between pages ---------- */
 
-/* Evening: cards on a near-black brown ground, quiet rules, an mark focus ring. Day grounds are untouched. */
-html[data-theme="evening"] .bar i{background:var(--accent)}
-/* A screen with a hero: its band is darkened, with stars across it and a moon at the right. Screens name the band with data-hero. */
-html[data-theme="evening"] .page .hero{position:relative;--hero:var(--hero-soft);--star:color-mix(in srgb,var(--paper) 60%,transparent);background-color:var(--hero);color:var(--paper);background-image:radial-gradient(2px 2px at 8% 22%,var(--star) 50%,#0000 52%),radial-gradient(1.5px 1.5px at 19% 58%,var(--star) 50%,#0000 52%),radial-gradient(2px 2px at 31% 14%,var(--star) 50%,#0000 52%),radial-gradient(1.5px 1.5px at 46% 38%,var(--star) 50%,#0000 52%),radial-gradient(2px 2px at 58% 12%,var(--star) 50%,#0000 52%),radial-gradient(1.5px 1.5px at 66% 66%,var(--star) 50%,#0000 52%),radial-gradient(2px 2px at 78% 30%,var(--star) 50%,#0000 52%),radial-gradient(1.5px 1.5px at 90% 70%,var(--star) 50%,#0000 52%)}
-html[data-theme="evening"] .page .hero[data-hero="mark"]{--hero:var(--hero-mark)}html[data-theme="evening"] .page .hero[data-hero="slate"]{--hero:var(--hero-slate)}html[data-theme="evening"] .page .hero[data-hero="slate"]{--hero:var(--hero-slate)}
-html[data-theme="evening"] .page .hero::before{content:"";position:absolute;right:5%;top:22px;width:58px;height:58px;border-radius:50%;box-shadow:-20px 10px 0 0 var(--moon);pointer-events:none}
-html[data-theme="evening"] .sess{background:var(--surface);box-shadow:inset 0 0 0 2px var(--line);border-radius:0;color:var(--ink);--ink:inherit}
-html[data-theme="evening"] .sess-why{border-left-color:var(--line)}
-html[data-theme="evening"] .app .in{background:var(--surface);padding:0 10px}
-html[data-theme="evening"] .hm{background:var(--surface);color:var(--ink);--ink:inherit;--accent:inherit}
-html[data-theme="evening"] dialog{background:var(--surface);color:var(--ink);border-color:var(--line);--ink:inherit;--accent:inherit;--hl:inherit;--on-hl:inherit;--action:inherit;--on-action:inherit}
+
+/* ---------- The board (ui/Board.jsx) and the small drawings (ui/Art.jsx). They keep their day colours in the evening. ---------- */
+.bd{display:block;width:100%;height:100%;overflow:visible}
+.bd .jk{fill:var(--jacket);stroke:var(--hair);stroke-width:6;stroke-linejoin:round;stroke-linecap:round}
+.bd .sk{fill:var(--skin);stroke:var(--hair);stroke-width:5;stroke-linejoin:round;stroke-linecap:round}
+.bd .wt{fill:var(--white);stroke:var(--hair);stroke-width:5;stroke-linejoin:round}
+.bd .hr{fill:var(--hair);stroke:var(--paper);stroke-width:3.5;stroke-linejoin:round}
+.bd .sv{fill:none;stroke:var(--paper);stroke-width:3;stroke-linecap:round}
+.bd .ln{fill:none;stroke:var(--hair);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.bd .ch{fill:none;stroke:var(--paper);stroke-width:7;stroke-linecap:round;stroke-linejoin:round}.bd .dr{stroke-width:9}.bd .ch.ik{stroke:var(--slate)}
+.bd .mkk{fill:none;stroke:var(--mark);stroke-width:70;stroke-linecap:round}
+.bd .sm1,.bd .sm2{fill:none;stroke-linecap:round}.bd .sm1{stroke:var(--dark,var(--slate));stroke-width:150;opacity:.86}.bd .sm2{stroke:var(--paper);stroke-width:120;opacity:.07}
+.bd .kt{font-family:Kalam,'Noto Sans Devanagari','Noto Sans Telugu',cursive;font-weight:700;fill:var(--paper)}
+.art{display:block;width:100%}.art .l{fill:none;stroke:var(--slate);stroke-width:7;stroke-linecap:round;stroke-linejoin:round}.art .n{stroke-width:4.5}.art .w{fill:var(--white)}.art .b{fill:var(--slate)}.art .o{fill:var(--mark)}.art .m{stroke:var(--mark);stroke-linecap:round;fill:none}
+html[data-theme="evening"] .art{background:var(--paper);border-radius:22px}
+
+
 /* ---------- Motion tokens (mirrored in fx.js). One switch removes them: the system setting, or Settings, set the durations to nothing. ---------- */
 :root{--d-tap:120ms;--d-fast:180ms;--d-base:280ms;--d-slow:480ms;--d-max:700ms;--step:55ms;
   --e-out:cubic-bezier(.2,.7,.2,1);--e-inOut:cubic-bezier(.65,0,.35,1);--e-spring:cubic-bezier(.34,1.56,.64,1);--e-nav:cubic-bezier(.32,.72,0,1)}
@@ -326,50 +287,22 @@ html[data-motion="reduce"]{--d-tap:0ms;--d-fast:0ms;--d-base:0ms;--d-slow:0ms;--
 @supports (transition-timing-function:linear(0,1)){:root{--ease-spring:linear(0,.066 5%,.215 10%,.429 16%,.629 22%,.79 28%,.92 35%,.995 42%,1.032 50%,1.038 56.6%,1.026 70%,1.015 78%,1.007 86%,1.002 93%,1)}}
 /* ---------- end of feedback tokens ---------- */
 
+/* ---------- Entrances: the title and its line rise in turn, once ---------- */
+@keyframes ff-stroke{from{transform:scaleX(0)}}
+@keyframes ff-rise{from{opacity:0;transform:translateY(34px)}to{opacity:1;transform:none}}
+html.fx .pgh>*{animation:ff-rise var(--d-max) var(--e-out) backwards}html.fx .pgh>:nth-child(2){animation-delay:80ms}html.fx .pgh>:nth-child(3){animation-delay:160ms}
 
-/* ---------- (a) Entrances: the title is wiped in, then the content rises in turn. Not on study screens, and only while html.fx is set.
-   A move between two main pages is a fade and nothing more: nav.js sets data-settled, and these rules, the days of the plan and the key points in Learn stand aside. ---------- */
-@keyframes ff-wipe{from{clip-path:inset(-8% 100% -8% -2%)}to{clip-path:inset(-8% -2% -8% -2%)}}
-@keyframes ff-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-html.fx:where(:not([data-settled])) .page:not([data-route="session"]):not([data-route="test"]) .h1{animation:ff-wipe var(--d-slow) var(--e-out) backwards}
-html.fx:where(:not([data-settled])) .page:not([data-route="session"]):not([data-route="test"]) :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops,.hb)>:not(.h1){animation:ff-rise var(--d-slow) var(--e-out) backwards;animation-delay:calc(90ms + var(--i,0) * var(--step))}
-.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops,.hb)>:nth-child(2){--i:1}
-.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops,.hb)>:nth-child(3){--i:2}
-.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops,.hb)>:nth-child(4){--i:3}
-.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops,.hb)>:nth-child(5){--i:4}
-.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops,.hb)>:nth-child(6){--i:5}
-.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops,.hb)>:nth-child(7){--i:6}
-.page :is(.cols>section,.cols>aside,.learn>section,.learn>aside,.stack,.ops,.hb)>:nth-child(n+8){--i:7}
-
-html[data-settled] .page [style*="ff-rise"]{animation:none!important} /* Stagger (shellkit.jsx) writes its entrance on the element */
 
 /* Reduced motion is static, with one short fade. Endless movements wait while the tab is hidden. */
 @keyframes ff-fade{from{opacity:0}to{opacity:1}}
-html:not(.fx) .land{animation:ff-fade 150ms linear}
+html:not(.fx) .land{animation:ff-fade 150ms ease-out}
 html.away *,html.away *::before,html.away *::after{animation-play-state:paused!important}
 
 /* ---------- (a) Landing: the drawing and the quotation tilt toward the cursor (fx.js parallax, full tier only). The headline and the story are in landing-motion.js ---------- */
 html.fx .land .pt-hold{transform:perspective(800px) rotateX(calc(var(--py,0) * -7deg)) rotateY(calc(var(--px,0) * 9deg));transition:transform var(--d-base) var(--e-out);will-change:transform}
 html.fx .land-q blockquote{transform:perspective(1100px) rotateX(calc(var(--py,0) * -3deg)) rotateY(calc(var(--px,0) * 4deg));transition:transform var(--d-base) var(--e-out)}
-
-/* ---------- (c) Ticket button: the stub tears a little under a press, the arrow nudges on hover and focus, a stamp confirms ---------- */
-.tk .st{transition:transform var(--d-fast) var(--e-spring);transform-origin:50% 100%}
-.tk .st svg{transition:transform var(--d-fast) var(--e-out)}
-/* A disabled or busy button does not answer to hover or focus. Hover rules need a device that can hover, so a tap leaves nothing behind. */
-@media (hover:hover){.tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover .st svg{transform:translateX(4px)}}
-.tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):focus-visible .st svg{transform:translateX(4px)}
-/* StubButton (shellkit.jsx): mark on hover and focus, with the 4 px arrow slide above. Reduced motion keeps the mark and holds the arrow still. */
-@media (hover:hover){.tk-stub .tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{--action:var(--hl);--on-action:var(--on-hl)}}
-.tk-stub .tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):focus-visible{--action:var(--hl);--on-action:var(--on-hl)}
-@media (prefers-reduced-motion:reduce){html:not([data-motion="on"]) .tk-stub .tk .st svg{transform:none}}
-html[data-motion="reduce"] .tk-stub .tk .st svg{transform:none}
-.tk:not([disabled],[aria-disabled="true"]):active{transform:translateY(1px)}
-.tk:not([disabled],[aria-disabled="true"]):active .st{transform:translateX(3px) rotate(2.2deg)}
-.tk[aria-busy="true"] .st svg{transition:none}
-.stamped{display:inline-flex;animation:ff-stamp var(--d-base) var(--e-spring) both}
 @keyframes ff-stamp{from{opacity:0;transform:scale(1.9) rotate(-14deg)}60%{opacity:1}to{opacity:1;transform:none}}
 .stamp{display:inline-flex;align-items:center;gap:6px;border:3px solid currentColor;padding:2px 10px;font-family:var(--f-head);font-weight:900;font-size:var(--t-cap);letter-spacing:.08em;text-transform:uppercase;transform:rotate(-4deg);animation:ff-stamp var(--d-base) var(--e-spring) both}
-
 /* ---------- (d) Counters ---------- */
 .cnt{font-variant-numeric:tabular-nums}
 
@@ -386,22 +319,13 @@ html.fx .fc:is(:hover,:active) .sheen{opacity:1}
 .clip-x{overflow-x:clip;margin-inline:-20px;padding-inline:20px}
 .touch-only{display:none}@media (pointer:coarse){.touch-only{display:block;margin-top:10px}}
 .answer .stamp{margin-top:10px;color:var(--accent)}
-
-/* ---------- (f) Quiz options: the highlight sweeps across the whole option, the tick draws itself, a wrong answer shakes once ---------- */
-@keyframes ff-sweep{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
-@keyframes ff-sweeptx{0%,45%{color:var(--ink)}46%,100%{color:var(--on-hl)}}
+/* ---------- (f) Options: the stroke is drawn under the chosen one, the tick draws itself, a wrong answer shakes once ---------- */
 @keyframes ff-tick{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 @keyframes ff-shake{0%,100%{transform:none}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
-html.fx .op[aria-pressed="true"] .t::before,html.fx .op.right .t::before{animation:ff-sweep var(--d-fast) var(--e-out) backwards}
-html.fx .op[aria-pressed="true"] .t,html.fx .op.right .t{animation:ff-sweeptx var(--d-fast) steps(1,end) backwards}
+html.fx .op::before{transition:transform var(--d-slow) var(--e-out),height var(--d-base) var(--e-out)}
 .tickdraw path{stroke-dasharray:1;stroke-dashoffset:0}
 html.fx .tickdraw path{animation:ff-tick var(--d-base) var(--e-out) 120ms backwards}
 html.fx .op.wrong{animation:ff-shake var(--d-base) var(--e-inOut) 1}
-.op .tg{display:inline-flex;align-items:center;gap:6px}
-
-/* ---------- (g) Upload progress: a strip fills as each stage finishes and a small ticket travels along it; READY is stamped. A failure only returns the strip to the start, quietly. ---------- */
-@keyframes ff-pop{50%{scale:1.45}}
-p[role="status"] .stamp{margin-left:10px;vertical-align:middle;color:var(--accent)}
 
 /* ---------- (h) Learn sections: a disclosure whose body opens by growing from 0fr to 1fr; the key points rise in turn; a closed body is hidden from focus and readers ---------- */
 .sec-h{margin:0;font-size:inherit}
@@ -411,13 +335,11 @@ p[role="status"] .stamp{margin-left:10px;vertical-align:middle;color:var(--accen
 .sec-b{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--d-base) var(--e-out),visibility 0s linear var(--d-base)}
 .sec[data-open="true"] .sec-b{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows var(--d-base) var(--e-out),visibility 0s}
 .sec-i{min-height:0;overflow:hidden}
-html.fx:where(:not([data-settled])) .sec[data-open="true"] .kp li{animation:ff-rise var(--d-base) var(--e-out) backwards;animation-delay:calc(var(--d-fast) / 2 + var(--i,0) * var(--step))}
-
 /* ---------- (i) Heatmap: the squares appear in a ripple that starts at the weakest topic. Plan: the days slide in; a day that changed shows its earlier length. ---------- */
 @keyframes ff-cell{from{opacity:0;transform:scale(.55)}to{opacity:1;transform:none}}
 @keyframes ff-day{from{opacity:0;transform:translateX(-22px)}to{opacity:1;transform:none}}
 html.fx .heat .cell{animation:ff-cell var(--d-base) var(--e-out) backwards;animation-delay:calc(min(var(--r,0),8) * var(--step) + 60ms)}
-html.fx:where(:not([data-settled])) .wk-day{animation:ff-day var(--d-slow) var(--e-out) backwards;animation-delay:calc(var(--k,0) * var(--step))}
+html.fx .wk-day{animation:ff-day var(--d-slow) var(--e-out) backwards;animation-delay:calc(var(--k,0) * var(--step))}
 .was s{opacity:.7}
 html.fx .was b{display:inline-block;animation:ff-stamp var(--d-base) var(--e-spring) 200ms backwards}
 
@@ -435,20 +357,11 @@ html.fx .skel i::after{content:"";position:absolute;inset:0;background:linear-gr
 html.fx .note{animation:ff-rise var(--d-base) var(--e-out) backwards}
 dialog{opacity:0;transform:translateY(18px);transition:opacity var(--d-base) var(--e-out),transform var(--d-base) var(--e-out),overlay var(--d-base) allow-discrete,display var(--d-base) allow-discrete}
 dialog[open]{opacity:1;transform:none}
-dialog.sheet{transform:translateX(48px)}
-dialog.sheet[open]{transform:none}
 dialog::backdrop{opacity:0;transition:opacity var(--d-base) var(--e-out),overlay var(--d-base) allow-discrete,display var(--d-base) allow-discrete}
 dialog[open]::backdrop{opacity:1}
-@starting-style{dialog[open]{opacity:0;transform:translateY(18px)}dialog.sheet[open]{opacity:0;transform:translateX(48px)}dialog[open]::backdrop{opacity:0}}
+@starting-style{dialog[open]{opacity:0;transform:translateY(18px)}dialog[open]::backdrop{opacity:0}}
 
-/* ---------- (l) The scallop edge drifts slowly, one scallop at a time, on pages that are not for study. Not on practice or test screens. ---------- */
-@keyframes ff-drift{to{transform:translateX(-44px)}}
-html.fx .page:not([data-route="session"]):not([data-route="test"]) ~ .scallop{background:none;overflow:hidden}
-html.fx .page:not([data-route="session"]):not([data-route="test"]) ~ .scallop::before{content:"";display:block;width:calc(100% + 44px);height:100%;
-  background:radial-gradient(circle at 22px 22px,var(--scallop) 22px,transparent 23px) 0 0/44px 22px repeat-x;animation:ff-drift 14s linear infinite;will-change:transform}
-.grades{grid-template-columns:repeat(2,1fr);grid-auto-flow:row}
-.grades>*{min-height:72px;gap:4px}
-.grades .small{font-size:.8125rem;font-weight:400;text-transform:none;letter-spacing:0}
+.grades{grid-template-columns:repeat(2,1fr);grid-auto-flow:row}.grades .small{font-size:.875rem}
 
 /* ---------- The browser's own parts, coloured from the same tokens ----------
    Page-level colours are --ui-*; inside a ground the ground's tokens (--ink, --hl, --accent and so on) are used. The landing page keeps its day colours. */
@@ -456,7 +369,7 @@ html.fx .page:not([data-route="session"]):not([data-route="test"]) ~ .scallop::b
 :root{color-scheme:light}
 html[data-theme="evening"]:not(:has(.land)){--ui-bg:var(--ground);--ui-thumb:var(--jacket-shade);color-scheme:dark}
 html{scrollbar-color:var(--ui-thumb) var(--ui-bg);scrollbar-width:thin}
-.app :is(textarea,.sheet,.hm,dialog),dialog{scrollbar-color:var(--line,var(--ink)) transparent;scrollbar-width:thin}
+.app :is(textarea,.hm,dialog),dialog{scrollbar-color:var(--line,var(--ink)) transparent;scrollbar-width:thin}
 @supports not (scrollbar-color:red blue){
   ::-webkit-scrollbar{width:10px;height:10px}
   ::-webkit-scrollbar-track{background:var(--ui-bg)}
@@ -622,15 +535,6 @@ html.fx .paused img{animation-play-state:paused}
 @keyframes q-fade{from{opacity:0}to{opacity:1}}
 /* The old portrait comes away along a perforation. */
 @keyframes pt-tear{from{transform:none;opacity:1;clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}to{transform:translate(24px,40px) rotate(7deg);opacity:0;clip-path:polygon(0 8%,100% 0,100% 100%,0 100%)}}
-
-/* ---------- Signature moments: rings sweep in ---------- */
-.ring{position:relative;width:112px;height:112px;display:grid;place-items:center}
-.ring-arc{position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--accent) calc(var(--p) * 1%),color-mix(in srgb,var(--ink) 14%,transparent) 0);
-  -webkit-mask:radial-gradient(closest-side,#0000 79%,#000 81%);mask:radial-gradient(closest-side,#0000 79%,#000 81%)}
-.ring-in{position:relative}.ring .N{font-size:clamp(1.5rem,2.4vw,2rem)!important}
-html.fx .ring-arc{animation:ff-ring var(--d-max) var(--e-out) both}
-@keyframes ff-ring{from{clip-path:polygon(50% 50%,50% 0,50% 0,50% 0,50% 0,50% 0,50% 0)}25%{clip-path:polygon(50% 50%,50% 0,100% 0,100% 50%,100% 50%,100% 50%,100% 50%)}
-  50%{clip-path:polygon(50% 50%,50% 0,100% 0,100% 100%,50% 100%,50% 100%,50% 100%)}75%{clip-path:polygon(50% 50%,50% 0,100% 0,100% 100%,0 100%,0 50%,0 50%)}to{clip-path:polygon(50% 50%,50% 0,100% 0,100% 100%,0 100%,0 0,50% 0)}}
 .offline{position:sticky;top:0;z-index:60;background:var(--mark);color:var(--hair);padding:10px 16px;font-weight:700;text-align:center}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
@@ -660,8 +564,8 @@ main h2+p{margin-top:6px}
 .wm span{display:inline-block;transform:scaleY(1.9);transform-origin:50% 100%}.wm b{display:inline-block;font-weight:inherit;transform-origin:50% 100%}
 .try{order:3;align-self:center;margin:28px 20px;--action:var(--mark);--on-action:var(--brown);--hl:var(--paper);box-shadow:5px 5px 0 var(--brown)}.try .tk{min-height:52px;gap:18px;padding-left:20px}.try .st{width:52px}
 .caps{order:4;display:grid;gap:28px;width:min(34rem,100% - 40px);margin:12px auto 48px}
-.cap{padding:20px 24px 22px;background:var(--paper);border:2px solid var(--brown);box-shadow:8px 8px 0 var(--brown)}
-.cap .lab{font-size:1.125rem}.cap h2{margin:6px 0 8px;font-size:1.625rem;line-height:1.1}.cap h2+p{font-size:1.1875rem;line-height:1.4}
+.caps .cap{padding:20px 24px 22px;background:var(--paper);border:2px solid var(--brown);box-shadow:8px 8px 0 var(--brown)}
+.caps .cap .lab{font-size:1.125rem}.caps .cap h2{margin:6px 0 8px;font-size:1.625rem;line-height:1.1}.cap h2+p{font-size:1.1875rem;line-height:1.4}
 .end{order:5;position:relative;display:flex;width:min(480px,100% - 40px);margin:0 auto 64px;background:var(--paper);border:2px solid var(--brown);box-shadow:10px 10px 0 var(--brown)}
 .end::before,.end::after{content:"";position:absolute;right:56px;width:24px;height:24px;border-radius:50%;background:var(--paper);border:2px solid var(--brown)}.end::before{top:-14px}.end::after{bottom:-14px}
 .end-m{flex:1;min-width:0;padding:22px}.end h2{margin:-22px -22px 14px;padding:16px 22px 14px;background:var(--slate);color:var(--paper);font-size:2.75rem;line-height:.95}.end .in{padding:0 12px;border:2px solid var(--brown)}.end h2+p{margin:0 0 14px;font-size:1.0625rem;line-height:1.4}.end .pw{grid-template-columns:minmax(0,1fr);gap:0}.end .pw .lk{justify-self:start}.end .signin{gap:6px}.end .row{gap:0 24px}
@@ -729,7 +633,7 @@ html.fx .ob::before{transition:transform var(--d-fast) var(--e-out)}.lp [role="r
 html.fx .vd{background:none}html.fx .vd>i{position:absolute;left:50%;top:85%;width:240vmax;height:240vmax;margin:-120vmax;border-radius:50%;background:var(--bg);animation:rd-flood var(--d-max) var(--e-inOut) backwards}
 html.fx .vd-t{animation:ff-fade var(--d-base) var(--e-out) .35s backwards}
 @keyframes rd-flood{from{transform:scale(0)}}
-@media (max-width:760px){[data-live] .view{perspective-origin:50% 14%}.fog{top:calc(23% - 259px)}.cap{padding:14px 16px 16px}.cap h2{font-size:1.25rem}.cap h2+p{font-size:1.0625rem}[data-live] .cap{bottom:84px;box-shadow:5px 5px 0 var(--brown)}
+@media (max-width:760px){[data-live] .view{perspective-origin:50% 14%}.fog{top:calc(23% - 259px)}.caps .cap{padding:14px 16px 16px}.caps .cap h2{font-size:1.25rem}.cap h2+p{font-size:1.0625rem}[data-live] .cap{bottom:84px;box-shadow:5px 5px 0 var(--brown)}
   .days{top:84px;left:14px;padding:4px 12px 6px;background:var(--paper)}.days .n{font-size:64px}.days .lab{font-size:1rem}
   [data-live] .try{right:14px;bottom:16px}.lp[data-live] .hint{bottom:84px}[data-live] .end{z-index:7;left:14px;right:20px;top:84px;width:auto;transform:none}.end-s,.end::before,.end::after{display:none}
   .pill .logo .word{display:none}.pill .logo{padding-right:0}.pill :is(.lk,.tk){padding:0 12px;font-size:1rem}.tq-in,.vd-t{padding-left:20px;padding-right:20px}.tq-o{grid-template-columns:1fr 1fr;gap:18px 12px}.tq-o .ob{width:64px;height:64px;font-size:1.5rem}}
@@ -785,23 +689,8 @@ html.fx .story[data-live] .hole[data-on="1"]::after{animation:ff-chad var(--d-sl
   .story-in{grid-template-columns:minmax(0,1fr);gap:20px}.stage{font-size:min(1.95vh,4.6vw);gap:.5em}
   .story[data-live] .story-in{display:block}.story[data-live] .stage-hold{position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none}.story[data-live] .story-in{position:relative}
   .story[data-live] .stage{height:58vh;height:58svh;z-index:1}.story[data-live] .steps{padding:62vh 0 12vh}.story[data-live] .steps li{min-height:40vh}}
-
-/* ---------- Practice: one screen to answer, one for the result (Practice.jsx). Each movement marks one change of state; all are under html.fx, so reduced motion removes them. ---------- */
-.pr .op{position:relative;isolation:isolate}
-.pr .op::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--hl);transform:scaleX(0);transform-origin:0 50%}
-.pr .op[aria-pressed="true"]::before{transform:none}
-.pr .op[aria-pressed="true"] :is(.l,.t){color:var(--on-hl)}
-.pr .op .t::before{content:none}
-.pr .op .t .small{display:block;font-weight:400}
-.pr .op:disabled{opacity:.5;cursor:not-allowed}.pr .op:disabled .t{text-decoration:none}
-.tk.lock .small{display:block;font-family:var(--f-body);font-weight:400;letter-spacing:0;text-transform:none}
-.tk.lock .st{border-color:var(--line,var(--ink))}.tk.lock .st svg path{stroke:var(--line,var(--ink))}
-/* The five approved movements, then three more. Transform and opacity only. */
 @keyframes pr-x{from{transform:scaleX(0)}}
 @keyframes pr-band{from{opacity:0;transform:translateX(-64px)}}
-html.fx .pr .op[aria-pressed="true"]::before{animation:pr-x .22s var(--e-out)}
-html.fx .pr .op .t{animation:none}
-
 /* ---------- Progress (screens/Progress.jsx): the layout follows what the exam provides, and each exam has its own ground and card. ---------- */
 .pg{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:44px 56px;align-items:start}
 .pg>*{min-width:0}.pg-wide{grid-column:1/-1}.pg-a{grid-column:1}.pg-b{grid-column:2}
@@ -823,47 +712,20 @@ html.fx .pg-list li.pg-new{animation:ff-rise var(--d-base) var(--e-out) backward
   .pg-strip{flex-direction:column;gap:16px}.pg-strip li{flex:none}.pg[data-exam="GATE"] .pg-strip .pg-name{min-height:0}.pg-strip .bar{width:calc(var(--r)*100%);height:24px}}
 
 /* ---------- The screens in the road style (ui/screen.jsx): a coloured band with the title across it, then the content. Values: design/concept.html ---------- */
-.hero,.hb{--cd:var(--surface,var(--ground));--sf:var(--soft,var(--rule));--ln:var(--line,var(--ink));--sh:var(--shadow,var(--ink))}
-.page:has(>.hero){max-width:none;padding:0}
-.hero{position:relative;overflow:hidden;padding:22px 28px 42px;background:var(--rule);color:var(--brown)}
-.hero[data-hero="mark"]{background:var(--mark)}.hero[data-hero="slate"]{background:var(--slate);color:var(--paper)}.hero[data-hero="slate"]{background:var(--slate);color:var(--paper)}
-.hero::after{content:"";position:absolute;inset:auto 0 -1px;height:22px;background:radial-gradient(circle at 11px 22px,var(--ground) 10px,transparent 11px) 0 0/22px 22px repeat-x}
-.hero-in{position:relative;z-index:1;display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px 32px;max-width:1100px;margin:0 auto}
-/* A capital is .686em tall and is drawn 1.3 times taller: 63px gives 56px, and 45px gives 40px on a phone. */
-.hero-t{margin:.24em 0 0;font-family:var(--f-head);font-weight:900;font-size:min(var(--ht,63px),calc((min(100vw,1156px) - 64px)/var(--n)));line-height:.82;letter-spacing:-.01em;text-transform:uppercase;white-space:nowrap;color:var(--paper);-webkit-text-stroke:.03em var(--brown);paint-order:stroke fill;transform:scaleY(1.3);transform-origin:0 100%}
-.hero-t b{display:inline-block;font-weight:inherit;transform-origin:50% 100%}
-html .hero:not([data-hero="mark"],[data-hero="slate"],[data-hero="slate"]) .hero-t{color:var(--mark)}
-.app[data-script="indic"] .hero .hero-t{margin:0;font-size:min(var(--ht,63px),calc((100vw - 56px)/var(--n)*.78));line-height:1.35;letter-spacing:0;white-space:normal;transform:none}.app[data-script="indic"] .hero-t b{display:inline}
-.hero-s{flex:1 1 340px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}.hero-n{font-weight:600}
-.chip{display:inline-flex;align-items:center;gap:10px;min-height:38px;padding:4px 16px;background:var(--brown);color:var(--paper);font-family:var(--f-head);font-weight:800;font-size:.875rem;letter-spacing:.03em;text-transform:uppercase}
-.chip b{font-size:1.875rem;line-height:1}.chip[data-tone="mark"]{background:var(--mark);color:var(--brown)}.chip[data-tone="paper"]{background:var(--paper);color:var(--brown)}
-html[data-theme="evening"] .hero:not([data-hero="mark"]) .chip:not([data-tone="mark"]){background:var(--paper);color:var(--brown)}
-.hb{max-width:1156px;margin:0 auto;padding:28px 28px 72px;font-size:1.0625rem}.hb>*{margin-bottom:34px}.hb>:last-child{margin-bottom:0}.hb .sr{margin:-1px}
-.box,.stats>div,.ne{border:2px solid var(--ln);background:var(--cd);box-shadow:8px 8px 0 var(--sh)}
-.box{padding:24px}.box>h2{margin-bottom:8px}.box>.row{margin-top:16px}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:24px}
-.stats>div{display:flex;flex-direction:column-reverse;justify-content:flex-end;padding:16px 18px}
-.stats dt{font-weight:700}.stats dd{margin:0;font-family:var(--f-head);font-weight:900;font-size:4.25rem;line-height:.95;color:var(--accent);overflow-wrap:anywhere}
-.go.tk{width:auto;min-height:48px;padding-left:20px;font-size:var(--t-body)}.go .st{width:50px;margin-left:18px}
-.go.mark{--action:var(--mark);--on-action:var(--brown)}.go.slate{--action:var(--slate);--on-action:var(--paper)}
-.chs{display:flex;flex-wrap:wrap;gap:8px 10px}
-.chp{min-height:44px;padding:0 16px;border:2px solid var(--ln,var(--ink));background:var(--ground);color:var(--ink);font-weight:700;font-size:1.0625rem}
-.chp[aria-pressed="true"]{background:var(--mark);color:var(--brown);border-color:var(--brown)}.flt .chp[aria-pressed="true"]{background:var(--brown);color:var(--paper)}html[data-theme="evening"] .flt .chp[aria-pressed="true"]{background:var(--mark);color:var(--brown)}
 .ask fieldset{margin:18px 0 0;padding:0;border:0}.ask .row{margin-top:18px}.ask textarea.in{height:auto;padding:10px 2px;resize:vertical}
 .ask-d{display:flex;align-items:center;gap:12px;min-height:44px;overflow-wrap:anywhere}.ask-d input{flex:none;width:22px;height:22px;accent-color:var(--accent)}
 .ask-a{max-width:44rem}.ask .row+.help{margin-top:12px}.ask-c,.ask-p ol{list-style:decimal;margin:0;padding-left:1.5em}.ask-c>li,.ask-p li{margin-top:14px}.ask-c>li::marker{font-weight:700}.ask-c q{font-weight:700}.ask-p{margin-top:18px}.ask-p summary{cursor:pointer}.ask-p li p{white-space:pre-wrap;overflow-wrap:anywhere}
 .mth{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;padding:16px 18px;border:2px dashed var(--ln)}
 .mth .lab{grid-row:1/3;align-self:start;padding:2px 10px;background:var(--slate);color:var(--paper);font-size:1rem}
 .mth strong{font-family:var(--f-head);font-weight:900;text-transform:uppercase;line-height:1.3}
-.nes{display:grid;gap:26px}.ne{display:flex;gap:18px;padding:16px 18px 10px;border-left:10px solid var(--slate);box-shadow:6px 6px 0 var(--sh)}.ne[data-cleared]{border-left-color:var(--slate)}
+.nes{display:grid;gap:26px}.ne{display:flex;gap:18px;padding:16px 18px 10px;border-left:10px solid var(--slate)}.ne[data-cleared]{border-left-color:var(--slate)}
 .ne-m{flex:1;min-width:0;overflow-wrap:anywhere}.ne h2{margin:2px 0 6px;font-family:var(--f-head);font-weight:800;font-size:1.3125rem;line-height:1.2}.ne p+p{margin-top:6px}
 .ne-k{font-family:var(--f-head);font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--accent)}.ne-s{font-weight:700}
 .ne-n{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;min-height:44px;margin-top:6px;font-weight:700}
 .ctag{padding:3px 10px;background:var(--brown);color:var(--paper);font-size:.875rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase}html[data-theme="evening"] .ctag{background:var(--mark);color:var(--brown)}
 /* The question: lettered circles, how sure, and the verdict below (screens/Practice.jsx) */
-.hero[data-size="small"]{padding:16px 28px 36px}
 .qz .strip{gap:6px;margin:0 0 26px}.qz .strip i.d{background:var(--slate)}
-.qz>.lab{font-size:1.25rem}.qz-q{max-width:22em;margin:6px 0 0;font-family:var(--f-head);font-weight:800;font-size:clamp(1.6rem,3.6vw,2.75rem);line-height:1.12;overflow-wrap:anywhere}:is(.qz-q,.hero-t):focus-visible{outline:none}
+.qz>.lab{font-size:1.25rem}.qz-q{max-width:22em;margin:6px 0 0;font-family:var(--f-head);font-weight:800;font-size:clamp(1.6rem,3.6vw,2.75rem);line-height:1.12;overflow-wrap:anywhere}
 .qz-f{border:0;margin:26px 0 0;padding:0;min-width:0}
 .qo{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:24px;margin-top:30px}
 .qo .op{flex-direction:column;align-items:flex-start;gap:12px;border:0;padding:4px;font-weight:600}
@@ -874,7 +736,7 @@ html[data-theme="evening"] .hero:not([data-hero="mark"]) .chip:not([data-tone="m
 #how-sure{margin-top:32px;font-size:1.375rem}
 .qs{display:flex;flex-wrap:wrap;gap:6px 26px;margin-top:8px}.qs .op{width:auto;border:0;padding:4px;gap:12px;min-height:52px;font-weight:700}.qs .op .l{width:40px;height:40px;min-width:0;border-width:3px;font-size:1.125rem}.qs .op .small{display:block;font-weight:400}.qs .op:disabled{opacity:.55;cursor:not-allowed}
 .qt{display:flex;flex-wrap:wrap;gap:0 34px;margin-top:14px}.qt .kb{align-self:center;margin-left:auto}.kb kbd{display:inline-block;min-width:26px;padding:1px 7px;border:2px solid var(--ln);font:inherit;font-weight:700;text-align:center}
-.vq.ok,.vq.no{padding:26px 28px 30px;color:var(--paper);scroll-margin-top:84px}.vq.ok{background:var(--slate)}.vq.no{background:var(--slate)}.vq.ok,.vq.no{--ink:var(--paper);--accent:var(--paper);--ln:var(--paper);--line:var(--paper);--hl:var(--mark);--on-hl:var(--brown);--ground:transparent;--surface:transparent;--ring:var(--paper)}
+.vq.ok,.vq.no{padding:26px 28px 30px;color:var(--paper);scroll-margin-top:84px}.vq.ok{background:var(--slate)}.vq.no{background:var(--slate)}.vq :is(.chp:not([aria-pressed="true"])){background:transparent;box-shadow:inset 0 0 0 2.5px var(--paper)}.vq.ok,.vq.no{--ink:var(--paper);--accent:var(--paper);--ln:var(--paper);--line:var(--paper);--hl:var(--mark);--on-hl:var(--brown);--ground:transparent;--surface:transparent;--ring:var(--paper)}
 .vq .lab{font-size:1.25rem}.vq-b{margin:4px 0;font-family:var(--f-head);font-weight:900;font-size:clamp(2.1rem,6vw,4.5rem);line-height:1;text-transform:uppercase;overflow-wrap:anywhere}.vq-m{font-size:1.375rem;font-weight:700}.vq-w{max-width:48rem;margin-top:10px;font-weight:600}
 .vq-y{margin-top:22px;max-width:48rem}.vq-y .chs{margin:8px 0 18px}.vq-y .in{color:var(--paper);background:transparent;border-color:var(--paper)}.vq-y .in::placeholder{color:var(--paper);opacity:.85}.vq-s{min-height:1.6em;margin:12px 0;font-weight:700}
 /* The result: marks, one tile for each answer, and how certainty compared with being right */
@@ -893,7 +755,7 @@ html.fx :is(.vq.ok,.vq.no){animation:pr-band .28s var(--e-out)}
 /* One, two or three in a row. What is left over in the last row is widened to fill it. */
 .tiles{display:grid;gap:30px}@media (min-width:600px) and (max-width:999.9px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tile:last-child:nth-child(odd){grid-column:1/-1;min-height:0}}
 @media (min-width:1000px){.tiles{grid-template-columns:repeat(6,minmax(0,1fr))}.tile{grid-column:span 2}.tile:nth-last-child(2):nth-child(3n+1),.tile:nth-last-child(2):nth-child(3n+1)+.tile{grid-column:span 3}.tile:last-child:nth-child(3n+1){grid-column:1/-1;min-height:0}}
-.tile{display:flex;flex-direction:column;gap:8px;min-height:260px;padding:22px 22px 24px;border:2px solid var(--ln);background:var(--cd);box-shadow:8px 8px 0 var(--sh);text-decoration:none}.tile[data-off]{border-style:dashed;box-shadow:none}
+.tile{display:flex;flex-direction:column;gap:8px;min-height:260px;padding:22px 22px 24px;border:2px solid var(--ln);background:var(--cd);text-decoration:none}.tile[data-off]{border-style:dashed;box-shadow:none}
 .tile-n{font-family:var(--f-head);font-weight:900;font-size:7.5rem;line-height:.8;color:var(--accent)}.tile h2{font-family:var(--f-head);font-weight:900;font-size:1.3125rem;line-height:1.1;text-transform:uppercase;overflow-wrap:anywhere}
 .tile-go{display:inline-flex;align-items:center;gap:18px;align-self:flex-start;margin-top:auto;min-height:44px;padding:0 16px;background:var(--mark);color:var(--brown);font-family:var(--f-head);font-weight:900;font-size:var(--t-body);text-transform:uppercase}.tile-go i{font-style:normal}
 .rs .field{margin-top:20px;max-width:640px}.rs-an{position:relative;overflow:hidden;min-height:130px;margin:20px 0;padding:26px 22px;border:2px solid var(--ln);background:var(--sf)}
@@ -906,17 +768,11 @@ html.fx :is(.vq.ok,.vq.no){animation:pr-band .28s var(--e-out)}
 /* Today and Done: the week, the ten-minute day, what comes next */
 .wkx ol{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin:12px 0 0;padding:0;list-style:none}
 .wkx li{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;border:2px solid var(--ln);background:var(--ground);text-align:center;font-weight:700;font-size:var(--t-body)}.wkx-d{font-family:var(--f-head);font-weight:900;font-size:1.75rem;line-height:1}
-.wkx [data-state="done"]{background:var(--slate);border-color:var(--slate);color:var(--paper)}.wkx [data-state="today"]{background:var(--mark);border-color:var(--brown);color:var(--brown)}.wkx [data-state="rest"]{border-style:dashed}.wkx [aria-current]{box-shadow:4px 4px 0 var(--sh)}
+.wkx [data-state="done"]{background:var(--slate);border-color:var(--slate);color:var(--paper)}.wkx [data-state="today"]{background:var(--mark);border-color:var(--brown);color:var(--brown)}.wkx [data-state="rest"]{border-style:dashed}
 .wkx .slim{display:none}
 .short{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:16px 20px;border:2px dashed var(--ln)}.short>div:first-child{flex:1 1 300px}.hb .sess{margin-top:0}
 .tasks{display:grid;gap:8px;margin:0 0 4px;padding:0;list-style:none}.tasks b{font-size:1.1875rem}
-/* The road under a title, and the charts of Progress */
-.hroad{position:relative;flex:1 0 100%;height:26px;margin:26px 0 24px;background:var(--slate)}
-.hroad::before,.hroad i::after{content:"";position:absolute;inset:11px 0;background:repeating-linear-gradient(90deg,var(--mark) 0 36px,transparent 36px 72px)}
-.hroad i{position:absolute;inset:0 auto 0 0;width:calc(var(--p)*100%);background:var(--slate)}.hroad i::after{background:repeating-linear-gradient(90deg,var(--paper) 0 36px,transparent 36px 72px)}.hero[data-hero="slate"] .hroad{box-shadow:0 0 0 2px var(--paper)}
-.hroad-m{position:absolute;bottom:-26px;font-size:.875rem;font-weight:700;white-space:nowrap}.hroad-m:not([data-at="0"]){transform:translateX(-50%)}
-.hroad-pin{position:absolute;left:calc(var(--p)*100%);bottom:100%;height:32px;border-left:4px solid var(--paper)}.hroad-pin b{position:absolute;left:-2px;transform:translateX(-50%)}.hroad-pin[data-side="start"] b{transform:none;left:-4px}.hroad-pin[data-side="end"] b{transform:none;left:auto;right:0}
-.hroad-pin b,.hroad-end{padding:3px 10px;background:var(--mark);color:var(--brown);font-family:var(--f-head);font-weight:900;font-size:var(--t-cap);text-transform:uppercase;white-space:nowrap}.hroad-end{position:absolute;right:0;bottom:calc(100% + 8px);background:var(--brown);color:var(--paper)}
+/* The charts of Progress */
 .spark{display:block;width:100%;max-width:600px;height:auto;margin-top:16px}.spark text{fill:currentColor;font:700 .875rem var(--f-head)}.spark line{stroke:currentColor;stroke-opacity:.22}.spark .zero{stroke-opacity:.9;stroke-width:2}
 .spark rect{fill:var(--slate)}.spark .low{fill:var(--slate)}.spark .last{fill:var(--mark)}.spark [data-last]{stroke:var(--ln);stroke-width:2.5}
 .wkb{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;height:230px;margin-top:20px;font-weight:700}
@@ -957,37 +813,19 @@ html.fx :is(.vq.ok,.vq.no){animation:pr-band .28s var(--e-out)}
 .sts{display:grid;gap:28px;justify-items:start;align-content:center}.sts>svg{width:min(240px,64vw);height:auto;overflow:visible}.sts-m{display:grid;justify-items:start;gap:18px;min-width:0}.sts .row,.sts .tk-wrap{width:100%}
 .sts .h1{font-size:clamp(2.75rem,4.8vw,4.25rem);line-height:.96;text-wrap:balance}.app[data-script="indic"] .sts .h1{font-size:clamp(2rem,3.6vw,3.25rem);line-height:1.4}
 @media (min-width:900px){.sts{grid-template-columns:minmax(0,7fr) minmax(0,4fr);gap:56px;align-items:center;min-height:calc(100svh - 460px)}.sts-full{min-height:calc(100svh - 200px)}.app:not([data-script="indic"]) .sts-full .h1{font-size:clamp(5rem,7.4vw,6.75rem)}.sts>svg{width:100%;max-width:400px;justify-self:center}.sts-full>svg{max-width:500px}.sts .tk-wrap{width:340px}.sts .row{width:auto}}
-@keyframes hero-grow{from{transform:scaleY(0)}}
-html.fx:where(:not([data-settled])) .hero-t b{animation:hero-grow var(--d-slow) var(--e-spring) calc(var(--i)*var(--step)) backwards}
-@media (max-width:1400px){html[data-theme="evening"] .page .hero-in{padding-right:120px}}
-@media (max-width:860px){.hero,.hero[data-size="small"]{padding:14px 16px 36px;--ht:45px}html[data-theme="evening"] .page .hero-in{padding-right:0}html[data-theme="evening"] .page .hero::before{display:none}.hb{padding:28px 16px 110px}.ne{flex-direction:column-reverse;gap:0}.stats{gap:18px}}
-@media (max-width:420px){.mth{grid-template-columns:minmax(0,1fr)}.mth .lab{grid-row:auto;justify-self:start}}
+@media (max-width:860px){.ne{flex-direction:column-reverse;gap:0}}
 
-/* ---------- (m) Press, hover and focus, the same everywhere. Movement and timing need html.fx, so reduced motion keeps the colour change alone, at once. The lift uses `translate`
-   and the press `transform`, so each keeps its own time. Hover needs a device that can hover. Disabled and busy controls do not answer. ---------- */
-html.fx :is(.tk,.in,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.chp,.sw,a.tile,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a,input[type="checkbox"]){transition:transform var(--dur-enter) var(--ease-spring),translate var(--dur-hover) var(--ease-out),background-color var(--dur-hover) var(--ease-out),color var(--dur-hover) var(--ease-out),border-color var(--dur-hover) var(--ease-out)}
-html.fx :is(.tk,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.chp,.sw,a.tile,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,input[type="checkbox"]):not([disabled],[aria-disabled="true"],[aria-busy="true"]):active{transform:scale(.97);transition-duration:var(--dur-press);transition-timing-function:var(--ease-out)}
-html.fx :is(a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a):not([disabled],[aria-disabled="true"],[aria-busy="true"]):active{transform:scale(.985);transition-duration:var(--dur-press);transition-timing-function:var(--ease-out)}
+/* ---------- (m) Press, hover and focus, the same everywhere. Movement and timing need html.fx, so reduced motion keeps the colour change alone, at once.
+   Hover needs a device that can hover. Disabled and busy controls do not answer. ---------- */
+html.fx :is(.in,.tk,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.chp,.sw,a.tile,.theme-toggle,.menu a,.menu button,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,input[type="checkbox"]){transition:transform var(--dur-enter) var(--ease-spring),background-color var(--dur-hover) var(--ease-out),color var(--dur-hover) var(--ease-out),border-color var(--dur-hover) var(--ease-out)}
+html.fx :is(.tk,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.chp,.sw,a.tile,.theme-toggle,.menu a,.menu button,.dp-open,.dp-pop button,input[type="checkbox"]):not([disabled],[aria-disabled="true"],[aria-busy="true"]):active{transform:scale(.96);transition-duration:var(--dur-press);transition-timing-function:var(--ease-out)}
+html.fx :is(a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button):not([disabled],[aria-disabled="true"],[aria-busy="true"]):active{transform:scale(.985);transition-duration:var(--dur-press);transition-timing-function:var(--ease-out)}
 @media (hover:hover){
-  .tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{filter:none;background-color:color-mix(in srgb,var(--action) 82%,var(--brown))}
-  .danger.tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{background-color:color-mix(in srgb,var(--error) 82%,var(--brown))}
-  .tk-stub .tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{background-color:var(--action)}
-  :is(.lk,.brand,.rl>a,.rl>button,.rate button,.chp,.sw,a.tile,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a):not([disabled],[aria-disabled="true"],[aria-busy="true"]):not([aria-pressed="true"],[aria-current="page"],td[aria-selected="true"]>*):hover{background-color:color-mix(in srgb,currentColor 10%,transparent)}
+  .tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{background-color:var(--over);color:var(--on-over);box-shadow:none}
+  .danger.tk:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{background-color:color-mix(in srgb,var(--error) 82%,var(--brown));color:var(--paper)}
+  :is(.rl>a,.rl>button,.rate button,.chp,.theme-toggle,.dp-open,.dp-pop button,.wk-pick,.topics button):not([disabled],[aria-disabled="true"],[aria-busy="true"]):not([aria-pressed="true"],[aria-current="page"],td[aria-selected="true"]>*):hover{background-color:color-mix(in srgb,currentColor 10%,var(--card))}
+  :is(button.op,label.op):not([disabled],[aria-disabled="true"],[aria-busy="true"]):not([aria-pressed="true"],:has(:checked)):hover::before{transform:scaleX(.045)}
+  :is(.lk,.menu-m a,.menu-m button):not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{text-decoration-thickness:4px}
   .skip:hover{background-color:var(--mark)}
-  .in:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{border-color:var(--accent)}
-  html.fx :is(.wk-pick,.op.big):not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{translate:0 -2px}}
-/* Older hover underlines are not behind a hover query: without a pointer that hovers, a tap must not leave them on. */
-@media (hover:none){:is(.op:hover .t,.rl>*:hover .lb,dialog.sheet .ops a:hover){text-decoration:none}}
-:is(.in,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.chp,.sw,a.tile,.theme-toggle,.tab,.ib,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,dialog.sheet .ops a,input[type="checkbox"]):focus-visible,label.pick:focus-within{outline:2px solid var(--ring,var(--ink,currentColor));outline-offset:2px}
-.tk:focus-visible{outline:2px solid var(--on-action);outline-offset:-4px} /* inside the edge: the mask that cuts the notches would hide a ring outside it */
-html:not(.fx) :is(.tk,.tk .st,.tk .st svg),.tk[aria-busy="true"],.tk[aria-busy="true"] .st{transform:none!important}
-
-/* AsyncButton (shellkit.jsx): the arrow becomes a spinner, then a tick drawn once; a failure shakes once. */
-@keyframes as-spin{to{transform:rotate(1turn)}}
-@keyframes as-tick{from{stroke-dashoffset:1}}
-@keyframes as-shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
-.tk-async .as-tick path{stroke-dasharray:1}
-.tk-async[aria-busy="true"]{cursor:progress}.tk-async[aria-busy="true"] .st svg{animation:none}
-html.fx .tk-async[aria-busy="true"] .st svg{animation:as-spin calc(var(--dur-enter)*2) var(--ease-out) infinite}
-html.fx .tk-async .as-tick path{animation:as-tick var(--dur-state) var(--ease-out) backwards}
-html.fx .tk-async[data-state="error"]{animation:as-shake var(--dur-state) var(--ease-out)}
+  .in:not([disabled],[aria-disabled="true"],[aria-busy="true"]):hover{border-color:var(--accent)}}
+:is(.in,.tk,.lk,.brand,.skip,.rl>a,.rl>button,.rate button,.chp,.sw,a.tile,.theme-toggle,.menu a,.menu button,.dp-open,.dp-pop button,a.op,button.op,label.op,.wk-pick,.topics button,.sec-h button,input[type="checkbox"]):focus-visible{outline:3px solid var(--ring,var(--ink,currentColor));outline-offset:3px}

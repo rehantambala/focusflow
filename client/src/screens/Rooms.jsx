@@ -36,7 +36,7 @@ function Rooms() {
   const Join = <form className="box" onSubmit={go} noValidate><h2 className="lab acc">{st.room ? t("Join another room") : t("Join a room")}</h2><label htmlFor="r" className="fd" style={{ marginTop: 6 }}>{t("Room code")}</label>
     <input id="r" className="in" value={code} onChange={e => setCode(e.target.value)} autoComplete="off" aria-describedby="rh" /><p id="rh" className="help" style={{ marginTop: 6 }}>{t("Enter the code a friend shared with you. Only people who have the code can join.")}</p>
     {err && <div style={{ marginTop: 10 }}><Fail m={err} /></div>}<div className="tk-wrap" style={{ marginTop: 20 }}><Ticket type="submit" disabled={busy}>{t("Join room")}</Ticket></div></form>;
-  return (<Screen ground="mark" title={t("Rooms")} method="rooms" chips={<Chip tone="paper">{t("Names, counts and short messages are shared, never answers")}</Chip>}>
+  return (<Screen title={t("Rooms")} method="rooms" chips={<Chip tone="paper">{t("Names, counts and short messages are shared, never answers")}</Chip>}>
     {!st.room && <p>{t("Study alongside friends. Everyone in a room sees how many items the others have finished, a shared timer and short messages.")}</p>}
     <div className="set">{st.room && <section className="box"><h2 className="lab acc">{t("Room:")}{" "}{st.name || st.room}</h2><p className="small">{st.connected ? t("Connected.") : t("Reconnecting…")} {t("Room code:")} <strong className="N">{st.room}</strong></p>
       <Lanes members={st.members} me={myKey()} />

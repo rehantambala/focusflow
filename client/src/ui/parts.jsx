@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react"; import { DUR, EASE } from "../theme/fx.js"; import { held, swiped } from "../theme/motion.js"; import { isStill } from "../lib/nav.js";
 import { t } from "../lib/i18n.js"; import { kindOf, CERTAINTY, letter, signed, mark } from "../lib/session.js";
-import Md from "./Md.jsx";
+import Md from "./Md.jsx"; import { Ticket } from "./ui.jsx";
 export const Fail = ({ m, retry }) => (<div role="alert" className="note error"><strong>{t("Problem")}:</strong> {m}{retry && <> <button type="button" className="lk" onClick={retry}>{t("Try again")}</button></>}</div>);
 export const Bar = ({ v, label, fill }) => (<div className="bar" role="progressbar" aria-label={label} aria-valuenow={Math.round(v)} aria-valuemin="0" aria-valuemax="100"><i style={{ width: `${v}%`, ...fill }} /></div>);
 // One block per question, so progress can be counted at a glance: done, current, to come.
@@ -64,5 +64,5 @@ export function Dialog({ open, title, children, confirm, cancel = t("Cancel"), d
   const ref = useRef();
   useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) d.showModal(); if (!open && d.open) d.close(); }, [open]);
   return (<dialog ref={ref} aria-labelledby="dlg-title" onCancel={e => { e.preventDefault(); onCancel(); }}><h2 id="dlg-title" className="H">{title}</h2>{children}
-    <div className="row"><button type="button" className="lk" onClick={onCancel}>{cancel}</button><div style={{ flex: "1 1 220px" }}><button type="button" className={"tk" + (danger ? " danger" : "")} disabled={busy} onClick={onConfirm}><span>{confirm}</span><span className="st"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9 H14 M10 4 L15 9 L10 14" fill="none" stroke="var(--paper)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg></span></button></div></div></dialog>);
+    <div className="row"><button type="button" className="lk" onClick={onCancel}>{cancel}</button><Ticket className={danger ? "danger" : ""} disabled={busy} onClick={onConfirm}>{confirm}</Ticket></div></dialog>);
 }
