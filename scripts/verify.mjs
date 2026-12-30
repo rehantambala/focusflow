@@ -16,12 +16,13 @@ const some = async (list, n, f) => { const left = [...list], out = []; await Pro
 const lint = dir => async () => { const r = await run("npm", ["run", "lint"], dir); return { ok: r.ok && !/ warning /.test(r.out), note: r.ok ? "no errors" : "see npm run lint" }; };
 const unit = dir => async () => { const r = await run("npm", ["test"], dir); return { ok: r.ok, note: `${last(r.out, /ℹ pass (\d+)/g) || 0} passed, ${last(r.out, /ℹ fail (\d+)/g) || 0} failed, ${last(r.out, /ℹ skipped (\d+)/g) || 0} skipped` }; };
 
-// These do not depend on one another, so they run at the same time. The agents' test files run four at a time, each in its own process.
+// The linters, the client tests and the agents tests do not depend on one another, so they run at the same time. The agents' test files run four at a time, each in its own process.
 const files = readdirSync(join(root, "agents/tests")).filter(f => /^test_.*\.py$/.test(f));
-const parts = [step("server lint", lint("server")), step("server tests", unit("server")), step("client lint", lint("client")), step("client tests", unit("client")),
-  step("agents tests", async () => { const all = await some(files, 4, f => run(".venv/bin/python", ["-m", "unittest", "discover", "-s", "tests", "-p", f], "agents")), ran = all.map(r => Number(last(r.out, /Ran (\d+) tests?/g) || 0));
-    return { ok: files.length > 0 && all.every(r => r.ok) && ran.every(n => n > 0), note: `${ran.reduce((a, b) => a + b, 0)} run` }; })];
+const parts = [step("server lint", lint("server")), step("client lint", lint("client")), step("client tests", unit("client")),
+  step("agents tests", async () => { const all = await some(files, 4, async f => ({ f, ...await run(".venv/bin/python", ["-m", "unittest", "discover", "-s", "tests", "-p", f], "agents") })), ran = all.map(r => Number(last(r.out, /Ran (\d+) tests?/g) || 0));
+    return { ok: files.length > 0 && all.every(r => r.ok) && ran.every(n => n > 0), note: `${ran.reduce((a, b) => a + b, 0)} run${all.filter(r => !r.ok).map(r => `, failed: ${r.f}`).join("")}` }; })];
 await Promise.all(parts);
+await step("server tests", unit("server"));   // by itself: beside the agents' tests the computer is overloaded, and tests that measure time fail
 const journey = step("journey (stand-in agents)", async () => { const r = await run(process.execPath, ["scripts/stub_e2e.mjs"]); return { ok: r.ok, note: `${(r.out.match(/^PASS/gm) || []).length} steps passed, ${(r.out.match(/^FAIL/gm) || []).length} failed` }; });
 const built = await step("client build", async () => ({ ok: (await run("npm", ["run", "build"], "client")).ok, note: "vite" })); await journey;
 // Budgets are gzipped sizes, set a little above today's, so that growth is noticed.
