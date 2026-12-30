@@ -1,4 +1,4 @@
-import assert from "node:assert/strict"; import fs from "node:fs"; import { PALETTE as P, GROUNDS, contrast, isEvening, mix } from "../src/theme/tokens.js";
+import assert from "node:assert/strict"; import fs from "node:fs"; import { PALETTE as P, GROUNDS, GROUND_OF, contrast, isEvening, mix } from "../src/theme/tokens.js";
 // A token written as rgba() is laid over what it sits on before it is measured.
 const flat = (c, under) => { const m = /^rgba\((\d+),(\d+),(\d+),([.\d]+)\)$/.exec(c); return m ? mix(under, "#" + m.slice(1, 4).map(v => (+v).toString(16).padStart(2, "0")).join(""), +m[4]) : c; };
 const need = (a, b, min, what) => { const v = contrast(a, b); assert.ok(v >= min, `${what}: ${a} on ${b} is ${v.toFixed(2)}:1, needs ${min}`); };
@@ -11,6 +11,7 @@ for (const [name, g] of Object.entries(GROUNDS)) {
   need(g.onFlag, g.flag, 4.5, `${name}: flag label`); need(g.flag, g.ground, 3, `${name}: flag against the ground`);
   need(g.onTile, g.tile, 4.5, `${name}: logo letter`); need(g.tile, g.ground, 2, `${name}: logo tile against the ground`);
 }
+for (const [screen, g] of Object.entries(GROUND_OF)) assert.ok(GROUNDS[g], `${screen} stands on a ground that exists: ${g}`);
 // The light and mark grounds: small text in the accent must also pass as body text
 need(GROUNDS.paper.accent, GROUNDS.paper.ground, 4.5, "dark text on paper"); need(GROUNDS.mark.accent, GROUNDS.mark.ground, 4.5, "dark text on orange");
 need(P.paper, P.slate, 7, "paper on the dark ground"); need(P.slate, P.mark, 4.5, "dark on the highlighter"); need(P.brown, P.mark, 4.5, "brown on the highlighter");

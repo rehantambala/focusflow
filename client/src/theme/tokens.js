@@ -32,7 +32,7 @@ export const GROUNDS = {
     heroMark: "#6B4412", heroSlate: "#160805", heroSoft: "#2F170F", moon: "#F1E7E2" }, // the darkened bands behind a screen's title, and the moon on them
 };
 // Which ground each screen sits on. Today changes with the exam date; see Shell.
-export const GROUND_OF = { today: "cream", plan: "cream", progress: "cream", materials: "cream", rooms: "cream", learn: "cream", ask: "cream", practice: "cream", settings: "cream", help: "cream", notebook: "cream", "red-sheet": "cream", methods: "cream" };
+export const GROUND_OF = { today: "paper", plan: "paper", progress: "paper", materials: "paper", rooms: "paper", learn: "paper", ask: "paper", practice: "paper", settings: "paper", help: "paper", notebook: "paper", "red-sheet": "paper", methods: "paper" };
 export const TYPE = [
   ["Display", "Poppins 800, capitals", "Page titles"],
   ["Line", "Instrument Serif", "The sentence under a title"],
