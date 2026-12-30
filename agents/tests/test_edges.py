@@ -120,10 +120,10 @@ class Upload(unittest.TestCase):
 
     def test_a_partial_upload_leaves_no_file_behind(self):
         r = run(PROD, SETUP + """
-import tempfile, os, glob
-before = set(glob.glob(os.path.join(tempfile.gettempdir(), "tmp*")))
+import tempfile, os
+own = tempfile.TemporaryDirectory(); tempfile.tempdir = own.name  # a folder of its own: other programs write to the shared one
 r = c.post("/extract?ext=pdf", content=b"%PDF-1.4 and then the connection ended", headers={"x-agents-token": "test-agents-token-12345"})
-print(json.dumps([r.status_code, len(set(glob.glob(os.path.join(tempfile.gettempdir(), "tmp*"))) - before)]))
+print(json.dumps([r.status_code, len(os.listdir(own.name))]))
 """)
         self.assertEqual(r, [422, 0])
 
