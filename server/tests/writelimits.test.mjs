@@ -15,7 +15,7 @@ test("each small write is limited by the minute for each account", { skip }, asy
 test("a full notebook refuses a new entry with 409, keeps the answer, and still changes the entries it has", { skip }, async () => {
   const who = await person(), d = await deckOf(who); for (let i = 0; i < 3; i++) assert.equal((await wrong(who, d, i)).s, 200);
   assert.equal(await app.Mistake.countDocuments({ userId: who.id }), 3); assert.deepEqual((await wrong(who, d, 3)).d, { right: false }); assert.equal(await app.Attempt.countDocuments({ user: who.id }), 4, "the answer itself is kept");
-  assert.equal(await app.Mistake.countDocuments({ userId: who.id }), 3); const r = await call(who, "POST", "/mistakes", { questionId: `${d.id}:3`, cause: "concept" }); assert.equal(r.s, 409); assert.equal(r.d.code, "full"); assert.match(r.d.error, /notebook is full.*3/);
+  assert.equal(await app.Mistake.countDocuments({ userId: who.id }), 3); const r = await call(who, "POST", "/mistakes", { questionId: `${d.id}:3`, cause: "concept" }); assert.equal(r.s, 409); assert.equal(r.d.code, "full"); assert.match(r.d.error, /mistake book is full.*3/);
   assert.equal((await call(who, "POST", "/mistakes", { questionId: `${d.id}:1`, cause: "concept" })).s, 200); assert.equal((await wrong(who, d, 1, "s2")).s, 200, "an old question answered wrongly again");
   assert.equal(await app.Mistake.countDocuments({ userId: who.id }), 3);
 });

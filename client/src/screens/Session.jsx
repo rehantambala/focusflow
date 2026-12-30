@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api.js"; import { useStudyClock } from "../lib/now.js"; import { t } from "../lib/i18n.js"; import { share } from "../lib/rooms.js"; import { useAsync, useGround, useStepFocus } from "../lib/hooks.js";
 import { Certainty, Fail, Flashcard, Strip, edgeOn } from "../ui/parts.jsx"; import { Skeleton, Stamp, Ticket, sz } from "../ui/ui.jsx"; import { isStill } from "../lib/nav.js";
-import { answered, judge, kindOf, GRADES, byTopic, recalled } from "../lib/session.js"; import { CAUSES } from "../lib/notebook.js"; import { Question, Result } from "./Practice.jsx"; import { Go } from "../ui/screen.jsx";
+import { answered, judge, kindOf, GRADES, byTopic, recalled } from "../lib/session.js"; import { CAUSES } from "../lib/notebook.js"; import { refreshBook } from "../lib/book.js"; import { fly } from "../theme/fly.js"; import { Question, Result } from "./Practice.jsx"; import { Go } from "../ui/screen.jsx";
 import Md from "../ui/Md.jsx"; import Source from "../ui/Source.jsx";
 
 const KEY = "ff.session", REDO = "ff.redo", HOW_SURE = ["You did not say how sure you were.", "You said you were guessing.", "You said you were fairly sure.", "You said you were certain."];
@@ -67,7 +67,7 @@ function Run({ init, resumed }) {
     inTurn(async () => {
       if (item.mistake) return redone(l);
       await keepAnswer(l); if (right) return null;
-      const { mistake } = await api("/mistakes", { method: "POST", json: { questionId: `${item.deck}:${item.i}` } }); return { retryAt: mistake.retryAt };
+      const { mistake } = await api("/mistakes", { method: "POST", json: { questionId: `${item.deck}:${item.i}` } }); fly(t("Into your mistake book"), document.querySelector(".op[aria-pressed=true],.op[aria-checked=true],.qz-f")); refreshBook(); return { retryAt: mistake.retryAt };
     }).then(got => { if (got?.failed && !right && !item.mistake) tag(n, { late: true }); });
   }
   const chosen = () => (kindOf(item) === "nat" ? Number(pick) : pick), keepAnswer = l => api("/answers", { method: "POST", json: { attempt, deck: item.deck, i: item.i, chosen: chosen(), level: l } });
@@ -75,7 +75,7 @@ function Run({ init, resumed }) {
   const redone = async l => { let got; setErr("");
     try { const { mistake: m, right } = await api(`/mistakes/${item.mistake}/attempt`, { method: "POST", json: { chosen: chosen(), id: `${attempt}-${n}` } }); got = right ? { cleared: !!m.clearedAt, streak: m.correctStreak, retryAt: m.retryAt } : { retryAt: m.retryAt }; }
     catch (e) { if (e.code !== "early") { setErr(e.message); return null; } got = { why: e.message }; }
-    await keepAnswer(l).catch(() => {}); return got; };
+    refreshBook(); await keepAnswer(l).catch(() => {}); return got; };
   // The cause and the note of a wrong answer. What cannot be sent now is sent once the session is stored.
   function name(more) {
     const k = n; tag(k, { ...more, ...(more.cause && { errorType: CAUSES.find(c => c.id === more.cause).type }) });
@@ -95,7 +95,7 @@ function Run({ init, resumed }) {
       <section className="box"><label className="lab acc" htmlFor="note">{t("What was hardest today, and what will you change next?")}</label><textarea id="note" className="in" value={note} onChange={e => { setNote(e.target.value); setSaved(false); }} />
         <div><button type="button" className="lk" onClick={saveNote} disabled={!note.trim()} style={{ opacity: note.trim() ? 1 : .5 }}>{t("Save reflection")}</button>{saved && <span role="status" className="small"> {t("Saved.")}</span>}</div>
         {last && <p className="small">{t("Last time you wrote: {note}", { note: last })}</p>}</section>
-      <div className="row"><Go href={toBook ? "#app/notebook" : "#app/today"}>{toBook ? t("Return to the notebook") : t("Return to Today")}</Go></div></Result>);
+      <div className="row"><Go href={toBook ? "#app/notebook" : "#app/today"}>{toBook ? t("Return to the mistake book") : t("Return to Today")}</Go></div></Result>);
   }
 
   if (item.kind === "recall") {

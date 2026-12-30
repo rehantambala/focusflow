@@ -16,11 +16,11 @@ test("how sure is closed until there is an answer, and nothing of the answer is 
 });
 test("the score lines come from the marking scheme", () => { for (const c of CERTAINTY) assert.ok(ask(1).includes(`Right ${signed(mark(c.level, true))}, wrong ${signed(mark(c.level, false))}`)); });
 test("the causes and the note are offered only after a wrong answer", () => { for (const c of CAUSES) { assert.ok(ask(1, 2).includes(c.label)); assert.ok(!ask(0, 2).includes(c.label)); } assert.match(ask(1, 2), /id="why-one"[^>]*maxLength="200"/i); });
-test("the notebook line says only what the server confirmed", () => { assert.ok(!ask(1, 2).includes("Saved to your mistake notebook.")); assert.ok(ask(1, 2, { book: { failed: true } }).includes("is not in your mistake notebook yet")); assert.ok(ask(1, 2, { book: { retryAt: new Date(Date.now() + 5 * 864e5) } }).includes("It comes back in 5 days.")); });
+test("the notebook line says only what the server confirmed", () => { assert.ok(!ask(1, 2).includes("Saved to your mistake book.")); assert.ok(ask(1, 2, { book: { failed: true } }).includes("is not in your mistake book yet")); assert.ok(ask(1, 2, { book: { retryAt: new Date(Date.now() + 5 * 864e5) } }).includes("It comes back in 5 days.")); });
 const x = (level, right, i) => ({ topic: "T", kind: "mixed", deck: "d", i, level, right });
 test("the result counts marks, what certainty cost and the wrong answers", () => {
   const one = result([x(3, true, 0), x(3, false, 1), x(2, true, 2), x(1, false, 3)]); assert.match(one, /<b>\u22121<\/b> of 12/); assert.ok(one.includes("It cost 6 marks. Without it you would have 5.")); assert.ok(one.includes("2 wrong answers are now")); assert.ok(one.includes("Guessing, wrong, no cost"));
   const two = result([x(3, false, 0), x(3, false, 1)]); assert.ok(two.includes("2 answers you were certain about were wrong. They cost 12 marks.")); assert.ok(!two.includes("Without it"));
-  const none_ = result([x(3, true, 0), x(2, false, 1)]); assert.ok(!none_.includes("certain about")); assert.ok(!result([x(3, false, 0)], "failed").includes("now in your mistake notebook"), "not said unless it is stored");
+  const none_ = result([x(3, true, 0), x(2, false, 1)]); assert.ok(!none_.includes("certain about")); assert.ok(!result([x(3, false, 0)], "failed").includes("now in your mistake book"), "not said unless it is stored");
   assert.equal((result([x(3, true, 0), x(3, true, 1), x(3, true, 2), x(3, true, 3), x(3, false, 4)]).match(/data-low/g) || []).length, 0, "four in five is exactly the break-even"); assert.equal((result([x(3, true, 0), x(3, false, 1), x(1, false, 2)]).match(/data-low/g) || []).length, 1);
 });

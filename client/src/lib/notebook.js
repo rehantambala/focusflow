@@ -9,8 +9,6 @@ export function backLine(e, now = Date.now()) {
   const n = daysTo(e.retryAt, now);
   return e.due || n <= 0 ? t("Back: today") : n === 1 ? t("Back: tomorrow") : tn(n, "Back: in {n} day", "Back: in {n} days");
 }
-export const choseLine = certainty => t(certainty === 3 ? "You chose {chosen}, and you were certain. The answer is {answer}." : certainty === 2 ? "You chose {chosen}, and you were fairly sure. The answer is {answer}."
-  : certainty === 1 ? "You chose {chosen}, and you were guessing. The answer is {answer}." : "You chose {chosen}. The answer is {answer}.");
 // The same for a card, with its date: "Back in 3 days, on Monday 28 December."
 export function backOn(due, now = Date.now()) { const n = daysTo(due, now), day = longDay(todayStr(+new Date(due))); return n <= 0 ? t("Back today.") : n === 1 ? t("Back tomorrow, {day}.", { day }) : tn(n, "Back in {n} day, on {day}.", "Back in {n} days, on {day}.", { day }); }
 // The words of an answer: the option itself for one choice, letters for several, the number for a numerical question.

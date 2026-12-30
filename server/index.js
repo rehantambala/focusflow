@@ -1222,7 +1222,7 @@ const toKeep = (m, given) => (keyed(m).type === "msq" ? given.join(",") : keyed(
 const toShow = (m, kept) => (typeof kept !== "string" || !m ? kept : keyed(m).type === "msq" ? kept.split(",").map(Number) : keyed(m).type === "nat" ? Number(kept) : kept);
 const left = chosen => chosen == null || chosen === -1 || (Array.isArray(chosen) && !chosen.length); // a question left blank is not a mistake
 // How many entries one notebook may hold, and how many study times one account may have. An entry or a time that is already there can still change.
-const MAX_MISTAKES = whole(process.env.MAX_MISTAKES, 1, 1e6, 5000), FULL_BOOK = { error: `Your mistake notebook is full: it holds ${MAX_MISTAKES} entries. Delete an upload to remove the entries made from it, then try again.`, code: "full" };
+const MAX_MISTAKES = whole(process.env.MAX_MISTAKES, 1, 1e6, 5000), FULL_BOOK = { error: `Your mistake book is full: it holds ${MAX_MISTAKES} entries. Delete an upload to remove the entries made from it, then try again.`, code: "full" };
 // Adds an entry, or starts an old one again; null when the notebook is full. A cause or note the learner gave stays unless a new one comes with the answer.
 async function keepWrong(me, { deck, i, m, chosen, certainty, wrongAt, cause, note }) {
   const answer = readAnswer(m, chosen); if (answer === undefined) return null; // no answer to this question: nothing to keep
@@ -1254,7 +1254,7 @@ async function redoSession(uid, id) {
   const mixed = redoItems(chosen);
   return { recall: [], mixed, dueCount: 0, returning: 0, minutes: Math.max(1, mixed.length * 2) };
 }
-const NOT_WRONG = { error: "There is no wrong answer to that question on record." }, BAD_MISTAKE = { error: "That notebook entry could not be read." };
+const NOT_WRONG = { error: "There is no wrong answer to that question on record." }, BAD_MISTAKE = { error: "That entry of the mistake book could not be read." };
 app.post("/api/mistakes", guard, writeLimit, async (q, r) => { const id = readQuestionId(q.body.questionId), { cause } = q.body, note = readNote(q.body.note);
   if (!id || (cause !== undefined && !CAUSES.includes(cause))) return r.status(400).json(BAD_MISTAKE);
   if (note === null) return r.status(400).json({ error: "A note can have up to 200 characters." });
