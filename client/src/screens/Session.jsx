@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api.js"; import { useStudyClock } from "../lib/now.js"; import { t } from "../lib/i18n.js"; import { share } from "../lib/rooms.js"; import { useAsync, useStepFocus } from "../lib/hooks.js";
-import { Fail } from "../ui/parts.jsx"; import { Asked, Sheet, Sure, px } from "../ui/study.jsx"; import { Skeleton } from "../ui/ui.jsx";
-import { answered, judge, kindOf, GRADES, byTopic, recalled } from "../lib/session.js"; import { CAUSES } from "../lib/notebook.js"; import { refreshBook } from "../lib/book.js"; import { fly } from "../theme/fly.js"; import { Question, Result } from "./Practice.jsx"; import { Go, Screen } from "../ui/screen.jsx";
+import { Fail } from "../ui/parts.jsx"; import { Asked, Sheet, Sure, px } from "../ui/study.jsx"; import StateCard, { Failed, Preparing } from "../ui/StateCard.jsx";
+import { answered, judge, kindOf, GRADES, byTopic, recalled } from "../lib/session.js"; import { CAUSES } from "../lib/notebook.js"; import { refreshBook } from "../lib/book.js"; import { fly } from "../theme/fly.js"; import { Question, Result } from "./Practice.jsx"; import { Go } from "../ui/screen.jsx";
 import Md from "../ui/Md.jsx"; import Source from "../ui/Source.jsx";
 
 const KEY = "ff.session", REDO = "ff.redo", HOW_SURE = ["You did not say how sure you were.", "You said you were guessing.", "You said you were fairly sure.", "You said you were certain."];
@@ -17,10 +17,10 @@ const recallFirst = on => { try { if (on === undefined) return localStorage.getI
 export default function Session() {
   const p = params(), redo = p.get("only") === "mistakes" ? p.get("mistake") || "all" : p.get("only") === "short" ? "short" : null, saved = useMemo(() => (p.has("new") ? null : redo ? savedRedo(redo) : readSaved()), []), [tick, setTick] = useState(0);
   const s = useAsync(() => (saved ? Promise.resolve(null) : api(`/session?minutes=${p.get("minutes") || 25}&mode=${p.get("mode") || "both"}${p.get("kind") ? `&kind=${p.get("kind")}` : ""}${p.get("only") ? `&only=${p.get("only")}` : ""}${p.get("mistake") ? `&mistake=${p.get("mistake")}` : ""}`)), [tick]);
-  if (!saved && s.loading) return <Skeleton label={t("Preparing your session…")} />;
-  if (!saved && s.error) return <Fail m={s.error} retry={() => setTick(tick + 1)} />;
+  if (!saved && s.loading) return <Preparing />;
+  if (!saved && s.error) return <Failed s={{ retry: () => setTick(tick + 1) }} />;
   const d = saved || s.data;
-  if (!saved && !d.recall.length && !d.mixed.length && !d.mistakes?.length) return (<Screen title={t("Nothing due")} note={t("No cards are due right now. Start mixed practice, or add study material.")}><div className="row"><Go href="#app/practice">{t("Choose practice")}</Go><a className="lk" href="#app/materials">{t("Add study material")}</a></div></Screen>);
+  if (!saved && !d.recall.length && !d.mixed.length && !d.mistakes?.length) return <StateCard on="done" title={t("Nothing due")} line={t("No cards are due right now.")} text={t("Start mixed practice, or add study material.")} action={<Go className="big" href="#app/practice">{t("Choose practice")}</Go>} link={<a className="lk" href="#app/materials">{t("Add study material")}</a>} />;
   const init = saved || { which: redo, attempt: uid(), queue: [...(d.mistakes || []).map(m => ({ ...m, kind: "mixed" })), ...d.recall.map(c => ({ ...c, kind: "recall" })), ...d.mixed.map(m => ({ ...m, kind: "mixed" }))], n: 0, log: [] };
   return <Run init={init} resumed={!!saved} />;
 }

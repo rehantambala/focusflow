@@ -29,7 +29,6 @@ export function summarise(log) {
   return { score: log.reduce((s, r) => s + mark(r.level, r.right), 0), right: log.filter(r => r.right).length, total: log.length, skipped: log.filter(r => !r.level).length,
     confidentWrong: log.filter(r => r.level >= 2 && !r.right).length, by };
 }
-export const calibrationLines = by => by.filter(b => b.n).map(b => t("{label}: {right} of {n} right", { label: t(b.label), right: b.right, n: b.n }));
 export function byTopic(log) {
   const by = new Map(); // a topic is the learner's own text, so never the key of a plain object
   log.forEach(x => { const o = by.get(x.topic) || { topic: x.topic, correct: 0, total: 0, confidentWrong: 0 }; by.set(x.topic, o);
@@ -44,7 +43,6 @@ export const hasReadyMaterial = decks => Array.isArray(decks) && decks.some(d =>
 export const planKey = p => (p && Array.isArray(p.days) && p.days.length ? [p.source || "", p.days.length, p.days[0].date, (p.weakTopics || []).map(w => w.topic).join(",")].join("|") : "");
 
 // Topics to work on first: at least three answers (fewer is too little to judge), and below the 80% band the heatmap calls strong. Weakest first, at most three.
-export const workFirst = rows => rows.filter(r => r.total >= 3 && r.correct / r.total < .8).sort((a, b) => a.correct / a.total - b.correct / b.total).slice(0, 3);
 
 // How much a session can hold: the same sums the server uses (recall cards take 0.8 minutes, mixed questions 2).
 export const SHARE = { both: [.4, .6], recall: [1, 0], mixed: [0, 1] };
@@ -60,7 +58,6 @@ export const ERROR_TYPES = [
   { id: "guess", label: "Guessed", note: "You were guessing, so this says little about what you know." },
 ];
 export const mistakeLine = m => Object.entries(m).map(([id, n]) => `${t(ERROR_TYPES.find(e => e.id === id)?.label || (id === "formula" ? "Formula" : "Other"))}: ${n}`).join(" · ");
-export const verdictFlag = (level, right) => (right ? t("{certainty}, and correct", { certainty: CERTAINTY[level - 1] ? t(CERTAINTY[level - 1].label) : t("No certainty stated") }) : t("{certainty}, and incorrect", { certainty: CERTAINTY[level - 1] ? t(CERTAINTY[level - 1].label) : t("No certainty stated") }));
 export const letter = n => String.fromCharCode(65 + n);
 
 // One sentence from the server's confidence figures (answers of the last seven days). Nothing is estimated here.

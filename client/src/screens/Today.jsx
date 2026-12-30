@@ -101,7 +101,7 @@ export default function Today() {
   const s = useAsync(async () => { if (still) return null; const now = await api("/today"), ask = now.chosen && request(now.chosen, { due: now.due.length });
     const [plan, book, rows, open] = await Promise.all([api("/plan"), api("/mistakes"), api("/progress"), ask && days !== 1 ? api(`/session?${ask}`) : null]); return { now, plan, counts: book.counts, rows, open }; }, [v.mode, v.studyDate, days, tick]);
   if (late) return <Late v={v} />; if (over) return <Passed u={u} min={min} />; if (v.mode === "examday") return <ExamDay u={u} />;
-  if (s.loading || (!s.data && !s.error)) return <Load>{t("Loading today’s session…")}</Load>; if (s.error) return <Failed title={t("Today")} s={s} />;
+  if (s.loading || (!s.data && !s.error)) return <Load>{t("Loading today’s session…")}</Load>; if (s.error) return <Failed s={s} />;
   if (days === 1) return <Eve u={u} chosen={s.data.now.chosen} evening={v.minutes >= 17 * 60} />;
   return <Normal key={tick} d={s.data} v={v} days={days} w={week.data} again={() => setTick(tick + 1)} />;
 }

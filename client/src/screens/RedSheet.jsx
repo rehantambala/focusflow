@@ -7,7 +7,7 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + 
 
 export default function RedSheet() {
   const [round, setRound] = useState(0), s = useAsync(() => api("/session?mode=recall&minutes=25"), [round]);
-  if (s.loading) return <Load>{t("Loading your cards…")}</Load>; if (s.error) return <Failed title={t("Red sheet")} s={s} />;
+  if (s.loading) return <Load>{t("Loading your cards…")}</Load>; if (s.error) return <Failed s={s} />;
   return <Cards key={round} queue={s.data.recall} due={s.data.dueCount} again={() => setRound(round + 1)} />;
 }
 function Cards({ queue, due, again }) {

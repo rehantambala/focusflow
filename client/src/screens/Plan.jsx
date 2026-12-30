@@ -36,19 +36,19 @@ function Plan() {
     if (prev && prev.key !== keyNow) setBefore(prev.days);
     try { localStorage.setItem("ff.plan.last", JSON.stringify({ key: keyNow, days: Object.fromEntries(nowPlan.days.map(d => [d.date, d.minutes || 0])) })); } catch { /* storage full */ }
   }, [keyNow]);
-  if (s.loading) return <Load>{t("Loading the timetable…")}</Load>; if (s.error) return <Failed title={t("Plan")} head={t("The plan did not load")} s={s} />;
+  if (s.loading) return <Load>{t("Loading the timetable…")}</Load>; if (s.error) return <Failed head={t("The plan did not load")} s={s} />;
   const p = local || s.data, today = todayStr(), n = daysLeft(u?.examDate);
   async function build() { setBusy(true); setErr(""); try { if ((await api("/plan/rebuild", { method: "POST", json: {} })).refile) refileAll(); setLocal(await api("/plan")); } catch (e) { setErr(e.message); } setBusy(false); }
   const flag = examFlag(n), chips = <>{u?.examDate && n >= 0 && <Chip tone="mark">{t("Built backwards from exam day")}</Chip>}{flag && <Chip>{flag}</Chip>}</>;
   // No day has a task. The reason is one of those Today goes by (no exam date, exam passed, exam day, no material); a plan with none of them is shown as it is.
   const bare = !p?.days?.some(d => d.tasks?.length); if (bare && decks.loading) return <Load>{t("Loading the timetable…")}</Load>;
-  const toSettings = <Ticket href="#app/settings">{t("Open Settings")}</Ticket>, settings = <a className="lk" href="#app/settings">{t("Open Settings")}</a>, files = "#app/materials";
-  const empty = !bare ? null : days == null ? { title: t("Set your exam date first."), text: t("The timetable is worked backwards from your exam date and made again after each mock test."), action: toSettings }
-    : days < 0 ? { art: "passed", title: t("Exam date passed"), text: t("The exam date you set was {v1}. Set the next one in Settings and the plan will be worked backwards from it.", { v1: longDay(String(u.examDate).slice(0, 10)) }), action: toSettings }
-      : days === 0 ? { art: "passed", title: t("Exam day"), text: t("No session is planned for today. Take what you need to the centre and arrive early."), action: <Ticket href="#app/today">{t("Go to Today")}</Ticket> }
-      : !p ? { title: t("Your plan is not built yet."), text: t("It is made from your exam date and your topics once you build it."), action: <Ticket busy={busy} onClick={build}>{busy ? t("Building…") : t("Build my plan")}</Ticket>, link: noMaterial ? <a className="lk" href={files}>{t("Add study material")}</a> : settings }
-        : noMaterial ? { title: t("No study material yet."), text: t("Add study material and the topics found in it appear here."), action: <Ticket href={files}>{t("Add study material")}</Ticket>, link: settings } : null;
-  if (empty) return (<Screen title={t("Plan")} method="plan" chips={flag && <Chip>{flag}</Chip>}><StateCard art="plan" {...empty} />{err && <Fail m={err} />}{p?.feasibility && <Feasibility report={p.feasibility} />}</Screen>);
+  const toSettings = <Ticket className="big" href="#app/settings">{t("Open Settings")}</Ticket>, settings = <a className="lk" href="#app/settings">{t("Open Settings")}</a>, files = "#app/materials";
+  const empty = !bare ? null : days == null ? { title: t("No plan yet"), line: t("It needs one date."), text: t("The timetable is worked backwards from your exam date and made again after each mock test."), action: toSettings }
+    : days < 0 ? { title: t("Exam date passed"), text: t("The exam date you set was {v1}. Set the next one in Settings and the plan will be worked backwards from it.", { v1: longDay(String(u.examDate).slice(0, 10)) }), action: toSettings }
+      : days === 0 ? { title: t("Exam day"), line: t("No session is planned for today."), text: t("Take what you need to the centre and arrive early."), action: <Ticket className="big" href="#app/today">{t("Go to Today")}</Ticket> }
+      : !p ? { title: t("No plan yet"), line: t("Your plan is not built yet."), text: t("It is made from your exam date and your topics once you build it."), action: <Ticket className="big" busy={busy} onClick={build}>{busy ? t("Building…") : t("Build my plan")}</Ticket>, link: noMaterial ? <a className="lk" href={files}>{t("Add study material")}</a> : settings }
+        : noMaterial ? { title: t("No notes yet"), line: t("Questions are made only from your own material."), text: t("Add study material and the topics found in it appear here."), action: <Ticket className="big" href={files}>{t("Add study material")}</Ticket>, link: settings } : null;
+  if (empty) return (<><StateCard on="plan" {...empty}>{err && <Fail m={err} />}</StateCard>{p?.feasibility && <div className="part"><Feasibility report={p.feasibility} /></div>}</>);
   const first = weekOf(today)[0], strip = Array.from({ length: 14 }, (_, i) => addDays(first, i)), by = Object.fromEntries((p.days || []).map(d => [d.date, d])), chosen = sel || (by[today] ? today : strip.find(d => by[d]?.tasks?.length) || first), cur = by[chosen], open = cur && !cur.rest && cur.status !== "done";
   const can = { complete: open && chosen <= today, defer: open && chosen >= today, shorten: open && chosen >= today && cur.minutes > 10, skip: open && chosen >= today };
   async function act(action) { setErr(""); setMsg(""); try { setLocal(await api("/plan/day", { method: "PATCH", json: { date: chosen, action } })); setMsg({ complete: t("Marked complete."), defer: t("Moved to the next day."), shorten: t("Shortened."), skip: t("Skipped. Nothing is counted as missed.") }[action]); } catch (e) { setErr(e.message); } }

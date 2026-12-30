@@ -107,7 +107,7 @@ export default function Board({ fig, n = 1, mark = "hot", smear, draw, text, siz
   const eq = useMemo(equation, []), ref = useRef(), still = useTier() === "reduced", marks = mark === "none" ? [] : eq[mark];
   useLayoutEffect(() => (fig ? write(ref.current, still) : undefined), [fig, still]);
   const hot = i => mark === "all" || (mark === "hot" && i >= eq.i && i < eq.j);
-  return (<svg ref={ref} className="bd" viewBox="0 0 780 880" preserveAspectRatio="xMidYMax meet" role="img" aria-label={alt || t("A senior engineer in a grey suit writes the Navier–Stokes equation on a blackboard and marks the term that makes it hard.")}>
+  return (<svg ref={ref} className="bd" viewBox="0 0 780 880" preserveAspectRatio="xMidYMax meet" {...(alt === "" ? { "aria-hidden": true } : { role: "img" })} aria-label={alt === "" ? undefined : alt || t("A senior engineer in a grey suit writes the Navier–Stokes equation on a blackboard and marks the term that makes it hard.")}>
     {marks.map(d => <path key={d} className="mkk" d={d} />)}<g>{eq.out.slice(0, Math.round(eq.out.length * n)).map((d, i) => <path key={i} className={hot(i) ? "ch ik" : "ch"} data-hot={hot(i) || undefined} d={d} />)}</g>
     {smear && <><path className="sm1" d={SMEAR} /><path className="sm2" d={SMEAR} /></>}{draw && DRAWN[draw].map(d => <path key={d} className="ch dr" d={d} />)}
     {text && <text className="kt" x="390" y={y} textAnchor="middle" fontSize={size}>{text}</text>}{fig ? <Woman /> : <Ledge broken={broken} />}</svg>);

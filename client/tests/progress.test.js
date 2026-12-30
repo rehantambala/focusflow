@@ -83,7 +83,7 @@ test("the Telugu name of General Aptitude, and the two new strings in all three 
   for (const k of ["Show all {n} chapters", "Show fewer"]) { assert.ok(en[k] && hi[k] && te[k], k); assert.notEqual(hi[k], k); assert.notEqual(te[k], k); }
 });
 test("the empty state says what will appear and invents nothing", () => {
-  for (const name of Object.keys(EXAMS)) { const html = show(name, { mock: null, rows: [] }), words = text(html); assert.match(words, /No practice evidence yet\..*your results appear here, by topic\..*Go to Practice/); assert.match(html, /ff-rise/);
+  for (const name of Object.keys(EXAMS)) { const html = show(name, { mock: null, rows: [] }), words = text(html); assert.match(words, /Nothing to show yet.*your results appear here, by topic\..*Go to Practice/); assert.match(html, /ff-rise/);
     assert.doesNotMatch(html, /progressbar|pg-pc|pg-big/); assert.doesNotMatch(words.replace(EXAMS[name][2].line, ""), /\d/); }
 });
 test("reduced motion shows the same content at once", () => {

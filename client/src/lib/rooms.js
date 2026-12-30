@@ -12,7 +12,6 @@ function socket() {
   sock.on("connect", () => { if (room) enter(room).catch(forget); emit(); }); sock.on("disconnect", emit);
   return sock;
 }
-export const currentRoom = () => room || localStorage.getItem("ff.room");
 export const myKey = () => (sock?.id || "").slice(0, 8);
 // A room is entered with a ticket from the server: the code is the key, and a ticket lasts a minute, so it is fetched again whenever the connection is made.
 export const cleanCode = c => String(c || "").replace(/[\s-]/g, "").toUpperCase();

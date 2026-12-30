@@ -11,7 +11,7 @@ globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {
 globalThis.requestAnimationFrame = f => { frames.push(f); return frames.length; }; globalThis.cancelAnimationFrame = () => {};
 const classes = new Set(), rootEl = { dataset: {}, classList: { toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)), contains: c => classes.has(c) }, animate: () => ({}) };
 let started = 0; globalThis.document = { documentElement: rootEl, visibilityState: "visible", querySelectorAll: () => [] };
-const { DUR, EASE, STEP, STAGGER_CAP, delayFor, delays, stagger, syncFx, countUp, circleRadius, themeTransition, flash, motionTier, setReduced, bezier } = await import("../src/theme/fx.js");
+const { DUR, EASE, STEP, STAGGER_CAP, delayFor, syncFx, countUp, circleRadius, themeTransition, flash, motionTier, setReduced, bezier } = await import("../src/theme/fx.js");
 const el = () => ({ dataset: {}, textContent: "", style: { v: {}, setProperty(k, v) { this.v[k] = v; }, removeProperty(k) { delete this.v[k]; } }, animate() { flash.calls = (flash.calls || 0) + 1; } });
 const cores = n => Object.defineProperty(globalThis, "navigator", { value: { hardwareConcurrency: n }, configurable: true }); // Node's own navigator reports the machine's cores
 const reset = () => { cores(8); store.clear(); reduced = false; coarse = false; frames = []; classes.clear(); delete rootEl.dataset.nav; started = 0; delete document.startViewTransition; };
@@ -30,14 +30,11 @@ test("the CSS tokens agree with the module", () => {
 });
 
 test("stagger delays grow by one step and stop at the cap", () => {
+  const delays = n => Array.from({ length: n }, (_, i) => delayFor(i, n));
   assert.deepEqual(delays(4), [0, STEP, STEP * 2, STEP * 3]);
   const long = delays(40); assert.equal(long[0], 0); assert.ok(Math.max(...long) <= STAGGER_CAP); assert.equal(long.at(-1), STAGGER_CAP);
   assert.ok(long.every((d, i) => i === 0 || d >= long[i - 1]));
   assert.deepEqual(delays(0), []); assert.deepEqual(delays(1), [0]); assert.equal(delayFor(3, 1), 0); assert.equal(delayFor(-2, 5), 0);
-});
-
-test("stagger writes --d on each child", () => {
-  const kids = [el(), el(), el()]; stagger({ children: kids }); assert.deepEqual(kids.map(k => k.style.v["--d"]), ["0ms", `${STEP}ms`, `${STEP * 2}ms`]); stagger(null);
 });
 
 test("syncFx follows the motion setting: system, and the choice in Settings", () => {

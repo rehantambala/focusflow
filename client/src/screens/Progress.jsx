@@ -69,8 +69,8 @@ export function View({ data: [rows, cal, conf, analysis, mistakes, summary, week
   const map = (<section className="pg-wide box" key="map"><Heatmap analysis={analysis} />{analysis.syllabus && <Refile onFiled={retry} />}
     {mistakes.length > 0 && <><h2 className="lab acc">{t("Your mistake tags")}</h2><ul className="rule">{mistakes.map(m => <li key={m.topic}><strong>{m.topic}</strong>: {mistakeLine(m.mistakes)}</li>)}</ul></>}</section>);
   const framed = body => <><Screen title={t("Progress")} method="progress" note={t("Counted only from your own answers.")} chips={flag && <Chip>{flag}</Chip>}>{body}</Screen><Known topics={rows} title={t("What you know")} note={t("Each topic is marked by the share of your answers that were right. The bare letters are still to learn.")} /></>;
-  if (none) return framed(<Stagger className="pg" data-exam={exam?.key}>{top}
-    <StateCard className="pg-wide" key="none" art="progress" title={t("No practice evidence yet.")} text={t("Finish a session or a mock test and your results appear here, by topic.")} action={<Ticket href="#app/practice">{t("Go to Practice")}</Ticket>} />{map}</Stagger>);
+  if (none) return (<><StateCard key="none" on="progress" title={t("Nothing to show yet")} line={t("Progress is counted from your answers.")} text={t("Finish a session or a mock test and your results appear here, by topic.")} action={<Go className="big" href="#app/practice">{t("Go to Practice")}</Go>} />
+    <div className="part"><Stagger className="pg" data-exam={exam?.key}>{top}{map}</Stagger></div></>);
   return framed(<Stagger className="pg" data-exam={exam?.key}>{top}{certainty(cal || [], conf, !paper)}{paper && hero(exam, mock)}{(runs || cal?.[2]?.n > 0) && <div className="pg-wide" key="figures">{figures(runs, cal || [])}</div>}{exam?.sections.length > 0 && strip(exam, analysis)}{weak.length > 0 && <Weakest key="chapters" list={weak} />}
     {runs?.sessions.length > 0 && trend(runs)}{week && time(week)}{book && notebook(book)}{map}</Stagger>);
 }
@@ -80,7 +80,7 @@ function Progress() {
     api("/me/week").catch(() => null), api("/progress/sessions").catch(() => null), api("/mistakes?status=open").then(d => d.counts, () => null)]), []);
   const kept = useRef(null), data = s.data || (s.error ? null : kept.current); useEffect(() => { if (s.data) kept.current = s.data; }, [s.data]);
   useGround("paper");
-  if (s.error) return <Failed title={t("Progress")} s={s} />;
+  if (s.error) return <Failed s={s} />;
   return data ? <View data={data} retry={s.retry} /> : <Load>{t("Loading evidence…")}</Load>;
 }
 

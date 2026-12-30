@@ -1,21 +1,16 @@
-import assert from "node:assert/strict"; import { progressLine, groupLines, routesLine, PAUSED_LINE, resetLine, allowanceLine, fmt, mark, GRADES, recalled, summarise, byTopic, calibrationLines, signed, sessionShape, verdictFlag, letter, ERROR_TYPES, mistakeLine, LENGTHS, workFirst, planKey, hasReadyMaterial, confidenceLine, retryLine, failureLine, retryLabel, stoppedBySetup, tooBig, readingLine, coverageLine, sourceLine, answered, judge, answerText } from "../src/lib/session.js";
+import assert from "node:assert/strict"; import { progressLine, groupLines, routesLine, PAUSED_LINE, resetLine, allowanceLine, fmt, mark, GRADES, recalled, summarise, byTopic, signed, sessionShape, letter, ERROR_TYPES, mistakeLine, LENGTHS, planKey, hasReadyMaterial, confidenceLine, retryLine, failureLine, retryLabel, stoppedBySetup, tooBig, readingLine, coverageLine, sourceLine, answered, judge, answerText } from "../src/lib/session.js";
 assert.deepEqual([1, 2, 3].map(l => mark(l, true)), [1, 2, 3]); assert.deepEqual([1, 2, 3].map(l => mark(l, false)), [0, -2, -6]);
 assert.deepEqual(GRADES.map(g => g.grade), [0, 1, 2, 3]); assert.deepEqual(GRADES.map(g => g.label), ["Again", "Hard", "Good", "Easy"]); assert.deepEqual([0, 1, 2, 3].map(recalled), [false, true, true, true]);
 const log = [{ topic: "A", level: 3, right: true }, { topic: "A", level: 3, right: false }, { topic: "B", level: 1, right: false }, { topic: "B", level: 2, right: true }];
 const s = summarise(log); assert.equal(s.score, 3 - 6 + 0 + 2); assert.equal(s.right, 2); assert.equal(s.confidentWrong, 1);
 assert.deepEqual(byTopic(log), [{ topic: "A", correct: 1, total: 2, confidentWrong: 1 }, { topic: "B", correct: 1, total: 2, confidentWrong: 0 }]);
-assert.deepEqual(calibrationLines(s.by), ["Guessing: 0 of 1 right", "Fairly sure: 1 of 1 right", "Certain: 1 of 2 right"]);
 assert.equal(signed(-6), "\u22126"); assert.equal(signed(0), "0"); assert.equal(signed(2), "+2");
 assert.equal(fmt(-36), "\u221236"); assert.equal(fmt(5), "5");
 
 // Session size follows the server: cards 0.8 minute, questions 2 minutes
 assert.deepEqual(sessionShape(25), { cards: 12, questions: 7 }); assert.deepEqual(sessionShape(10), { cards: 5, questions: 3 }); assert.deepEqual(sessionShape(25, "recall"), { cards: 31, questions: 0 }); assert.deepEqual(LENGTHS, [10, 15, 25, 40]);
 // Suggested error type
-assert.equal(verdictFlag(3, false), "Certain, and incorrect"); assert.equal(verdictFlag(2, true), "Fairly sure, and correct"); assert.equal(letter(0), "A"); assert.equal(letter(3), "D");
-// Work on these first: weak topics only, with enough answers, weakest first
-{ const r = (topic, correct, total) => ({ topic, correct, total });
-  assert.deepEqual(workFirst([r("A", 3, 3), r("B", 1, 3), r("C", 0, 2), r("D", 2, 4), r("E", 4, 5), r("F", 0, 3)]).map(x => x.topic), ["F", "B", "D"]);
-  assert.deepEqual(workFirst([r("A", 3, 3), r("B", 4, 5)]), []); assert.deepEqual(workFirst([r("C", 0, 2)]), []); assert.equal(workFirst([r("A", 1, 5), r("B", 1, 4), r("C", 1, 3), r("D", 0, 3)]).length, 3); }
+assert.equal(letter(0), "A"); assert.equal(letter(3), "D");
 // A rebuilt timetable has a new key; a single day action does not
 { const day = (date, minutes, status) => ({ date, minutes, status }), plan = (extra = {}) => ({ source: "starter", weakTopics: [], days: [day("2026-12-11", 40), day("2026-12-12", 30)], ...extra });
   assert.equal(planKey(null), ""); assert.equal(planKey({ days: [] }), ""); assert.equal(planKey(plan()), planKey(plan()));

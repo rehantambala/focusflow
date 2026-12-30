@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"; import { api, session } from "../lib/api.js"; import { useNow, viewNow } from "../lib/now.js"; import { t, tn } from "../lib/i18n.js"; import { useAsync, useGround } from "../lib/hooks.js";
+import StateCard from "../ui/StateCard.jsx"; import { useEffect, useRef, useState } from "react"; import { api, session } from "../lib/api.js"; import { useNow, viewNow } from "../lib/now.js"; import { t, tn } from "../lib/i18n.js"; import { useAsync, useGround } from "../lib/hooks.js";
 import { CAUSES, backLine, causeTag, commonest, returnLine, wordsOf } from "../lib/notebook.js"; import { answered, kindOf } from "../lib/session.js"; import { setBook } from "../lib/book.js"; import { Fail } from "../ui/parts.jsx"; import { AnswerBox } from "../ui/study.jsx"; import { Failed, Load } from "../ui/shellkit.jsx"; import { Chips, Go, Screen, Stats } from "../ui/screen.jsx"; import Md from "../ui/Md.jsx";
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`), SURE = ["", "You were guessing.", "You were fairly sure.", "You were certain."];
@@ -26,18 +26,18 @@ export function Book({ data, eve }) {
   const shown = items.filter(e => cause === "all" || e.cause === cause), n = Math.min(at, Math.max(0, shown.length - 1)), e = shown[n], top = commonest(counts.byCause), go = d => { setMoved(true); setAt(n + d); };
   // The entry takes what the server returned, and the counts are asked for again: neither is worked out here.
   const marked = m => { setItems(l => l.map(x => (x.id === m.id ? { ...x, ...m } : x))); api("/mistakes").then(d => { setCounts(d.counts); setBook(d.counts.open); }, () => { /* the last counts stand */ }); };
+  if (!counts.total) return (<StateCard on="book" title={t("No mistakes yet")} line={t("The book fills itself.")} text={t("This book keeps each question you answer wrongly, with your reason and the day it returns. Wrong answers appear here automatically. Two right answers in a row clear one.")} action={!eve && <Go className="big" href="#app/practice">{t("Choose practice")}</Go>} />);
   return (<Screen title={t("Mistake book")} method="notebook" note={eve ? t("This is all there is to read today. Then close it.") : t("Every wrong answer comes here by itself. On the day before the exam, it is the only thing you are shown.")}>
-    {!counts.total ? <section className="box"><h2 className="lab acc">{t("No mistakes yet")}</h2><p>{t("This book keeps each question you answer wrongly, with your reason and the day it returns. Wrong answers appear here automatically. Two right answers in a row clear one.")}</p>{!eve && <div className="row"><Go href="#app/practice">{t("Choose practice")}</Go></div>}</section>
-      : <><Chips className="chs flt" label={t("Filter by cause")} value={cause} onChange={c => { setCause(c); setAt(0); setMoved(false); }} options={[["all", t("All {n}", { n: counts.total })], ...CAUSES.map(c => [c.id, `${t(c.tag)} ${counts.byCause[c.id]}`])]} />
+    <><Chips className="chs flt" label={t("Filter by cause")} value={cause} onChange={c => { setCause(c); setAt(0); setMoved(false); }} options={[["all", t("All {n}", { n: counts.total })], ...CAUSES.map(c => [c.id, `${t(c.tag)} ${counts.byCause[c.id]}`])]} />
         <p className="sr" role="status">{tn(shown.length, "{n} entry shown", "{n} entries shown")}</p>
         {e ? <div className="bk"><Spread key={e.id} e={e} start={moved} onMarked={marked} /><div className="bk-n"><button type="button" className="tk out" disabled={!n} onClick={() => go(-1)}>{t("Previous")}</button><b>{t("{n} of {total}", { n: n + 1, total: shown.length })}</b><button type="button" className="tk out" disabled={n + 1 >= shown.length} onClick={() => go(1)}>{t("Next")}</button></div></div>
           : <p>{t("No entry has this cause.")}</p>}
         <Stats items={[{ value: counts.open, label: tn(counts.open, "mistake open", "mistakes open") }, { value: counts.clearedThisWeek, label: t("cleared this week") }, top ? { value: t(top.cause.tag), label: t("most common cause, {n} of {total}", { n: top.n, total: counts.total }) } : { value: "–", label: t("most common cause, none named yet") }]} />
-        {counts.due > 0 && !eve && <div className="row"><Go href="#app/session?only=mistakes">{t("Answer them as a session")}</Go></div>}</>}
+        {counts.due > 0 && !eve && <div className="row"><Go href="#app/session?only=mistakes">{t("Answer them as a session")}</Go></div>}</>
   </Screen>);
 }
 export default function Notebook() {
   const s = useAsync(() => api("/mistakes"), []), v = viewNow(session.user(), useNow()), eve = v.daysToExam === 1; useGround(eve ? "slate" : null);
-  if (s.loading) return <Load>{t("Loading your mistake book…")}</Load>; if (s.error) return <Failed title={t("Mistake book")} s={s} />;
+  if (s.loading) return <Load>{t("Loading your mistake book…")}</Load>; if (s.error) return <Failed s={s} />;
   return <Book data={s.data} eve={eve} />;
 }

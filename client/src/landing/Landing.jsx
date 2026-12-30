@@ -52,8 +52,8 @@ function Question({ dlg, onAccount }) {
   </dialog>);
 }
 
-export default function Landing({ onDone }) {
-  const [mode, setMode] = useState("register"), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [show, setShow] = useState(false), [f, setF] = useState({ email: "", password: "" });
+export default function Landing({ onDone, signIn }) {
+  const [mode, setMode] = useState(signIn ? "login" : "register"), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [show, setShow] = useState(false), [f, setF] = useState({ email: "", password: "" });
   const gid = import.meta.env.VITE_GOOGLE_CLIENT_ID, gref = useRef(), landRef = useRef(), dlg = useRef(), tier = useTier();
   // The opening plays only when the motion code was there before the first paint, so the headline is never shown and then taken away.
   // Everything is taken down when the page is left or motion is reduced.
@@ -75,6 +75,7 @@ export default function Landing({ onDone }) {
   const ask = () => { dlg.current.showModal(); dlg.current.querySelector("[role=radio]").focus(); }; // the first choice, not the Close button before it
   const reg = mode === "register", set = k => e => setF({ ...f, [k]: e.target.value });
   const to = m => { setMode(m); setErr(""); const el = document.getElementById("em"); el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); };
+  useEffect(() => { if (signIn) to("login"); }, []); // after a sign-in that ended
   return (<div ref={landRef} className="lp land"><a className="skip" href="#signin" onClick={e => { e.preventDefault(); to("login"); }}>{t("Skip to sign in")}</a>
     <header className="nbar"><button type="button" className="tk" aria-haspopup="dialog" onClick={ask}>{t("Try one")}</button><span className="brand">FocusFlow</span>
       <span className="nbar-r"><button type="button" className="tk out" onClick={() => to("login")}>{t("Sign in")}</button><button type="button" className="tk nbar-a" onClick={() => to("register")}>{t("Create account")}</button></span></header>

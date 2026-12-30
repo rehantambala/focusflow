@@ -25,8 +25,10 @@ APP = ["today", "length", "practice", "plan", "materials", "learn", "progress", 
 CHECK = """() => { const vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && !e.closest('dialog:not([open]), .vh, .skip'); };
   const name = e => (e.tagName + ' ' + (e.innerText || e.getAttribute('aria-label') || e.id || '')).replace(/\\s+/g, ' ').slice(0, 40);
   const out = [];
+  // the words, not the drawn stroke behind them, which reaches past its box on purpose
+  const past = (e, by) => { const g = document.createRange(), r = e.getBoundingClientRect(); g.selectNodeContents(e); if (e.querySelector('.sr')) return e.scrollWidth > e.clientWidth + by; return r.width > 1 && [...g.getClientRects()].some(x => x.width && (x.right > r.right + by || x.left < r.left - by)); };
   if (document.documentElement.scrollWidth > innerWidth + 1) out.push('page scrolls sideways by ' + (document.documentElement.scrollWidth - innerWidth) + 'px');
-  for (const e of document.querySelectorAll('h1,h2,h3,.N,.tn,.qtext,button,a')) if (vis(e) && e.clientWidth && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflowX !== 'auto') out.push('wider than its box: ' + name(e));
+  for (const e of document.querySelectorAll('h1,h2,h3,.N,.tn,.qtext,button,a')) if (vis(e) && e.clientWidth && past(e, 2) && getComputedStyle(e).overflowX !== 'auto') out.push('wider than its box: ' + name(e));
   for (const e of document.querySelectorAll('a,button,input:not([type=file]):not([type=checkbox]),select,summary,label.op')) {
     if (!vis(e) || (e.tagName === 'A' && e.closest('p,[id^=gsi]'))) continue; const r = e.getBoundingClientRect(); if (r.height < 43.5) out.push('under 44px: ' + name(e) + ' ' + Math.round(r.height)); }
   for (const h of document.querySelectorAll('h1')) if (vis(h)) { const t = document.createTreeWalker(h, NodeFilter.SHOW_TEXT); let n; while ((n = t.nextNode())) for (const m of n.textContent.matchAll(/\\S+/g)) {
@@ -72,7 +74,7 @@ with sync_playwright() as pw:
                 if name == "practice-wrong": p.locator(".sd .chp").first.click()
                 issues = p.evaluate(CHECK) + ["page error: " + e for e in errors]
                 if len(p.inner_text("body").strip()) < 30: issues.append("the page is nearly blank")
-                if name.startswith("error-") and own(FAULT) not in p.inner_text("body") and not p.locator(".stc[role=alert] button").count(): issues.append("the failure is not shown")
+                if name.startswith("error-") and own(FAULT) not in p.inner_text("body") and not p.locator(".hero.msg button").count(): issues.append("the failure is not shown")
                 if name in ("error-today", "error-progress") and not p.locator("h1").count(): issues.append("a failed page has no heading")
                 for i in issues: found.setdefault(f"{name}: {i}", []).append(f"{width}{'e' if theme == 'on' else ''}")
                 p.screenshot(path=f"{OUT}/{name}-{width}-{theme}.png", full_page=True); c.close()

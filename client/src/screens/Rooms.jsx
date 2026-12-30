@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"; import { t } from "../lib/i18n.js"; import { Fail } from "../ui/parts.jsx"; import { create as createRoom, join as joinRoom, leave as leaveRoom, resume as resumeRoom, myKey, subscribe as watchRoom, validRoom, say, setTimer } from "../lib/rooms.js"; import { Go, Screen } from "../ui/screen.jsx";
+import { useEffect, useState } from "react"; import { t } from "../lib/i18n.js"; import { Fail } from "../ui/parts.jsx"; import { create as createRoom, join as joinRoom, leave as leaveRoom, resume as resumeRoom, myKey, subscribe as watchRoom, validRoom, say, setTimer } from "../lib/rooms.js"; import { Go, Screen } from "../ui/screen.jsx"; import StateCard from "../ui/StateCard.jsx";
 
 /* ---------- Study room ---------- */
 // Finished items as tally marks: four strokes, and the fifth across them. The number beside them says the same.
@@ -19,11 +19,12 @@ function Talk({ st }) {
       <p id="rmh" className="help" role="status">{st.limited ? t("Too many at once. Wait a few seconds and try again.") : t("Messages are not stored. Everyone in the room can read them.")}</p><div className="row"><Go type="submit" disabled={!text.trim()}>{t("Send")}</Go></div></form></>);
 }
 export default function Rooms() {
-  const [code, setCode] = useState(""), [label, setLabel] = useState(""), [st, setSt] = useState({ room: null, members: [], connected: false }), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [copied, setCopied] = useState(false);
+  const [code, setCode] = useState(""), [label, setLabel] = useState(""), [st, setSt] = useState({ room: null, members: [], connected: false }), [err, setErr] = useState(""), [none, setNone] = useState(false), [busy, setBusy] = useState(false), [copied, setCopied] = useState(false);
   useEffect(() => { resumeRoom(); return watchRoom(setSt); }, []); useEffect(() => { if (!copied) return; const id = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(id); }, [copied]);
-  const run = async f => { setErr(""); setBusy(true); try { await f(); } catch (x) { setErr(x.message); } setBusy(false); };
+  const run = async f => { setErr(""); setBusy(true); try { await f(); } catch (x) { if (x.status === 404) setNone(true); else setErr(x.message); } setBusy(false); };
   const go = e => { e.preventDefault(); if (!validRoom(code)) return setErr(t("Enter the 10-character room code, using letters and numbers.")); run(async () => { await joinRoom(code); setCode(""); }); };
   const make = e => { e.preventDefault(); run(async () => { await createRoom(label.trim()); setLabel(""); }); }, copy = async () => { try { await navigator.clipboard.writeText(st.room); setCopied(true); } catch { setCopied(false); } };
+  if (none) return (<StateCard alert on="room" title={t("No room has this code")} line={t("Check the ten characters with your friend.")} text={t("A code uses capital letters and numbers. The room may be full, or it may have closed.")} action={<Go className="big" onClick={() => { setNone(false); requestAnimationFrame(() => document.getElementById("r")?.focus()); }}>{t("Enter the code again")}</Go>} />);
   return (<Screen title={t("Study room")} method="rooms" note={t("Names, counts and short messages are shared, never answers. The list is alphabetical, not a ranking.")}>
     {st.room && <div className="two"><section className="box"><h2 className="ser">{st.name || t("Your room")}</h2><p role="status">{st.connected ? t("Connected.") : t("Reconnecting…")}{st.members.length === 1 && ` ${t("Only you are here so far. Share the room code with a friend. ")}`}</p><Members members={st.members} me={myKey()} /><Talk st={st} /></section>
       <section className="box"><h2 className="ser">{t("Shared timer")}</h2><Timer endsAt={st.endsAt} /><p className="rm-c">{t("Room code")}<b>{st.room}</b></p><div className="row"><button type="button" className="lk" onClick={copy}>{copied ? t("Room code copied") : t("Copy room code")}</button><button type="button" className="lk" onClick={leaveRoom}>{t("Leave room")}</button><a className="lk" href="#app/session">{t("Start a session")}</a></div></section></div>}

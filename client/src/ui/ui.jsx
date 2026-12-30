@@ -7,10 +7,7 @@ export function Ticket({ children, href, busy, className = "", ...p }) {
 // The stroke that covers the page between two pages (lib/nav.js), and the one that opens the landing page.
 export const RUN = "M-120 40C380-40 1060-30 1520 70C1040 60 330 110-120 190C420 150 1080 170 1520 250C1000 240 380 290-120 370C400 330 1060 350 1520 430C1020 420 360 470-120 550C420 510 1060 530 1520 610C1000 600 380 650-120 730C420 690 1060 710 1520 800C1000 790 400 830-120 860";
 export const Wipe = () => <svg className="wipe" viewBox="0 0 1400 840" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d={RUN} /></svg>;
-export const Flag = ({ tone = "", className = "", children, ...p }) => <span className={`fl ${tone} ${className}`.trim()} {...p}>{children}</span>;
 export const Cross = () => (<svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3 L11 11 M11 3 L3 11" fill="none" stroke="var(--paper)" strokeWidth="2.4" strokeLinecap="round" /></svg>);
-export const Tick = () => (<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7.5 L5.5 11 L12 3" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>);
-export const sz = (m, x) => ({ "--m": m, "--x": x }); // page-title size: the smallest (phone) and the largest (laptop), in pixels
 // A sentence with formatted parts in it: the sentence is translated whole, then each {name} is replaced by its element.
 export const Rich = ({ text, parts }) => text.split(/\{(\w+)\}/).map((x, i) => <Fragment key={i}>{i % 2 ? parts[x] : x}</Fragment>);
 // A number that counts up when it appears. The final value is in the markup, and the count starts before the first paint, so there is no flash;

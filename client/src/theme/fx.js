@@ -13,14 +13,6 @@ export function delayFor(i, n, step = STEP, cap = STAGGER_CAP) {
   if (!(n > 1) || !(i > 0)) return 0;
   return Math.round(Math.min(i * step, cap, (cap * i) / (n - 1)));
 }
-export const delays = (n, step = STEP, cap = STAGGER_CAP) => Array.from({ length: Math.max(0, n | 0) }, (_, i) => delayFor(i, n, step, cap));
-
-// Gives each child of `parent` a --d delay (ms). The CSS in style.css reads it as the animation-delay.
-export function stagger(parent, step = STEP, cap = STAGGER_CAP) {
-  if (!parent) return;
-  const kids = [...parent.children];
-  kids.forEach((k, i) => k.style.setProperty("--d", delayFor(i, kids.length, step, cap) + "ms"));
-}
 
 // Sets html.fx while motion is allowed. Rules that hide something until it is revealed are written under html.fx, so with motion removed
 // (or no script) nothing is ever left hidden.

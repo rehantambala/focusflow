@@ -6,8 +6,8 @@ export function Screen({ title, size, headRef, chips, note, method, children }) 
     <div className="hb">{children}{method && <Method k={method} />}</div></>);
 }
 // The first screen of a page: a short title, one line, what to do, and the board beside them. tone: "dk" (evening), "sun" (exam day) or "fin" (afterwards).
-export function Hero({ title, line, tone = "", board, back, children }) {
-  return (<section className={`hero ${tone}`.trim()}>{back}<div className="hero-t"><h1 ref={usePageHead()} tabIndex={-1} className="cap">{title}</h1>{line && <p className="ser">{line}</p>}{children}</div><div className="hero-f"><div className="slate">{board}</div></div></section>);
+export function Hero({ title, line, tone = "", board, back, headRef, children }) {
+  return (<section className={`hero ${tone}`.trim()}>{back}<div className="hero-t"><h1 ref={usePageHead(headRef)} tabIndex={-1} className="cap">{title}</h1>{line && <p className="ser">{line}</p>}{children}</div><div className="hero-f"><div className="slate">{board}</div></div></section>);
 }
 // A row of cards under a title. Each: { art or big, title, text, action }.
 export const Cards = ({ title, note, items, children }) => (<section className="part"><header className="set-h"><h2 className="cap">{title}</h2>{note && <p className="ser">{note}</p>}</header>

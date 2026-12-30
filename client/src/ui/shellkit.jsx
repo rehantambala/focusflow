@@ -1,14 +1,12 @@
-import { Failed } from "./StateCard.jsx";
+export { Failed } from "./StateCard.jsx";
 import { Children, cloneElement, isValidElement, useState } from "react";
 import { api } from "../lib/api.js";
 import { t } from "../lib/i18n.js";
-import { useAsync, usePageHead } from "../lib/hooks.js";
+import { useAsync } from "../lib/hooks.js";
 import { Bar, Fail } from "./parts.jsx";
-import { Count as CountUp, Skeleton, sz, useTier } from "./ui.jsx";
+import { Count as CountUp, Skeleton, useTier } from "./ui.jsx";
 import { gapsLine, gapCostLine } from "../lib/session.js";
 
-const Title = ({ children, m = 44, x = 120, style }) => <h1 ref={usePageHead()} tabIndex={-1} className="cap h1" style={{ ...sz(m, x), ...style }}>{children}</h1>;
-const Empty = ({ title, text, actions }) => (<div className="stack" style={{ maxWidth: 560 }}><h2 className="lab acc">{title}</h2><p className="sub">{text}</p><div className="row">{actions}</div></div>);
 const Load = ({ children }) => <Skeleton label={children} />;
 const KIND = { cards: "Review cards", test: "Mock test", read: "Read your notes" };
 // A file too long to read in one go: the learner says which parts matter.
@@ -44,4 +42,4 @@ function Stagger({ as: As = "div", children, style, ...p }) {
 }
 
 export { GrowBar, Stagger, CountUp };
-export { Title, Empty, Failed, Load, KIND, Chapters, Gaps };
+export { Load, KIND, Chapters, Gaps };

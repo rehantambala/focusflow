@@ -4,7 +4,7 @@ import { api } from "../lib/api.js"; import { t, tn } from "../lib/i18n.js"; imp
 const Line = ({ href, head, text, count, off }) => { const inner = <><h2 className="cap">{head}</h2><p>{text}</p><b className="ser">{count}</b></>; return <li>{off ? <div className="rw" data-off>{inner}</div> : <a className="rw" href={href}>{inner}</a>}</li>; };
 export default function PracticeMenu() {
   const s = useAsync(() => api("/session?minutes=25"), []), book = useAsync(() => api("/mistakes?status=open"), []), day = useAsync(() => api("/today"), []), tst = savedTest();
-  if (s.loading) return <Load>{t("Loading practice…")}</Load>; if (s.error) return <Failed title={t("Practice")} s={s} />;
+  if (s.loading) return <Load>{t("Loading practice…")}</Load>; if (s.error) return <Failed s={s} />;
   const { recall, mixed, dueCount } = s.data, open = book.data?.counts.open, none = t("No cards are due right now");
   const chosen = day.data?.chosen, min = n => t("{n} min", { n });
   // A line is shown while its method is on (Methods); the first, the second and the mock test always are.

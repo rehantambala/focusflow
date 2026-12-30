@@ -1,5 +1,5 @@
 import { useState } from "react"; import { isStill } from "../lib/nav.js"; import { flash } from "../theme/fx.js"; import { api } from "../lib/api.js"; import { t } from "../lib/i18n.js"; import { useAsync } from "../lib/hooks.js"; import { cleanPoints } from "../lib/points.js";
-import Md from "../ui/Md.jsx"; import Tree from "../lib/tree.js"; import { Failed, Load } from "../ui/shellkit.jsx"; import StateCard from "../ui/StateCard.jsx"; import { Chips, Go, Screen } from "../ui/screen.jsx";
+import Md from "../ui/Md.jsx"; import Tree from "../lib/tree.js"; import { Failed, Load } from "../ui/shellkit.jsx"; import { NoNotes } from "../ui/StateCard.jsx"; import { Chips, Go, Screen } from "../ui/screen.jsx";
 
 /* ---------- Learn: guess first, then the summary, then its sections. The list beside it leads to each section. ---------- */
 const secId = (d, n) => `sec-${d._id}-${n}`, plainName = s => s.replace(/\.(pdf|docx|pptx|xlsx|csv|txt|md|png|jpe?g)$/i, "");
@@ -7,9 +7,9 @@ const first = () => { try { return sessionStorage.getItem("ff.learn"); } catch {
 export default function Learn() {
   const s = useAsync(() => api("/decks"), []), [id, setId] = useState(first), [guess, setGuess] = useState({}), [seen, setSeen] = useState({}); // seen: the materials whose summary has been asked for
   const [opened, setOpened] = useState({}); // section id -> open, once the learner has chosen; the first section of each material starts open
-  if (s.loading) return <Load>{t("Loading topics…")}</Load>; if (s.error) return <Failed title={t("Learn")} s={s} />;
+  if (s.loading) return <Load>{t("Loading topics…")}</Load>; if (s.error) return <Failed s={s} />;
   const ready = s.data.filter(d => d.status === "ready");
-  if (!ready.length) return (<Screen title={t("Learn")}><StateCard where={t("Learn")} icon="file" title={t("No topics yet.")} text={t("Add study material and the topics found in it appear here.")} action={<Go href="#app/materials">{t("Add study material")}</Go>} /></Screen>);
+  if (!ready.length) return <NoNotes />;
   const d = ready.find(x => x._id === id) || ready[0], mine = guess[d._id] ?? localStorage.getItem("ff.guess." + d._id) ?? "", outline = d.outline || [], shown = !!seen[d._id];
   const after = f => requestAnimationFrame(() => requestAnimationFrame(f)), show = () => { setSeen({ ...seen, [d._id]: true }); after(() => document.getElementById("sum")?.focus({ preventScroll: true })); };
   const jump = sec => { // a name in the list: show the summary, open the section, scroll to it, flash it, and put focus on its heading button

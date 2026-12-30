@@ -32,12 +32,6 @@ export const GROUNDS = {
 };
 // Which ground each screen sits on. Today changes with the exam date; see Shell.
 export const GROUND_OF = { today: "paper", plan: "paper", progress: "paper", materials: "paper", rooms: "paper", learn: "paper", ask: "paper", practice: "paper", settings: "paper", help: "paper", notebook: "paper", "red-sheet": "paper", methods: "paper" };
-export const TYPE = [
-  ["Display", "Poppins 800, capitals", "Page titles"],
-  ["Line", "Instrument Serif", "The sentence under a title"],
-  ["Body", "Poppins 400 and 600", "16 to 20 px"],
-  ["Chalk", "Kalam 700", "Words on the board"],
-];
 const kv = o => Object.entries(o).map(([k, v]) => `--${k.replace(/[A-Z]/g, m => "-" + m.toLowerCase())}:${v}`).join(";");
 export const groundCss = () => Object.entries(GROUNDS).map(([k, v]) => k === "evening" ? `html[data-theme="evening"] :is(.app,.shell){${kv(v)}}` : `:is(.app,.shell)[data-ground="${k}"]{${kv(v)}}`).join("\n");
 export function applyTokens() {
