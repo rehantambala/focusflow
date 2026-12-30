@@ -31,4 +31,6 @@ export function useTier() {
 export const MotionToggle = () => { const on = useTier() === "reduced"; return <label className="row rm"><input type="checkbox" checked={on} onChange={e => setReduced(e.target.checked)} />{t("Reduce motion")}</label>; };
 // Loading: grey bars with a light band passing over them, in place of a line of text. The words stay for screen readers.
 export const Skeleton = ({ label = t("Loading…") }) => <div role="status" aria-busy="true" className="skel"><span className="sr">{label}</span><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" /></div>;
-
+// The strokes that cross out a finished card.
+const SCRATCH = "M-20 60C120 10 300 20 420 70C260 80 90 110-20 170C120 130 290 150 420 200C260 200 110 240-20 300C130 260 280 280 420 330C260 330 100 370-20 430C130 390 290 410 420 460C280 460 120 490-20 520";
+export const Scratch = () => <svg className="xo" viewBox="0 0 400 540" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d={SCRATCH} /></svg>;

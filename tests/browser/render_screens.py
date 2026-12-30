@@ -94,6 +94,8 @@ def finished(route, req):
     if u == "/today": return route.fulfill(json={"day": PLAN["days"][0] | {"status": "done"}, "due": [], "source": "starter", "feasibility": None})
     if u == "/me/week": return route.fulfill(json=week(True))
     return fixtures(route, req)
+# What shared/choose.js gives for a morning with more than a month to go.
+CHOSEN = {"stop": False, "ids": ["predict", "explain"], "kind": "mcq", "minutes": 40, "reason": "long-morning"}
 def fixtures(route, req):
     u = req.url.split("/api", 1)[1].split("?")[0]; m = req.method
     j = lambda d, s=200: route.fulfill(status=s, content_type="application/json", body=json.dumps(d))
@@ -108,7 +110,7 @@ def fixtures(route, req):
     if u == "/mistakes" or u.startswith("/mistakes/") and u.endswith("/attempt"): return j({"mistake": MISTAKES[1], "right": False})
     if u == "/answers": return j({"right": False})
     if u == "/plan": return j(PLAN)
-    if u == "/today": return j({"day": PLAN["days"][0], "due": [], "source": "starter", "feasibility": None})
+    if u == "/today": return j({"day": PLAN["days"][0], "due": [], "source": "starter", "feasibility": None, "chosen": CHOSEN})
     if u == "/plan/settings": return j({"syllabus": "none", "within": None, "at": None, "hoursPerDay": 3, "hoursPerTopic": 3, "defaults": {"hoursPerDay": 3, "hoursPerTopic": 3}, "ratings": {}, "syllabuses": [{"id": "gate_cs.2027", "label": "GATE CS 2027"}]})
     if u == "/analysis": return j({"syllabus": "gate_cs.2027", "subjects": [{"id": "cs", "name": "Computer Science and Information Technology"}], "weak": [{"id": "u0", "topic": "Operating System", "attempts": 6, "correct": 1, "accuracy": .167, "confidentErrors": 1}], "other": [],
         "units": [{"id": f"u{i}", "subject": "cs", "title": t, "attempts": n, "correct": c, "confidentErrors": 1 if c < n else 0, "accuracy": c / n if n else None} for i, (t, n, c) in enumerate([("Operating System", 6, 1), ("Computer Networks", 4, 2), ("Databases", 6, 4), ("Theory of Computation", 5, 5), ("Compiler Design", 0, 0)])]})

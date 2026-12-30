@@ -16,7 +16,7 @@ const WEAK = [{ id: "os", topic: "Operating System", attempts: 6, correct: 1, ac
 for (const [language, words] of [["English", en], ["Hindi", hi], ["Telugu", te]])
   test(`after the exam in ${language}: a date field, a way to go on and two links`, () => {
     learner(language); const html = markup(Today);
-    for (const k of ["Exam date passed", "Save", "Keep revising", "Progress", "Mistake notebook"]) assert.ok(html.includes(words[k]), k);
+    for (const k of ["Your exam has passed", "Save", "Keep revising", "Progress", "Mistake book"]) assert.ok(html.includes(words[k]), k);
     assert.match(html, /<label[^>]*for="nd"/); assert.match(html, /<input[^>]*id="nd"/); assert.match(html, /type="submit"/);
     assert.match(html, /href="#app\/session\?new=1&amp;minutes=25&amp;mode=recall"/); assert.match(html, /href="#app\/progress"/); assert.match(html, /href="#app\/notebook"/);
   });

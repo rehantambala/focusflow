@@ -18,7 +18,7 @@ const Count = ({ n, total, left }) => (<><div className="pcount"><div className=
 const recallFirst = on => { try { if (on === undefined) return localStorage.getItem("ff.typefirst") === "1"; localStorage.setItem("ff.typefirst", on ? "1" : ""); } catch { /* not kept */ } return false; };
 export default function Session() {
   const p = params(), redo = p.get("only") === "mistakes" ? p.get("mistake") || "all" : p.get("only") === "short" ? "short" : null, saved = useMemo(() => (p.has("new") ? null : redo ? savedRedo(redo) : readSaved()), []), [tick, setTick] = useState(0);
-  const s = useAsync(() => (saved ? Promise.resolve(null) : api(`/session?minutes=${p.get("minutes") || 25}&mode=${p.get("mode") || "both"}${p.get("only") ? `&only=${p.get("only")}` : ""}${p.get("mistake") ? `&mistake=${p.get("mistake")}` : ""}`)), [tick]);
+  const s = useAsync(() => (saved ? Promise.resolve(null) : api(`/session?minutes=${p.get("minutes") || 25}&mode=${p.get("mode") || "both"}${p.get("kind") ? `&kind=${p.get("kind")}` : ""}${p.get("only") ? `&only=${p.get("only")}` : ""}${p.get("mistake") ? `&mistake=${p.get("mistake")}` : ""}`)), [tick]);
   if (!saved && s.loading) return <Skeleton label={t("Preparing your session…")} />;
   if (!saved && s.error) return <Fail m={s.error} retry={() => setTick(tick + 1)} />;
   const d = saved || s.data;

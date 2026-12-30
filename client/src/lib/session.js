@@ -51,14 +51,6 @@ export const SHARE = { both: [.4, .6], recall: [1, 0], mixed: [0, 1] };
 export const sessionShape = (minutes, mode = "both") => { const [a, b] = SHARE[mode] || SHARE.both; return { cards: Math.floor(minutes * a / .8), questions: Math.floor(minutes * b / 2) }; };
 export const LENGTHS = [10, 15, 25, 40];
 
-// One reason for today's session, from the learner's own data (technique T12). Plain code, not a model.
-export function whyToday({ returning = 0, dueCount = 0, mixed = 0, mode = "both" }) {
-  if (returning > 0) return tn(returning, "{n} answer you were sure about was incorrect. It returns today.", "{n} answers you were sure about were incorrect. They return today.");
-  if (dueCount > 0) return `${tn(dueCount, "{n} card is due for review today.", "{n} cards are due for review today.")}${mode !== "recall" && mixed ? t(" The questions mix topics so that you choose the method yourself.") : ""}`;
-  if (mixed > 0) return t("No cards are due. Today is mixed practice, which trains choosing the right method.");
-  return t("Nothing is due today.");
-}
-
 // A suggested label for a wrong answer, from certainty alone. The learner can change it, and the choice is stored with the answer.
 // The learner's own tag on a wrong answer. It is never filled in for them.
 export const ERROR_TYPES = [

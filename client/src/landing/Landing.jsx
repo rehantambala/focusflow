@@ -1,13 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, session } from "../lib/api.js"; import { t, tn } from "../lib/i18n.js"; import { addDays, todayStr } from "../lib/dates.js"; import { usePageHead } from "../lib/hooks.js"; import { STEPS } from "./story.js";
-import DatePicker from "../ui/DatePicker.jsx"; import { keepButtonDrawn } from "../lib/gsi.js"; import Art from "../ui/Art.jsx"; import Board from "../ui/Board.jsx"; import { MotionToggle, RUN, Ticket, useTier } from "../ui/ui.jsx"; import { landing, motionTier } from "../theme/fx.js"; import { Fail } from "../ui/parts.jsx";
+import DatePicker from "../ui/DatePicker.jsx"; import { keepButtonDrawn } from "../lib/gsi.js"; import Art from "../ui/Art.jsx"; import Board from "../ui/Board.jsx"; import { MotionToggle, RUN, Scratch, Ticket, useTier } from "../ui/ui.jsx"; import { landing, motionTier } from "../theme/fx.js"; import { Fail } from "../ui/parts.jsx";
 
 export const EXAMS = ["University semester", "GATE", "JEE", "NEET", "Other"], LANGS = ["English", "Hindi", "Telugu"];
 export const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
 
 // ---- All words and controls are here; landing-motion.js, when motion is allowed, only sets the page moving (data-live). Without it the same markup is an ordinary page. ----
-const SCRATCH = "M-20 60C120 10 300 20 420 70C260 80 90 110-20 170C120 130 290 150 420 200C260 200 110 240-20 300C130 260 280 280 420 330C260 330 100 370-20 430C130 390 290 410 420 460C280 460 120 490-20 520";
-export const Scratch = () => <svg className="sc" viewBox="0 0 400 540" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d={SCRATCH} /></svg>;
 const Run = ({ className }) => <svg className={className} viewBox="0 0 1400 840" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d={RUN} /></svg>;
 // The stroke behind each line of the second sentence: its last word stands on a line of its own, in every language.
 const Marked = ({ text }) => { const words = text.split(" "), end = words.pop(); return <>{words.length > 0 && <><span className="hl">{words.join(" ")}</span>{" "}</>}<span className="hl">{end}</span></>; };

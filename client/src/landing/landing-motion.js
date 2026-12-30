@@ -20,7 +20,7 @@ export const crossed = (top, high) => clamp((high * 1.02 - top) / (high * .62));
 
 export function mount(root, first) {
   const q = s => root.querySelector(s), run = q(".run"), path = q(".mk0 path"), hero = q(".hero"), under = q(".under"), days = q(".trav"), n = q(".trav .big-n"), steps = [...root.querySelectorAll(".stp li")];
-  const strokes = steps.map(li => li.querySelector(".sc path")), html = document.documentElement; let want = 0, at = 0, raf = 0, last = 0, timer;
+  const strokes = steps.map(li => li.querySelector(".xo path")), html = document.documentElement; let want = 0, at = 0, raf = 0, last = 0, timer;
   const show = (el, on) => { el.style.visibility = on ? "visible" : "hidden"; };
   const paint = () => { const s = stage(at); path.style.strokeDashoffset = s.leave ? -s.leave : 1 - s.cover; show(path, s.cover > 0 && s.leave < 1); show(hero, s.cover < 1); show(under, s.cover >= 1); show(days, s.number > 0);
     days.style.opacity = s.number; n.textContent = s.days; days.dataset.n = s.days === 0 ? "none" : s.days === 1 ? "one" : "many"; };

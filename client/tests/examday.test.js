@@ -10,15 +10,16 @@ after(() => vite.close());
 const { default: Today } = await vite.ssrLoadModule("/src/screens/Today.jsx"), { loadLanguage } = await vite.ssrLoadModule("/src/lib/i18n.js"); await loadLanguage("Hindi"); await loadLanguage("Telugu");
 // The learner lives where it is now about noon, so that the late-evening screen never replaces this one.
 const now = new Date(), off = now.getUTCHours() - 12, timezone = `Etc/GMT${off < 0 ? off : `+${off}`}`, examDate = now.toISOString().slice(0, 10);
-const show = (language, exam) => { store.set("ff.user", JSON.stringify({ language, exam, examDate, timezone, planStart: "2026-01-01" })); const warn = console.error; console.error = () => {}; try { return renderToStaticMarkup(h(Today)); } finally { console.error = warn; } };
-const MESSAGE = "No session is planned for today. Take what you need to the centre and arrive early.";
+const show = (language, exam, name) => { store.set("ff.user", JSON.stringify({ name, language, exam, examDate, timezone, planStart: "2026-01-01" })); const warn = console.error; console.error = () => {}; try { return renderToStaticMarkup(h(Today)); } finally { console.error = warn; } };
+const MESSAGE = "Congratulations on reaching this day. No session is set. Read each question twice, and begin with what you know.";
 
 for (const [language, words] of [["English", en], ["Hindi", hi], ["Telugu", te]])
-  test(`exam day in ${language}: the headline comes first and the message below it`, () => {
-    const [band, below] = show(language, "GATE").split("</header>");
-    assert.match(band, /<h1[^>]*class="cap"/, language); assert.ok(band.includes(`>${words["Exam day"]}</h1>`), language);
+  test(`exam day in ${language}: the headline comes first, the message below it, and nothing to study`, () => {
+    const [band, below] = show(language, "GATE").split("</h1>");
+    assert.match(band, /<h1[^>]*class="cap"/, language); assert.ok(band.endsWith(words["Go well"]), language);
     assert.ok(below?.includes(words[MESSAGE]), language); assert.ok(!band.includes(words[MESSAGE]), language);
-    assert.ok(!`${band}${below}`.includes(words["Exam today"]), `${language}: the bar at the top already says it`);
-    assert.match(band, /class="chip"[^>]*>GATE</, language);
+    assert.ok(below.includes(words["I have finished my examination"]), language); assert.doesNotMatch(below, /#app\/(session|practice|test)/, language);
   });
-test("exam day: there is no chip without the name of an exam", () => { for (const exam of [undefined, "Other"]) { const html = show("English", exam); assert.match(html, />Exam day<\/h1>/); assert.doesNotMatch(html, /class="chip"/); } });
+test("exam day: the first name is used when there is one, and a total that has not arrived is not shown", () => {
+  const html = show("English", "GATE", "Asha Rao"); assert.match(html, />Go well, Asha<\/h1>/); assert.doesNotMatch(html, /You know these best/);
+});

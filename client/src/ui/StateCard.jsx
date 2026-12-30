@@ -5,8 +5,6 @@ const ICON = { file: <path d="M6 3h8l5 5v13H6zM14 3v5h5M12 11v6M9 14h6" />, offl
 const LINE = { stroke: "currentColor", strokeWidth: 7, strokeLinecap: "round", strokeLinejoin: "round" }, PAPER = "var(--surface,var(--ground))", LIT = "var(--hl)";
 const sheet = <><rect x="28" y="40" width="150" height="138" {...LINE} fill={PAPER} /><path d="M28 40h150v34H28z" {...LINE} fill={LIT} /><path d="M66 26v26M140 26v26" {...LINE} fill="none" /></>;
 const ART = {
-  passed: <>{sheet}<path d="M62 126l24 24 52-52" {...LINE} fill="none" /><path d="M212 178V60" {...LINE} /><path d="M212 62h-46l12 18-12 18h46z" {...LINE} fill={LIT} /></>,
-  late: <><path d="M132 26a66 66 0 1 0 60 92 54 54 0 1 1-60-92z" {...LINE} fill={LIT} /><path d="M196 34l6 14 14 6-14 6-6 14-6-14-14-6 14-6zM40 40l4 10 10 4-10 4-4 10-4-10-10-4 10-4z" fill={LIT} /><path d="M12 190a18 18 0 0 1 36 0 18 18 0 0 1 36 0 18 18 0 0 1 36 0 18 18 0 0 1 36 0 18 18 0 0 1 36 0 18 18 0 0 1 36 0" {...LINE} fill="var(--scallop)" /></>,
   plan: <>{sheet}<path d="M54 104h22M92 104h22M130 104h22M54 134h22M92 134h22" {...LINE} fill="none" /><path d="M136 180l8-28 60-60 20 20-60 60z" {...LINE} fill={LIT} /><path d="M144 152l20 20" {...LINE} /></>,
   progress: <><path d="M24 178h192" {...LINE} /><path d="M40 178v-40h32v40M92 178v-74h32v74M144 178V72h32v106" {...LINE} fill={PAPER} strokeDasharray="1 14" /><circle cx="190" cy="52" r="32" {...LINE} fill={LIT} /><path d="M190 34v18l12 8" {...LINE} fill="none" /></>,
 };
