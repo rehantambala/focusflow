@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"; import { api, session } from "../lib/api.js"; import { useNow, viewNow } from "../lib/now.js"; import { t, tn } from "../lib/i18n.js"; import { useAsync, useGround } from "../lib/hooks.js";
-import { CAUSES, backLine, causeTag, commonest, returnLine, wordsOf } from "../lib/notebook.js"; import { answered, kindOf } from "../lib/session.js"; import { setBook } from "../lib/book.js"; import { Answer, Fail } from "../ui/parts.jsx"; import { Failed, Load } from "../ui/shellkit.jsx"; import { Chips, Go, Screen, Stats } from "../ui/screen.jsx"; import Md from "../ui/Md.jsx";
+import { CAUSES, backLine, causeTag, commonest, returnLine, wordsOf } from "../lib/notebook.js"; import { answered, kindOf } from "../lib/session.js"; import { setBook } from "../lib/book.js"; import { Fail } from "../ui/parts.jsx"; import { AnswerBox } from "../ui/study.jsx"; import { Failed, Load } from "../ui/shellkit.jsx"; import { Chips, Go, Screen, Stats } from "../ui/screen.jsx"; import Md from "../ui/Md.jsx";
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`), SURE = ["", "You were guessing.", "You were fairly sure.", "You were certain."];
 const standing = e => (e.clearedAt ? t("Right twice in a row. It has left the book.") : e.correctStreak > 0 ? t("Right once since. Once more, and it leaves the book.") : t("Not yet answered correctly."));
@@ -15,7 +15,7 @@ export function Spread({ e, start, onMarked }) {
   }
   return (<div className="bk-s"><div className="bk-p"><p className="bk-l">{e.topic} · {causeTag(e.cause)}</p><h2 ref={left} tabIndex={-1} className="ser"><Md inline>{e.question}</Md></h2>
       <p className="bk-w"><b>{t("You answered")}</b> <s>{words(was)}</s></p><p>{SURE[e.certainty] && `${t(SURE[e.certainty])} `}{standing(e)} {!e.clearedAt && backLine(e)}</p>
-      {live && !shown && <Answer q={e} pick={pick} onPick={p => { setPick(p); setErr(""); }} />}
+      {live && !shown && <AnswerBox item={e} pick={pick} onPick={p => { setPick(p); setErr(""); }} />}
       {!shown && <div className="row"><Go onClick={turn} busy={busy} disabled={live && !answered(e, pick)}>{live ? t("Answer, then turn over") : t("Recall, then turn over")}</Go></div>}{err && <Fail m={err} retry={turn} />}</div>
     <div className="bk-p" data-turned={shown || undefined}><h3 className="bk-l" ref={right} tabIndex={-1}>{t("The answer")}</h3>{!shown ? <p className="bk-q">{live ? t("Answer from memory. The page turns when you have chosen.") : t("Say it aloud before you look.")}</p>
       : <><p className="bk-a"><span className="hl">{words(e.answer)}</span></p>{live && got !== "early" && <p><b>{got ? t("Correct.") : t("Not quite.")}</b> {got ? "" : t("It stays in the book.")}</p>}{e.note && <p><b>{t("Next time:")}</b> {e.note}</p>}

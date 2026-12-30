@@ -17,10 +17,10 @@ with sync_playwright() as pw:
         c.route("**/api/**", api); c.route("**/socket.io/**", lambda r: r.abort()); p = c.new_page(); p.goto(BASE + "#app/today"); p.locator("#nd").wait_for(); return c, p, sent
     c, p, sent = page(); p.locator(".tasks").wait_for(); p.evaluate("window.kept = 1")
     p.get_by_role("button", name="Save", exact=True).click(); check(p.get_by_role("alert").inner_text().endswith("Choose your exam date.") and not any(m == "PATCH" for m, *_ in sent), "no date: said, and nothing is sent")
-    day = T + dt.timedelta(days=40); p.locator("#nd").fill(day.strftime("%d/%m/%Y")); p.keyboard.press("Enter"); p.locator(".sess").wait_for()
+    day = T + dt.timedelta(days=40); p.locator("#nd").fill(day.strftime("%d/%m/%Y")); p.keyboard.press("Enter"); p.locator("main h1", has_text="40").wait_for()
     patch = [x for x in sent if x[0] == "PATCH"]; check(len(patch) == 1 and patch[0][1] == "/me" and patch[0][2]["examDate"] == day.isoformat(), f"the date goes to the settings route once: {patch}")
-    check(p.evaluate("window.kept") == 1, "the plan is shown without a reload"); check("40" in p.locator(".dchip").inner_text(), "the header counts the days to the new date"); check(p.evaluate("document.activeElement.id") == "main", "the focus moves to the page"); c.close()
-    c, p, sent = page(); p.get_by_role("link", name="Keep revising").click(); p.locator(".cert").wait_for(); check(any("mode=recall" in u for _, u, _ in sent) and p.evaluate("location.hash").endswith("mode=recall"), "the due cards open"); c.close()
+    check(p.evaluate("window.kept") == 1, "the plan is shown without a reload"); check("40" in p.locator("main h1").inner_text(), "the page counts the days to the new date"); check(p.evaluate("document.activeElement.tagName") == "H1", "the focus moves to the heading of the page"); c.close()
+    c, p, sent = page(); p.get_by_role("link", name="Keep revising").click(); p.locator(".sheet").wait_for(); check(any("mode=recall" in u for _, u, _ in sent) and p.evaluate("location.hash").endswith("mode=recall"), "the due cards open"); c.close()
     def bare(r, q):
         if "/api/session" in q.url: return r.fulfill(json={"recall": [], "mixed": [], "dueCount": 0, "returning": 0, "minutes": 1})
         if "/api/analysis" in q.url: return r.fulfill(json={"syllabus": None, "subjects": [], "units": [], "other": [], "weak": []})
@@ -32,7 +32,7 @@ with sync_playwright() as pw:
         for theme in ("off", "on"):
             for lang in ("English", "Hindi", "Telugu"):
                 c, p, _ = page(width=width, theme=theme, lang=lang); p.locator(".tasks").wait_for(); p.wait_for_timeout(150); at = f"{width} {theme} {lang}"
-                check(not p.evaluate("document.documentElement.scrollWidth > innerWidth"), f"{at}: no sideways scroll"); check(p.locator(".hb").evaluate("e => e.getBoundingClientRect().bottom + 90 >= innerHeight"), f"{at}: the page is filled")
+                check(not p.evaluate("document.documentElement.scrollWidth > innerWidth"), f"{at}: no sideways scroll"); check(p.locator("main").evaluate("e => e.getBoundingClientRect().bottom + 90 >= innerHeight"), f"{at}: the page is filled")
                 check(p.get_by_role("button").and_(p.locator("form .tk")).evaluate("e => { const seen = x => { for (; x; x = x.parentElement) { const c = getComputedStyle(x).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)') return c; } }; return seen(e) !== seen(e.parentElement); }"), f"{at}: Save stands out from the page")
                 if out: p.screenshot(path=f"{out}/passed-{width}-{theme}-{lang}.png", full_page=True)
                 p.locator(".dp-open").click(); p.locator(".dp-pop").wait_for()

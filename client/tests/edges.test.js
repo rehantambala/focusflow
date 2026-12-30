@@ -10,10 +10,10 @@ assert.match(readFileSync(src + "screens/Test.jsx", "utf8"), /elapsedSince\(bega
 const store = new Map(), storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
 writeDraft(storage, { attempt: "a1", qs: [{ q: "q" }, { q: "r" }], i: 1, log: [{ right: true }], elapsed: 30 });
 globalThis.localStorage = storage; const { session } = await import("../src/lib/api.js"); storage.setItem("ff.user", "{}"); session.clear();
-assert.equal(readDraft(storage)?.log.length, 1);
+assert.equal(readDraft(storage)?.log.filter(Boolean).length, 1);
 
 // Two tabs: the later answer is what is kept; the server refuses a second submission of the same paper.
-writeDraft(storage, { attempt: "a1", qs: [{ q: "q" }, { q: "r" }], i: 2, log: [{ right: true }, { right: false }], elapsed: 60 }); assert.equal(readDraft(storage).log.length, 2);
+writeDraft(storage, { attempt: "a1", qs: [{ q: "q" }, { q: "r" }], i: 2, log: [{ right: true }, { right: false }], elapsed: 60 }); assert.equal(readDraft(storage).log.filter(Boolean).length, 2);
 
 // No predicted rank or score is shown anywhere.
 for (const f of readdirSync(src, { recursive: true }).filter(f => /\.jsx?$/.test(f))) assert.doesNotMatch(readFileSync(src + f, "utf8"), /predicted (rank|score|percentile)|your (rank|percentile)/i, f);

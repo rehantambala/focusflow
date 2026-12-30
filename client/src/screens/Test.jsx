@@ -1,81 +1,60 @@
-import StateCard from "../ui/StateCard.jsx"; import { Go, Screen } from "../ui/screen.jsx";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { io } from "socket.io-client";
-import { api, session } from "../lib/api.js"; import { said, t, tn } from "../lib/i18n.js"; import { useAsync, useGround, useStepFocus } from "../lib/hooks.js";
-import { Answer, Certainty, Fail, Strip } from "../ui/parts.jsx"; import { Count, Flag, Ticket, sz } from "../ui/ui.jsx"; import Feedback from "../ui/Feedback.jsx";
-import { answered, judge, kindOf, byTopic, elapsedSince, fmt, retryLine, summarise } from "../lib/session.js";
+import { useEffect, useMemo, useRef, useState } from "react"; import { io } from "socket.io-client";
+import { api, session } from "../lib/api.js"; import { said, t, tn } from "../lib/i18n.js"; import { useAsync, useMainAction, useStepFocus } from "../lib/hooks.js"; import { answered, byTopic, elapsedSince, fmt, judge, kindOf, retryLine, summarise } from "../lib/session.js"; import { CAUSES } from "../lib/notebook.js"; import { refreshBook } from "../lib/book.js";
+import { answers, clock, discardDraft, readDraft, resumeLine, writeDraft } from "../lib/testdraft.js"; import { Fail } from "../ui/parts.jsx"; import { AnswerBox, Asked, KIND_WORDS, Sure, rightWords } from "../ui/study.jsx"; import { Load } from "../ui/shellkit.jsx"; import StateCard from "../ui/StateCard.jsx"; import { Box, Chips, Go, Screen } from "../ui/screen.jsx"; import { Rich } from "../ui/ui.jsx"; import { ReportQuestion } from "../ui/Report.jsx"; import { Calibration } from "./Practice.jsx"; import Md from "../ui/Md.jsx"; import Source from "../ui/Source.jsx";
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
-import { answerPending, discardDraft, readDraft, resumeLine, writeDraft } from "../lib/testdraft.js";
-import Md from "../ui/Md.jsx";
 export const savedTest = () => readDraft(localStorage); export const clearSavedTest = () => discardDraft(localStorage);
 const toPractice = () => { location.hash = "#app/practice"; };
-
 export default function Test() {
   const draft = useMemo(savedTest, []), [use, setUse] = useState(draft ? "ask" : "new"), saved = use === "resume" ? draft : null, s = useAsync(() => (use === "new" ? api("/decks") : Promise.resolve(null)), [use]);
   if (use === "ask") return (<Screen title={t("Mock test")}><StateCard where={t("Practice")} icon="resume" title={t("You left a test halfway")} text={resumeLine(draft)} action={<><Go onClick={() => setUse("resume")}>{t("Resume test")}</Go><button type="button" className="lk" onClick={() => { clearSavedTest(); setUse("new"); }}>{t("Discard it and start a new test")}</button></>}>
     <p className="help">{t("Your answers stay on this device until you submit the paper or discard it.")}</p></StateCard></Screen>);
-  if (!saved && !s.error && (s.loading || !s.data)) return <p role="status" className="sub">{t("Loading questions…")}</p>;
-  if (!saved && s.error) return <Fail m={s.error} retry={s.retry} />;
+  if (!saved && !s.error && (s.loading || !s.data)) return <Load>{t("Loading questions…")}</Load>;
+  if (!saved && s.error) return <Screen title={t("Mock test")}><Fail m={s.error} retry={s.retry} /></Screen>;
   const qs = saved ? saved.qs : s.data.filter(d => d.status === "ready").flatMap(d => (d.mcqs || []).map((m, i) => ({ ...m, deck: d._id, i }))).filter(m => !m.hidden).slice(0, 10);
-  if (!qs.length) return (<div className="stack" style={{ maxWidth: 560 }}><h1 className="H h1" style={sz(40, 72)}>{t("No questions yet")}</h1><p className="sub">{t("Add study material first. The questions are written from it.")}</p>
-    <div className="row"><div className="tk-wrap" style={{ flex: "1 1 260px" }}><Ticket href="#app/materials">{t("Add study material")}</Ticket></div><a className="lk" href="#app/practice">{t("Back to Practice")}</a></div></div>);
-  return <Paper init={saved || { attempt: uid(), qs, i: 0, log: [], elapsed: 0 }} resumed={!!saved && (saved.i > 0 || saved.log.length > 0)} />;
+  if (!qs.length) return (<Screen title={t("No questions yet")} note={t("Add study material first. The questions are written from it.")}><div className="row"><Go href="#app/materials">{t("Add study material")}</Go><a className="lk" href="#app/practice">{t("Back to Practice")}</a></div></Screen>);
+  return <Paper init={saved || { attempt: uid(), qs, i: 0, log: [], elapsed: 0 }} resumed={!!saved && (saved.i > 0 || answers(saved).length > 0)} />;
 }
-
+// The paper: any question can be opened at any time, and no mark or explanation is shown until it is submitted. The clock shows the time spent; the paper has no limit of its own.
 function Paper({ init, resumed }) {
-  const { attempt, qs } = init;
-  const pending = answerPending(init) ? init.log[init.i] : null; // an answer was given and its explanation was on screen when the page closed
-  const [i, setI] = useState(init.i), [log, setLog] = useState(init.log), [step, setStep] = useState(pending ? "review" : "choose"), [pick, setPick] = useState(pending ? pending.chosen : null), [level, setLevel] = useState(pending ? pending.level : 0), [why, setWhy] = useState("");
-  const [busy, setBusy] = useState(false), [score, setScore] = useState(null), [err, setErr] = useState(""), [retry, setRetry] = useState(""), [status, setStatus] = useState(resumed ? t("Resumed where you stopped.") : ""), certRef = useRef(), began = useRef(Date.now() - (init.elapsed || 0) * 1000), secs = () => elapsedSince(began.current), latest = useRef();
-  const done = i >= qs.length, q = qs[i];
-  useGround(done ? "slate" : null);
-  const head = useStepFocus(`${i}-${step}-${done}`);
-  latest.current = { attempt, qs, i, log };
-  const keep = () => writeDraft(localStorage, { ...latest.current, elapsed: secs() });
+  const { attempt, qs } = init, [i, setI] = useState(init.i), [log, setLog] = useState(init.log), [later, setLater] = useState(init.later || []), [ask, setAsk] = useState(false), [busy, setBusy] = useState(false), [res, setRes] = useState(null), [err, setErr] = useState(""), [retry, setRetry] = useState(""), [status, setStatus] = useState(resumed ? t("Resumed where you stopped.") : "");
+  const began = useRef(Date.now() - (init.elapsed || 0) * 1000), secs = () => elapsedSince(began.current), latest = useRef(), over = useRef(false), [now, setNow] = useState(secs), q = qs[i], mine = log[i], pick = mine?.chosen ?? null, blank = qs.length - log.filter(Boolean).length, rule = session.user()?.scoring;
+  const head = useStepFocus(`${i}-${!!res}`); latest.current = { attempt, qs, i, log, later };
+  const keep = () => over.current || writeDraft(localStorage, { ...latest.current, elapsed: secs() });
   const opened = useRef(true);
-  useEffect(() => { const ok = keep(); if (opened.current && resumed) { opened.current = false; if (ok) return; } opened.current = false; setStatus(ok ? t("Saved on this device just now. Not yet submitted.") : t("Could not save on this device.")); }, [i, log]); // each answer is kept as it is given
-  useEffect(() => { const id = setInterval(keep, 15000); return () => clearInterval(id); }, []); // the time spent is kept too
-  useEffect(() => { if (pick !== null && step === "choose" && kindOf(q) === "mcq") certRef.current?.focus(); }, [pick === null]);
-  const next = () => { setI(i + 1); setStep("choose"); setPick(null); setLevel(0); setWhy(""); setErr(""); };
-  // Tapping a level locks the answer in. The explanation shows at once, as in practice.
-  function lock(l) { if (!answered(q, pick)) return; setLevel(l); setErr(""); setLog([...log, { topic: q.topic, level: l, right: judge(q, pick), deck: q.deck, i: q.i, chosen: pick, type: kindOf(q), kind: "mixed" }]); setStep("review"); }
-  const chooseType = id => setLog(l => l.map((x, k) => (k === l.length - 1 ? { ...x, errorType: id } : x)));
-  async function cont(note) { if (note) { try { await api("/reflections", { method: "POST", json: { text: note } }); } catch { /* the answer is already kept on this device */ } } next(); }
-  async function update() {
-    setBusy(true); setErr(""); setRetry("");
+  useEffect(() => { const ok = keep(), first = opened.current; opened.current = false; if (!(first && resumed && ok)) setStatus(ok ? t("Saved on this device just now. Not yet submitted.") : t("Could not save on this device.")); }, [i, log, later]); // each answer is kept as it is given
+  useEffect(() => { const id = setInterval(() => { if (over.current) return; setNow(secs()); if (Math.floor(secs()) % 15 === 0) keep(); }, 1000); return () => clearInterval(id); }, []); // the time spent is kept too
+  const put = (chosen, level = mine?.level || 0) => { setErr(""); setAsk(false); setLog(l => qs.map((_, k) => (k !== i ? l[k] || null : answered(q, chosen) || kindOf(q) === "nat" && chosen ? { topic: q.topic, level, right: answered(q, chosen) && judge(q, chosen), deck: q.deck, i: q.i, chosen, type: kindOf(q), kind: "mixed" } : null))); };
+  const go = k => { setI((k + qs.length) % qs.length); setAsk(false); }, next = () => { setLater(l => l.filter(x => x !== i)); go(i + 1); };
+  async function submit() {
+    if (busy) return; if (blank && !ask) return setAsk(true); setBusy(true); setErr(""); setRetry("");
     const socket = io(); socket.on("job", e => { if (e.kind === "plan" && e.stage === "retrying") setRetry(retryLine(e)); });
-    try { const res = await api("/test/submit", { method: "POST", json: { attempt, topics: byTopic(log), answers: log, elapsed: Math.round(secs()) } }); clearSavedTest();
-      if (res?.score && res.score.rule !== "generic") { setScore(res.score); setBusy(false); } else location.hash = "#app/plan"; } // an exam rule has its own marks: show them before leaving
-    catch (e) { if (e.status === 409 && e.code !== "full") { clearSavedTest(); location.hash = "#app/plan"; return; } setErr(e.message); setBusy(false); } // 409: this same paper is already being saved
-    finally { socket.close(); setRetry(""); }
+    // A question left blank is sent as one that was not attempted: -1 is no option, and it belongs to no topic total.
+    const given = log.filter(x => x && answered({ type: x.type }, x.chosen)), sent = qs.map((x, k) => { const a = log[k]; return a && given.includes(a) ? { ...a, chosen: a.type === "nat" ? Number(a.chosen) : a.chosen } : { topic: x.topic, level: 0, right: false, deck: x.deck, i: x.i, chosen: kindOf(x) === "mcq" ? -1 : null, type: kindOf(x), kind: "mixed" }; });
+    try { const out = await api("/test/submit", { method: "POST", json: { attempt, topics: byTopic(given), answers: sent, elapsed: Math.round(secs()) } }); over.current = true; clearSavedTest(); refreshBook(); setRes({ score: out?.score || null, given }); scrollTo({ top: 0, behavior: "instant" }); }
+    catch (e) { if (e.status === 409 && e.code !== "full") { over.current = true; clearSavedTest(); location.hash = "#app/plan"; return; } setErr(e.message); } // 409: this same paper is already being saved
+    finally { socket.close(); setRetry(""); setBusy(false); }
   }
-  const exit = <div style={{ marginTop: 20 }}><button type="button" className="lk" onClick={toPractice}>{t("Save and exit test")}</button><p className="help" role="status" style={{ marginTop: 2 }}>{status}</p></div>;
-
-  if (done) { const sm = summarise(log), rule = session.user()?.scoring;
-    return (<div className="cols" style={{ "--a": "6fr", "--b": "5fr", "--gap": "72px" }}><section><Flag tone="mark">{t("Paper complete")}</Flag>
-      <h1 ref={head} tabIndex={-1} className="H h1" style={{ ...sz(40, 96), marginTop: 14 }}>{t("{right} of {total} right", { right: sm.right, total: sm.total })}</h1>
-      {!rule || rule.id === "generic" ? <div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}><Count n={sm.score} format={v => fmt(Math.round(v))} /> {t("marks")}</div>
-        : score ? <><div className="N" style={{ fontSize: "2.75rem", marginTop: 6 }}><Count n={score.net} format={v => fmt(Math.round(v * 100) / 100)} /> {t("of {max} marks", { max: fmt(score.maxMarks) })}</div><p className="small" style={{ marginTop: 6 }}>{t("{v1} earned, {v2} deducted, {v3} not attempted.", { v1: fmt(score.marks), v2: fmt(score.penalty), v3: tn(score.unattempted, "{n} question", "{n} questions") })}</p></>
-        : <p className="small" style={{ marginTop: 10 }}>{t("Marks under this rule are calculated when you submit.")}</p>}
-      {rule && <p className="small" style={{ marginTop: 6, maxWidth: 520 }}>{said(rule.line)}</p>}
-      <p className="sub" style={{ marginTop: 14, maxWidth: 520 }}>{t("Your plan is rebuilt from your results across all papers. This can take a minute. Submitting again does not count this paper twice.")}</p>
-      <p className="small" role="status" style={{ marginTop: 8 }}>{retry}</p>
-      {err && <div style={{ marginTop: 14 }}><Fail m={err} retry={update} /></div>}
-      <div className="tk-wrap" style={{ marginTop: 22 }}>{score ? <Ticket href="#app/plan">{t("Open my plan")}</Ticket> : <Ticket busy={busy} onClick={update}>{busy ? t("Updating your plan…") : t("Update my plan")}</Ticket>}</div>
-      <p style={{ marginTop: 16 }}><button type="button" className="lk" onClick={toPractice}>{t("Back to Practice without updating")}</button></p></section>
-      <section style={{ paddingTop: 34 }}><h2 className="lab acc">{t("Certainty and accuracy")}</h2><div className="cal">{sm.by.map(b => <div key={b.level}><div className="N">{b.n ? t("{right} of {n}", { right: b.right, n: b.n }) : "–"}</div><div className="small">{t(b.label)}</div></div>)}</div><p className="small" style={{ marginTop: 8 }}>{t("Answers that were right, at each level of certainty.")}</p>
-        {sm.confidentWrong > 0 && <div className="rule acc" style={{ marginTop: 14, paddingTop: 8, borderTopColor: "var(--mark)" }}><h2 className="lab acc" style={{ fontSize: "1.25rem" }}>{t("Confident errors")}</h2>
-          <p style={{ fontSize: "1.0625rem" }}>{tn(sm.confidentWrong, "{n} answer you were sure about was incorrect.", "{n} answers you were sure about were incorrect.")} {t("These are the answers worth studying first, and they return in your plan.")}</p></div>}</section></div>); }
-
-  const head1 = <div className="pcount"><div className="N" aria-hidden="true">{i + 1} / {qs.length}</div><span className="E"><span className="hl" style={{ padding: "4px 8px", margin: 0 }}>{t("Mock test")}</span></span></div>;
-  const strip = <Strip n={i} total={qs.length} label={t("Question {v1} of {length}", { v1: i + 1, length: qs.length })} />;
-  if (step === "review") return (<><Feedback item={q} pick={pick} level={level} n={i} total={qs.length} last={i + 1 === qs.length} headRef={head} onType={chooseType} onContinue={cont} finishLabel={t("See my result")} /><p className="help" role="status" style={{ marginTop: 14 }}>{status}</p></>);
-  return (<div className="cols" style={{ "--a": "7fr", "--b": "4fr", "--gap": "72px" }}><section>{head1}{strip}
-    <div className="qtopic">{q.topic}</div><h1 ref={head} tabIndex={-1} className="qtext"><Md inline>{q.q}</Md></h1>
-    <div style={{ marginTop: 26, maxWidth: 760 }}><Answer q={q} pick={pick} onPick={v => { setPick(v); setErr(""); }} /></div>
-    <div className="field" style={{ marginTop: 24, maxWidth: 760 }}><label className="fd" htmlFor="why">{t("Say why in one line, aloud or typed")}</label><input id="why" className="in" value={why} onChange={e => setWhy(e.target.value)} /><span className="help">{t("For you only. It is not stored.")}</span></div></section>
-    <aside style={{ paddingTop: 88 }}>{!answered(q, pick) ? <p className="sub" style={{ fontSize: "1.125rem" }}>{t("Choose an answer. Then say how sure you are, and the explanation appears.")}</p>
-      : <Certainty value={level} onChange={lock} scored groupRef={certRef} hint={t("Tap one to lock in your answer. The explanation appears straight away.")} />}{err && <Fail m={err} />}
-      <div className="rule acc" style={{ marginTop: 36, paddingTop: 10 }}>{session.user()?.scoring?.provisional && <p className="small">{said(session.user().scoring.line)}</p>}<strong>{t("Why a paper:")}</strong>{" "}{t("a paper is marked on your certainty as well as your answer, which shows where you are over-sure.")}</div>{exit}</aside></div>);
+  if (res) return <Marked {...res} qs={qs} log={log} headRef={head} />;
+  const state = k => (log[k] ? t("answered") : later.includes(k) ? t("to return to") : t("not answered"));
+  return (<section className="q mk"><div className="q-m"><Asked headRef={head} words={q.q} kicker={`${t("Mock test")}. ${t("Question {v1} of {length}", { v1: i + 1, length: qs.length })}. ${t(KIND_WORDS[kindOf(q)])}`} /><AnswerBox key={i} item={q} pick={pick} onPick={v => put(v)} />
+      <div className="row"><Go tone="big" onClick={next}>{t("Save and next")}</Go><button type="button" className="lk" onClick={() => { setLater(l => [...new Set([...l, i])]); go(i + 1); }}>{t("Mark to return to")}</button></div>
+      <div className="q-f"><div><button type="button" className="lk" onClick={toPractice}>{t("Save and exit test")}</button><p className="help" role="status">{status}</p></div></div></div>
+    <aside className="box"><p className="clock cap" role="timer" aria-label={t("Time spent")}>{clock(now)}</p><p>{t("No marks or explanations are shown until you submit.")}</p>
+      <h2 className="ser" id="how-sure">{t("How sure are you?")}</h2><Sure by="how-sure" value={mine?.level || 0} disabled={!mine} onChange={l => put(pick, l)} />
+      <ul className="pal">{qs.map((_, k) => <li key={k}><button type="button" data-on={!!log[k] || undefined} aria-current={k === i ? "step" : undefined} aria-label={`${t("Question {n}", { n: k + 1 })}, ${state(k)}`} onClick={() => go(k)}>{k + 1}{later.includes(k) && !log[k] ? "?" : ""}</button></li>)}</ul>
+      {rule && <p className="small">{said(rule.line)}</p>}<div className="row"><Go busy={busy} onClick={submit}>{busy ? t("Updating your plan…") : ask ? t("Submit with {n} unanswered", { n: blank }) : t("Submit the paper")}</Go></div><p className="small" role="status">{retry}</p>{err && <Fail m={err} retry={submit} />}</aside></section>);
+}
+// After the paper: its marks as the server worked them out, then every question with its answer and the reason.
+function Marked({ score, given, qs, log, headRef }) {
+  const sm = summarise(given), [cause, setCause] = useState({}), [err, setErr] = useState(""); useMainAction({ label: t("Plan"), href: "#app/plan" });
+  const name = async (k, id) => { setErr(""); setCause(c => ({ ...c, [k]: id })); try { await api("/mistakes", { method: "POST", json: { questionId: `${qs[k].deck}:${qs[k].i}`, cause: id } }); } catch (e) { setCause(c => ({ ...c, [k]: null })); setErr(e.message); } }, num = v => fmt(Math.round(v * 100) / 100);
+  return (<Screen headRef={headRef} title={score ? t("{n} of {total}", { n: num(score.net), total: fmt(score.maxMarks) }) : t("{right} of {total} right", { right: sm.right, total: qs.length })} note={t("This is practice, not a prediction. Your plan has been made again from your results.")}>
+    {score && <ul className="cards">{[["a", score.marks, t("Earned"), tn(score.correct, "{n} question right.", "{n} questions right.")], ["b", score.penalty, t("Deducted"), tn(score.wrong, "{n} question wrong.", "{n} questions wrong.")], ["c", score.unattempted, t("Not attempted"), t("A blank answer costs nothing.")]].map(([k, n, head, text]) => <li key={k} className="card"><b className="card-n cap">{num(n)}</b><h3 className="ser">{head}</h3><p>{text}</p></li>)}</ul>}
+    <div className="row"><Go tone="big" href="#app/plan">{t("Open my plan")}</Go><a className="lk" href="#app/notebook">{t("Open the mistake book")}</a></div>
+    <Box title={t("When you said you were sure, were you right?")}><Calibration by={sm.by} />{sm.confidentWrong > 0 && <p>{tn(sm.confidentWrong, "{n} answer you were sure about was incorrect.", "{n} answers you were sure about were incorrect.")} {t("These are the answers worth studying first, and they return in your plan.")}</p>}</Box>
+    <section><h2 className="ser">{t("Every question, with its answer")}</h2>{err && <Fail m={err} />}{qs.map((q, k) => { const a = log[k], right = a && judge(q, a.chosen); return (<details key={k} className="rv"><summary><b>{k + 1}</b><span><Md inline>{q.q}</Md></span><b>{!a ? t("Not attempted") : right ? t("Correct") : t("Wrong")}</b></summary>
+      <AnswerBox item={q} pick={a?.chosen ?? null} done level={a?.level} onPick={() => {}} />{(!a || !right) && <p><b><Rich text={t("The answer is {answer}.")} parts={{ answer: rightWords(q) }} /></b></p>}<Md>{q.explanation}</Md><Source src={q.src} />
+      {q.approaches?.length > 1 && <><h3>{t("Compare two methods")}</h3><ul>{q.approaches.slice(0, 2).map((x, n) => <li key={n}><b><Md inline>{x.label}</Md></b> ({x.correct ? t("Correct approach") : t("Common wrong approach")}). <Md inline>{x.summary}</Md></li>)}</ul></>}
+      {a && !right && <><h3>{t("What went wrong?")}</h3><Chips label={t("What went wrong?")} value={cause[k]} onChange={id => name(k, id)} options={CAUSES.map(c => [c.id, t(c.label)])} /></>}{q.deck && <ReportQuestion item={q} />}</details>); })}</section></Screen>);
 }

@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { DRAFT_KEY, answerPending, readDraft, writeDraft, discardDraft, clock, resumeLine } from "../src/lib/testdraft.js";
+import { DRAFT_KEY, answers, readDraft, writeDraft, discardDraft, clock, resumeLine } from "../src/lib/testdraft.js";
 
 const memory = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), size: () => m.size }; };
 const qs = Array.from({ length: 4 }, (_, k) => ({ q: "Q" + k, topic: "T", options: ["a", "b"], answer: 0, deck: "d", i: k }));
@@ -8,15 +8,15 @@ const answer = (k, chosen) => ({ topic: "T", level: 2, right: chosen === 0, deck
 test("a reload in the middle of a test keeps the answers, the position and the time", () => {
   const store = memory(); writeDraft(store, { attempt: "a1", qs, i: 2, log: [answer(0, 0), answer(1, 1)], elapsed: 95.7 });
   const back = readDraft(store); // a reload reads what was written
-  assert.equal(back.attempt, "a1"); assert.equal(back.i, 2); assert.equal(back.log.length, 2); assert.equal(back.log[1].chosen, 1); assert.equal(back.elapsed, 95); assert.equal(back.qs.length, 4);
+  assert.equal(back.attempt, "a1"); assert.equal(back.i, 2); assert.deepEqual(back.log.map(a => a && a.chosen), [0, 1, null, null]); assert.equal(back.elapsed, 95); assert.equal(back.qs.length, 4);
 });
 
-test("an answer is kept as soon as it is given, before the learner moves on", () => {
-  const store = memory(); writeDraft(store, { attempt: "a1", qs, i: 0, log: [], elapsed: 3 }); assert.equal(readDraft(store).log.length, 0); assert.equal(answerPending(readDraft(store)), false);
-  writeDraft(store, { attempt: "a1", qs, i: 0, log: [answer(0, 1)], elapsed: 9 }); // chosen, explanation on screen, not yet continued
-  const back = readDraft(store); assert.equal(back.log.length, 1); assert.equal(back.log[0].chosen, 1); assert.equal(answerPending(back), true);
-  writeDraft(store, { attempt: "a1", qs, i: 1, log: [answer(0, 1)], elapsed: 12 }); assert.equal(answerPending(readDraft(store)), false);
-  writeDraft(store, { attempt: "a1", qs, i: 0, log: [answer(0, 1), answer(1, 1), answer(2, 1)], elapsed: 12 }); assert.equal(readDraft(store).log.length, 1, "answers beyond the position cannot be real");
+test("an answer is kept as soon as it is given, wherever it is in the paper", () => {
+  const store = memory(); writeDraft(store, { attempt: "a1", qs, i: 0, log: [], elapsed: 3 }); assert.equal(answers(readDraft(store)).length, 0);
+  writeDraft(store, { attempt: "a1", qs, i: 0, log: [null, null, null, answer(3, 1)], later: [1, 9, "x"], elapsed: 9 });
+  const back = readDraft(store); assert.equal(answers(back).length, 1); assert.equal(back.log[3].chosen, 1); assert.deepEqual(back.later, [1], "only places in the paper");
+  writeDraft(store, { attempt: "a1", qs, i: 0, log: [answer(2, 1), answer(1, 1)], elapsed: 12 }); assert.deepEqual(readDraft(store).log.map(Boolean), [false, true, false, false], "an answer to another question cannot be real");
+  writeDraft(store, { attempt: "a1", qs, i: 4, log: [], elapsed: 1 }); assert.equal(readDraft(store).i, 3, "a paper kept at its end opens at its last question");
 });
 
 test("saving the same state twice is harmless", () => {

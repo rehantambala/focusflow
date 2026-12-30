@@ -48,7 +48,7 @@ test("no animation, and no animation class, is present under reduced motion", ()
 });
 test("a step that is not open dims its options and never its heading", () => {
   const ask = show(h(Question, { item: { type: "mcq", topic: "T", q: "Q", options: ["w", "x"], answer: 0 }, pick: null, level: 0, n: 0, total: 1, left: 1, onPick: none, onLevel: none, onNext: none }));
-  for (const html of [ask]) { assert.match(html, /<button[^>]*class="op" disabled=""/); for (const tag of html.match(/<(aside|h2|p|div)\b[^>]*>/g)) assert.doesNotMatch(tag, /opacity|aria-disabled/); }
+  for (const html of [ask]) { assert.equal(html.match(/<button[^>]*class="sure"[^>]* disabled=""/g).length, 3); for (const tag of html.match(/<(aside|h2|p|div)\b[^>]*>/g)) assert.doesNotMatch(tag, /opacity|aria-disabled/); }
   for (const [, sel] of css.matchAll(/^([^{}@\n]*(?:\.pr|\.qs|\.qz|\.lab)\b[^{}\n]*)\{[^}]*\bopacity:\s*0?\./gm)) assert.match(sel, /\.op:disabled$/, sel);
   for (const [accent, panel] of [[GROUNDS.paper.accent, PALETTE.rule], [GROUNDS.evening.accent, GROUNDS.evening.surface]]) assert.ok(contrast(accent, panel) >= 4.5);
 });

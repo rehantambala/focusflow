@@ -13,8 +13,6 @@ export const Tick = () => (<svg width="14" height="14" viewBox="0 0 14 14" aria-
 export const sz = (m, x) => ({ "--m": m, "--x": x }); // page-title size: the smallest (phone) and the largest (laptop), in pixels
 // A sentence with formatted parts in it: the sentence is translated whole, then each {name} is replaced by its element.
 export const Rich = ({ text, parts }) => text.split(/\{(\w+)\}/).map((x, i) => <Fragment key={i}>{i % 2 ? parts[x] : x}</Fragment>);
-// A short label stamped onto the page: it lands with a small overshoot. Used for a confirmed rating and for a finished upload.
-export const Stamp = ({ tone = "", children, ...p }) => <span className={`stamp ${tone}`.trim()} {...p}>{children}</span>;
 // A number that counts up when it appears. The final value is in the markup, and the count starts before the first paint, so there is no flash;
 // with reduced motion the final value simply stands.
 export function Count({ n, format = v => String(Math.round(v)) }) {

@@ -51,7 +51,11 @@ SESSION = {"recall": [{"deck": "d1", "id": f"c{i}", "q": q, "a": a, "topic": t} 
 # A practice session waiting on its first question, and the steps to its result: the second option, then "Fairly sure", which marks it.
 PRACTICE = "localStorage.setItem('ff.session',%s);" % json.dumps(json.dumps({"attempt": "a", "queue": [m | {"kind": "mixed"} for m in SESSION["mixed"]], "n": 0, "log": []}))
 def check_answer(p, option=1):
-    p.locator(".qo .op").nth(option).click(); p.locator(".qs .op").nth(1).click(); p.locator(".vq-b").wait_for()
+    p.locator(".ops .op").nth(option).click(); p.locator(".sure").nth(1).click(); p.locator(".sd [aria-live] h2").wait_for()
+# Answers every question of the mock test and submits the paper.
+def mock_paper(p):
+    for n in range(p.locator(".pal button").count()): p.locator(".pal button").nth(n).click(); p.locator(".ops .op").nth(0).click(); p.get_by_role("button", name="Certain").first.click()
+    p.get_by_role("button", name="Submit the paper").click(); p.locator(".rv").first.wait_for()
 PROGRESS = [{"topic": t, "correct": c, "total": n, "confidentWrong": w, "last": iso(T), "weeks": [{"correct": c if k == 0 else (c // 2 if k < 4 else 0), "total": n if k == 0 else (n // 2 if k < 4 else 0)} for k in range(8)]} for t, c, n, w in [("Deadlocks", 4, 12, 3), ("Memory management", 7, 10, 1), ("Process scheduling", 9, 12, 0), ("Networking layers", 5, 6, 0)]]
 CAL = [{"level": 1, "n": 6, "right": 2}, {"level": 2, "n": 9, "right": 6}, {"level": 3, "n": 11, "right": 8}]
 
@@ -180,10 +184,7 @@ def main(mode):
         p.wait_for_timeout(600); shot(p, "21-session-complete")
         # test
         go(p, "#app/test"); p.wait_for_timeout(500); shot(p, "22-test-ask")
-        for _ in range(14):
-            if p.get_by_text("Update my plan").count(): break
-            if not p.locator(".op").count(): break
-            p.locator(".op").nth(0).click(); p.get_by_role("button", name="Certain").first.click(); p.wait_for_timeout(150); p.locator("button.tk").last.click(); p.wait_for_timeout(250)
+        mock_paper(p)
         shot(p, "23-test-result"); c.close()
         # evening theme
         c, p = ctx(evening="on"); p.goto(BASE + "#app/today"); shot(p, "24-today-evening"); go(p, "#app/plan"); shot(p, "25-plan-evening"); go(p, "#app/progress"); shot(p, "26-progress-evening"); c.close()

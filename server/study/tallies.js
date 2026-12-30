@@ -3,8 +3,8 @@
 import { ANALYSIS } from "./analyst.js";
 const DAY = 864e5, flat = (...names) => Object.fromEntries(names.map(n => [n, `$_id.${n}`]));
 
-// Answers grouped by what the analyst looks at. weight: each answer counts half as much after each half-life, as in analyst.js. The groups come in the order in which each was first answered.
-export const answerTotals = (user, now) => [{ $match: { user } },
+// Answers grouped by what the analyst looks at. A question left blank in a paper is not an answer, so it says nothing about its topic. weight: each answer counts half as much after each half-life, as in analyst.js. The groups come in the order in which each was first answered.
+export const answerTotals = (user, now) => [{ $match: { user, outcome: { $ne: "unattempted" } } },
   { $group: { _id: { topic: "$topic", right: "$right", certainty: "$certainty", errorType: "$errorType" }, n: { $sum: 1 }, first: { $min: "$_id" },
     weight: { $sum: { $pow: [0.5, { $divide: [{ $max: [0, { $subtract: [now, { $ifNull: ["$at", now] }] }] }, ANALYSIS.halfLifeDays * DAY] }] } } } },
   { $sort: { first: 1 } }, { $project: { _id: 0, n: 1, weight: 1, ...flat("topic", "right", "certainty", "errorType") } }];

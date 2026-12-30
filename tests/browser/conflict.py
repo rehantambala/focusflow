@@ -39,9 +39,7 @@ def session(p):
 
 def mock_test(p):
     p.goto(BASE + "#app/test"); p.wait_for_timeout(500)
-    for _ in range(14):
-        if p.get_by_text("Update my plan").count() or not p.locator(".op").count(): break
-        p.locator(".op").nth(0).click(); p.get_by_role("button", name="Certain").first.click(); p.wait_for_timeout(150); p.locator("button.tk").last.click(); p.wait_for_timeout(250)
+    for n in range(p.locator(".pal button").count()): p.locator(".pal button").nth(n).click(); p.locator(".ops .op").nth(0).click(); p.get_by_role("button", name="Certain").first.click()
 
 with sync_playwright() as pw:
     for status, expect_warning in ((200, False), (409, False), (500, True)):
@@ -53,7 +51,7 @@ with sync_playwright() as pw:
         if expect_warning: check(p.get_by_role("button", name="Try again").count() + p.get_by_role("button", name="Retry").count() > 0, "/results 500: a retry button is offered")
         b.close()
     b, c, p, calls = run(pw, 409, "/test/submit"); mock_test(p)
-    if p.get_by_text("Update my plan").count(): p.get_by_text("Update my plan").first.click(); p.wait_for_timeout(1200)
+    p.get_by_role("button", name="Submit the paper").click(); p.wait_for_timeout(1200)
     check(len(calls) >= 1, "/test/submit 409: the test was submitted")
     check(p.evaluate("location.hash").startswith("#app/plan"), f"/test/submit 409: the learner is taken to the plan ({p.evaluate('location.hash')})")
     check(p.evaluate("Object.keys(localStorage).every(k => !/test/i.test(k) || k.startsWith('ff.user'))"), "/test/submit 409: the saved half-finished test is cleared")

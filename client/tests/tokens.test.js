@@ -70,7 +70,7 @@ for (const [name, g] of Object.entries(GROUNDS)) {
   for (const [, list] of block.matchAll(/transition-(?:duration|timing-function):([^;}]*)/g)) assert.match(list, /^var\(--(dur|ease)-[a-z]+\)$/);
   for (const [, a] of block.matchAll(/animation:([^;}]*)/g)) if (a !== "none") assert.match(a, /^as-\w+ (calc\()?var\(--dur-\w+\).* var\(--ease-out\)/);
   // An easing named "linear" elsewhere: only the lines that had it before (progress, loops, the sky).
-  assert.equal((bare(css).replace(tokens, "").match(/[\s,]linear(?=[\s,;}])/g) || []).length, 3, "no new linear easing");
+  assert.equal((bare(css).replace(tokens, "").match(/[\s,]linear(?=[\s,;}])/g) || []).length, 2, "no new linear easing");
   // Hover rules sit inside the hover query.
   const parts = [...block.matchAll(/@media \(hover:(hover|none)\)\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)], outside = parts.reduce((s, m) => s.replace(m[0], ""), block);
   assert.deepEqual(parts.map(m => m[1]), ["hover"]); assert.doesNotMatch(outside, /:hover/);
