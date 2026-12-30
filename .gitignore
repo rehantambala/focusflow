@@ -52,3 +52,6 @@ tests/fixtures/real/
 
 # generated retrieval corpora; only the sample is committed
 eval/retrieval/out/
+
+# design screenshots stay local; the design source is committed
+design/highlighter/shots/
