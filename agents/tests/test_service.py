@@ -50,9 +50,9 @@ class Production(unittest.TestCase):
     def test_the_token_is_required_on_both_routes(self):
         r = run(PROD, SETUP + """
 body = {"text": "x" * 300}
-note = {"topics": [{"topic": "Optics"}]}
+note = {"days": [{"date": "2027-01-02"}]}
 out = [c.post('/summarise', json=body).status_code, c.post('/summarise', json=body, headers={'x-agents-token': 'wrong'}).status_code, c.post('/summarise', json=body, headers={'x-agents-token': ''}).status_code,
-       c.post('/explain', json=note).status_code, c.post('/explain', json=note, headers={'x-agents-token': 'wrong'}).status_code,
+       c.post('/explain-plan', json=note).status_code, c.post('/explain-plan', json=note, headers={'x-agents-token': 'wrong'}).status_code,
        c.post('/summarise', json=body, headers={'x-agents-token': 'test-agents-token-12345'}).status_code]
 print(json.dumps(out))""")
         self.assertEqual(r, [401, 401, 401, 401, 401, 200])
@@ -81,9 +81,9 @@ codes = {
  "huge text": c.post('/summarise', json={"text": "x" * (service.safety.MAX_MATERIAL + 1)}, headers=h).status_code,
  "text is an object": c.post('/summarise', json={"text": {"a": 1}}, headers=h).status_code,
  "no text": c.post('/summarise', json={}, headers=h).status_code,
- "no topics": c.post('/explain', json={"topics": []}, headers=h).status_code,
- "too many topics": c.post('/explain', json={"topics": [{"topic": "t"}] * 9}, headers=h).status_code,
- "topics is text": c.post('/explain', json={"topics": "Optics"}, headers=h).status_code,
+ "no days": c.post('/explain-plan', json={"days": []}, headers=h).status_code,
+ "too many topics": c.post('/explain-plan', json={"days": [{}], "weakTopics": [{"topic": "t"}] * 9}, headers=h).status_code,
+ "topics is text": c.post('/explain-plan', json={"days": [{}], "weakTopics": "Optics"}, headers=h).status_code,
  "too many cards": c.post('/tag', json={"topics": [{"id": "u"}], "cards": [{}] * 81}, headers=h).status_code,
 }
 print(json.dumps(codes))""")

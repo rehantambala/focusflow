@@ -8,76 +8,75 @@ Generated from the code by `node scripts/routes.mjs`; do not edit the table by h
 | Service | Method | Path | Who | Limit | Source |
 |---|---|---|---|---|---|
 | API | GET | `/api/health` | public | none | server/index.js:73 |
-| API | POST | `/api/auth/register` | public | registerByIp | server/index.js:452 |
-| API | POST | `/api/auth/login` | public | signInByIp, signInByAccount | server/index.js:459 |
-| API | POST | `/api/auth/google` | public | signInByIp | server/index.js:465 |
-| API | POST | `/api/auth/logout` | signed in | none | server/index.js:482 |
-| API | POST | `/api/auth/password` | signed in | passwordLimit | server/index.js:485 |
-| API | GET | `/api/me` | signed in | perUser | server/index.js:495 |
-| API | PATCH | `/api/me` | signed in | perUser | server/index.js:496 |
-| API | PATCH | `/api/me/preferences` | signed in | writeLimit | server/index.js:513 |
-| API | GET | `/api/me/week` | signed in | perUser | server/index.js:521 |
-| API | GET | `/api/me/export` | signed in | exportLimit | server/index.js:540 |
-| API | DELETE | `/api/me` | signed in | deleteLimit | server/index.js:551 |
-| API | POST | `/api/upload` | signed in | uploadLimit | server/index.js:891 |
-| API | POST | `/api/decks/:id/retry` | signed in | uploadLimit | server/index.js:927 |
-| API | POST | `/api/decks/:id/process` | signed in | uploadLimit | server/index.js:943 |
-| API | POST | `/api/decks/:id/every` | signed in | uploadLimit | server/index.js:954 |
-| API | DELETE | `/api/decks/:id` | signed in | perUser | server/index.js:1001 |
-| API | POST | `/api/ask` | signed in | askLimit | server/index.js:1006 |
-| API | POST | `/api/decks/:id/refile` | signed in | refileLimit | server/index.js:1053 |
-| API | GET | `/api/decks/:id/gaps` | signed in | perUser | server/index.js:1061 |
-| API | GET | `/api/decks/:id/calls` | signed in | perUser | server/index.js:1064 |
-| API | GET | `/api/decks/:id/steps` | signed in | perUser | server/index.js:1067 |
-| API | GET | `/api/decks` | signed in | perUser | server/index.js:1069 |
-| API | GET | `/api/allowance` | signed in | perUser | server/index.js:1073 |
-| API | GET | `/api/today` | signed in | perUser | server/index.js:1077 |
-| API | POST | `/api/review` | signed in | perUser | server/index.js:1085 |
-| API | GET | `/api/decks/:id/pages/:n` | signed in | perUser | server/index.js:1109 |
-| API | GET | `/api/session` | signed in | perUser | server/index.js:1116 |
-| API | POST | `/api/results` | signed in | perUser | server/index.js:1158 |
-| API | POST | `/api/answers` | signed in | writeLimit | server/index.js:1168 |
-| API | POST | `/api/reflections` | signed in | reflectLimit | server/index.js:1181 |
-| API | POST | `/api/me/look-back` | signed in | writeLimit, reflectLimit | server/index.js:1185 |
-| API | POST | `/api/me/step` | signed in | writeLimit, reflectLimit | server/index.js:1188 |
-| API | GET | `/api/progress` | signed in | perUser | server/index.js:1190 |
-| API | GET | `/api/progress/sessions` | signed in | perUser | server/index.js:1196 |
-| API | GET | `/api/progress/exam` | signed in | perUser | server/index.js:1206 |
-| API | GET | `/api/confidence` | signed in | perUser | server/index.js:1211 |
-| API | POST | `/api/report` | signed in | reportLimit | server/index.js:1212 |
-| API | POST | `/api/mistakes` | signed in | writeLimit | server/index.js:1269 |
-| API | GET | `/api/mistakes` | signed in | perUser | server/index.js:1281 |
-| API | POST | `/api/mistakes/:id/attempt` | signed in | writeLimit | server/index.js:1290 |
-| API | GET | `/api/mistakes/topics` | signed in | perUser | server/index.js:1303 |
-| API | GET | `/api/calibration` | signed in | perUser | server/index.js:1305 |
-| API | GET | `/api/plan` | signed in | perUser | server/index.js:1307 |
-| API | GET | `/api/analysis` | signed in | perUser | server/index.js:1309 |
-| API | POST | `/api/plan/rebuild` | signed in | rebuildLimit | server/index.js:1327 |
-| API | GET | `/api/plan/settings` | signed in | perUser | server/index.js:1348 |
-| API | PUT | `/api/plan/ratings` | signed in | perUser | server/index.js:1351 |
-| API | GET | `/api/syllabus/:id` | signed in | perUser | server/index.js:1353 |
-| API | GET | `/api/plan/feasibility` | signed in | perUser | server/index.js:1355 |
-| API | POST | `/api/plan/explain` | signed in | explainLimit | server/index.js:1359 |
-| API | PATCH | `/api/plan/day` | signed in | perUser | server/index.js:1373 |
-| API | POST | `/api/test/submit` | signed in | planLimit | server/index.js:1379 |
-| API | POST | `/api/rooms` | signed in | roomCreateLimit | server/index.js:1412 |
-| API | POST | `/api/rooms/join` | signed in | roomJoinLimit | server/index.js:1416 |
-| Agents | POST | `/summarise` | agents token | one job slot per model call | agents/service.py:302 |
-| Agents | POST | `/quiz` | agents token | one job slot per model call | agents/service.py:324 |
-| Agents | POST | `/check` | agents token | one job slot per model call | agents/service.py:344 |
-| Agents | POST | `/extract` | agents token | one job slot per model call | agents/service.py:536 |
-| Agents | POST | `/read-pages` | agents token | one job slot per model call | agents/service.py:557 |
-| Agents | POST | `/digest` | agents token | one job slot per model call | agents/service.py:612 |
-| Agents | POST | `/explain` | agents token | one job slot per model call | agents/service.py:637 |
-| Agents | POST | `/explain-plan` | agents token | one job slot per model call | agents/service.py:662 |
-| Agents | POST | `/tag` | agents token | one job slot per model call | agents/service.py:693 |
-| Agents | POST | `/passages` | agents token | one job slot per model call | agents/service.py:764 |
-| Agents | POST | `/index` | agents token | one job slot per model call | agents/service.py:780 |
-| Agents | POST | `/index/remove` | agents token | one job slot per model call | agents/service.py:788 |
-| Agents | POST | `/search` | agents token | one job slot per model call | agents/service.py:797 |
-| Agents | POST | `/answer` | agents token | one job slot per model call | agents/service.py:809 |
-| Agents | GET | `/jobs/{job_id}` | agents token | none | agents/service.py:840 |
-| Agents | GET | `/health` | public | none | agents/service.py:850 |
+| API | POST | `/api/auth/register` | public | registerByIp | server/index.js:445 |
+| API | POST | `/api/auth/login` | public | signInByIp, signInByAccount | server/index.js:452 |
+| API | POST | `/api/auth/google` | public | signInByIp | server/index.js:458 |
+| API | POST | `/api/auth/logout` | signed in | none | server/index.js:475 |
+| API | POST | `/api/auth/password` | signed in | passwordLimit | server/index.js:478 |
+| API | GET | `/api/me` | signed in | perUser | server/index.js:488 |
+| API | PATCH | `/api/me` | signed in | perUser | server/index.js:489 |
+| API | PATCH | `/api/me/preferences` | signed in | writeLimit | server/index.js:506 |
+| API | GET | `/api/me/week` | signed in | perUser | server/index.js:514 |
+| API | GET | `/api/me/export` | signed in | exportLimit | server/index.js:533 |
+| API | DELETE | `/api/me` | signed in | deleteLimit | server/index.js:544 |
+| API | POST | `/api/upload` | signed in | uploadLimit | server/index.js:884 |
+| API | POST | `/api/decks/:id/retry` | signed in | uploadLimit | server/index.js:920 |
+| API | POST | `/api/decks/:id/process` | signed in | uploadLimit | server/index.js:936 |
+| API | POST | `/api/decks/:id/every` | signed in | uploadLimit | server/index.js:947 |
+| API | DELETE | `/api/decks/:id` | signed in | perUser | server/index.js:994 |
+| API | POST | `/api/ask` | signed in | askLimit | server/index.js:999 |
+| API | POST | `/api/decks/:id/refile` | signed in | refileLimit | server/index.js:1046 |
+| API | GET | `/api/decks/:id/gaps` | signed in | perUser | server/index.js:1054 |
+| API | GET | `/api/decks/:id/calls` | signed in | perUser | server/index.js:1057 |
+| API | GET | `/api/decks/:id/steps` | signed in | perUser | server/index.js:1060 |
+| API | GET | `/api/decks` | signed in | perUser | server/index.js:1062 |
+| API | GET | `/api/allowance` | signed in | perUser | server/index.js:1066 |
+| API | GET | `/api/today` | signed in | perUser | server/index.js:1070 |
+| API | POST | `/api/review` | signed in | perUser | server/index.js:1078 |
+| API | GET | `/api/decks/:id/pages/:n` | signed in | perUser | server/index.js:1102 |
+| API | GET | `/api/session` | signed in | perUser | server/index.js:1109 |
+| API | POST | `/api/results` | signed in | perUser | server/index.js:1151 |
+| API | POST | `/api/answers` | signed in | writeLimit | server/index.js:1161 |
+| API | POST | `/api/reflections` | signed in | reflectLimit | server/index.js:1174 |
+| API | POST | `/api/me/look-back` | signed in | writeLimit, reflectLimit | server/index.js:1178 |
+| API | POST | `/api/me/step` | signed in | writeLimit, reflectLimit | server/index.js:1181 |
+| API | GET | `/api/progress` | signed in | perUser | server/index.js:1183 |
+| API | GET | `/api/progress/sessions` | signed in | perUser | server/index.js:1189 |
+| API | GET | `/api/progress/exam` | signed in | perUser | server/index.js:1199 |
+| API | GET | `/api/confidence` | signed in | perUser | server/index.js:1204 |
+| API | POST | `/api/report` | signed in | reportLimit | server/index.js:1205 |
+| API | POST | `/api/mistakes` | signed in | writeLimit | server/index.js:1262 |
+| API | GET | `/api/mistakes` | signed in | perUser | server/index.js:1274 |
+| API | POST | `/api/mistakes/:id/attempt` | signed in | writeLimit | server/index.js:1283 |
+| API | GET | `/api/mistakes/topics` | signed in | perUser | server/index.js:1296 |
+| API | GET | `/api/calibration` | signed in | perUser | server/index.js:1298 |
+| API | GET | `/api/plan` | signed in | perUser | server/index.js:1300 |
+| API | GET | `/api/analysis` | signed in | perUser | server/index.js:1302 |
+| API | POST | `/api/plan/rebuild` | signed in | rebuildLimit | server/index.js:1320 |
+| API | GET | `/api/plan/settings` | signed in | perUser | server/index.js:1341 |
+| API | PUT | `/api/plan/ratings` | signed in | perUser | server/index.js:1344 |
+| API | GET | `/api/syllabus/:id` | signed in | perUser | server/index.js:1346 |
+| API | GET | `/api/plan/feasibility` | signed in | perUser | server/index.js:1348 |
+| API | POST | `/api/plan/explain` | signed in | explainLimit | server/index.js:1353 |
+| API | PATCH | `/api/plan/day` | signed in | perUser | server/index.js:1367 |
+| API | POST | `/api/test/submit` | signed in | planLimit | server/index.js:1373 |
+| API | POST | `/api/rooms` | signed in | roomCreateLimit | server/index.js:1406 |
+| API | POST | `/api/rooms/join` | signed in | roomJoinLimit | server/index.js:1410 |
+| Agents | POST | `/summarise` | agents token | one job slot per model call | agents/service.py:297 |
+| Agents | POST | `/quiz` | agents token | one job slot per model call | agents/service.py:319 |
+| Agents | POST | `/check` | agents token | one job slot per model call | agents/service.py:339 |
+| Agents | POST | `/extract` | agents token | one job slot per model call | agents/service.py:531 |
+| Agents | POST | `/read-pages` | agents token | one job slot per model call | agents/service.py:552 |
+| Agents | POST | `/digest` | agents token | one job slot per model call | agents/service.py:607 |
+| Agents | POST | `/explain-plan` | agents token | one job slot per model call | agents/service.py:632 |
+| Agents | POST | `/tag` | agents token | one job slot per model call | agents/service.py:663 |
+| Agents | POST | `/passages` | agents token | one job slot per model call | agents/service.py:734 |
+| Agents | POST | `/index` | agents token | one job slot per model call | agents/service.py:750 |
+| Agents | POST | `/index/remove` | agents token | one job slot per model call | agents/service.py:758 |
+| Agents | POST | `/search` | agents token | one job slot per model call | agents/service.py:767 |
+| Agents | POST | `/answer` | agents token | one job slot per model call | agents/service.py:779 |
+| Agents | GET | `/jobs/{job_id}` | agents token | none | agents/service.py:810 |
+| Agents | GET | `/health` | public | none | agents/service.py:820 |
 <!-- routes:end -->
 
 The API also serves Socket.io study rooms (`room:join`, `room:leave`, `room:progress`) and sends `job` events while an upload or a plan is being made.
@@ -103,7 +102,7 @@ The API also serves Socket.io study rooms (`room:join`, `room:leave`, `room:prog
 7. A starting timetable is built in code and saved on the user; `GET /api/plan` and `GET /api/today` show it.
 8. `GET /api/session` and `POST /api/review` drive study (FSRS); `POST /api/test/submit` marks a paper in code.
 9. The Analyst (`server/study/analyst.js`) works out weak topics from the stored answers and the planner rebuilds the timetable; both are code, and no model chooses a day. `GET /api/analysis` returns the figures.
-10. The API may call `POST /explain` once for a note of at most 60 words about the weak topics. The plan is saved whether or not that call succeeds.
+10. When there is a weak topic, the result page then asks `POST /api/plan/explain`, which runs the AutoGen exchange `POST /explain-plan`: one turn from the Analyst and one from the Planner, at most 60 words each. The marks and the plan are already saved and shown; the exchange writes nothing, and if it fails the page says so and offers another try.
 
 ## Model calls
 
@@ -130,7 +129,7 @@ The API also serves Socket.io study rooms (`room:join`, `room:leave`, `room:prog
 4. Model output that is not valid JSON fails the whole job; nothing is repaired or partly kept.
 5. Groups of parts are independent: when one fails the others are still written and shown. `progress` holds how many are done and, for each failed group, its pages, size and reason; "Try again" writes only those. Cards already studied keep their review dates.
 6. YouTube transcripts depend on a third party and can be refused at any time.
-7. `POST /api/test/submit` holds the request open while the model answers, for up to three minutes.
+7. The explanation after a mock test is asked for by the result page: a learner who leaves the page at once does not get it there, but can ask for it on the Plan page.
 8. Rate limits are counted per process unless `RATE_LIMIT_STORE=mongo`.
 9. Deleting an account reports stored files it could not remove, but nothing retries the removal.
 10. Backups, database encryption and monitoring are left to the host and are not set up in this repository.

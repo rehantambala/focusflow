@@ -1,6 +1,6 @@
 # Viva notes
 
-Written on 25 December 2026 from the code at commit `830b6e5` (main). Line numbers refer to that commit. The rows about the Summariser and the Quiz agent were brought up to date on 1 January 2027 and name functions instead of lines. "Not found" means that a search of the repository did not show it.
+Written on 25 December 2026 from the code at commit `830b6e5` (main). Line numbers refer to that commit. The rows about the four agents were brought up to date on 1 January 2027 and name functions instead of lines. "Not found" means that a search of the repository did not show it.
 
 Model names are left out on purpose, by project rule. "Main model" is the one in `FOCUSFLOW_MODEL` and "fallback model" the one in `FOCUSFLOW_FALLBACK_MODEL`; the defaults used when they are unset are at `agents/retry.py:34`. The value in `.env` was not read.
 
@@ -45,8 +45,7 @@ Points worth knowing:
 | `/quiz` | Cards and questions alone, when the summary is already kept | CrewAI, one agent | `studyFile` in `server/index.js` | 12,288 |
 | `/check` | Answer the new questions without seeing the keys | `GeminiClient` | `server/index.js:681` | 8,192 |
 | `/tag` | File the cards the local tagger is unsure of | `GeminiClient` | `server/index.js:313`, `:899` | 6,144 |
-| `/explain` | A note of at most 60 words after a mock test | `GeminiClient` | `server/index.js:360` | 2,048 |
-| `/explain-plan` | Two turns about the plan, by request | AutoGen `RoundRobinGroupChat`, agents "Analyst" and "Planner" | `server/index.js:1179` | 2,048 a turn |
+| `/explain-plan` | Two turns about the plan, after a mock test with a weak topic and by request: two calls | AutoGen `RoundRobinGroupChat`, agents "Analyst" and "Planner" | `server/index.js:1179` | 2,048 a turn |
 | `/digest` | Notes on parts of a long file | `GeminiClient` | Not found | 16,384 |
 
 The caps are in `agents/schemas.py:4`. All of these pass through `agents/retry.py`: at most four attempts on the main model, then one on the fallback (`:29`). At start-up the service also asks Gemini once whether the key and model are accepted; that request writes no text (`agents/gemini.py:53`).
@@ -224,7 +223,7 @@ The original brief was not found in the repository. `docs/GOALS.md` calls itself
 | Flutter app: offline flashcards and daily nudges (F10) | **Not built.** No Dart file and no Flutter folder. `docs/GOALS.md:28` says deferred by the owner; `docs/STATUS.md` says "Not built" |
 | Offline use in the browser | **Not found.** No service worker or web app manifest |
 | Email reminders | **Not built.** A switch and a time are saved (`server/index.js:81`), and Settings says "Reminders are not sent yet." (`client/src/screens/Settings.jsx:38`). No mail library or sending code was found. Email reminders are not a row in `docs/GOALS.md`; the nearest is "daily nudges" |
-| AutoGen | **Built, but much smaller than the brief.** It is not absent: `/explain-plan` runs a real AutoGen conversation of two agents, one turn each (`agents/service.py:527`), and `GeminiClient` implements its client class (`agents/gemini.py:102`) |
+| AutoGen | **Built, to explain only.** `/explain-plan` runs a real AutoGen conversation of two agents, one turn each (`agents/service.py:527`), and `GeminiClient` implements its client class (`agents/gemini.py:102`) |
 | Analyst and Planner as AutoGen agents that decide | **Replaced by code**: `server/study/analyst.js` and `server/study/planner.js`. The two AutoGen agents that share these names only explain. The table in `docs/STATUS.md` that says "Analyst (AutoGen)" and "Planner (AutoGen)" is out of date |
 | Separate Summariser and Quiz agents | **Built**: two CrewAI agents in one sequential crew (`crew_run` in `agents/service.py`) |
 | Password reset | **Not built**, as `README.md` says. It is not a row in `docs/GOALS.md` |
@@ -234,13 +233,13 @@ The original brief was not found in the repository. `docs/GOALS.md` calls itself
 ## 11. Twenty likely questions
 
 **1. Why is this an agent system and not one prompt?**
-The work is split into services with one task each: writing, checking and tagging, all in `agents/service.py`. The two CrewAI agents write, a separate call checks its keys, and AutoGen explains the plan on request. The order of the steps is fixed by the graph in `server/intake/pipeline.js`, so no agent decides what happens next.
+The work is split into services with one task each: writing, checking and tagging, all in `agents/service.py`. The two CrewAI agents write, a separate call checks its keys, and AutoGen explains the plan after a mock test or on request. The order of the steps is fixed by the graph in `server/intake/pipeline.js`, so no agent decides what happens next.
 
 **2. Why does the crew have two agents?**
 The Summariser finds the key points, and the Quiz agent writes cards and questions from the same material with those key points beside it. `crew_run` in `agents/service.py` runs them one after the other, so a failed quiz does not lose the summary. The cost is two calls for each group instead of one; no measurement shows that the questions are better for it.
 
 **3. Where is AutoGen used?**
-`/explain-plan` in `agents/service.py` runs a `RoundRobinGroupChat` of two agents, Analyst and Planner, with one turn each. `agents/gemini.py` supplies the client that lets AutoGen talk to Gemini. They return words only, and `server/index.js` writes nothing back to the plan.
+`/explain-plan` in `agents/service.py` runs a `RoundRobinGroupChat` of two agents, Analyst and Planner, with one turn each, after a mock test and when the student asks. `agents/gemini.py` supplies the client that lets AutoGen talk to Gemini. They return words only, and `server/index.js` writes nothing back to the plan.
 
 **4. Why is planning done in code and not by a model?**
 The same input always gives the same timetable, so `server/study/planner.js` can be tested and explained. It costs no model call, and it works when the model is unavailable. A model could invent hours or dates, which matters when a student relies on them.

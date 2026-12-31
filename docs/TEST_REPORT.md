@@ -1,6 +1,6 @@
 # Test report
 
-Written by `npm run verify` on 2026-12-31 (UTC), at commit `d32b30a` with uncommitted changes. No model was called.
+Written by `npm run verify` on 2026-12-31 (UTC), at commit `c21fcdf` with uncommitted changes. No model was called.
 
 | Check | Result | Detail |
 |---|---|---|
@@ -9,7 +9,7 @@ Written by `npm run verify` on 2026-12-31 (UTC), at commit `d32b30a` with uncomm
 | client tests | pass | 154 passed, 0 failed, 0 skipped |
 | agents tests | pass | 229 run |
 | server tests | pass | 463 passed, 0 failed, 0 skipped |
-| journey (stand-in agents) | pass | 48 steps passed, 0 failed |
+| journey (stand-in agents) | pass | 49 steps passed, 0 failed |
 | client build | pass | vite |
 | bundle budget | pass | first script 111/125 kB, style sheet 17/24 kB, formatted text 127/140 kB, landing motion 1/100 kB, ask your notes 2/4 kB |
 | accessibility (axe, 2 themes) | pass | 42 of 42 screens without serious or critical findings |

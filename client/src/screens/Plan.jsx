@@ -1,6 +1,6 @@
 import { refileAll } from "../lib/refile.js";
 import { useEffect, useState } from "react";
-import { api, session } from "../lib/api.js";
+import { api, session } from "../lib/api.js"; import { askWhy, Turns } from "../ui/Explain.jsx";
 import { said, t, tn } from "../lib/i18n.js";
 import { useAsync, useGround } from "../lib/hooks.js";
 import { Bar, Fail } from "../ui/parts.jsx";
@@ -16,12 +16,12 @@ import { Failed, Load, KIND } from "../ui/shellkit.jsx"; import StateCard from "
 // Shown only on request. The words come from the model; the days above are unaffected by them.
 function ExplainPlan() {
   const [state, setState] = useState({});
-  async function ask() { setState({ busy: true }); try { setState(await api("/plan/explain", { method: "POST", json: {} })); } catch (e) { setState({ error: e.message }); } }
+  async function ask() { setState({ busy: true }); try { setState(await askWhy()); } catch (e) { setState({ error: e.message }); } }
   return <div style={{ marginTop: 22, maxWidth: 640 }}>
     {!state.turns && <button type="button" className="lk" disabled={state.busy} onClick={ask}>{state.busy ? t("Writing the explanation…") : t("Explain my plan")}</button>}
     {state.error && <Fail m={state.error} />}
     {state.turns && <section aria-label={t("Explanation of the plan")}><span className="lab acc" style={{ display: "block" }}>{t("Your plan, explained by the AI")}</span>
-      {state.turns.map(x => <p key={x.who} style={{ marginTop: 8 }}><strong>{t(x.who)}.</strong> <Md inline>{x.text}</Md></p>)}</section>}
+      <Turns turns={state.turns} /></section>}
   </div>;
 }
 

@@ -530,17 +530,22 @@ test("a paper saved after a reload is submitted once; a second submit is refused
   } finally { globalThis.fetch = real; }
 });
 
-test("after a mock test the plan is made in code; the model adds at most 60 words and cannot change a day", async () => {
-  const real = globalThis.fetch, find = Attempt.find; let sent;
+test("after a mock test the plan is made and saved in code without a model; the Analyst and the Planner then explain it and change nothing", async () => {
+  const real = globalThis.fetch, find = Attempt.find, sent = []; let status = 200;
   Attempt.find = () => q([3, 3, 1].map(certainty => ({ topic: "Kinetics", right: false, certainty, at: new Date() })));
-  globalThis.fetch = async (url, opt) => { if (!String(url).includes("/explain")) return real(url, opt); sent = JSON.parse(opt.body);
-    return new Response(JSON.stringify({ note: Array(90).fill("word").join(" "), days: [{ date: "2000-01-01", minutes: 999, tasks: [] }] }), { status: 200, headers: { "content-type": "application/json" } }); };
+  globalThis.fetch = async (url, opt) => { if (!String(url).endsWith("/explain-plan")) return real(url, opt); sent.push([new URL(url).pathname, JSON.parse(opt.body)]);
+    return new Response(JSON.stringify({ turns: [{ who: "Analyst", text: Array(90).fill("word").join(" ") }, { who: "Planner", text: "The days are set." }], score: { net: 99 }, weakTopics: [], days: [{ date: "2000-01-01", minutes: 999, tasks: [] }] }), { status, headers: { "content-type": "application/json" } }); };
   try {
-    const { t } = sessionFor({ exam: "JEE", examDate: new Date(Date.now() + 40 * 864e5) });
+    const { t, u } = sessionFor({ exam: "JEE", examDate: new Date(Date.now() + 40 * 864e5) });
     const r = await call("POST", "/api/test/submit", { token: t, json: { attempt: "note-1", topics: [], answers: [] } });
-    assert.equal(r.status, 200); assert.equal(r.body.source, "planner"); assert.equal(r.body.note.split(" ").length, 60);
+    assert.equal(r.status, 200); assert.equal(r.body.source, "planner"); assert.equal(r.body.weakTopics[0].topic, "Kinetics"); assert.equal(sent.length, 0, "the result does not wait for a model");
     assert.ok(r.body.days.length > 30 && r.body.days.every(d => d.date > "2000-01-01" && d.minutes <= 180), "the days are the planner's");
-    assert.deepEqual(sent.topics[0], { topic: "Kinetics", attempts: 3, correct: 0, accuracy: 0, confidentErrors: 2 });
+    const before = JSON.stringify(u.plan), scores = seen("Score.updateOne").length;
+    const e = await call("POST", "/api/plan/explain", { token: t, json: {} }); assert.equal(e.status, 200); assert.deepEqual(Object.keys(e.body), ["turns"]);
+    assert.deepEqual(e.body.turns.map(x => [x.who, x.text.split(" ").length]), [["Analyst", 60], ["Planner", 4]]);
+    assert.equal(sent[0][0], "/explain-plan"); assert.deepEqual(sent[0][1].weakTopics[0], { topic: "Kinetics", attempts: 3, correct: 0, accuracy: 0, confidentErrors: 2 });
+    status = 500; assert.ok((await call("POST", "/api/plan/explain", { token: t, json: {} })).status >= 500);
+    assert.equal(JSON.stringify(u.plan), before, "neither an answer nor a failure touches the plan"); assert.equal(seen("Score.updateOne").length, scores, "nor a mark");
   } finally { globalThis.fetch = real; Attempt.find = find; }
 });
 

@@ -60,7 +60,7 @@ const perUser = limiter(15 * 60e3, 900, "Too many requests. Wait a moment, then 
 const writeLimit = limiter(60e3, whole(process.env.WRITES_PER_MINUTE, 1, 10000, 60), "Too many changes were sent in the last minute. Wait a moment, then try again.", byUser);
 const refileLimit = limiter(60 * 60e3, whole(process.env.AGENTS_REFILE_PER_HOUR, 1, 10000, 10), "Many uploads were filed again in the last hour. Try again later.", byUser);
 const uploadLimit = limiter(60 * 60e3, 15, "You have added many files in the last hour. Try again later.", byUser);
-const planLimit = limiter(60 * 60e3, 12, "The plan was rebuilt many times in the last hour. Try again later.", byUser); // each rebuild is a paid model call
+const planLimit = limiter(60 * 60e3, 12, "The plan was rebuilt many times in the last hour. Try again later.", byUser);
 const explainLimit = limiter(60 * 60e3, 10, "The plan was explained many times in the last hour. Try again later.", byUser);
 const askLimit = limiter(60e3, 30, "Many questions were asked in the last minute. Wait a moment, then try again.", byUser);
 const deleteLimit = limiter(60 * 60e3, 8, "Too many attempts to delete the account. Try again later.", byUser, { skipSuccessfulRequests: true });
@@ -267,7 +267,7 @@ const watchJob = (job, retrying, progress) => { let seen = 0, at = 0, done = fal
 // Model calls one account may complete in its calendar day (a short upload is four: the Summariser, the Quiz agent, the second check and the topic tags). Only completed calls count;
 // a separate, larger cap on attempts (failures included) guards against abuse. Both reset at midnight in the learner's time zone. The calls a request is known to make are
 // reserved before it is sent (CALLS_OF); retries are counted when it ends, so the last request of a day can pass the limit slightly.
-const CALLS_OF = { "/summarise": 2 }; // the Summariser and the Quiz agent; every other request makes one
+const CALLS_OF = { "/summarise": 2, "/explain-plan": 2 }; // the Summariser and the Quiz agent; the Analyst and the Planner. Every other request makes one
 const DAILY_CALLS = whole(process.env.AGENTS_DAILY_CALLS, 1, 100000, 60), DAILY_ATTEMPTS = whole(process.env.AGENTS_DAILY_ATTEMPTS, 1, 1000000, DAILY_CALLS * 3);
 // Model calls the whole service may make in a day, failures included, counted from midnight in India. Production start-up is refused without a salt of its own.
 const SERVICE_CALLS = whole(process.env.AI_DAILY_GLOBAL_LIMIT || undefined, 1, 1e9, 2000), keyOfPerson = email => counterKey(email, process.env.ALLOWANCE_SALT || "development");
@@ -426,14 +426,7 @@ async function replan(me, input) {
 const chosen = me => { const s = me.planSettings || {}, deadline = s.deadline && new Date(s.deadline.at) > new Date() ? s.deadline : null;
   return { syllabus: s.syllabus, hoursPerDay: s.hoursPerDay, hoursPerTopic: s.hoursPerTopic, deadline }; };
 const planInput = me => (me.plan?.source === "planner" ? { ...me.plan.input, deadline: chosen(me).deadline } : chosen(me));
-// At most 60 words from the model about figures worked out in code. It cannot change the plan, and the plan does not depend on it succeeding.
-const NOTE_WORDS = 60;
-async function studyNote(me, topics, retrying) {
-  if (!topics.length) return undefined;
-  try { const out = await agents("/explain", { language: me.language, topics: topics.slice(0, 8) }, { uid: String(me._id), retrying });
-    return String(out?.note || "").split(/\s+/).filter(Boolean).slice(0, NOTE_WORDS).join(" ") || undefined;
-  } catch (e) { fault("study note not written:", e, "warn"); return undefined; }
-}
+const NOTE_WORDS = 60; // the most words one turn of the explanation may have
 async function currentPlan(me) {
   if (me?.plan?.source !== "planner" || me.plan.builtOn >= localDate(me)) return;
   const next = await replan(me, me.plan.input || {}); if (!next) return;
@@ -1355,7 +1348,8 @@ app.get("/api/syllabus/:id", guard, async (q, r) => { if (!SYLLABUS_IDS.includes
 app.get("/api/plan/feasibility", guard, async (q, r) => { const me = await User.findById(q.uid);
   const out = await draft(me, me.plan?.source === "planner" ? me.plan.input : {}); if (!out) return r.status(400).json(NO_DEADLINE); r.json(out.feasibility); });
 // Complete, defer, shorten or skip one day. The change is made by planday.js, in code, never by an agent.
-// A short exchange between two agents about the computed plan. It reads the plan and the figures and writes nothing back.
+// A short exchange between two agents, the Analyst and the Planner, about the computed plan: on request, and from the result page after a mock test, when the marks
+// and the plan are already saved. It reads the plan and the figures and writes nothing back.
 app.post("/api/plan/explain", modelByIp, guard, explainLimit, async (q, r) => {
   const me = await User.findById(q.uid); await currentPlan(me);
   const today = localDate(me), days = me.plan?.source === "planner" ? me.plan.days.filter(d => d.date >= today).slice(0, 7) : [];
@@ -1388,9 +1382,9 @@ app.post("/api/test/submit", modelByIp, guard, planLimit, async (q, r) => { cons
     const { questions: _perQuestion, ...total } = marked.score;
     if (stored === "stored") await Score.updateOne({ user: me._id, attempt }, { $setOnInsert: { ...total, exam: me.exam, user: me._id, attempt, seconds: seconds(q.body.elapsed), at: new Date() } }, { upsert: true });
     const found = await analysisFor(me, syllabusOf(me)), weak = found.weak.map(t => evidence(t, found.units));
-    // The timetable is rebuilt in code (planner.js). The model may only add a short note about the figures.
+    // The timetable is rebuilt in code (planner.js) and saved here. No model is asked: the result page asks for the explanation afterwards (/api/plan/explain).
     const next = await replan(me, planInput(me));
-    next.weakTopics = weak; next.note = await studyNote(me, weak, n => io.to(String(q.uid)).emit("job", { kind: "plan", stage: "retrying", ...n }));
+    next.weakTopics = weak;
     me.plan = next; await me.save(); if (attempt) await Score.updateOne({ user: me._id, attempt }, { $set: { planned: true } });
     const shownMarks = Object.fromEntries(["marks", "penalty", "net"].map(k => [k, Math.round(total[k] * 1e4) / 1e4])); // thirds are kept exact in storage and shortened only for the screen
     r.json({ ...me.plan, score: stored === "stored" ? { ...total, ...shownMarks, line: marked.rule.line } : null });
