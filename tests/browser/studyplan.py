@@ -1,10 +1,11 @@
-# The study plan at 390 px in both themes, against a running app (BASE) and its real database. Registers a throwaway qa- account and deletes it.
-#   BASE=http://127.0.0.1:5180 tests/browser/.venv/bin/python tests/browser/studyplan.py
-import os, secrets, sys
+# The study plan at 390 px in both themes, against a running app (BASE) and its database. Registers a throwaway qa- account and deletes it.
+#   npm --prefix client run build && node scripts/stub_e2e.mjs studyplan          (a temporary database and a stand-in for the agents; OUT for the pictures)
+import datetime, os, secrets, sys
 from playwright.sync_api import sync_playwright
 
 BASE, OUT = os.environ.get("BASE", "http://127.0.0.1:5173"), os.environ.get("OUT", "")
 EMAIL, PW = f"qa-plan-{secrets.token_hex(4)}@example.com", "Qa-" + secrets.token_urlsafe(12)
+EXAM = (datetime.date.today() + datetime.timedelta(days=20)).isoformat() # near enough that an hour a day cannot hold the syllabus
 fails = []
 def check(ok, what):
     if not ok: fails.append(what)
@@ -30,8 +31,8 @@ with sync_playwright() as p:
         status, user = api(page, "POST", "/auth/register", {"email": email, "password": PW})
         check(status == 200, f"register {status}")
         try:
-            api(page, "PATCH", "/me", {"exam": "JEE", "examDate": "2027-01-21"})
-            page.evaluate("([u, t]) => { localStorage.setItem('ff.user', JSON.stringify(u)); localStorage.setItem('ff.evening', t); }", [{**user["user"], "exam": "JEE", "examDate": "2027-01-21"}, theme])
+            api(page, "PATCH", "/me", {"exam": "JEE", "examDate": EXAM})
+            page.evaluate("([u, t]) => { localStorage.setItem('ff.user', JSON.stringify(u)); localStorage.setItem('ff.evening', t); }", [{**user["user"], "exam": "JEE", "examDate": EXAM}, theme])
             page.goto(f"{BASE}/#app/settings"); page.reload()
             page.get_by_role("button", name="Build my plan").wait_for()
             check(page.get_by_label("Study hours a day").input_value() == "3", f"{name}: default hours a day")
@@ -49,8 +50,9 @@ with sync_playwright() as p:
             check(page.locator(".feas-list li").count() > 0, f"{name}: left-out topics not listed")
             fits(page, f"{name} settings built")
 
-            page.goto(f"{BASE}/#app/today"); page.locator(".sess").wait_for()
-            check(page.locator(".sess").count() == 1, f"{name}: Today does not show exactly one session")
+            page.goto(f"{BASE}/#app/today"); page.locator(".hero").wait_for()
+            check(page.locator(".hero").count() == 1 and page.locator(".hero .tk.big").count() == 1, f"{name}: Today does not show exactly one session")
+            check(page.locator(".card").count() > 0, f"{name}: Today does not show the tasks of the plan")
             check(page.get_by_text("hours short").count() > 0, f"{name}: Today hides the shortfall")
             check("missed" not in page.locator("main").inner_text().lower(), f"{name}: Today speaks of missed days")
             fits(page, f"{name} today")

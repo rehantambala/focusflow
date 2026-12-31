@@ -61,4 +61,14 @@ CSS only, transform and opacity only, no loops, nothing under reduced motion. Th
 
 ## Measurements
 
-None since the landing page and the movement between pages were replaced. Earlier figures were taken from pages that no longer exist, so they were removed. LCP, frame gaps and INP are UNVERIFIED.
+Taken by `tests/browser/motion.py` on 1 January 2027, on one laptop, from the built client with stand-in answers. Chromium ran with the processor slowed four times; WebKit has no such control and ran at full speed. The largest figure of 1440 and 390 px is given. No phone has been measured, and INP is UNVERIFIED.
+
+| Moment | Chromium, long tasks over 50 ms | Chromium, frame gaps over 25 ms | WebKit, frame gaps over 25 ms |
+|---|---|---|---|
+| The opening of the landing page | 1, of 76 ms | 1, of 83 ms | 2, longest 45 ms |
+| The landing page scrolled to its end | none | none | none |
+| Day to evening colours and back | none | 2, longest 33 ms | 2, longest 31 ms |
+| Cards | none | none | none |
+| A session to its result | none | none | none |
+
+LCP of the landing page: 152 ms in Chromium and 137 ms in WebKit, from this computer and not over a network. CLS is 0, scrolled to the end; the counting number has a box of fixed width for this reason.

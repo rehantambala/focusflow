@@ -1,8 +1,9 @@
 // The learner journey of e2e_live.mjs, run against a temporary database and a stand-in for the agents service, on spare ports.
 // No model is called and the running app is not touched.   node scripts/stub_e2e.mjs
+// With "studyplan" it serves the built client too, and runs tests/browser/studyplan.py in place of the journey.   npm --prefix client run build && node scripts/stub_e2e.mjs studyplan
 import { spawn } from "node:child_process"; import http from "node:http"; import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os"; import { join } from "node:path"; import { fileURLToPath } from "node:url"; import { randomBytes } from "node:crypto";
-const root = fileURLToPath(new URL("..", import.meta.url)), base = 20000 + (process.pid % 2000), ports = { db: base, agents: base + 2001, api: base + 4002 };
+const root = fileURLToPath(new URL("..", import.meta.url)), base = 20000 + (process.pid % 2000), ports = { db: base, agents: base + 2001, api: base + 4002, web: base + 6003 }, plan = process.argv[2] === "studyplan";
 const dir = await mkdtemp(join(tmpdir(), "ff-e2e-")), children = [];
 const TOPICS = ["Entropy", "Enthalpy", "Equilibrium"];
 const SUMMARY = { summary: "Stand-in summary.", outline: [{ heading: "Thermodynamics", points: ["Entropy"] }], tree: [], prequestions: [], covered: 100, total: 100,
@@ -33,7 +34,8 @@ try {
   start(process.execPath, ["server/index.js"], { PORT: String(ports.api), MONGO_URL, AGENTS_URL: `http://127.0.0.1:${ports.agents}`, AGENTS_TOKEN: "", S3_BUCKET: "", UPLOAD_DIR: join(dir, "up"),
     JWT_SECRET: randomBytes(32).toString("hex"), PWNED_CHECK: "false", NODE_ENV: "development", RATE_LIMIT_STORE: "" });
   await up(`http://127.0.0.1:${ports.api}/api/health`);
-  const run = spawn(process.execPath, ["scripts/e2e_live.mjs"], { cwd: root, env: { ...process.env, API_URL: `http://127.0.0.1:${ports.api}`, MONGO_URL }, stdio: "inherit" });
+  if (plan) { start(process.execPath, [join(root, "client/node_modules/vite/bin/vite.js"), "preview", join(root, "client"), "--host", "127.0.0.1", "--port", String(ports.web), "--strictPort"], { API_PORT: String(ports.api) }); await up(`http://127.0.0.1:${ports.web}/`); }
+  const run = plan ? spawn(join(root, "tests/browser/.venv/bin/python"), ["tests/browser/studyplan.py"], { cwd: root, env: { ...process.env, BASE: `http://127.0.0.1:${ports.web}` }, stdio: "inherit" }) : spawn(process.execPath, ["scripts/e2e_live.mjs"], { cwd: root, env: { ...process.env, API_URL: `http://127.0.0.1:${ports.api}`, MONGO_URL }, stdio: "inherit" });
   code = await new Promise(r => run.on("exit", r));
   console.log(`REAL  ${REAL}\nSTUB  ${STUBBED}`);
 } catch (e) { console.error(e.message); }
