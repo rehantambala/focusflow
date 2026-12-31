@@ -1,5 +1,6 @@
 // A mock test in progress, kept on this device until it is submitted or discarded. The store is a parameter so that this runs under plain Node.
-// The draft holds the paper (`qs`), the answers (`log`: one place for each question, null while it is blank), the questions to return to (`later`), the position (`i`) and the seconds spent (`elapsed`).
+// The draft holds the paper (`qs`), the answers (`log`: one place for each question, null while it is blank), the questions to return to (`later`), the position (`i`) the seconds spent (`elapsed`),
+// whether the paper has a time limit (`timed`; the time itself is kept by the server) and whether its one warning has been given (`warned`).
 import { t, tn } from "./i18n.js";
 export const DRAFT_KEY = "ff.test";
 
@@ -14,8 +15,8 @@ export function readDraft(store) {
 }
 
 // Saving the same state twice writes the same text, so a repeated save changes nothing. Returns false if the device could not keep it.
-export function writeDraft(store, { attempt, qs, i, log, later = [], elapsed = 0 }) {
-  try { store.setItem(DRAFT_KEY, JSON.stringify({ attempt, qs, i, log, later, elapsed: Math.max(0, Math.floor(elapsed)) })); return true; } catch { return false; }
+export function writeDraft(store, { attempt, qs, i, log, later = [], elapsed = 0, timed, warned }) {
+  try { store.setItem(DRAFT_KEY, JSON.stringify({ attempt, qs, i, log, later, elapsed: Math.max(0, Math.floor(elapsed)), ...(timed && { timed }), ...(warned && { warned }) })); return true; } catch { return false; }
 }
 export const discardDraft = store => { try { store.removeItem(DRAFT_KEY); } catch { /* nothing to remove */ } };
 

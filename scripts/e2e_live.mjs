@@ -49,6 +49,9 @@ async function main() {
   if (practice.length) must(await api("/results", { method: "POST", json: { attempt: "qa-practice", topics: totals(practice), answers: practice } }), "practice");
   const missed = count[target] + practice.length;
 
+  // The time of the paper is stored once, and the answers are kept as they are given.
+  const begin = () => api("/test/start", { method: "POST", json: { attempt: "qa-paper", questions: paper.map(({ deck, i }) => ({ deck, i })) } }), [one, two] = [await begin(), await begin()], held = await api("/test/answers", { method: "PUT", json: { attempt: "qa-paper", answers: paper } });
+  row("a mock test has its time from the server, once", one.s === 200 && one.d.minutes > 0 && two.d?.left <= one.d.left && held.s === 200, `${one.d?.minutes} min for ${paper.length} questions, ${two.d?.left} s left`);
   const res = await api("/test/submit", { method: "POST", json: { attempt: "qa-paper", topics: totals(paper), answers: paper, elapsed: 120 } });
   row("submit a mock test with one topic missed", res.s === 200 && res.d?.score?.rule === "GATE", res.s === 200 ? `${target}: 0 of ${missed}; marks ${res.d.score?.net} of ${res.d.score?.maxMarks}` : `${res.s} ${res.d?.error || ""}`);
   if (res.s === 200) await planAfterTest(res, before);

@@ -16,7 +16,7 @@ Built and covered by automated tests with stand-in models:
 - Sign-in by email and password, or Google when configured; an exam and its date; data export and account deletion.
 - Upload of PDF, Word, PowerPoint, text, Markdown, PNG or JPEG files, or a YouTube link; summaries, a topic tree, flashcards, and single-answer, multiple-select and numerical questions.
 - Spaced review scheduled by FSRS, with a stated certainty for each answer; a daily plan and a timetable back from the exam date, rebuilt after a mock test.
-- Marking by exam rule (JEE Main, GATE, NEET; the NEET figures are UNVERIFIED for 2027), mock tests that can be resumed, mistake tags and reporting of faulty questions.
+- Marking by exam rule (JEE Main, GATE, NEET; the NEET figures are UNVERIFIED for 2027), mock tests timed by the server at the pace of the exam (no timer where its duration is not known) that can be resumed, mistake tags and reporting of faulty questions.
 - Progress by topic, including how well stated certainty matches results.
 - Study rooms with presence, progress counts, a shared timer and short messages that are not stored.
 - An evening colour scheme, reduced-motion support, and an interface in English, Hindi and Telugu.

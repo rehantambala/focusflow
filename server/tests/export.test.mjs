@@ -9,7 +9,7 @@ test("the export holds the call records and a list of the original files, and sa
   await app.AgentCall.create([{ user: who.id, route: "/summarise", ok: true, calls: 1, ms: 900, model: "main", status: 200, hash: "private-hash", output: { summary: "long answer" }, deck: id }, { user: other.id, route: "/theirs", ok: true }]);
   await app.Attempt.create({ user: who.id, attempt: "a", topic: "Heat", right: true }); await app.Result.create({ user: who.id, attempt: "a", topic: "Heat", correct: 1, total: 1 });
   const { s, d } = await call(who, "GET", "/me/export"); assert.equal(s, 200);
-  assert.deepEqual(Object.keys(d).sort(), ["account", "agentCalls", "attempts", "exportedAt", "extractedText", "files", "materials", "mistakes", "notes", "reports", "results", "scores", "studyTimes"]);
+  assert.deepEqual(Object.keys(d).sort(), ["account", "agentCalls", "attempts", "exportedAt", "extractedText", "files", "materials", "mistakes", "notes", "papers", "reports", "results", "scores", "studyTimes"]);
   const made = d.agentCalls.find(x => x.model === "main"); assert.deepEqual([made.route, made.ok, made.calls, made.ms, made.deck], ["/summarise", true, 1, 900, id]); assert.doesNotMatch(JSON.stringify(d.agentCalls), /theirs|private-hash|long answer/);
   const [one, lost, ...more] = d.files; assert.equal(more.length, 0, "pasted text has no file"); assert.deepEqual({ ...one, uploadedAt: null }, { material: id, name: "Unit 3 notes.txt", type: "txt", size: Buffer.byteLength(text), sha256: createHash("sha256").update(text).digest("hex"), uploadedAt: null });
   assert.ok(Math.abs(Date.parse(one.uploadedAt) - Date.now()) < 60_000); assert.deepEqual([lost.name, lost.size, lost.sha256], ["gone.pdf", null, null], "what is not known is null");

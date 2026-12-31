@@ -120,6 +120,8 @@ def fixtures(route, req):
     if u == "/plan/settings": return j({"syllabus": "none", "within": None, "at": None, "hoursPerDay": 3, "hoursPerTopic": 3, "defaults": {"hoursPerDay": 3, "hoursPerTopic": 3}, "ratings": {}, "syllabuses": [{"id": "gate_cs.2027", "label": "GATE CS 2027"}]})
     if u == "/analysis": return j({"syllabus": "gate_cs.2027", "subjects": [{"id": "cs", "name": "Computer Science and Information Technology"}], "weak": [{"id": "u0", "topic": "Operating System", "attempts": 6, "correct": 1, "accuracy": .167, "confidentErrors": 1}], "other": [],
         "units": [{"id": f"u{i}", "subject": "cs", "title": t, "attempts": n, "correct": c, "confidentErrors": 1 if c < n else 0, "accuracy": c / n if n else None} for i, (t, n, c) in enumerate([("Operating System", 6, 1), ("Computer Networks", 4, 2), ("Databases", 6, 4), ("Theory of Computation", 5, 5), ("Compiler Design", 0, 0)])]})
+    if u == "/test/start": return j({"attempt": "qa", "minutes": 28, "left": 1500})
+    if u == "/test/answers": return j({"left": 1500})
     if u in ("/plan/rebuild", "/plan/day", "/test/submit"): return j(PLAN)
     if u == "/progress": return j(PROGRESS)
     if u == "/progress/exam": return j(EXAM_SUMMARY[os.getenv("EXAM", "GATE")])
