@@ -58,9 +58,9 @@ Password reset is not built, and addresses are not verified: both need an email 
 |---|---|---|
 | Google sign-in | Audience, expiry, issuer and signature with stand-in certificates (`server/tests/google.test.mjs`) | UNVERIFIED: no real Google account has signed in |
 | YouTube transcripts | Link rules, redirects, size and time limits with stand-ins (`server/tests/ssrf.test.mjs`) | UNVERIFIED since `2a65f20` replaced the way captions are fetched. One video was read by hand on 12 December, before that change (`docs/GOALS.md`, S2) |
-| S3 or R2 | Upload, reading back and deletion against MinIO on one computer (`server/tests/e2e_s3.mjs`; `docs/GOALS.md`, S6) | UNVERIFIED: no hosted bucket has been used |
+| S3 or R2 | Upload, reading back and deletion against MinIO on one computer (`server/tests/e2e_s3.mjs`; `docs/GOALS.md`, S6) | UNVERIFIED: no hosted bucket has been used. Amazon S3 is the main route in `docs/CONNECTIONS.md`, R2 the alternative |
 | Hindi and Telugu | One live call each on 13 December wrote in the right script (`docs/GOALS.md`, X9) | UNVERIFIED: no native speaker has reviewed the interface text or the model's text |
-| Gemini, whole journey | Passed on 13 December, answered by the fallback model (`5396cf5`) | UNVERIFIED since then: an upload of a real file after the change to the model client was not tested live (`docs/RETRIEVAL-REPORT.md`) |
+| Gemini | Whole journey on 13 December, answered by the fallback model (`5396cf5`). On 1 January 2027 a one-page PDF went through the Summariser, the Quiz agent, the second check and the topic tags: four completed calls (`scripts/smoke_live.mjs`) | UNVERIFIED: the Analyst and Planner exchange, the retry of the quiz alone, and a file of several groups |
 | A hosting service | Production start-up on one computer (`server/tests/startup.test.mjs`) | UNVERIFIED: nothing has been deployed (`docs/DEPLOY.md`) |
 
 Also UNVERIFIED: Firefox, Safari itself, a real phone and a screen reader. The browser checks in `tests/browser/` use Chromium, and WebKit for some.
