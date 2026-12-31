@@ -106,6 +106,8 @@ def fixtures(route, req):
     if u == "/decks" and m == "GET": return j(DECKS)
     if u.startswith("/decks/") and m == "DELETE": return route.fulfill(status=204)
     if u == "/ask": return j(ASKED)
+    if u.endswith("/check") and m == "GET": return j({"title": "Databases.pdf", "unit": "page", "pages": [{"n": 1, "checked": False, "problem": "faint"}, {"n": 2, "checked": False, "problem": None}]})
+    if u.endswith("/picture"): return route.fulfill(status=200, content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1100"><rect width="800" height="1100" fill="#fff"/></svg>')
     if u.startswith("/decks/") and "/pages/" in u: return j({"n": int(u.rsplit("/", 1)[1]), "text": ASKED["passages"][0]["text"]})
     if u == "/session": return j({**REDO, "mixed": REDO["mixed"][:1]} if "mistake=" in req.url else REDO if "only=mistakes" in req.url else SHORT if "only=short" in req.url else SESSION)
     if u == "/me/week": return j(week())

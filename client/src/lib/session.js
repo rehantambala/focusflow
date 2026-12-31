@@ -93,17 +93,18 @@ export const elapsedSince = (began, now = Date.now()) => Math.max(0, (now - bega
 /* ---------- Uploads ---------- */
 export const UPLOAD = { mb: 50, pages: 300, accept: ".pdf,.docx,.pptx,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg" };
 export const tooBig = file => (file && file.size > UPLOAD.mb * 1048576 ? t("That file is larger than {mb} MB. Split it, or export it with smaller images, then choose it again.", { mb: UPLOAD.mb }) : "");
-// The one state of a file: working, choose, paused, attention (it failed, or nothing could be read), gaps (made, but some pages were not read) or ready.
+// The one state of a file: working, choose (chapters, or whether the model reads every page), check (the learner compares the pages with their text), paused, attention (it failed, or nothing could be read), gaps (made, but some pages were not read) or ready.
 export function deckState(d) {
   const c = d.coverage, gaps = (c?.routes?.failed || 0) > 0 || (d.progress && d.progress.done < d.progress.of);
   if (d.status === "paused") return "paused";
   if (d.status === "failed") return "attention";
   if (d.status === "choose" || d.status === "confirm") return "choose";
+  if (d.status === "check") return "check";
   if (d.status !== "ready") return "working";
   if ((c && c.total > 0 && c.covered === 0) || (!d.cards?.length && !d.mcqs?.length)) return "attention";
   return gaps ? "gaps" : "ready";
 }
-export const STATE_FLAG = { ready: "Ready", gaps: "Ready with gaps", attention: "Needs attention", paused: "Paused", choose: "Choose chapters", working: "Processing" };
+export const STATE_FLAG = { ready: "Ready", gaps: "Ready with gaps", attention: "Needs attention", paused: "Paused", choose: "Choose chapters", confirm: "Your answer is needed", check: "Waiting for your check", working: "Processing" };
 export const NOTHING_READ = "No page could be read, so nothing was made from this file. Check that it is not damaged or protected, then add it again.";
 const spell = s => (s >= 60 ? t("{m} min {s} s", { m: Math.floor(s / 60), s: s % 60 }) : t("{s} s", { s }));
 // The line of a file that is being worked on. It changes every ten seconds, so a long wait does not look like a stop.
@@ -147,8 +148,8 @@ export const groupLines = (p, unit) => (p && p.done < p.of ? p.failed || [] : []
 // How the pages of one upload were read: from the file's text, its layout, local OCR, or by the model.
 export function routesLine(c) {
   const r = c?.routes; if (!r || !c.unit) return "";
-  const words = [["local", t("from the text")], ["layout", t("with their layout")], ["ocr", t("by local text recognition")], ["model", t("by the model")]].filter(([k]) => r[k] > 0);
-  return words.length > 1 || r.ocr || r.layout ? `${words.map(([k, w]) => `${Number(r[k]).toLocaleString("en-GB")} ${w}`).join(", ")}.` : "";
+  const words = [["local", t("from the text")], ["layout", t("with their layout")], ["ocr", t("by local text recognition")], ["model", t("by the model")], ["typed", t("typed by you")]].filter(([k]) => r[k] > 0);
+  return words.length > 1 || r.ocr || r.layout || r.typed ? `${words.map(([k, w]) => `${Number(r[k]).toLocaleString("en-GB")} ${w}`).join(", ")}.` : "";
 }
 
 export const sourceLine = src => (!src ? "" : src.page ? t("From {v1} {page}", { v1: t(src.unit || "page"), page: src.page }) : t("Source not confirmed in your notes."));

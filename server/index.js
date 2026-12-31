@@ -6,7 +6,7 @@ import { S3Client, GetObjectCommand, HeadObjectCommand, PutObjectCommand, Delete
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, reserved, sameSecret, str, table, validEmail, whole, youtubeUrl } from "./core/security.js";
 import { youtubeFetch } from "./core/safefetch.js"; import { MongoStore } from "./core/ratestore.js"; import { headingTree } from "./study/headings.js"; import { places, rate } from "./core/limits.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { MIN_SCORE, allowedFrom, answerFrom, notFound, readQuestion } from "./study/ask.js"; import { notesIndex } from "./intake/notes.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { KINDS, choose } from "./study/choose.js"; import { randomUUID } from "node:crypto"; import { Readable } from "node:stream"; import { pipeline as sendAll } from "node:stream/promises"; import { createRequire } from "node:module";
-const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, plainWhy, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem, unreadReason } from "./intake/ingest.js"; import { DEFAULTS, MAX_DAYS_AHEAD, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { answerTotals, certaintyTotals, topicTotals } from "./study/tallies.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
+const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, plainWhy, PICTURED, PAGE_CHARS, problemOf, correctedPage, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem, unreadReason } from "./intake/ingest.js"; import { DEFAULTS, MAX_DAYS_AHEAD, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { answerTotals, certaintyTotals, topicTotals } from "./study/tallies.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
 const HOST = process.env.HOST || "127.0.0.1"; // the address to listen on: this machine only, unless the host sends its traffic to another one (docs/DEPLOY.md)
@@ -60,6 +60,7 @@ const perUser = limiter(15 * 60e3, 900, "Too many requests. Wait a moment, then 
 const writeLimit = limiter(60e3, whole(process.env.WRITES_PER_MINUTE, 1, 10000, 60), "Too many changes were sent in the last minute. Wait a moment, then try again.", byUser);
 const refileLimit = limiter(60 * 60e3, whole(process.env.AGENTS_REFILE_PER_HOUR, 1, 10000, 10), "Many uploads were filed again in the last hour. Try again later.", byUser);
 const uploadLimit = limiter(60 * 60e3, 15, "You have added many files in the last hour. Try again later.", byUser);
+const checkLimit = limiter(60e3, 120, "Too many changes were sent in the last minute. Wait a moment, then try again.", byUser), pictureLimit = limiter(15 * 60e3, 400, "Too many requests. Wait a moment, then try again.", byUser);
 const planLimit = limiter(60 * 60e3, 12, "The plan was rebuilt many times in the last hour. Try again later.", byUser);
 const explainLimit = limiter(60 * 60e3, 10, "The plan was explained many times in the last hour. Try again later.", byUser);
 const askLimit = limiter(60e3, 30, "Many questions were asked in the last minute. Wait a moment, then try again.", byUser);
@@ -96,7 +97,7 @@ userSchema.pre("validate", function () { if (!this.planStart) this.planStart = f
 const User = mongoose.model("User", userSchema);
 // Every collection of a person's rows has an index that starts with the person, and one for each query that filters or sorts further (tests/indexes.test.mjs).
 const deckSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
-  outline: Array, mcqs: Array, status: String, refile: Boolean, /* cards are still to be filed under the syllabus */ pausedUntil: Date, pausedBy: String, pausedModels: [String], fileKey: String, coverage: Object, progress: Object, failure: Object, ext: String, usage: Object, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, everyPage: Boolean, agreed: Boolean, ask: Object, solver: Object, tree: Array, prequestions: Array, notesIndex: Object, /* the search index of its text (intake/notes.js): { state, at, run, made, passages, tries, retryAt, why } */
+  outline: Array, mcqs: Array, status: String, refile: Boolean, /* cards are still to be filed under the syllabus */ pausedUntil: Date, pausedBy: String, pausedModels: [String], fileKey: String, coverage: Object, progress: Object, failure: Object, ext: String, usage: Object, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, everyPage: Boolean, handwritten: Boolean, /* the model reads every page, and the learner checks each before a card is written */ agreed: Boolean, ask: Object, solver: Object, tree: Array, prequestions: Array, notesIndex: Object, /* the search index of its text (intake/notes.js): { state, at, run, made, passages, tries, retryAt, why } */
   cards: [{ topic: String, q: String, a: String, topicId: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
     due: { type: Date, default: Date.now }, recheck: Date, memory: Object, src: Object, lastReview: String }] });
 deckSchema.index({ user: 1, status: 1 });
@@ -656,8 +657,8 @@ async function readWeakPages(me, deck, pages, buffer, job) {
     for (const p of batch) {
       const text = found.get(p.n)?.trim();
       if (text) { read(p, text); await stillHere(me); await ChunkNote.updateOne({ user: me._id, hash: keyOf(p) }, { $set: { notes: text, deck: deck.id } }, { upsert: true }); }
-      else if (p.held) { p.route = p.held; delete p.held; delete p.why; }
-      else Object.assign(p, { route: "failed", why });
+      else if (p.held && !deck.handwritten) { p.route = p.held; delete p.held; delete p.why; }
+      else { Object.assign(p, { route: "failed", why, ...(deck.handwritten && { text: "" }) }); delete p.held; } // a local reading of handwriting looks sure and is not
     }
     done += batch.length;
   }
@@ -750,6 +751,7 @@ async function studyFile(me, deck, read, job) {
       await keep();
       const length = pages.reduce((n, p) => n + (p.text?.length || 0), 0);
       if (length > LIMITS.chars) throw new UserError(`That file holds ${length.toLocaleString("en-GB")} characters of text. The limit is ${LIMITS.chars.toLocaleString("en-GB")}. Split it, then add the parts.`);
+      if (deck.handwritten && pages.some(p => !p.checked)) { deck.status = "check"; await deck.save(); return { stopped: "check" }; } // no card is written until the learner has compared each page with its text
       if (textLength(pages) < MIN_TEXT) throw new FileError(unreadReason(pages) || "There is too little text to study from. Try a longer file or a clearer picture.");
       file = { unit, pages, total, cut }; return { file: { unit, total, cut } };
     },
@@ -813,7 +815,8 @@ async function pauseDeck(deck, job, e) {
   job.emit("paused", { error: PAUSED, until: e.resetAt });
 }
 // Reads a paused or failed file again: from its kept text when there is one, otherwise from the stored file. What the model already did is not paid for twice.
-function readAgain(me, deck, job) {
+// A page the learner left out while checking is read again only when they ask for the pages that failed (gaps).
+function readAgain(me, deck, job, gaps = false) {
   return studyFile(me, deck, async () => {
     const m = await Material.findOne({ user: me._id, deck: deck.id }).lean();
     if (!m?.pages?.length) {
@@ -822,7 +825,7 @@ function readAgain(me, deck, job) {
     }
     const buffer = deck.fileKey && m.pages.some(p => ["weak", "failed"].includes(p.route)) ? await readStored(deck.fileKey) : undefined;
     let pages = m.pages;
-    const failed = pages.filter(p => p.route === "failed").map(p => p.n);
+    const failed = pages.filter(p => p.route === "failed" && (gaps || !p.checked)).map(p => p.n);
     if (failed.length && buffer && deck.ext && !["txt", "md"].includes(deck.ext)) { // read again only the pages that failed; the rest are kept
       const again = new Map((await fileSource(deck, buffer, job, me.language, failed)).pages.map(p => [p.n, p]));
       pages = pages.map(p => again.get(p.n) || p);
@@ -856,7 +859,7 @@ async function failDeck(deck, job, e) {
 async function fileSource(deck, buffer, job, language = "English", only = null) {
   if (deck.ext === "txt" || deck.ext === "md") return textSource(buffer.toString("utf8"));
   job.emit("reading");
-  const every = deck.everyPage && deck.ext === "pdf"; // "Read every page with the model", asked for at the upload and confirmed once the cost is known
+  const every = deck.everyPage && PICTURED.includes(deck.ext); // "Read every page with the model", asked for at the upload and confirmed once the cost is known
   const query = new URLSearchParams({ ext: deck.ext, lang: language, ...(every && { every: "true" }), ...(only?.length && { only: only.join(",") }) });
   const out = await agents(`/extract?${query}`, null, { ...job.meta, raw: buffer, free: true, progress: at => job.emit("reading", at) });
   console.log(`read ${deck.id}: ${Object.entries(out.routes || {}).map(([k, v]) => `${k} ${v}`).join(", ")}`); // pages per route, for every upload
@@ -890,7 +893,8 @@ app.post("/api/upload", uploadByIp, guard, uploadLimit, sizeDeclared, uploadPlac
   if (!q.file && q.body.url && !url) return r.status(400).json({ error: "Paste a YouTube link that starts with https://." });
   if (!q.file && !url && pasted.trim().length < MIN_TEXT) return r.status(400).json({ error: `Add a file or a YouTube link, or paste at least ${MIN_TEXT} characters of notes.` });
   // The same file again (the same bytes): the earlier results are shown and no model call is made.
-  const same = q.file && (await Deck.findOne({ user: q.uid, fileHash: sha(q.file.buffer), status: "ready" }).select("_id title").sort("_id").lean());
+  const byHand = q.body.handwritten === "1" && PICTURED.includes(file?.ext); // a file read as print before may be read again as handwriting
+  const same = q.file && (await Deck.findOne({ user: q.uid, fileHash: sha(q.file.buffer), status: "ready", ...(byHand && { handwritten: true }) }).select("_id title").sort("_id").lean());
   if (same) return r.status(200).json({ id: String(same._id), duplicate: true, title: same.title });
   if (await Deck.countDocuments({ user: q.uid }) >= MAX_DECKS) return r.status(400).json({ error: `You have ${MAX_DECKS} uploads, which is the limit. Delete one to add another.` });
   const stored = (await Deck.find({ user: q.uid, status: "stored" }).select("_id").lean()).filter(d => Date.now() - d._id.getTimestamp() < 15 * 60e3).length;
@@ -904,7 +908,7 @@ app.post("/api/upload", uploadByIp, guard, uploadLimit, sizeDeclared, uploadPlac
     const me = await User.findById(q.uid); let source;
     if (q.file) {
       const safe = q.file.originalname.replace(/[^\w.\- ]/g, "_").slice(0, 120); deck.fileKey = `${q.uid}/${deck.id}-${safe}`;
-      Object.assign(deck, { ext: file.ext, fileHash: sha(q.file.buffer), everyPage: q.body.every === "1" || q.body.formulas === "1" });
+      Object.assign(deck, { ext: file.ext, fileHash: sha(q.file.buffer), everyPage: byHand || q.body.every === "1" || q.body.formulas === "1", ...(byHand && { handwritten: true }) });
       if (s3) await s3.send(new PutObjectCommand({ Bucket: S3_BUCKET, Key: deck.fileKey, Body: q.file.buffer }));
       else { const f = path.join(UPLOAD_DIR, deck.fileKey); await fs.mkdir(path.dirname(f), { recursive: true }); await fs.writeFile(f, q.file.buffer); }
       await deck.save();
@@ -930,7 +934,7 @@ app.post("/api/decks/:id/retry", uploadByIp, guard, uploadLimit, async (q, r) =>
   Object.assign(deck, { status: "stored", startedAt: new Date(), failure: undefined }); await deck.save().catch(e => { release(); throw e; });
   r.status(202).json({ id: deck.id });
   const job = jobFor(q, deck);
-  await runJob(deck, job, release, async () => readAgain(await User.findById(q.uid), deck, job)); });
+  await runJob(deck, job, release, async () => readAgain(await User.findById(q.uid), deck, job, partly)); });
 
 // The learner's choice of chapters for a file too long to read in one go.
 app.post("/api/decks/:id/process", uploadByIp, guard, uploadLimit, async (q, r) => {
@@ -951,6 +955,33 @@ app.post("/api/decks/:id/every", uploadByIp, guard, uploadLimit, async (q, r) =>
   const material = await Material.findOne({ user: q.uid, deck: deck.id }).lean(); if (!material) return r.status(410).json({ error: "The text of that file is no longer held. Delete it and upload it again." });
   Object.assign(deck, { agreed: q.body.every, everyPage: q.body.every, ask: undefined });
   await goOn(q, r, deck, await User.findById(q.uid), { unit: material.unit, pages: q.body.every ? material.pages : localFirst(material.pages), total: material.total || material.pages.length }); });
+// "Check what we read": the pages of a handwritten file, compared with their text by the learner before any card is written. Each page is kept as it is
+// checked, so the work can be left and taken up again. The page as it looks is drawn by the agents service from the stored file; no model is asked.
+const toCheck = async (q, r) => { const deck = oid(q.params.id) && await Deck.findOne({ _id: q.params.id, user: q.uid }); if (!deck) { r.sendStatus(404); return null; }
+  if (deck.status !== "check") { r.status(409).json({ error: "That file is not waiting to be checked." }); return null; }
+  const material = await Material.findOne({ user: q.uid, deck: deck.id }).lean(); if (!material) { r.status(410).json({ error: "The text of that file is no longer held. Delete it and upload it again." }); return null; }
+  return { deck, material }; };
+app.get("/api/decks/:id/check", guard, async (q, r) => { const held = await toCheck(q, r); if (!held) return;
+  r.json({ title: held.deck.title, unit: held.material.unit, pages: held.material.pages.map(p => ({ n: p.n, checked: !!p.checked, problem: problemOf(p) })) }); });
+app.put("/api/decks/:id/check", guard, checkLimit, async (q, r) => { const { page, text } = q.body;
+  if (!oid(q.params.id)) return r.sendStatus(404);
+  if (!Number.isInteger(page) || typeof text !== "string" || text.length > PAGE_CHARS) return r.status(400).json({ error: `The text of one page can have up to ${PAGE_CHARS.toLocaleString("en-GB")} characters.` });
+  const held = await toCheck(q, r); if (!held) return;
+  const old = held.material.pages.find(p => p.n === page); if (!old) return r.sendStatus(404);
+  await Material.updateOne({ _id: held.material._id, user: q.uid, "pages.n": page }, { $set: { "pages.$": correctedPage(old, text) } });
+  r.json({ ok: true }); });
+app.post("/api/decks/:id/check", uploadByIp, guard, checkLimit, async (q, r) => { const held = await toCheck(q, r); if (!held) return; const { deck, material: { unit, pages, total } } = held;
+  if (pages.some(p => !p.checked)) return r.status(409).json({ error: "Some pages have not been checked yet." });
+  if (textLength(pages) < MIN_TEXT) return r.status(400).json({ error: `There is too little text to write cards from. Add the words of the pages, at least ${MIN_TEXT} characters in all.` });
+  const release = claim("check", q.uid, deck.id); if (!release) return r.status(409).json({ error: "That file is not waiting to be checked." });
+  try { await goOn(q, r, deck, await User.findById(q.uid), { unit, pages, total: total || pages.length }); } finally { release(); } });
+app.get("/api/decks/:id/pages/:n/picture", guard, pictureLimit, async (q, r) => { const n = Number(q.params.n), deck = oid(q.params.id) && await Deck.findOne({ _id: q.params.id, user: q.uid }).select("fileKey ext").lean();
+  if (!deck?.fileKey || !PICTURED.includes(deck.ext) || !Number.isInteger(n) || !(await Material.exists({ user: q.uid, deck: q.params.id, "pages.n": n }))) return r.sendStatus(404);
+  try {
+    const out = await fetch(`${AGENTS_URL}/page-picture?ext=${deck.ext}&page=${n}`, { method: "POST", headers: { "content-type": "application/octet-stream", "x-account": accountKey(q.uid), ...agentHeaders() }, body: await readStored(deck.fileKey), signal: AbortSignal.timeout(READ_MS) });
+    if (!out.ok) throw Object.assign(new Error("refused"), { code: `HTTP ${out.status}` });
+    r.type("image/jpeg").send(Buffer.from(await out.arrayBuffer()));
+  } catch (e) { fault("page not shown:", e, "warn"); r.status(502).json({ error: "The picture of that page could not be shown." }); } });
 // Starts the work on pages already held, after the learner's answer.
 async function goOn(q, r, deck, me, { unit, pages, total }) {
   if ((working.get(q.uid) || 0) >= MAX_BUSY) return r.status(429).json({ error: "Two files are still being read. Wait until one is ready, then add the next." });

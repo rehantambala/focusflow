@@ -2,6 +2,7 @@
 import io, os, sys, tempfile, unittest, zipfile
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
+from unittest import mock
 import extract, fixtures, retry, safety
 from test_extract import LINE, read
 from test_service import PROD, SETUP, run
@@ -43,6 +44,33 @@ class Upload(unittest.TestCase):
             turned = Image.open(out)
             self.assertEqual(turned.size, (200, 400))
             self.assertNotIn(0x0112, turned.getexif())
+
+    def test_a_picture_goes_to_the_model_when_every_page_is_asked_for_and_a_dark_or_blank_one_is_named(self):
+        from PIL import Image, ImageDraw
+        ink = Image.new("RGB", (900, 600), "white")
+        ImageDraw.Draw(ink).line([(50, 50), (800, 500)], fill="black", width=20)
+        found = {}
+        with tempfile.TemporaryDirectory() as d:
+            for name, image in (("ink", ink), ("dark", ink.point(lambda v: v // 8)), ("blank", Image.new("RGB", (900, 600), "white"))):
+                path = os.path.join(d, name + ".png")
+                image.save(path)
+                with mock.patch("cascade.ocr_picture", return_value={"text": "iNF", "confidence": .97}):
+                    [found[name]] = extract.read("png", path, every=True)["pages"]
+                    [plain] = extract.read("png", path)["pages"]
+                self.assertEqual((plain["route"], "held" in plain, "look" in plain), ("ocr", False, False))
+        self.assertEqual([(p["route"], p["held"], p.get("look")) for p in found.values()], [("weak", "ocr", None), ("weak", "ocr", "dark"), ("weak", "ocr", "blank")])
+
+    def test_one_page_is_drawn_as_a_jpeg_and_a_page_that_is_not_there_is_refused(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            src, out = os.path.join(d, "a.pdf"), os.path.join(d, "b.jpg")
+            with open(src, "wb") as f:
+                f.write(fixtures.image_pdf([["one"], ["two"]]))
+            extract.picture(src, "pdf", out, 2)
+            drawn = Image.open(out)
+            self.assertEqual((drawn.format, max(drawn.size) <= extract.SHOWN), ("JPEG", True))
+            with self.assertRaises(extract.Refused):
+                extract.picture(src, "pdf", out, 3)
 
     def test_a_password_protected_pdf_says_so(self):
         data = fixtures.text_pdf([LINE]).replace(b"/Root 1 0 R", b"/Root 1 0 R /ID [<00><00>] /Encrypt << /Filter /Standard /V 1 /R 2 /P -4 /O <" + b"11" * 32 + b"> /U <" + b"22" * 32 + b"> >>")

@@ -147,6 +147,18 @@ def headings_of(markdown: str) -> list[dict]:
     return [{"level": len(m.group(1)), "title": m.group(2).strip()} for m in re.finditer(r"^(#{1,6})\s+(.+)$", markdown, re.M)]
 
 
+DARK, FLAT = 60, 4      # of 255: a picture whose mean brightness is under DARK is too dark; one that varies by less than FLAT has nothing on it
+
+
+def looks(picture) -> str | None:
+    """What a small grey copy of the picture says before anything is read: "dark", "blank" or nothing to remark on."""
+    from PIL import ImageStat
+    small = picture.convert("L")
+    small.thumbnail((400, 400))
+    stat = ImageStat.Stat(small)
+    return "dark" if stat.mean[0] < DARK else "blank" if stat.stddev[0] < FLAT else None
+
+
 def read_page(pdf, i: int, language: str = "English", every: bool = False) -> dict:
     """One page through the cascade. i counts from 0."""
     page = pdf[i]
@@ -176,6 +188,11 @@ def read_page(pdf, i: int, language: str = "English", every: bool = False) -> di
                 out.update(route="weak", why="low confidence after the text layer" + ("" if language == "Hindi" else " and local OCR"))
         if every and out["route"] != "weak":      # read here first: if the model cannot read the page, this reading stands
             out.update(held=out["route"], route="weak", why="to be read by the model, as asked")
+        if every and s["pixels"] <= max_pixels():
+            wide, high = page.get_size()
+            look = looks(page.render(scale=min(1, 400 / max(wide, high, 1))).to_pil())
+            if look:
+                out["look"] = look
         textpage.close()
         return out
     finally:

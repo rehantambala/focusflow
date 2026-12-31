@@ -10,15 +10,15 @@ import Today from "./screens/Today.jsx";
 
 // Screens that are opened less often are fetched after the first page is shown, so that they do not hold it back and still open at once.
 const LATER = { plan: () => import("./screens/Plan.jsx"), notebook: () => import("./screens/Notebook.jsx"), materials: () => import("./screens/Materials.jsx"), progress: () => import("./screens/Progress.jsx"), practice: () => import("./screens/PracticeMenu.jsx"), length: () => import("./screens/Length.jsx"), test: () => import("./screens/Test.jsx"),
-  learn: () => import("./screens/Learn.jsx"), ask: () => import("./screens/Ask.jsx"), rooms: () => import("./screens/Rooms.jsx"), settings: () => import("./screens/Settings.jsx"), help: () => import("./screens/Help.jsx"), "red-sheet": () => import("./screens/RedSheet.jsx"), methods: () => import("./screens/Methods.jsx") };
+  learn: () => import("./screens/Learn.jsx"), ask: () => import("./screens/Ask.jsx"), rooms: () => import("./screens/Rooms.jsx"), settings: () => import("./screens/Settings.jsx"), help: () => import("./screens/Help.jsx"), "red-sheet": () => import("./screens/RedSheet.jsx"), methods: () => import("./screens/Methods.jsx"), check: () => import("./screens/Check.jsx") };
 // A page whose code did not arrive (for example offline) says so, and is asked for again in place.
 function Again({ load }) { const [Page, setPage] = useState(null); return Page ? <Page /> : <Failed s={{ retry: () => load().then(m => setPage(() => m.default), () => { /* the message stays */ }) }} />; }
-const [Plan, Notebook, Materials, Progress, PracticeMenu, Length, Test, Learn, Ask, Rooms, Settings, Help, RedSheet, Methods] = Object.values(LATER).map(f => lazy(() => f().catch(() => ({ default: () => <Again load={f} /> }))));
+const [Plan, Notebook, Materials, Progress, PracticeMenu, Length, Test, Learn, Ask, Rooms, Settings, Help, RedSheet, Methods, Check] = Object.values(LATER).map(f => lazy(() => f().catch(() => ({ default: () => <Again load={f} /> }))));
 const fetchLater = () => { for (const f of Object.values(LATER)) f().catch(() => { /* asked for again when the page is opened */ }); };
 
 const MAIN = [["today", "Today", "What to do now"], ["notebook", "Mistake book", "What to put right"], ["plan", "Plan", "Each day until the exam"], ["materials", "Materials", "Your notes, read and marked"], ["progress", "Progress", "What you know"]];
 const MORE = [["practice", "Practice"], ["methods", "How methods are chosen"], ["ask", "Ask your notes"], ["learn", "Learn"], ["rooms", "Study room"], ["settings", "Settings"], ["help", "Help"]];
-const TITLES = { today: "Today", length: "How long today?", plan: "Plan", progress: "Progress", materials: "Materials", learn: "Learn", ask: "Ask your notes", practice: "Practice", rooms: "Study room", settings: "Settings", help: "Help", notebook: "Mistake book", "red-sheet": "Red sheet", methods: "How methods are chosen", session: "Practice session", test: "Mock test" };
+const TITLES = { today: "Today", length: "How long today?", plan: "Plan", progress: "Progress", materials: "Materials", learn: "Learn", ask: "Ask your notes", practice: "Practice", rooms: "Study room", settings: "Settings", help: "Help", notebook: "Mistake book", "red-sheet": "Red sheet", methods: "How methods are chosen", check: "Check what we read", session: "Practice session", test: "Mock test" };
 const parse = () => location.hash.replace(/^#app\/?/, "").split("?")[0] || "today";
 
 // The bar: the menu, the name, the mistake book with the number open, and the main action of the page. The menu fills the screen under it; the page behind is inert meanwhile.
@@ -56,7 +56,7 @@ export default function Shell({ onSignOut }) {
   useEffect(() => { document.documentElement.dataset.text = localStorage.getItem("ff.text") || ""; document.documentElement.dataset.motion = localStorage.getItem("ff.motion") || ""; }, []);
   useEffect(() => { const id = setTimeout(fetchLater, 1200); return () => clearTimeout(id); }, []);
   useEffect(() => { document.title = `${t(TITLES[r] || "There is no such page")} · FocusFlow`; }, [r]);
-  const V = { today: Today, length: Length, learn: Learn, ask: Ask, practice: PracticeMenu, plan: Plan, materials: Materials, progress: Progress, rooms: Rooms, settings: Settings, help: Help, notebook: Notebook, "red-sheet": RedSheet, methods: Methods, session: Session, test: Test }[r] || Missing;
+  const V = { today: Today, length: Length, learn: Learn, ask: Ask, practice: PracticeMenu, plan: Plan, materials: Materials, progress: Progress, rooms: Rooms, settings: Settings, help: Help, notebook: Notebook, "red-sheet": RedSheet, methods: Methods, check: Check, session: Session, test: Test }[r] || Missing;
   const ground = over || GROUND_OF[r] || "paper";
   return <GroundCtx.Provider value={setOver}><ActionCtx.Provider value={setAction}><Frame route={r} ground={ground} action={action} onSignOut={onSignOut}><Suspense fallback={<Load>{t("Loading…")}</Load>}><V key={r} /></Suspense></Frame></ActionCtx.Provider></GroundCtx.Provider>;
 }

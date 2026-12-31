@@ -1,7 +1,7 @@
 // Several files at once. Each goes in its own request, at most two are worked on at a time (the server's own limit), and each is followed by its deck id in the
 // "job" events. The queue lives beside the page and not in it, so files still waiting are sent while another page is open. A reload ends it: what was sent goes on at the server.
 import { io } from "socket.io-client"; import { api, session } from "./api.js";
-export const AT_ONCE = 2, ENDS = ["ready", "failed", "paused", "choose", "confirm"];
+export const AT_ONCE = 2, ENDS = ["ready", "failed", "paused", "choose", "confirm", "check"];
 const SOFT = 30; // seconds to wait when a refusal names no time: the server is still busy with two files
 // send(item) posts one file and resolves to { id } or { id, duplicate, title }, or rejects with the server's message, its status and retryAfter in seconds.
 export function makeQueue({ send, now = Date.now, later = setTimeout, stop = clearTimeout }) {
@@ -41,7 +41,7 @@ export function makeQueue({ send, now = Date.now, later = setTimeout, stop = cle
 }
 
 let owner = null, socket = null, check = null; const watchers = new Set(), who = () => session.user()?.email || session.user()?.id || null;
-const post = x => { if (who() !== owner) { queue.clear(); return Promise.reject(Object.assign(new Error(""), { status: 0 })); } const fd = new FormData(); if (x.url) fd.append("url", x.url); else fd.append("file", x.file); if (x.every) fd.append("every", "1"); return api("/upload", { method: "POST", body: fd }); };
+const post = x => { if (who() !== owner) { queue.clear(); return Promise.reject(Object.assign(new Error(""), { status: 0 })); } const fd = new FormData(); if (x.url) fd.append("url", x.url); else fd.append("file", x.file); if (x.every) fd.append("every", "1"); if (x.byHand) fd.append("handwritten", "1"); return api("/upload", { method: "POST", body: fd }); };
 export const queue = makeQueue({ send: post });
 const refresh = () => { if (queue.active()) api("/decks").then(queue.settle, () => { /* asked again */ }); };
 function open() {

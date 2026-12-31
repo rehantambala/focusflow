@@ -147,12 +147,28 @@ export const plainWhy = why => why?.replace(/ \(exit -?\d+\)$| \[reader: .*$/s, 
 
 // Every page of a file, accounted for: read here (from its text, its layout or by local OCR), read by the model, failed with a reason, or in a
 // chapter that was not chosen. The counts must add up to the file's own number of pages; if they do not, the code is wrong and says so.
-const ROUTES = ["local", "layout", "ocr", "model", "failed"];
+const ROUTES = ["local", "layout", "ocr", "model", "typed", "failed"]; // typed: the learner wrote the text of a page that could not be read
 export function accountOf(pages, total, unit, note) {
-  const routes = Object.fromEntries(ROUTES.map(k => [k, pages.filter(p => p.route === k).length])), left = total - pages.length, sum = ROUTES.reduce((n, k) => n + routes[k], 0);
+  const routes = Object.fromEntries(ROUTES.map(k => [k, pages.filter(p => p.route === k).length]).filter(([k, n]) => k !== "typed" || n)), left = total - pages.length, sum = Object.values(routes).reduce((a, b) => a + b, 0);
   if (left < 0 || sum + left !== total) throw new Error(`page count: ${JSON.stringify(routes)} and ${left} not chosen do not add up to ${total}`);
   const failed = pages.filter(p => p.route === "failed");
   return { unit, covered: sum - routes.failed, total, left, routes, reasons: failed.slice(0, 20).map(p => ({ n: p.n, why: (plainWhy(p.why) || "it could not be read").slice(0, 120) })), ...(note && { note: String(note).slice(0, 200) }) };
+}
+
+// Files whose pages the model can read from their picture, and what may be wrong with one page of handwriting. Null when there is nothing to say.
+export const PICTURED = ["pdf", "png", "jpg", "jpeg"], PAGE_CHARS = 20_000;
+export function problemOf(p) {
+  const text = !!p.text?.trim(), why = plainWhy(p.why) || "";
+  if (text) return p.look === "dark" ? "faint" : null;
+  if (/model was not available|took too long to answer|refused the request|could not be reached|not set up/.test(why)) return "later";
+  return p.look === "dark" ? "dark" : p.blank || p.look === "blank" ? "blank" : /megapixels|too large/.test(why) ? "large" : "unread";
+}
+// One page as the learner left it. Its headings came from the first reading, so they go when its text has changed.
+export function correctedPage({ headings, ...p }, given) {
+  const text = given.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim(), same = text === (p.text || "").trim(), rest = { ...p, checked: true };
+  if (same) return { ...rest, ...(headings && { headings }) };
+  if (!text) return { ...rest, text: "", route: "failed", why: "it was left empty" };
+  const { why: _why, blank: _blank, ...read } = rest; return { ...read, text, route: p.route === "failed" || p.blank ? "typed" : p.route };
 }
 
 // What to tell the learner when no page of a file could be read: the reason most of its pages give. Null when any page has text, or none failed.

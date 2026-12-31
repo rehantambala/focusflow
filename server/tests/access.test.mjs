@@ -76,6 +76,7 @@ test("user B cannot read, change or delete user A's deck, card, page or question
   const attempts = [
     ["DELETE", `/api/decks/${deck.id}`], ["GET", `/api/decks/${deck.id}/gaps`], ["GET", `/api/decks/${deck.id}/calls`], ["GET", `/api/decks/${deck.id}/steps`], ["GET", `/api/decks/${deck.id}/pages/1`],
     ["POST", `/api/decks/${deck.id}/retry`, {}], ["POST", `/api/decks/${deck.id}/process`, { chapters: [0] }], ["POST", `/api/decks/${deck.id}/every`, { every: true }],
+    ["GET", `/api/decks/${deck.id}/check`], ["PUT", `/api/decks/${deck.id}/check`, { page: 1, text: "x" }], ["POST", `/api/decks/${deck.id}/check`, {}], ["GET", `/api/decks/${deck.id}/pages/1/picture`],
     ["POST", "/api/review", { deck: deck.id, card, grade: 2 }], ["POST", "/api/report", { deck: deck.id, i: 0, reason: "wrong" }],
   ];
   for (const [method, path, json] of attempts) {
