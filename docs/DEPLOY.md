@@ -37,7 +37,25 @@ The database is MongoDB Atlas. The API must stay a single process, because study
 | `GOOGLE_CLIENT_ID` | API | Owner, only for Google sign-in; not in the blueprint | `server/index.js` |
 | `VITE_GOOGLE_CLIENT_ID` | API, during the build | Owner, the same value as `GOOGLE_CLIENT_ID` | `client/src/landing/Landing.jsx` |
 
-Leave `CORS_ORIGIN` unset: the pages and the API share one address. `FOCUSFLOW_TEST`, `EXTRACT_FAULT` and `GEMINI_API_BASE` must not be set. Every other setting is optional; its meaning and default are in the table under Settings in `docs/OPERATIONS.md`.
+Leave `CORS_ORIGIN` unset: the pages and the API share one address. `FOCUSFLOW_TEST`, `EXTRACT_FAULT` and `GEMINI_API_BASE` must not be set. Every other setting is optional and is named below.
+
+### Optional settings
+
+None is needed for a first deployment: the code has a default for each. The meaning and default of each are in the table under Settings in `docs/OPERATIONS.md`. `server/tests/staging.test.mjs` fails if the code reads a variable that neither this page nor `render.yaml` names.
+
+| Purpose | Variables |
+|---|---|
+| Allowances for model calls | `AI_DAILY_GLOBAL_LIMIT`, `AGENTS_DAILY_CALLS`, `AGENTS_DAILY_ATTEMPTS`, `AGENTS_REFILE_PER_HOUR` |
+| Calls to the model | `GOOGLE_API_KEY` (only in place of `GEMINI_API_KEY`), `GEMINI_VERTEX_EXPRESS`, `GEMINI_TIMEOUT_MS`, `GEMINI_RETRY_BASE_MS`, `FOCUSFLOW_MAX_ATTEMPTS`, `AGENTS_LIVE_CALL_LIMIT`, `AGENTS_LIVE_ATTEMPT_LIMIT` |
+| The agents queue | `AGENTS_CONCURRENCY`, `AGENTS_MAX_WAITING`, `AGENTS_JOB_TIMEOUT`, `AGENTS_POLL_MS` |
+| Uploads | `MAX_UPLOAD_MB`, `MAX_PAGES`, `MAX_CHARS`, `MAX_UPLOAD_CALLS`, `MAX_UPLOAD_JOBS`, `MAX_UPLOADS_IN_FLIGHT`, `GROUP_CHARS`, `CARDS_PER_CALL`, `UPLOAD_DIR` (not used when `S3_BUCKET` is set) |
+| Reading files | `EXTRACT_SECONDS`, `PAGE_SECONDS`, `EXTRACT_MEMORY_MB`, `MAX_MEGAPIXELS`, `MAX_UNZIPPED_MB`, `MAX_ZIP_ENTRIES`, `DOC_ENGINE`, `TEXT_MIN`, `OCR_MIN`, `LOCAL_TAGGER`, `LOCAL_TAGGER_SECONDS` |
+| Ask your notes | `NOTES_INDEX`, `NOTES_INDEX_DIR`, `NOTES_TIMEOUT_MS`, `NOTES_MEMORY_MB`, `NOTES_CHUNK_CHARS`, `NOTES_CHUNK_OVERLAP`, `RETRIEVAL_MIN_SCORE` |
+| Limits for one account or address | `WRITES_PER_MINUTE`, `ATTEMPTS_PER_DAY`, `MAX_STORED_ANSWERS`, `MAX_MISTAKES`, `MAX_STUDY_TIMES`, `MAX_SELF_RATINGS`, `SOCKETS_PER_ACCOUNT`, `SOCKETS_PER_ADDRESS`, `SOCKET_MAX_BYTES`, `ROOM_PROGRESS_PER_MINUTE` |
+| Sign-in | `SESSION_MAX_DAYS`, `PWNED_CHECK` |
+| Set by the code itself, to stop reports to other companies | `CREWAI_DISABLE_TELEMETRY`, `OTEL_SDK_DISABLED`, `ORT_DISABLE_TELEMETRY`, `LANGSMITH_TRACING`, `LANGCHAIN_TRACING_V2` |
+| Certificates for calls out of the agents service | `SSL_CERT_FILE`, `SSL_CERT_DIR` (default: the list that comes with the `certifi` library) |
+| Outside production only | `SERVE_CLIENT` |
 
 The API listens on `127.0.0.1` unless `HOST` is set. With `0.0.0.0`, only the proxy may reach the port: a caller who reaches it directly can write any address into `X-Forwarded-For` and pass the per-address limits.
 
