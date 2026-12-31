@@ -6,7 +6,7 @@ import { S3Client, GetObjectCommand, HeadObjectCommand, PutObjectCommand, Delete
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, reserved, sameSecret, str, table, validEmail, whole, youtubeUrl } from "./core/security.js";
 import { youtubeFetch } from "./core/safefetch.js"; import { MongoStore } from "./core/ratestore.js"; import { headingTree } from "./study/headings.js"; import { places, rate } from "./core/limits.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { MIN_SCORE, allowedFrom, answerFrom, notFound, readQuestion } from "./study/ask.js"; import { notesIndex } from "./intake/notes.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { KINDS, choose } from "./study/choose.js"; import { randomUUID } from "node:crypto"; import { Readable } from "node:stream"; import { pipeline as sendAll } from "node:stream/promises"; import { createRequire } from "node:module";
-const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, plainWhy, PICTURED, PAGE_CHARS, problemOf, correctedPage, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, videoLink, transcriptProblem, unreadReason } from "./intake/ingest.js"; import { DEFAULTS, MAX_DAYS_AHEAD, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { answerTotals, certaintyTotals, topicTotals } from "./study/tallies.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
+const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, plainWhy, PICTURED, PAGE_CHARS, problemOf, correctedPage, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, VIDEO_ID, noCaptions, videoParts, videoLink, transcriptProblem, unreadReason } from "./intake/ingest.js"; import { DEFAULTS, MAX_DAYS_AHEAD, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { answerTotals, certaintyTotals, topicTotals } from "./study/tallies.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
 const HOST = process.env.HOST || "127.0.0.1"; // the address to listen on: this machine only, unless the host sends its traffic to another one (docs/DEPLOY.md)
@@ -97,7 +97,7 @@ userSchema.pre("validate", function () { if (!this.planStart) this.planStart = f
 const User = mongoose.model("User", userSchema);
 // Every collection of a person's rows has an index that starts with the person, and one for each query that filters or sorts further (tests/indexes.test.mjs).
 const deckSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, title: String, summary: String,
-  outline: Array, mcqs: Array, status: String, refile: Boolean, /* cards are still to be filed under the syllabus */ pausedUntil: Date, pausedBy: String, pausedModels: [String], fileKey: String, coverage: Object, progress: Object, failure: Object, ext: String, usage: Object, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, everyPage: Boolean, handwritten: Boolean, /* the model reads every page, and the learner checks each before a card is written */ agreed: Boolean, ask: Object, solver: Object, tree: Array, prequestions: Array, notesIndex: Object, /* the search index of its text (intake/notes.js): { state, at, run, made, passages, tries, retryAt, why } */
+  outline: Array, mcqs: Array, status: String, refile: Boolean, /* cards are still to be filed under the syllabus */ pausedUntil: Date, pausedBy: String, pausedModels: [String], fileKey: String, coverage: Object, progress: Object, failure: Object, ext: String, usage: Object, fileHash: String, chapters: Array, startedAt: Date, formulas: Boolean, everyPage: Boolean, handwritten: Boolean, /* the model reads every page, and the learner checks each before a card is written */ agreed: Boolean, ask: Object, video: { type: String, match: VIDEO_ID }, /* the YouTube video its text came from */ solver: Object, tree: Array, prequestions: Array, notesIndex: Object, /* the search index of its text (intake/notes.js): { state, at, run, made, passages, tries, retryAt, why } */
   cards: [{ topic: String, q: String, a: String, topicId: String, ease: { type: Number, default: 2.5 }, interval: { type: Number, default: 0 },
     due: { type: Date, default: Date.now }, recheck: Date, memory: Object, src: Object, lastReview: String }] });
 deckSchema.index({ user: 1, status: 1 });
@@ -233,6 +233,8 @@ const cleanTopics = list => (Array.isArray(list) ? list : []).slice(0, 50).filte
 class UserError extends Error {}
 // The file itself cannot be read, or holds nothing to study. Only this blames the file on screen.
 class FileError extends UserError {}
+// A video without captions: there is nothing to read, and the learner may paste notes in its place.
+class CaptionsError extends UserError {}
 // The agents service or the model did not answer (a timeout, 429 or 5xx). last: how the last attempt ended.
 class ServiceError extends UserError { last = null; }
 // The setup is wrong (a refused Gemini key, or AGENTS_TOKEN differing between the two services): trying again cannot help.
@@ -242,7 +244,7 @@ const NO_ANSWER = "The study agents did not answer in time. Your file is kept. T
 const refusedKey = outcome => outcome === "401" || outcome === "403";
 // What kind of failure the learner is told of. The HTTP status and the model stay on this side.
 const busyOutcome = outcome => /^(429|5\d\d|timeout|no connection|empty)$/.test(outcome || "");
-const classOf = e => (e instanceof ConfigError ? "not_configured" : e instanceof ServiceError && busyOutcome(e.last?.outcome) ? "busy" : e instanceof FileError ? "file_problem" : "unknown");
+const classOf = e => (e instanceof ConfigError ? "not_configured" : e instanceof ServiceError && busyOutcome(e.last?.outcome) ? "busy" : e instanceof FileError ? "file_problem" : e instanceof CaptionsError ? "no_captions" : "unknown");
 // A stored upload as the browser gets it: no attempt record and no model names. Records written before the classes are given theirs here.
 const OLD_CAUSES = { service: "busy", file: "file_problem", other: "unknown", fault: "unknown" };
 const publicDeck = deck => {
@@ -709,7 +711,7 @@ async function studyFile(me, deck, read, job) {
   const halved = new Map(); // how often each group was cut in half in this run: at most twice
   // Puts together what the finished groups hold. A group that failed is named with its own reason, and "Try again" writes only the groups not yet done.
   const compose = async (s, failure) => {
-    const { pages, unit, total, cut } = await open(s), many = s.groups.length > 1, source = { material: deck.id, unit }, missing = s.groups.filter((g, i) => g.done && !outs[i]).map(g => g.key);
+    const { pages, unit, total, cut } = await open(s), many = s.groups.length > 1, source = { material: deck.id, unit, ...(deck.video && { video: deck.video }) }, missing = s.groups.filter((g, i) => g.done && !outs[i]).map(g => g.key);
     if (missing.length) { const got = await written(missing); s.groups.forEach((g, i) => { if (g.done) outs[i] ||= got.get(g.key); }); }
     const done = s.groups.map((g, i) => g.done && outs[i]).filter(Boolean), kept = await written(s.groups.filter(g => !g.done).map(sumOf)), seen = new Set();
     const told = s.groups.map((g, i) => { const id = sumOf(g), part = (g.done && outs[i]) || kept.get(id); if (!part || seen.has(id)) return null; seen.add(id); return part; }).filter(Boolean), first = told[0] || {};
@@ -914,8 +916,8 @@ app.post("/api/upload", uploadByIp, guard, uploadLimit, sizeDeclared, uploadPlac
       await deck.save();
       source = await fileSource(deck, q.file.buffer, job, me.language);
     } else if (url) {
-      const rows = await withTimeout(YoutubeTranscript.fetchTranscript(url, { fetch: youtubeFetch }), 60_000, "Reading that transcript took too long.").catch(e => { throw new UserError(e instanceof UserError ? e.message : transcriptProblem(e)); });
-      source = textSource(rows.map(t => t.text).join(" "));
+      const rows = await withTimeout(YoutubeTranscript.fetchTranscript(url, { fetch: youtubeFetch }), 60_000, "Reading that transcript took too long.").catch(e => { if (noCaptions(e)) throw new CaptionsError(transcriptProblem(e)); throw new UserError(e instanceof UserError ? e.message : transcriptProblem(e)); });
+      deck.video = video.id; await deck.save(); const pages = videoParts(rows.slice(0, 100_000)); source = { unit: "part", pages, total: pages.length };
     } else source = textSource(pasted);
     await studyFile(me, deck, async () => source, job);
   }); });
@@ -1307,7 +1309,7 @@ app.get("/api/mistakes", guard, async (q, r) => { const { cause, status } = q.qu
   const { me, entries } = await notebookOf(q.uid), week = weekStart(Date.now(), me), n = f => entries.filter(f).length;
   // The counts are of the whole notebook, whatever the filter.
   const counts = { total: entries.length, open: n(x => !x.e.clearedAt), due: n(x => x.due), clearedThisWeek: n(x => x.e.clearedAt && x.e.clearedAt >= week), byCause: Object.fromEntries(CAUSES.map(c => [c, n(x => x.e.cause === c)])) };
-  r.json({ counts, items: entries.filter(({ e }) => (!cause || e.cause === cause) && (!status || !!e.clearedAt === (status === "cleared"))).map(({ e, m, due }) => ({ ...shownMistake(e, due, m), type: m.type || "mcq", options: m.options, answer: m.answer })) }); });
+  r.json({ counts, items: entries.filter(({ e }) => (!cause || e.cause === cause) && (!status || !!e.clearedAt === (status === "cleared"))).map(({ e, m, due }) => ({ ...shownMistake(e, due, m), type: m.type || "mcq", options: m.options, answer: m.answer, src: m.src })) }); });
 // One redo. It is marked here from the stored key, as a first answer is. Nothing else in the body is accepted, so the browser cannot say that it was right,
 // and an entry that has not come back yet, or is cleared, stays as it is.
 const TRY_ID = /^[A-Za-z0-9-]{1,80}$/, EARLY = { error: "This question is not due yet, so this answer does not count towards clearing it.", code: "early" };

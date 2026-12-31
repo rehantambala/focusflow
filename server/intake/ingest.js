@@ -55,7 +55,21 @@ export function videoLink(href) {
   const u = new URL(href);
   if (u.pathname === "/playlist" || (u.pathname === "/watch" && !u.searchParams.get("v"))) return { error: "Paste the link of one video, not a playlist." };
   const short = /^\/(?:shorts|live)\/([\w-]{11})/.exec(u.pathname); // the transcript library reads only the watch form
-  return { url: short ? `https://www.youtube.com/watch?v=${short[1]}` : href };
+  const id = short?.[1] || (u.hostname === "youtu.be" ? u.pathname.slice(1).replace(/\/$/, "") : u.searchParams.get("v") || /^\/(?:embed|v)\/([\w-]+)/.exec(u.pathname)?.[1]);
+  if (!VIDEO_ID.test(id || "")) return { error: "That link does not name a video. Copy the link again from the video's own page." };
+  return { url: short ? `https://www.youtube.com/watch?v=${short[1]}` : href, id };
+}
+export const VIDEO_ID = /^[\w-]{11}$/, noCaptions = e => /Disabled|NotAvailable/.test(e?.constructor?.name || "");
+// The captions as parts of text, as partsOf cuts them, each with its times: [where in the text, the second a caption begins at]. The transcript library gives
+// milliseconds in one format of captions and seconds in the other; no caption lasts under a tenth of a second or over a minute as a rule, so the middle length tells them apart.
+export function videoParts(rows, size = 3000) {
+  const lengths = rows.map(r => Number(r.duration)).filter(d => d > 0).sort((a, b) => a - b), per = lengths[lengths.length >> 1] > 100 ? 1000 : 1, out = [];
+  for (const r of rows) {
+    const text = String(r.text ?? "").replace(/\s+/g, " ").trim(), at = Math.floor(Number(r.offset) / per); if (!text) continue;
+    let now = out.at(-1); if (!now || now.text.length + 1 + text.length > size) out.push((now = { n: out.length + 1, text: "", route: "local", times: [] }));
+    const from = now.text ? now.text.length + 1 : 0; now.text = now.text ? `${now.text} ${text}` : text; if (Number.isInteger(at) && at >= 0) now.times.push([from, at]);
+  }
+  return out;
 }
 export function transcriptProblem(e) {
   const kind = e?.constructor?.name || "";

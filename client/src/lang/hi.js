@@ -1464,4 +1464,11 @@ export default {
 "That page is not in the file.": "वह पृष्ठ फ़ाइल में नहीं है।",
 "That page holds a picture that is too large to show.": "उस पृष्ठ का चित्र दिखाने के लिए बहुत बड़ा है।",
 "Pages checked: {n} of {total}.": "जाँचे गए पृष्ठ: {total} में से {n}।",
+"That link does not name a video. Copy the link again from the video's own page.": "यह लिंक किसी वीडियो का नहीं है। वीडियो के अपने पृष्ठ से लिंक फिर से कॉपी करें।",
+"This video has no captions, so there is nothing to read. Paste your own notes on it, and cards are made from them.": "इस वीडियो में कैप्शन नहीं हैं, इसलिए पढ़ने को कुछ नहीं है। इस पर अपने नोट्स चिपकाएँ, कार्ड उन्हीं से बनाए जाएँगे।",
+"Your notes on this video": "इस वीडियो पर आपके नोट्स",
+"At least {n} characters.": "कम से कम {n} अक्षर।",
+"Make cards from these notes": "इन नोट्स से कार्ड बनाएँ",
+"Watch this part": "यह भाग देखें",
+"From {time}. YouTube opens in a new tab.": "{time} से। YouTube नए टैब में खुलता है।",
 };

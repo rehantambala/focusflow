@@ -1464,4 +1464,11 @@ export default {
 "That page is not in the file.": "That page is not in the file.",
 "That page holds a picture that is too large to show.": "That page holds a picture that is too large to show.",
 "Pages checked: {n} of {total}.": "Pages checked: {n} of {total}.",
+"That link does not name a video. Copy the link again from the video's own page.": "That link does not name a video. Copy the link again from the video's own page.",
+"This video has no captions, so there is nothing to read. Paste your own notes on it, and cards are made from them.": "This video has no captions, so there is nothing to read. Paste your own notes on it, and cards are made from them.",
+"Your notes on this video": "Your notes on this video",
+"At least {n} characters.": "At least {n} characters.",
+"Make cards from these notes": "Make cards from these notes",
+"Watch this part": "Watch this part",
+"From {time}. YouTube opens in a new tab.": "From {time}. YouTube opens in a new tab.",
 };

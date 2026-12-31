@@ -106,7 +106,7 @@ Browser checks use Python Playwright: see `tests/browser/`. Deployment is descri
 
 - There is no password reset. A learner who forgets a password cannot recover the account; signing in with Google, where it is set up, is the only way round it.
 - Uploaded files are kept on the server's own disk (`UPLOAD_DIR`) until the R2 or S3 keys are set (`S3_BUCKET` and the rest). On a host that clears its disk at each restart or deployment those files are lost. Files already on disk are not moved to the bucket when the keys are added.
-- A YouTube link is studied from its captions, read with the `youtube-transcript` package. A video without captions cannot be used, and YouTube may refuse requests from a hosted server.
+- A YouTube link is studied from its captions, read with the `youtube-transcript` package. A card from a video opens the second its words begin at. A video without captions says so and takes pasted notes in its place, and YouTube may refuse requests from a hosted server.
 - The free Gemini tier allows few requests a day, so an upload can be paused until the allowance resets.
 - The Hindi and Telugu wording has not been reviewed by a native speaker. Syllabus chapter names stay in English.
 - Several items are unverified; see `docs/STATUS.md`. For a short live check, see `docs/SMOKE.md`.

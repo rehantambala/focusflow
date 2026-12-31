@@ -76,6 +76,7 @@ export const retryLine = e => (e.queued != null ? (e.queued > 0 ? t("Queued, {n}
 export function failureLine(f) {
   if (f?.cause === "not_configured") return t("Study agents are not set up correctly. This is not a problem with your file. Your file is kept.");
   if (f?.cause === "busy") return t("The study agents did not answer in time. Your file is kept. Try again in a few minutes.");
+  if (f?.cause === "no_captions") return t("This video has no captions, so there is nothing to read. Paste your own notes on it, and cards are made from them.");
   if (f?.cause === "file_problem") return t("This file could not be processed. Remove it and try a smaller or clearer file.");
   return f?.error ? said(f.error) : t("This upload did not finish.");
 }
@@ -153,6 +154,14 @@ export function routesLine(c) {
 }
 
 export const sourceLine = src => (!src ? "" : src.page ? t("From {v1} {page}", { v1: t(src.unit || "page"), page: src.page }) : t("Source not confirmed in your notes."));
+
+// The moment of a video a card or question came from: its address, made only from a checked id and a whole second. Null for older uploads, which have no times.
+const VIDEO = "https://www.youtube.com/watch?v=";
+export function videoMoment(src) {
+  if (!/^[\w-]{11}$/.test(src?.video || "") || !Number.isInteger(src.at) || src.at < 0) return null;
+  const s = src.at, two = n => String(n).padStart(2, "0"), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+  return { href: `${VIDEO}${src.video}&t=${s}s`, time: h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}` };
+}
 
 /* ---------- Kinds of question: one option (mcq), several (msq) or a number (nat) ---------- */
 export const kindOf = q => (q?.type === "msq" || q?.type === "nat" ? q.type : "mcq");

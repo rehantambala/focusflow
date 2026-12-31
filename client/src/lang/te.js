@@ -1464,4 +1464,11 @@ export default {
 "That page is not in the file.": "ఆ పేజీ ఫైల్‌లో లేదు.",
 "That page holds a picture that is too large to show.": "ఆ పేజీలోని చిత్రం చూపడానికి చాలా పెద్దది.",
 "Pages checked: {n} of {total}.": "సరిచూసిన పేజీలు: {total}లో {n}.",
+"That link does not name a video. Copy the link again from the video's own page.": "ఈ లింక్ ఏ వీడియోదీ కాదు. వీడియో సొంత పేజీ నుండి లింక్‌ను మళ్లీ కాపీ చేయండి.",
+"This video has no captions, so there is nothing to read. Paste your own notes on it, and cards are made from them.": "ఈ వీడియోకు క్యాప్షన్లు లేవు, కాబట్టి చదవడానికి ఏమీ లేదు. దీనిపై మీ సొంత నోట్స్ అతికించండి, వాటి నుండి కార్డులు తయారవుతాయి.",
+"Your notes on this video": "ఈ వీడియోపై మీ నోట్స్",
+"At least {n} characters.": "కనీసం {n} అక్షరాలు.",
+"Make cards from these notes": "ఈ నోట్స్ నుండి కార్డులు చేయండి",
+"Watch this part": "ఈ భాగాన్ని చూడండి",
+"From {time}. YouTube opens in a new tab.": "{time} నుండి. YouTube కొత్త ట్యాబ్‌లో తెరుచుకుంటుంది.",
 };

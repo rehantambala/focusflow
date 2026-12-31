@@ -385,11 +385,11 @@ test("a video link is studied from its captions, and a link that cannot be read 
     YoutubeTranscript.fetchTranscript = async url => { asked.push(url); return NOTES.split(". ").map((text, i) => ({ text, offset: i * 1000, duration: 1000 })); };
     const good = await add("https://www.youtube.com/shorts/abcdefghijk");
     assert.equal(good.status, "ready"); assert.equal(good.cards.length, 1); assert.deepEqual(asked, ["https://www.youtube.com/watch?v=abcdefghijk"]);
-    const kept = await app.Material.findOne({ deck: String(good._id) }).lean(); assert.match(kept.pages.map(x => x.text).join(" "), /Entropy of an isolated system/);
+    const kept = await app.Material.findOne({ deck: String(good._id) }).lean(); assert.match(kept.pages.map(x => x.text).join(" "), /Entropy of an isolated system/); assert.equal(good.video, "abcdefghijk"); assert.ok(kept.pages[0].times.length > 1);
     YoutubeTranscript.fetchTranscript = async () => { throw new YoutubeTranscriptDisabledError("abcdefghijk"); };
-    assert.equal((await add("https://youtu.be/abcdefghijk")).status, "failed");
+    const silent = await add("https://youtu.be/abcdefghijk"); assert.equal(silent.status, "failed"); assert.equal(silent.failure.cause, "no_captions");
     YoutubeTranscript.fetchTranscript = async () => { throw new TypeError("fetch failed"); };
-    assert.equal((await add("https://youtu.be/abcdefghijl")).status, "failed");
+    const other = await add("https://youtu.be/abcdefghijl"); assert.equal(other.status, "failed"); assert.equal(other.failure.cause, "unknown");
     await new Promise(r => setTimeout(r, 100)); assert.equal(failures.length, 2);
     assert.match(failures[0], /no captions that can be read.*paste the notes as text/); assert.match(failures[1], /could not be read.*paste the notes as text/); assert.doesNotMatch(failures[1], /fetch failed|TypeError/);
   } finally { YoutubeTranscript.fetchTranscript = fetchTranscript; s.close(); }
