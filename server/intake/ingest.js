@@ -4,11 +4,11 @@ export const LIMITS = {
   uploadMb: whole(process.env.MAX_UPLOAD_MB, 50),   // 50 MB is also the most Gemini's Files API takes for one PDF
   pages: whole(process.env.MAX_PAGES, 300),
   chars: whole(process.env.MAX_CHARS, 1_500_000),   // text kept from one file
-  calls: whole(process.env.MAX_UPLOAD_CALLS, 12),   // model calls one upload may make
+  calls: whole(process.env.MAX_UPLOAD_CALLS, 22),   // model calls one upload may make: ten groups at two calls each, the second check and the topic tags
   readBatch: 15,        // pages the model reads in one call
   chunkChars: 12_000,   // about 3,000 tokens
   chunksPerCall: 5,
-  groupChars: whole(process.env.GROUP_CHARS, 40_000),   // text for one call that writes the summary and questions together, about 10,000 tokens (the agents service reads at most 150,000)
+  groupChars: whole(process.env.GROUP_CHARS, 40_000),   // text for one group, which the Summariser and then the Quiz agent read, about 10,000 tokens (the agents service reads at most 150,000)
   cardsPerCall: Math.min(20, whole(process.env.CARDS_PER_CALL, 8)), // cards one call writes, with half as many questions; short answers finish before the time limit
 };
 export const tooLarge = () => `That file is larger than ${LIMITS.uploadMb} MB. Split it, or export it with smaller images, then upload it again.`;
@@ -105,7 +105,7 @@ export function partsOf(text, size = 3000) {
 export const groups = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
 const ASSUMED_PAGE_CHARS = 2500; // for a page the model has still to read
-// Parts are put together, in order, into groups of at most groupChars: each group is one call that writes its summary, cards and questions.
+// Parts are put together, in order, into groups of at most groupChars: each group is two calls, one for its summary and one for its cards and questions.
 export function groupChunks(chunks, size = LIMITS.groupChars) {
   const out = [];
   for (const c of chunks) {
@@ -115,15 +115,16 @@ export function groupChunks(chunks, size = LIMITS.groupChars) {
   }
   return out;
 }
-// The model calls an upload will need: reading weak pages, one call per group of parts (summary, cards and questions together),
+// The model calls an upload will need: reading weak pages, GROUP_CALLS for each group of parts (the Summariser, then the Quiz agent),
 // one second check for the questions of every group, and (with a syllabus) the calls that file the cards under topics, one for each batch of tagBatch
 // cards. tagBatch is the agents service's own limit; while it is not known, one call is counted. cards: as many as the groups are asked to write.
+export const GROUP_CALLS = 2;
 export function estimateCalls(pages, { unit = "page", tagging = true, tagBatch = 0, cards } = {}) {
   const weak = pages.filter(p => p.route === "weak").length, stand = "x ".repeat(ASSUMED_PAGE_CHARS / 2);
   const parts = groupChunks(chunkPages(pages.map(p => (p.route === "weak" && !p.text?.trim() ? { ...p, text: stand } : p)), unit)).length;
   const reading = Math.ceil(weak / LIMITS.readBatch);
   const batches = tagBatch > 0 ? Math.ceil((cards ?? parts * LIMITS.cardsPerCall) / tagBatch) : 1;
-  return { reading, groups: parts, total: reading + parts + 1 + (tagging ? batches : 0) };
+  return { reading, groups: parts, total: reading + parts * GROUP_CALLS + 1 + (tagging ? batches : 0) };
 }
 
 // The text of one part of a group that was cut in half: from start to end, beginning with the mark of the page it starts in.
@@ -174,7 +175,7 @@ export function gapCost(pages, unit = "page") {
   if (!gaps.length) return { pages: [], reading: 0, groups: 0, total: 0 };
   const filled = pages.map(p => (gaps.includes(p.n) && !p.text?.trim() ? { ...p, text: stand } : p));
   const groups = groupChunks(chunkPages(filled, unit)).filter(g => gaps.some(n => n >= g.from && n <= g.to)).length, reading = Math.ceil(gaps.length / LIMITS.readBatch);
-  return { pages: gaps, reading, groups, total: reading + groups + (groups ? 1 : 0) };
+  return { pages: gaps, reading, groups, total: reading + groups * GROUP_CALLS + (groups ? 1 : 0) };
 }
 
 // What the learner can choose from when a file is too long: its headings, or blocks of pages where it has none.

@@ -264,15 +264,16 @@ const watchJob = (job, retrying, progress) => { let seen = 0, at = 0, done = fal
     if (!done && s.status === "queued" && `q${s.ahead}` !== seen) { seen = `q${s.ahead}`; retrying?.({ queued: s.ahead }); } // waiting in the agents' one model queue
     if (!done && s.page && s.page !== at) { at = s.page; progress?.({ page: s.page, of: s.pages }); } } catch { /* the job's own answer reports failures */ } }, POLL_MS).unref(); // a poll alone does not keep the process alive
   return () => { done = true; clearInterval(timer); }; };
-// Model calls one account may complete in its calendar day (an upload is three, a mock test one for its note). Only completed calls count;
-// a separate, larger cap on attempts (failures included) guards against abuse. Both reset at midnight in the learner's time zone. One call is reserved before it is sent;
-// a request that needed more than one is counted in full when it ends, so the last request of a day can pass the limit slightly.
+// Model calls one account may complete in its calendar day (a short upload is four: the Summariser, the Quiz agent, the second check and the topic tags). Only completed calls count;
+// a separate, larger cap on attempts (failures included) guards against abuse. Both reset at midnight in the learner's time zone. The calls a request is known to make are
+// reserved before it is sent (CALLS_OF); retries are counted when it ends, so the last request of a day can pass the limit slightly.
+const CALLS_OF = { "/summarise": 2 }; // the Summariser and the Quiz agent; every other request makes one
 const DAILY_CALLS = whole(process.env.AGENTS_DAILY_CALLS, 1, 100000, 60), DAILY_ATTEMPTS = whole(process.env.AGENTS_DAILY_ATTEMPTS, 1, 1000000, DAILY_CALLS * 3);
 // Model calls the whole service may make in a day, failures included, counted from midnight in India. Production start-up is refused without a salt of its own.
 const SERVICE_CALLS = whole(process.env.AI_DAILY_GLOBAL_LIMIT || undefined, 1, 1e9, 2000), keyOfPerson = email => counterKey(email, process.env.ALLOWANCE_SALT || "development");
 // A file is read page by page within the agents service's own limit (EXTRACT_SECONDS, 300 by default); the API waits a minute longer.
-// Writing from a long text may take the agents service 240 seconds: 150 for the call, and 90 for a busy model before it (gemini.py, service.py).
-const WRITE_MS = 270_000;
+// Writing from a long text may take the agents service 150 seconds for each call, and 90 for a busy model (gemini.py, service.py).
+const WRITE_MS = { "/summarise": 420_000, "/quiz": 270_000 };
 const READ_MS = (whole(process.env.EXTRACT_SECONDS, 10, 3600, 300) + 60) * 1000;
 const GEMINI_ZONE = "America/Los_Angeles"; // Gemini's per-day quotas reset at midnight Pacific time
 async function allowance(uid) {
@@ -280,17 +281,18 @@ async function allowance(uid) {
   const [day, rows] = await Promise.all([me && Allowance.findOne({ _id: keyOfPerson(me.email), resetAt: mongoose.trusted({ $gt: new Date(now) }) }).lean(), AgentCall.find({ user: uid, at: mongoose.trusted({ $gte: new Date(start) }) }).select("cut").lean()]);
   const used = day?.used || 0; return { used, total: DAILY_CALLS, left: Math.max(0, DAILY_CALLS - used), tried: day?.tried || 0, cut: rows.reduce((n, x) => n + (x.cut || 0), 0), attempts: DAILY_ATTEMPTS, resetAt: day?.resetAt || new Date(reset) };
 }
-// Reserves one call from the person's day and one from the service's, or throws a LimitError. Returns what corrects both when the call has ended.
+// Reserves a request's calls (n) from the person's day and from the service's, or throws a LimitError. Returns what corrects both when the request has ended:
+// the calls that were made, and how many of them were completed.
 const once = f => { let done = false; return (...a) => { if (done) return null; done = true; return f(...a); }; };
-async function holdCall(uid) {
+async function holdCall(uid, n = 1) {
   const me = await User.findById(uid).select("email timezone").lean(); if (!me) throw new UserError("account deleted, job stopped");
   const key = keyOfPerson(me.email), full = async (id, reset, message, by) => new LimitError(message, by, (await Allowance.findOne({ _id: id }).lean())?.resetAt || reset);
-  const day = new Date(dayBounds(Date.now(), me.timezone).reset), own = await reserve(Allowance, key, { used: DAILY_CALLS, tried: DAILY_ATTEMPTS }, day);
+  const day = new Date(dayBounds(Date.now(), me.timezone).reset), mine = Math.min(n, DAILY_CALLS), every = Math.min(n, SERVICE_CALLS), own = await reserve(Allowance, key, { used: DAILY_CALLS, tried: DAILY_ATTEMPTS }, day, mine);
   if (!own) throw await full(key, day, "Today's allowance for the study agents is used up. Reviews, your plan and tests already made still work.", "ours");
   let all; const allDay = new Date(dayBounds(Date.now()).reset);
-  try { all = await reserve(Allowance, SERVICE, { used: SERVICE_CALLS, tried: Infinity }, allDay); if (!all) throw await full(SERVICE, allDay, SERVICE_FULL, "service"); }
-  catch (e) { await settle(Allowance, own, -1, -1); throw e; }
-  return (ok, made) => Promise.all([settle(Allowance, own, (ok ? made : 0) - 1, made - 1), settle(Allowance, all, made - 1, made - 1)]);
+  try { all = await reserve(Allowance, SERVICE, { used: SERVICE_CALLS, tried: Infinity }, allDay, every); if (!all) throw await full(SERVICE, allDay, SERVICE_FULL, "service"); }
+  catch (e) { await settle(Allowance, own, -mine, -mine); throw e; }
+  return (completed, made) => Promise.all([settle(Allowance, own, completed - mine, made - mine), settle(Allowance, all, made - every, made - every)]);
 }
 const SERVICE_FULL = "FocusFlow has reached its limit of model calls for today. Reviews, your plan and tests already made still work.";
 const PAUSED = "Paused: today's allowance for the study agents is used up. This file will be retried after it resets.";
@@ -311,30 +313,32 @@ const agents = async (path, body, { uid, retrying, deck, progress, raw, free, un
   const hash = unkept ? undefined : crypto.createHash("sha256").update(path + "\n" + JSON.stringify(body)).digest("hex");
   const hit = raw || unkept ? null : await AgentCall.findOne({ user: uid, hash, ok: true, cached: false }).sort({ at: -1 }).lean();
   if (hit?.output) { await AgentCall.create({ user: uid, job: crypto.randomUUID(), route: path, ok: true, calls: 0, retries: 0, fallback: false, model: hit.model, ms: 0, hash, deck, cached: true }); return structuredClone(hit.output); }
-  const release = held || (free ? null : await holdCall(uid).catch(async e => { if (e instanceof LimitError) await AgentCall.create({ user: uid, route: path, ok: false, calls: 0, status: 429, limit: e.by, deck }).catch(() => {}); throw e; }));
-  let r, output, lost; const job = crypto.randomUUID(), began = Date.now(), stop = (retrying || progress) && watchJob(job, retrying, progress);
+  const release = held || (free ? null : await holdCall(uid, CALLS_OF[path]).catch(async e => { if (e instanceof LimitError) await AgentCall.create({ user: uid, route: path, ok: false, calls: 0, status: 429, limit: e.by, deck }).catch(() => {}); throw e; }));
+  let r, output, lost, refusal = {}; const job = crypto.randomUUID(), began = Date.now(), stop = (retrying || progress) && watchJob(job, retrying, progress);
   const costOf = () => { try { return JSON.parse(r?.headers.get("x-agent-call") || "{}"); } catch { return {}; } }; // without the figures, if they cannot be read
   // The agents report each attempt on the model. When a failure comes with no report, the request to the agents service is the one attempt.
   const attemptsOf = cost => (cost.attempts?.length ? cost.attempts : output ? undefined : [{ seconds: Math.round((Date.now() - began) / 100) / 10, outcome: lost || String(r.status) }]);
   const lose = e => { lost = e.name === "TimeoutError" ? "timeout" : "no connection"; console.warn(`agents ${path.split("?")[0]}: ${lost}. Check that the agents service is running at AGENTS_URL.`); return new ServiceError(NO_ANSWER); };
-  // Failed calls give the person's place back. A request with no figures counts as one call if it was answered or timed out, and as none if it never arrived.
-  const settled = () => { const made = costOf().calls; return release?.(!!output && !output.partial, Number.isInteger(made) && made >= 0 ? made : output || lost === "timeout" ? 1 : 0).catch(e => fault("allowance not corrected:", e)); };
+  // Failed calls give the person's place back; a call that was completed before a later one of the same request failed stays counted. A request with no figures counts as one call if it was answered or timed out, and as none if it never arrived.
+  const settled = () => { const told = costOf().calls, made = Number.isInteger(told) && told >= 0 ? told : output || lost === "timeout" ? 1 : 0;
+    return release?.(output && !output.partial ? made : Math.min(made, whole(refusal.completed, 1, 100, 0)), made).catch(e => fault("allowance not corrected:", e)); };
   const record = () => { if (free) return; const cost = costOf(), attempts = attemptsOf(cost);
     noteUsage(deck, path, cost.usage);
     // partial: the model call failed and only what was done without it came back, so it is neither counted as completed nor reused
     return AgentCall.create({ user: uid, job, route: path, ok: !!output && !output.partial, ...(typeof body?.text === "string" && { chars: body.text.length }), calls: cost.calls, retries: cost.retries, fallback: !!cost.fallback, model: cost.model, ...(cost.cut && { cut: cost.cut }), ...(attempts && { attempts }), ms: Date.now() - began, hash, deck, cached: false, status: r?.status, ...((r?.headers.get("x-agent-limit") || cost.limit) && { limit: r.headers.get("x-agent-limit") || cost.limit }), output: raw || unkept ? undefined : output }).catch(e => fault("agent call not recorded:", e)); };
   try {
-    try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": raw ? "application/octet-stream" : "application/json", "x-job-id": job, ...(uid && { "x-account": accountKey(uid) }), ...agentHeaders() }, body: raw || JSON.stringify(body), signal: AbortSignal.timeout(path.startsWith("/extract") ? READ_MS : path === "/summarise" ? WRITE_MS : 180000) }); }
+    try { r = await fetch(AGENTS_URL + path, { method: "POST", headers: { "content-type": raw ? "application/octet-stream" : "application/json", "x-job-id": job, ...(uid && { "x-account": accountKey(uid) }), ...agentHeaders() }, body: raw || JSON.stringify(body), signal: AbortSignal.timeout(path.startsWith("/extract") ? READ_MS : WRITE_MS[path] || 180000) }); }
     catch (e) { throw lose(e); }
     finally { stop?.(); }
     if (r.status === 401) { console.warn("The agents service refused the request. Check that AGENTS_TOKEN is the same in the API and the agents service."); throw new ConfigError(); }
+    if (!r.ok) refusal = (await r.json().catch(() => null)) || {};
     if (r.status === 429 && r.headers.get("x-agent-limit") === "gemini-day") throw new LimitError("Gemini's daily allowance is used up. Reviews, your plan and tests already made still work.", "gemini", new Date(dayBounds(Date.now(), GEMINI_ZONE).reset), costOf().spent);
-    if (!r.ok) { const d = (await r.json().catch(() => ({}))).detail;
+    if (!r.ok) { const d = refusal.detail;
       if (costOf().setup || refusedKey(costOf().attempts?.at(-1)?.outcome)) throw new ConfigError();
       const Kind = r.status === 429 || r.status >= 500 ? ServiceError : typeof d === "string" && /^\/(extract|read-pages)/.test(path) ? FileError : UserError;
       throw new Kind(typeof d === "string" ? d : "Something went wrong on the server. Try again."); }
     try { return (output = await r.json()); } catch (e) { throw lose(e); }
-  } catch (e) { if (e instanceof ServiceError) e.last = attemptsOf(costOf()).at(-1); throw e; }
+  } catch (e) { if (e instanceof ServiceError) e.last = attemptsOf(costOf()).at(-1); if (refusal.kept) e.kept = refusal.kept; throw e; } // kept: the summary, when only the quiz failed
   finally { record(); await settled(); } };
 
 // Requests about the search index: no model call, so no allowance and no record. Nothing of what is sent is logged.
@@ -703,16 +707,20 @@ async function studyFile(me, deck, read, job) {
   // What each finished call wrote is kept by the hash of what it was given, so a retry or a second upload of the same file does not pay for it again.
   const remember = async (hash, out) => { await stillHere(me); return ChunkNote.updateOne({ user: me._id, hash }, { $set: { notes: JSON.stringify(out), deck: deck.id } }, { upsert: true }); };
   const written = async keys => new Map((await ChunkNote.find({ user: me._id, hash: mongoose.trusted({ $in: keys }) }).lean()).map(x => [x.hash, JSON.parse(x.notes)]));
-  const askFor = cards => ({ language, exam, cards, mcqs: cards / 2, check: false }), keyOf = (text, cards) => sha(`group\n${language}\n${exam}\n${cards}\n${text}`);
-  const groupOf = (base, start, end, cards) => { const text = textOf({ base, start, end }); return { ...pagesIn(text), chars: text.length, base, start, end, cards, key: keyOf(text, cards), done: false }; };
+  const askFor = cards => ({ language, exam, cards, mcqs: cards / 2, check: false }), keyOf = (text, cards, sum) => sha(`group\n${language}\n${exam}\n${cards}\n${sum ? sum + "\n" : ""}${text}`);
+  // The Summariser's part is kept on its own when the Quiz agent fails after it, so that only the quiz is asked for again. sum: where that part is kept, for a
+  // half of a group whose quiz timed out; its summary is the whole group's.
+  const groupOf = (base, start, end, cards, sum) => { const text = textOf({ base, start, end }); return { ...pagesIn(text), chars: text.length, base, start, end, cards, ...(sum && { sum }), key: keyOf(text, cards, sum), done: false }; };
+  const sumOf = g => g.sum || sha(`summary\n${g.key}`);
   const halved = new Map(); // how often each group was cut in half in this run: at most twice
   // Puts together what the finished groups hold. A group that failed is named with its own reason, and "Try again" writes only the groups not yet done.
   const compose = async (s, failure) => {
     const { pages, unit, total, cut } = await open(s), many = s.groups.length > 1, source = { material: deck.id, unit }, missing = s.groups.filter((g, i) => g.done && !outs[i]).map(g => g.key);
     if (missing.length) { const got = await written(missing); s.groups.forEach((g, i) => { if (g.done) outs[i] ||= got.get(g.key); }); }
-    const done = s.groups.map((g, i) => g.done && outs[i]).filter(Boolean), first = done[0] || {};
+    const done = s.groups.map((g, i) => g.done && outs[i]).filter(Boolean), kept = await written(s.groups.filter(g => !g.done).map(sumOf)), seen = new Set();
+    const told = s.groups.map((g, i) => { const id = sumOf(g), part = (g.done && outs[i]) || kept.get(id); if (!part || seen.has(id)) return null; seen.add(id); return part; }).filter(Boolean), first = told[0] || {};
     const failed = s.groups.flatMap((g, i) => (g.error && !g.done ? [{ group: i + 1, from: g.from, to: g.to, chars: g.chars, error: g.error }] : [])), coverage = accountOf(pages, total, unit, cut);
-    Object.assign(deck, { summary: done.map(o => o.summary).filter(Boolean).join("\n\n"), outline: done.flatMap(o => o.outline || []), tree: headingTree(pages) || (many ? done.flatMap(o => o.tree || []) : first.tree),
+    Object.assign(deck, { summary: told.map(o => o.summary).filter(Boolean).join("\n\n"), outline: told.flatMap(o => o.outline || []), tree: headingTree(pages) || (many ? told.flatMap(o => o.tree || []) : first.tree),
       prequestions: first.prequestions, cards: await studied(deck, withSources(done.flatMap(o => o.cards || []), pages, source)), mcqs: withSources(done.flatMap(o => o.mcqs || []), pages, source), status: "ready", coverage, chapters: [],
       progress: { done: done.length, of: s.groups.length, ...(failed.length && { failed }), ...(failure && { error: failure }) } });
     const raw = done.flatMap(o => o.mcqs || []); return { raw, checkKey: sha(`check\n${JSON.stringify(raw)}`), pages, source };
@@ -725,7 +733,7 @@ async function studyFile(me, deck, read, job) {
   const showSoFar = async (s, failure) => { await compose(s, failure); await deck.save(); };
 
   // Whether the groups held from an earlier run are still cut from this text, in this language and for this exam.
-  const sameCut = held => held.length > 0 && Math.max(...held.map(g => g.base ?? -1)) === cutUp().length - 1 && held.every(g => g.key === keyOf(textOf(g), g.cards));
+  const sameCut = held => held.length > 0 && Math.max(...held.map(g => g.base ?? -1)) === cutUp().length - 1 && held.every(g => g.key === keyOf(textOf(g), g.cards, g.sum));
   const fits = async s => {
     if (!s.groups?.length) return true;
     await open(s); const done = s.groups.filter(g => g.done).map(g => g.key), same = sameCut(s.groups) && (await written(done)).size === new Set(done).size;
@@ -759,15 +767,17 @@ async function studyFile(me, deck, read, job) {
       if (groups.length > 1 && groups.some(g => g.done)) await showSoFar({ ...s, groups }); // what an earlier try wrote stays shown while the rest is written
       return { groups };
     },
-    // One group: the CrewAI agent writes its summary, cards and questions. A group stands alone, so a failure is recorded and the next is still tried.
+    // One group: the Summariser, then the Quiz agent; or the Quiz agent alone, where the summary is kept from an earlier try. A group stands alone, so a failure is recorded and the next is still tried.
     async summarise_quiz(s, i) {
-      await open(s); const g = s.groups[i], many = s.groups.length > 1, put = more => ({ groups: s.groups.map((x, k) => (k === i ? { ...x, ...more } : x)) }); let out;
+      await open(s); const g = s.groups[i], many = s.groups.length > 1, put = more => ({ groups: s.groups.map((x, k) => (k === i ? { ...x, ...more } : x)) }), sum = sumOf(g); let out, kept = (await written([sum])).get(sum);
       job.emit("group", { group: i + 1, groups: s.groups.length });
-      try { out = await agents("/summarise", { text: textOf(g), ...askFor(g.cards) }, job.meta); } catch (e) {
+      const ask = { text: textOf(g), ...askFor(g.cards) };
+      try { out = kept ? { ...kept, ...(await agents("/quiz", { ...ask, points: { summary: kept.summary, outline: kept.outline } }, job.meta)) } : await agents("/summarise", ask, job.meta); } catch (e) {
+        if (e.kept) await remember(sum, (kept = e.kept));
         if (!(e instanceof UserError) || e instanceof LimitError || (e instanceof ConfigError && !s.groups.some(x => x.done))) throw e; // a spent allowance or a wrong setup would refuse the later groups as well
         fault(`group ${i + 1} of ${s.groups.length} not written:`, e, "warn"); last = e; const cuts = halved.get(g.base) || 0;
         if (timedOut(e) && cuts < 2 && g.chars >= SMALLEST) { // asked again at the same size it would time out again
-          const middle = middleOf(cutUp()[g.base].text, g.start, g.end), halves = [groupOf(g.base, g.start, middle, LIMITS.cardsPerCall), groupOf(g.base, middle, g.end, LIMITS.cardsPerCall)];
+          const middle = middleOf(cutUp()[g.base].text, g.start, g.end), halves = [[g.start, middle], [middle, g.end]].map(([a, b]) => groupOf(g.base, a, b, LIMITS.cardsPerCall, kept && sum)); // with the summary kept, the halves need only their quiz
           halved.set(g.base, cuts + 1); outs.splice(i, 1, undefined, undefined); return { groups: s.groups.toSpliced(i, 1, ...halves) };
         }
         return put({ done: false, error: groupReason(e) });
@@ -795,6 +805,7 @@ async function studyFile(me, deck, read, job) {
     await showSoFar(s, PAUSED); return job.emit("ready"); // what was written stays shown; "Try again" goes on from the group that was refused
   }
   if (end.stopped) return job.emit(end.stopped);
+  if (!end.groups.some(g => g.done) && (await written(end.groups.map(sumOf))).size) { await showSoFar(end); return job.emit("ready"); } // no quiz yet, but a summary: it is shown, and "Try again" asks for the quiz
   if (!end.groups.some(g => g.done)) { // nothing to show: the file is kept and can be tried again
     if (end.groups.length > 1) deck.progress = { done: 0, of: end.groups.length, failed: end.groups.map((g, i) => ({ group: i + 1, from: g.from, to: g.to, chars: g.chars, error: g.error })) };
     throw last;
@@ -1013,7 +1024,7 @@ app.post("/api/ask", guard, askLimit, async (q, r) => {
   } catch (e) {
     if (e instanceof LimitError) return r.status(429).json({ error: e.message, code: "allowance", until: e.resetAt });
     r.status(e instanceof UserError ? 502 : 503).json({ error: shown(e, "Your notes could not be searched. Try again in a few minutes.") });
-  } finally { await release(false, 0)?.catch(e => fault("allowance not corrected:", e)); } }); // when no model was asked, the call reserved is given back
+  } finally { await release(0, 0)?.catch(e => fault("allowance not corrected:", e)); } }); // when no model was asked, the call reserved is given back
 // Files the cards of an upload made before its syllabus was chosen, in batches of what the tagger takes, each saved before the next. The agents service
 // files what it can on this machine and asks the model about the rest. After a failed or refused model step, the other batches are filed locally only (no allowance used).
 const refiling = new Set(); // refiling: uploads this process is filing now

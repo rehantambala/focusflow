@@ -77,7 +77,7 @@ See `docs/CONNECTIONS.md` for how to set up each connection.
 
 ```
 npm run verify                    # linters, all tests, stand-in journey, bundle budget, accessibility; writes docs/TEST_REPORT.md
-node scripts/smoke_live.mjs       # one short text file through the real model, about three calls; see docs/SMOKE.md
+node scripts/smoke_live.mjs       # one short text file through the real model, about four calls; see docs/SMOKE.md
 node scripts/e2e_live.mjs         # one learner journey against the running app and the real model
 node scripts/stub_e2e.mjs         # the same journey with a temporary database and a stand-in for the agents
 node scripts/agent_report.mjs     # model calls, cache hits, retries, failures and latency by agent

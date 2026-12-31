@@ -78,7 +78,7 @@ None of these steps has been carried out. Put secrets only in the host's secret 
 7. **Proxies.** Run the check under TRUST_PROXY in `docs/OPERATIONS.md` and correct the number in `render.yaml`. `1` is the cautious start: if it is too low, visitors share one count, but no one can invent an address.
 8. **Health.** `curl https://<address>/api/health` answers `{"ok":true}`. With the header `x-agents-token` it must also show `agents: true` and `storage: "s3"`.
 9. **Google sign-in, if wanted.** Set both Google variables, add `https://<address>` to the authorised JavaScript origins of the OAuth client, and deploy again.
-10. **One live run.** `API_URL=https://<address> node scripts/smoke_live.mjs`. It spends about three model calls and deletes its own account. Then follow section 2 of `docs/SMOKE.md` on the public address.
+10. **One live run.** `API_URL=https://<address> node scripts/smoke_live.mjs`. It spends about four model calls and deletes its own account. Then follow section 2 of `docs/SMOKE.md` on the public address.
 11. **Backups.** Schedule `scripts/backup.mjs` and decide how long copies are kept.
 12. **Before inviting anyone.** Review the privacy notice, and decide what to do about password reset: there is none.
 

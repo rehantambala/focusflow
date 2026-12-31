@@ -1,5 +1,5 @@
 // One small live check, run by hand against the local stack: one short text file, read by the model the stack is configured with.
-// It spends real model calls (normally three: notes and questions, the second check, topic tags). The steps on screen are in docs/SMOKE.md.
+// It spends real model calls (normally four: the summary, the quiz, the second check, topic tags). The steps on screen are in docs/SMOKE.md.
 //   node scripts/dev.mjs            in one terminal
 //   node scripts/smoke_live.mjs     in another; API_URL defaults to http://localhost:4000
 //   node scripts/smoke_live.mjs --file a.pdf --file b.pdf   reads each real file and prints one table per file (spends real calls)

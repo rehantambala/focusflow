@@ -3,7 +3,7 @@ import test, { before, after, beforeEach } from "node:test"; import assert from 
 import { spawn, spawnSync } from "node:child_process"; import { mkdtemp, rm } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path";
 
 const skip = spawnSync("mongod", ["--version"]).status === 0 ? false : "mongod is not installed", PORT = 27900 + (process.pid % 500);
-let held, app, mongoose, mongod, dbDir, uploads, real, base, calls = [], fail = {}, n = 0;
+let held, app, mongoose, mongod, dbDir, uploads, real, base, calls = [], asked = [], fail = {}, n = 0;
 const pages = Array.from({ length: 200 }, (_, i) => ({ n: i + 1, text: `Page ${i + 1} explains one idea in thermodynamics. `.repeat(55), route: "local" })); // five groups
 const firstPage = text => +text.match(/\[Page (\d+)\]/)[1];
 before(async () => {
@@ -18,8 +18,14 @@ before(async () => {
   globalThis.fetch = async (url, o) => {
     const u = new URL(url); if (u.port !== "8001") return real(url, o);
     if (u.pathname.startsWith("/jobs")) return new Response(JSON.stringify({ status: "running" }));
-    const reply = b => new Response(JSON.stringify(b), { headers: { "x-agent-call": JSON.stringify({ calls: 1, retries: 0, model: "main" }) } }), body = u.pathname === "/extract" ? null : JSON.parse(o.body), from = body?.text ? firstPage(body.text) : 0;
+    const reply = b => new Response(JSON.stringify(b), { headers: { "x-agent-call": JSON.stringify({ calls: u.pathname === "/summarise" ? 2 : 1, retries: 0, model: "main" }) } }), body = u.pathname === "/extract" ? null : JSON.parse(o.body), from = body?.text ? firstPage(body.text) : 0;
     calls.push(u.pathname + (from ? ` ${from}` : ""));
+    const quiz = u.pathname === "/quiz" && fail.quiz;
+    if (u.pathname === "/summarise" && fail.after?.[from] || quiz) { // the Summariser finished and the Quiz agent did not; "quiz": it fails when asked alone as well
+      const [status, outcome, limit] = quiz || fail.after[from]; if (!quiz) delete fail.after[from];
+      return new Response(JSON.stringify({ detail: "The quiz failed.", ...(!quiz && { kept: { summary: `s${from}`, outline: [{ heading: `h${from}`, points: ["p"] }], tree: [], prequestions: [`why ${from}?`], covered: 1, total: 1 }, completed: 1 }) }),
+        { status, headers: { ...(limit && { "x-agent-limit": limit }), "x-agent-call": JSON.stringify({ calls: quiz ? 1 : 2, attempts: [{ seconds: 1, outcome, model: "main" }] }) } });
+    }
     const how = fail[from] || fail[u.pathname];
     if (how === "hold") return new Promise(res => { held = () => res(answer(u, reply, body, from)); }); // answers when the test lets it
     if (how === "hang") return new Promise(() => {}); // the process stops here: this call never answers
@@ -31,6 +37,7 @@ before(async () => {
   const answer = (u, reply, body, from) => {
     if (u.pathname === "/extract") return reply({ unit: "page", pages, of: pages.length, routes: { local: pages.length }, failed: 0 });
     if (u.pathname === "/summarise") return reply({ summary: `s${from}`, outline: [], mcqs: [{ topic: "Heat", q: `m${from}?`, options: ["a", "b", "c", "d"], answer: 0 }], cards: [{ topic: "Heat", q: `c${from}?`, a: "b" }], covered: 1, total: 1 });
+    if (u.pathname === "/quiz") { asked.push(body.points); return reply({ mcqs: [{ topic: "Heat", q: `m${from}?`, options: ["a", "b", "c", "d"], answer: 0 }], cards: [{ topic: "Heat", q: `c${from}-${body.text.length}?`, a: "b" }] }); }
     if (u.pathname === "/check") return reply({ mcqs: body.mcqs, solver: { checked: body.mcqs.length, dropped: 0 } });
     return reply({});
   };
@@ -42,7 +49,7 @@ after(async () => {
   await new Promise(done => { mongod.once("exit", done); mongod.kill("SIGTERM"); });
   await rm(dbDir, { recursive: true, force: true }); await rm(uploads, { recursive: true, force: true });
 });
-beforeEach(() => { calls = []; fail = {}; });
+beforeEach(() => { calls = []; asked = []; fail = {}; });
 
 const person = async () => { const u = await app.User.create({ email: `graph${++n}@example.com`, exam: "Other", timezone: "Asia/Kolkata" }); return { u, token: app.issue({ cookie() {} }, u).token }; };
 const call = async (who, method, path, body) => { const r = await real(base + path, { method, headers: { authorization: "Bearer " + who.token, "x-requested-with": "focusflow" }, body }); return { s: r.status, d: await r.json().catch(() => null) }; };
@@ -99,7 +106,36 @@ test("the steps of an upload are private, hold no study text, and go with the up
 test("every call of every step is in the record the allowance is counted from", { skip }, async () => {
   const who = await person(); await upload(who);
   const rows = await app.AgentCall.find({ user: who.u._id }).lean(); assert.deepEqual(rows.map(r => r.route).sort(), ["/check", ...Array(5).fill("/summarise")]);
-  assert.equal((await app.allowance(who.u._id)).used, 6);
+  assert.equal((await app.allowance(who.u._id)).used, 11, "two calls for each of the five groups, and the check");
+});
+
+test("when only the quiz fails the summary is kept and shown, and trying again asks for the quiz alone", { skip }, async () => {
+  const who = await person(), from = await starts(who), before = (await app.allowance(who.u._id)).used; fail = { after: { [from[1]]: [502, "503"] } };
+  let deck = await upload(who); assert.equal(groups().length, 5); assert.ok(!calls.some(c => c.startsWith("/quiz")), "it is not asked again in the same run");
+  assert.deepEqual([deck.status, deck.progress.done, deck.cards.length, deck.progress.failed.map(f => [f.group, f.error])], ["ready", 4, 4, [[2, "The model was not available."]]]);
+  assert.equal(deck.summary, from.map(f => `s${f}`).join("\n\n"), "the summary of the group without a quiz is there");
+  assert.equal((await app.allowance(who.u._id)).used - before, 4 * 2 + 1 + 1, "the Summariser's completed call is counted, the quiz that failed is not");
+  fail = {}; deck = await again(who, deck._id);
+  assert.deepEqual(calls, [`/quiz ${from[1]}`, "/check"]); assert.deepEqual(asked, [{ summary: `s${from[1]}`, outline: [{ heading: `h${from[1]}`, points: ["p"] }] }]);
+  assert.deepEqual([deck.progress.done, deck.cards.length, deck.summary], [5, 5, from.map(f => `s${f}`).join("\n\n")]);
+});
+
+test("a quiz that times out is asked for again in two halves, and the summary is neither written again nor shown twice", { skip }, async () => {
+  const who = await person(), from = await starts(who); fail = { after: { [from[2]]: [504, "timeout"] } };
+  const deck = await upload(who); assert.equal(groups().length, 5); assert.equal(calls.filter(c => c.startsWith("/quiz")).length, 2); assert.deepEqual(asked.map(p => p.summary), [`s${from[2]}`, `s${from[2]}`]);
+  assert.deepEqual([deck.status, deck.progress.done, deck.progress.of, deck.cards.length], ["ready", 6, 6, 6]); assert.equal(deck.summary, from.map(f => `s${f}`).join("\n\n"));
+});
+
+test("a one-group file whose quiz fails shows its summary; a spent allowance pauses it and the summary is not paid for twice", { skip }, async () => {
+  const all = pages.splice(0), who = await person(); pages.push(...all.slice(0, 5));
+  try {
+    fail = { after: { 1: [502, "503"] } }; let deck = await upload(who);
+    assert.deepEqual([deck.status, deck.summary, deck.cards.length, deck.progress.done, deck.progress.of], ["ready", "s1", 0, 0, 1]);
+    fail = { quiz: [502, "503"] }; deck = await again(who, deck._id); assert.deepEqual([deck.status, deck.summary, calls], ["ready", "s1", ["/quiz 1"]], "still only the quiz");
+    fail = {}; deck = await again(who, deck._id); assert.deepEqual([calls, deck.cards.length, deck.progress.done], [["/quiz 1", "/check"], 1, 1]);
+    await app.ChunkNote.deleteMany({}); await app.AgentCall.deleteMany({}); fail = { after: { 1: [429, "429", "gemini-day"] } }; deck = await upload(who); assert.equal(deck.status, "paused");
+    await app.Deck.updateOne({ _id: deck._id }, { $set: { pausedUntil: new Date(0) } }); fail = {}; deck = await again(who, deck._id); assert.deepEqual([calls, deck.status, deck.summary], [["/quiz 1", "/check"], "ready", "s1"]);
+  } finally { pages.splice(0); pages.push(...all); }
 });
 
 test("a group that times out is cut in half and each half is asked once", { skip }, async () => {
@@ -130,7 +166,7 @@ test("the pages not read, and what reading them costs, are private to the owner"
   assert.equal((await real(`${base}/decks/${deck.id}/gaps`)).status, 401);                         // no session
   assert.equal((await call(other, "GET", `/decks/${deck.id}/gaps`)).s, 404);                      // another person's file
   const mine = await call(who, "GET", `/decks/${deck.id}/gaps`); assert.equal(mine.s, 200);
-  assert.deepEqual(mine.d.pages, [4, 8, 30]); assert.equal(mine.d.reading, 1); assert.ok(mine.d.groups >= 1 && mine.d.total === mine.d.reading + mine.d.groups + 1, JSON.stringify(mine.d));
+  assert.deepEqual(mine.d.pages, [4, 8, 30]); assert.equal(mine.d.reading, 1); assert.ok(mine.d.groups >= 1 && mine.d.total === mine.d.reading + 2 * mine.d.groups + 1, JSON.stringify(mine.d));
   assert.equal(calls.length, 0); // asking what it would cost makes no call
   assert.equal((await real(`${base}/decks/${deck.id}/calls`)).status, 401); assert.equal((await call(other, "GET", `/decks/${deck.id}/calls`)).s, 404); // the record of its model calls is private too
   assert.deepEqual((await call(who, "GET", `/decks/${deck.id}/calls`)).d, []);

@@ -1,9 +1,9 @@
 """The shape each agent's answer must take, and the most it may write. Gemini enforces both.
 The output caps include the model's own thinking, so they are set well above the size of an answer."""
 
-CAPS = {"summariser": 8192, "quiz": 12288, "study": 20480, "note": 2048, "tagger": 6144, "reading": 32768, "digest": 16384, "solver": 8192, "answer": 4096}
+CAPS = {"summariser": 8192, "quiz": 12288, "note": 2048, "tagger": 6144, "reading": 32768, "digest": 16384, "solver": 8192, "answer": 4096}
 # How much the model may think at each stage (thinking_level; MINIMAL is the lowest the SDK offers, and it has no "off" for this model family).
-THINKING = {"study": "MINIMAL", "solver": "MINIMAL", "tagger": "MINIMAL", "reading": "MINIMAL", "answer": "MINIMAL"}
+THINKING = {"summariser": "MINIMAL", "quiz": "MINIMAL", "solver": "MINIMAL", "tagger": "MINIMAL", "reading": "MINIMAL", "answer": "MINIMAL"}
 TEXT, WHOLE, NUMBER, TRUTH = {"type": "STRING"}, {"type": "INTEGER"}, {"type": "NUMBER"}, {"type": "BOOLEAN"}
 
 
@@ -22,8 +22,6 @@ QUIZ = _object(
     cards=_list(_object(topic=TEXT, q=TEXT, a=TEXT, page=WHOLE, quote=TEXT)),
     mcqs=_list(_object(type={"type": "STRING", "enum": ["mcq", "msq", "nat"]}, topic=TEXT, q=TEXT, options=_list(TEXT), answer=WHOLE, answers=_list(WHOLE), min=NUMBER, max=NUMBER, unit=TEXT,
                         explanation=TEXT, approaches=_list(_object(label=TEXT, summary=TEXT, correct=TRUTH)), page=WHOLE, quote=TEXT)))
-# Summary, mind map and questions in one structured answer: one call per group of parts instead of two (summariser, then quiz).
-STUDY = _object(**SUMMARY["properties"], **QUIZ["properties"])
 SOLVE = _object(answers=_list(_object(id=WHOLE, options=_list(WHOLE), value=NUMBER)))   # a second model call that answers the new questions without their keys
 NOTE = _object(note=TEXT)
 PAGES = _object(pages=_list(_object(page=WHOLE, text=TEXT)))        # pages transcribed by the model
