@@ -1,6 +1,6 @@
 # Deployment to one staging host
 
-This is a checklist, not a record: nothing here has been carried out. What depends on Render, Atlas or Cloudflare is UNVERIFIED.
+This is a checklist, not a record: nothing here has been carried out. What depends on Render, Atlas, Amazon or Cloudflare is UNVERIFIED.
 
 ## Design
 
@@ -23,8 +23,9 @@ The database is MongoDB Atlas. The API must stay a single process, because study
 | `AGENTS_TOKEN` | both | Owner, new random value, the same in both | `server/index.js`, `agents/service.py` |
 | `GEMINI_API_KEY` | agents | Owner, from Google | `agents/gemini.py` |
 | `FOCUSFLOW_MODEL`, `FOCUSFLOW_FALLBACK_MODEL` | agents | Owner, the values used in development | `agents/gemini.py`, `agents/retry.py` |
-| `S3_BUCKET`, `S3_ENDPOINT`, `AWS_REGION` | API | Owner, from R2 or S3. Without a bucket, uploads are lost at each deployment | `server/index.js` |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | API | Owner, from R2 or S3 | The AWS library, not this repository |
+| `S3_BUCKET`, `AWS_REGION` | API | Owner, from Amazon S3. Without a bucket, uploads are lost at each deployment | `server/index.js` |
+| `S3_ENDPOINT` | API | Owner: leave it empty for Amazon S3; the account's address for R2 | `server/index.js` |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | API | Owner, from the one user (S3) or token (R2) that is limited to the bucket | The AWS library, not this repository |
 | `NODE_ENV` | both | Blueprint | `server/index.js`, `agents/service.py` |
 | `HOST` | API | Blueprint, `0.0.0.0` | `server/index.js` |
 | `TRUST_PROXY` | API | Blueprint, `1`; the owner confirms it (step 7) | `server/index.js`; form checked in `server/core/security.js` |
@@ -70,7 +71,13 @@ openssl rand -hex 32
 None of these steps has been carried out. Put secrets only in the host's secret store.
 
 1. **Check the code.** `npm run verify`. Every row must read `pass`. Merge to `main` and push: the blueprint deploys `main`.
-2. **File storage (R2).** Follow steps 1 to 6 of section 2a in `docs/CONNECTIONS.md`, but keep the values for step 5 and not in `.env`.
+2. **File storage (Amazon S3).** Follow steps 1 to 9 of section 2a in `docs/CONNECTIONS.md`, but keep the values for step 5 and not in `.env`. Before going on, check all four:
+   - the bucket is private, with ACLs disabled;
+   - Block all public access is on;
+   - default encryption is on (SSE-S3);
+   - one user, made for this app, may list, get, put and delete in this bucket and has no other right.
+
+   Cloudflare R2 is the alternative: section 2b, steps 1 to 6.
 3. **Database.** In Atlas, create a cluster and a database user for this application only, with read and write access to its one database. Take the `mongodb+srv://` address, with the user, the password (percent-encoded) and a database name in it.
 4. **Secrets.** Make `JWT_SECRET`, `AGENTS_TOKEN` and `ALLOWANCE_SALT` as shown above.
 5. **Render.** Check the region and the plans in `render.yaml`: they decide the cost. Then create a Blueprint from the repository and type in the values it asks for. The agents plan is meant to have 2 GB (UNVERIFIED). The service has peaked at 811 MB with the topic tagger loaded, and two files may be read at once at up to 1,024 MB each, so the worst case is about 2.9 GB: for more than light use choose a larger plan.
