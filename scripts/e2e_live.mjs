@@ -33,7 +33,7 @@ async function main() {
   if (deck?.status !== "ready") return;
   row("the summary, its sections and the cards are kept", !!deck.summary?.trim() && deck.outline?.length > 0 && deck.cards.every(c => c.q && c.topic), `${deck.outline?.length || 0} sections, topics: ${[...new Set(deck.cards.map(c => c.topic))].join(", ")}`);
 
-  await seenIndexes(id, deck); await otherAccount(id, deck); await refile(id); await refileLarge(); await deletedDeck(); await askNotes(id); await examSummary(); await cookieAndRooms();
+  await seenIndexes(id, deck); await otherAccount(id, deck); await reported(id); await refile(id); await refileLarge(); await deletedDeck(); await askNotes(id); await examSummary(); await cookieAndRooms();
 
   const today = must(await api("/today"), "today"), before = must(await api("/plan"), "plan");
   row("today has cards due and a plan day", today.due.length > 0 && today.day?.tasks?.length > 0, `${today.due.length} due, ${today.day?.tasks?.length || 0} tasks`);
@@ -128,10 +128,16 @@ async function otherAccount(id, deck) {
   const del = await api(`/decks/${id}`, { method: "DELETE", as }), still = must(await api("/decks"), "materials").some(d => d._id === id);
   row("the other account cannot delete it", del.s === 404 && still, `status ${del.s}`);
   const before = db && JSON.stringify(await db.collection("decks").findOne({ _id: new ObjectId(id) }));
-  const writes = [await api("/report", { method: "POST", json: { deck: id, i: 0, reason: "qa check" }, as }), await api("/review", { method: "POST", json: { deck: id, card, grade: 2 }, as }),
+  const writes = [await api("/report", { method: "POST", json: { deck: id, i: 0, reason: "wrong" }, as }), await api("/review", { method: "POST", json: { deck: id, card, grade: 2 }, as }),
     await api("/results", { method: "POST", json: { attempt: "qa-other", topics: [{ topic: "x", correct: 1, total: 1 }], answers: [], seen: [{ deck: id, i: 2 }] }, as })];
   const same = db ? before === JSON.stringify(await db.collection("decks").findOne({ _id: new ObjectId(id) })) : null;
   row("the other account cannot change it", !!card && writes[0].s === 404 && writes[1].s === 404 && writes[2].s < 300 && same !== false, `report ${writes[0].s}, review ${writes[1].s}, results ${writes[2].s}${same === null ? ", deck unchecked without MONGO_URL" : same ? ", deck unchanged" : ", DECK CHANGED"}`);
+}
+// A reported question leaves the sessions and the mistake book of its owner, and the way back is open to the owner only.
+async function reported(id) {
+  const has = async () => (must(await api("/decks"), "materials").find(d => d._id === id).mcqs[0].hidden === true), open = async () => (await api("/mistakes")).d.counts.open, before = await open(), sent = await api("/report", { method: "POST", json: { deck: id, i: 0, reason: "unclear" } }), list = (await api("/reports")).d, out = await has(), during = await open(), today = await api("/today");
+  const theirs = second ? (await api(`/reports/${sent.d?.id}`, { method: "DELETE", as: second.token })).s : null, back = await api(`/reports/${sent.d?.id}`, { method: "DELETE" });
+  row("a reported question is left out, and can be brought back by its owner", sent.s === 200 && out && list.length === 1 && during <= before && today.s === 200 && theirs === 404 && back.s === 200 && !(await has()) && await open() === before, `mistakes open ${before}, ${during}, then ${await open()}; another account ${theirs}`);
 }
 // An upload made before a syllabus was set: its cards are unfiled in the database, and refiling files them for the owner only.
 async function refile(id) {

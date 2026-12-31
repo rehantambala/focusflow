@@ -24,7 +24,7 @@ before(async () => {
   app.Material.findOne = f => q(materials.find(m => m.deck === f.deck) || null);
   app.ChunkNote.find = f => q(f.hash.$in.filter(h => notes.has(h)).map(h => ({ hash: h, notes: notes.get(h) })));
   app.ChunkNote.updateOne = async (f, u) => { notes.set(f.hash, u.$set.notes); };
-  app.ChunkNote.findOne = f => q(notes.has(f.hash) ? { hash: f.hash, notes: notes.get(f.hash) } : null);
+  app.ChunkNote.findOne = f => q(notes.has(f.hash) ? { hash: f.hash, notes: notes.get(f.hash) } : null); app.Report.find = () => q([]);
   app.AgentCall.findOne = () => ({ sort: () => q(null) }); app.AgentCall.find = () => q([]); app.AgentCall.create = async () => ({});
   token = app.issue({ cookie() {} }, { id: UID, tokenVersion: 0 }).token;
   real = globalThis.fetch;

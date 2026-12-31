@@ -154,11 +154,12 @@ const AgentCall = mongoose.model("AgentCall", agentCallSchema); // hash and outp
 const allowanceSchema = new mongoose.Schema({ _id: String, used: Number, tried: Number, resetAt: Date, startedAt: Date });
 allowanceSchema.index({ startedAt: 1 }, { expireAfterSeconds: 48 * 3600 });
 const Allowance = mongoose.model("Allowance", allowanceSchema);
-// A question reported as wrong or unclear. After two reports it is left out of new tests; scripts/reports.mjs lists them.
+// A question the learner has reported, with one of four reasons (an older record holds free text). From the first report it is left out of their sessions, mock tests and
+// mistake book, until the report is taken back; marks already given stay. question: its words, so that it is still found if the file is read again. scripts/reports.mjs lists them.
 const reportSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, deck: String, qIndex: Number, question: String, reason: String, at: { type: Date, default: Date.now } });
 reportSchema.index({ user: 1, deck: 1 });
 const Report = mongoose.model("Report", reportSchema);
-const HIDE_AFTER = 2;
+const REPORT_REASONS = ["wrong", "not-in-notes", "unclear", "repeated"];
 // The mistake notebook: one entry for each question answered wrongly. question: its words, so that it is still found if a file is read again and its questions move.
 // certainty is the level stored with the answer (1 to 3, or 0 when it was not said). lastTry: the id of the last redo, so that a double click counts once.
 // How long a finished session took, in the browser's own measure of the time its page was in use. A paper's time is with its marks (Score).
@@ -727,12 +728,15 @@ async function studyFile(me, deck, read, job) {
       progress: { done: done.length, of: s.groups.length, ...(failed.length && { failed }), ...(failure && { error: failure }) } });
     const raw = done.flatMap(o => o.mcqs || []); return { raw, checkKey: sha(`check\n${JSON.stringify(raw)}`), pages, source };
   };
+  // A question the learner has reported stays out when the file is read again.
+  const keepOut = async () => { for (const x of await Report.find({ user: me._id, deck: String(deck._id) }).lean()) { const i = questionAt(deck.mcqs, x.qIndex, x.question); if (i !== null) deck.mcqs[i] = { ...deck.mcqs[i], hidden: true }; } };
   // The same with the second check's answers, as the upload is to be kept.
   const settle = async s => {
     const { raw, checkKey, pages, source } = await compose(s), held = raw.length && (await ChunkNote.findOne({ user: me._id, hash: checkKey }).lean()), check = held ? JSON.parse(held.notes) : null;
     if (check?.mcqs) Object.assign(deck, { mcqs: withSources(check.mcqs, pages, source), solver: check.solver });
+    await keepOut();
   };
-  const showSoFar = async (s, failure) => { await compose(s, failure); await deck.save(); };
+  const showSoFar = async (s, failure) => { await compose(s, failure); await keepOut(); await deck.save(); };
 
   // Whether the groups held from an earlier run are still cut from this text, in this language and for this exam.
   const sameCut = held => held.length > 0 && Math.max(...held.map(g => g.base ?? -1)) === cutUp().length - 1 && held.every(g => g.key === keyOf(textOf(g), g.cards, g.sum));
@@ -1112,7 +1116,7 @@ app.get("/api/today", guard, async (q, r) => { const me = await User.findById(q.
   const decks = await Deck.find({ user: q.uid, status: "ready" }), due = !view.newTasks ? [] : decks.flatMap(k => k.cards.filter(c => c.due <= new Date()).map(c => ({ deck: k.id, id: c.id, q: c.q, a: c.a, topic: c.topic, src: c.src, at: +c.due })))
     .sort((a, b) => a.at - b.at).slice(0, DUE_SHOWN).map(({ at, ...c }) => c);
   // The methods that suit this hour, from what the learner has to work on. Words for them are the screen's own.
-  const chosen = choose({ days: view.daysToExam, hour: Math.floor(view.minutes / 60), stopHour: me.stopHour ?? undefined, mode: view.mode, on: prefsOf(me).methods, due: due.length, mistakes: await Mistake.countDocuments({ userId: q.uid, clearedAt: null }), unseen: decks.reduce((n, k) => n + (k.mcqs || []).filter(m => !m.hidden && !m.seenAt).length, 0) });
+  const chosen = choose({ days: view.daysToExam, hour: Math.floor(view.minutes / 60), stopHour: me.stopHour ?? undefined, mode: view.mode, on: prefsOf(me).methods, due: due.length, mistakes: await openMistakes(q.uid, decks), unseen: decks.reduce((n, k) => n + (k.mcqs || []).filter(m => !m.hidden && !m.seenAt).length, 0) });
   // After the stop time no new tasks are offered: the plan day is withheld, and the screen says to stop.
   r.json({ day: view.newTasks ? me.plan?.days?.find(x => x.date === d) || null : null, due, source: me.plan?.source || null, feasibility: me.plan?.feasibility || null, view, chosen }); });
 app.post("/api/review", guard, async (q, r) => { const { deck, card, grade, certainty = 0 } = q.body; // grade 0 again, 1 hard, 2 good, 3 easy
@@ -1243,17 +1247,26 @@ app.get("/api/progress/exam", guard, async (q, r) => {
 // How sure the learner said they were, over the last seven days, from stored attempts only.
 app.get("/api/confidence", guard, async (q, r) => r.json(confidenceSummary(await Attempt.find({ user: q.uid, at: mongoose.trusted({ $gt: new Date(Date.now() - 7 * 864e5) }) }).select("certainty right at").lean())));
 app.post("/api/report", guard, reportLimit, async (q, r) => {
-  const { deck, i } = q.body, reason = plain(q.body.reason, 300);
-  if (!oid(deck) || !Number.isInteger(i) || i < 0 || !reason) return r.status(400).json({ error: "Say in a few words what is wrong with the question." });
+  const { deck, i, reason } = q.body;
+  if (typeof deck !== "string" || !oid(deck) || !Number.isInteger(i) || i < 0 || !REPORT_REASONS.includes(reason)) return r.status(400).json({ error: "Choose what is wrong with the question." });
   const release = claim("report", q.uid, `${deck}:${i}`); // a double click is one report
   if (!release) return r.status(409).json({ error: "That report is already being saved." });
   try {
     const d = await Deck.findOne({ _id: deck, user: q.uid }), m = d?.mcqs?.[i]; if (!m) return r.sendStatus(404);
-    await Report.create({ user: q.uid, deck, qIndex: i, question: String(m.q).slice(0, 600), reason });
-    const hidden = await Report.countDocuments({ user: q.uid, deck, qIndex: i }) >= HIDE_AFTER;
-    if (hidden) await Deck.updateOne({ _id: deck, user: q.uid }, { $set: { [`mcqs.${i}.hidden`]: true } });
-    r.json({ reported: true, hidden });
+    const kept = await Report.findOneAndUpdate({ user: q.uid, deck, qIndex: i, question: String(m.q).slice(0, 600) }, { $set: { reason, at: new Date() } }, { upsert: true, returnDocument: "after" }).lean(); // reported again: the newer reason stands
+    await Deck.updateOne({ _id: deck, user: q.uid }, { $set: { [`mcqs.${i}.hidden`]: true } });
+    r.json({ reported: true, id: String(kept._id) });
   } finally { release(); } });
+// The questions that are left out, the newest report first, and the way back. An older record that did not leave its question out is not listed.
+app.get("/api/reports", guard, async (q, r) => {
+  const rows = await Report.find({ user: q.uid }).sort({ at: -1 }).lean(), named = [...new Set(rows.map(x => x.deck))].filter(oid), decks = named.length ? await Deck.find({ user: q.uid, _id: mongoose.trusted({ $in: named }) }).select("title mcqs.q mcqs.hidden").lean() : [], by = new Map(decks.map(d => [String(d._id), d])), seen = new Set();
+  r.json(rows.flatMap(x => { const d = by.get(x.deck), i = questionAt(d?.mcqs, x.qIndex, x.question), key = `${x.deck}:${i}`; if (!d || i === null || !d.mcqs[i].hidden || seen.has(key)) return []; seen.add(key);
+    return [{ id: String(x._id), deck: x.deck, title: d.title, question: x.question, reason: REPORT_REASONS.includes(x.reason) ? x.reason : null, at: x.at }]; }).slice(0, 200)); });
+app.delete("/api/reports/:id", guard, writeLimit, async (q, r) => {
+  const x = oid(q.params.id) && await Report.findOne({ _id: q.params.id, user: q.uid }).lean(); if (!x) return r.sendStatus(404);
+  const list = (await Deck.findOne({ _id: x.deck, user: q.uid }).select("mcqs.q").lean())?.mcqs, i = questionAt(list, x.qIndex, x.question);
+  if (list && i !== null) await Deck.updateOne({ _id: x.deck, user: q.uid }, { $unset: { [`mcqs.${i}.hidden`]: 1 } });
+  await Report.deleteMany({ user: q.uid, deck: x.deck, qIndex: x.qIndex, question: x.question }); r.json({ undone: true }); });
 // ---- The mistake notebook. Whether an answer was wrong is decided here, from the stored answer and the key in the learner's own material, never from what the browser says.
 const keyed = m => ({ type: m.type || "mcq", answer: m.answer }), wrongOn = (m, chosen) => !isCorrect(keyed(m).type, m.answer, chosen);
 // The answer as it can be marked and kept, or undefined when it is blank or could not have been given to this question.
@@ -1282,12 +1295,18 @@ async function noteWrong(uid, answers) { // every wrong answer of a stored sessi
   const by = new Map(decks.map(d => [String(d._id), d.mcqs || []])), now = new Date();
   for (const a of list) { const m = by.get(a.deck)?.[a.qIndex]; if (m && wrongOn(m, a.chosen)) await keepWrong({ ...me, _id: uid }, { deck: a.deck, i: a.qIndex, m, chosen: a.chosen, certainty: a.certainty, wrongAt: now, cause: CAUSE_OF_TAG[a.errorType] }); }
 }
-// The learner's entries with the question each is about. One whose question is gone is left out.
+// How many entries are open, without those whose question the learner has reported.
+async function openMistakes(uid, decks) {
+  const open = { userId: uid, clearedAt: null }, total = await Mistake.countDocuments(open), by = new Map(decks.filter(k => (k.mcqs || []).some(m => m.hidden)).map(k => [String(k._id), k.mcqs])); if (!total || !by.size) return total;
+  const rows = await Mistake.find({ ...open, materialId: mongoose.trusted({ $in: [...by.keys()] }) }).select("materialId questionId question").lean();
+  return total - rows.filter(e => { const list = by.get(e.materialId), i = questionAt(list, Number(e.questionId.split(":")[1]), e.question); return i !== null && list[i].hidden; }).length;
+}
+// The learner's entries with the question each is about. One whose question is gone, or has been reported, is left out.
 async function notebookOf(uid) {
   const [me, rows] = await Promise.all([User.findById(uid).select("timezone rolloverHour stopHour").lean(), Mistake.find({ userId: uid }).sort({ clearedAt: 1, retryAt: 1 }).lean()]);
   const named = [...new Set(rows.map(e => e.materialId))].filter(oid), decks = named.length ? await Deck.find({ user: uid, _id: mongoose.trusted({ $in: named }) }).select("mcqs").lean() : []; // only the materials the entries are about
   const by = new Map(decks.map(d => [String(d._id), d.mcqs || []])), now = Date.now();
-  const entries = rows.flatMap(e => { const list = by.get(e.materialId), i = questionAt(list, Number(e.questionId.split(":")[1]), e.question); return i === null ? [] : [{ e, m: list[i], i, due: isDue(e, now, me) }]; });
+  const entries = rows.flatMap(e => { const list = by.get(e.materialId), i = questionAt(list, Number(e.questionId.split(":")[1]), e.question); return i === null || list[i].hidden ? [] : [{ e, m: list[i], i, due: isDue(e, now, me) }]; });
   return { me, entries };
 }
 const shownMistake = (e, due, m) => ({ id: String(e._id), questionId: e.questionId, topic: e.topic, question: e.question, chosenAnswer: toShow(m, e.chosenAnswer), certainty: e.certainty, cause: e.cause || null, note: e.note || "", retryAt: e.retryAt, correctStreak: e.correctStreak, clearedAt: e.clearedAt || null, createdAt: e.createdAt, due: !!due });
@@ -1316,7 +1335,7 @@ app.get("/api/mistakes", guard, async (q, r) => { const { cause, status } = q.qu
   const { me, entries } = await notebookOf(q.uid), week = weekStart(Date.now(), me), n = f => entries.filter(f).length;
   // The counts are of the whole notebook, whatever the filter.
   const counts = { total: entries.length, open: n(x => !x.e.clearedAt), due: n(x => x.due), clearedThisWeek: n(x => x.e.clearedAt && x.e.clearedAt >= week), byCause: Object.fromEntries(CAUSES.map(c => [c, n(x => x.e.cause === c)])) };
-  r.json({ counts, items: entries.filter(({ e }) => (!cause || e.cause === cause) && (!status || !!e.clearedAt === (status === "cleared"))).map(({ e, m, due }) => ({ ...shownMistake(e, due, m), type: m.type || "mcq", options: m.options, answer: m.answer, src: m.src })) }); });
+  r.json({ counts, items: entries.filter(({ e }) => (!cause || e.cause === cause) && (!status || !!e.clearedAt === (status === "cleared"))).map(({ e, m, i, due }) => ({ ...shownMistake(e, due, m), deck: e.materialId, i, type: m.type || "mcq", options: m.options, answer: m.answer, src: m.src })) }); });
 // One redo. It is marked here from the stored key, as a first answer is. Nothing else in the body is accepted, so the browser cannot say that it was right,
 // and an entry that has not come back yet, or is cleared, stays as it is.
 const TRY_ID = /^[A-Za-z0-9-]{1,80}$/, EARLY = { error: "This question is not due yet, so this answer does not count towards clearing it.", code: "early" };
