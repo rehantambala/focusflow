@@ -57,6 +57,8 @@ async function main() {
   if (res.s === 200) await planAfterTest(res, before);
   if (res.s === 200) await notebook(paper, id);
   await cardAnswers(id);
+  const chosen = async as => (await api("/test/start", { method: "POST", json: { attempt: "qa-chosen", choose: true }, as })).d, [p1, p2] = [await chosen(), await chosen()], same = JSON.stringify(p1?.questions) === JSON.stringify(p2?.questions), theirs = second && await chosen(second.token);
+  row("the server chooses a paper, says why, and gives it again after a reload", p1?.questions?.length > 0 && same && p1.questions.every(x => ["weak", "unseen", "oldest"].includes(x.why)) && !(theirs?.questions || []).some(x => p1.questions.some(y => y.deck === x.deck)), `${p1?.questions?.length} questions, ${same ? "the same" : "another"} when asked again; another account is given ${theirs?.questions?.length ?? 0} of its own`);
   const wk = (await api("/me/week")).d, day = wk?.days?.find(d => d.isToday), pref = await api("/me/preferences", { method: "PATCH", json: { restDay: "sunday" } });
   row("the week counts today's paper, and a rest day is kept", day?.state === "done" && day.tasks >= 1 && !!wk.lastQuiz && pref.d?.preferences?.restDay === "sunday", `today ${day?.state}, ${day?.tasks} finished`);
   await feasibility();

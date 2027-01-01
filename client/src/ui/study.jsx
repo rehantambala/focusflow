@@ -29,6 +29,8 @@ export function Sheet({ open, onLift, label, children }) {
   return (<div className="sheet" data-open={open || undefined}><div className="sheet-a">{open && children}</div><button type="button" ref={el} className="sheet-c" tabIndex={open ? -1 : 0} aria-hidden={open || undefined} onClick={() => lift.current()} onPointerDown={e => { from.current = e.clientY; e.currentTarget.setPointerCapture?.(e.pointerId); }} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>{label}</button></div>);
 }
 // The question itself: long ones are set smaller, so that the answers stay on the screen.
-export const Asked = ({ kicker, words, headRef, as: H = "h1" }) => (<><p className="ser q-k">{kicker}</p><H ref={headRef} tabIndex={-1} className="cap" data-long={words.length > 220 ? "2" : words.length > 90 ? "1" : undefined}><Md inline>{words}</Md></H></>);
+// Why this one was chosen, from the rule on the server that chose it.
+const WHY = { mistake: "Chosen because you got it wrong before.", sure: "Chosen because you were sure of it and it was wrong.", due: "Chosen because this card is due.", weak: "Chosen because its topic is one of your weakest.", unseen: "Chosen because you have not seen it yet.", oldest: "Chosen because it is among those you saw longest ago." };
+export const Asked = ({ kicker, words, headRef, why, as: H = "h1" }) => (<><p className="ser q-k">{kicker}</p>{WHY[why] && <p className="small q-w">{t(WHY[why])}</p>}<H ref={headRef} tabIndex={-1} className="cap" data-long={words.length > 220 ? "2" : words.length > 90 ? "1" : undefined}><Md inline>{words}</Md></H></>);
 export const KIND_WORDS = { mcq: "One answer.", msq: "Several answers.", nat: "A number." };
 export const rightWords = item => (kindOf(item) === "mcq" ? <Md inline>{item.options[item.answer]}</Md> : answerText(item));

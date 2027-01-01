@@ -22,7 +22,7 @@ export function Question({ item, pick, level, n, total, left, last, headRef, exi
   // The buttons that said how sure are gone once the answer is marked, so the focus goes to the verdict.
   useEffect(() => { if (!done) return; told.current?.focus({ preventScroll: true }); const r = panel.current?.getBoundingClientRect(); if (r && (r.top > innerHeight * .7 || r.top < 0)) panel.current.scrollIntoView({ block: "start", behavior: isStill() ? "instant" : "smooth" }); }, [done]);
   const saveNote = () => { const v = note.replace(/\s+/g, " ").trim(); if (v && v !== kept) { setKept(v); onNote(v); } };
-  return (<section className="q"><div className="q-m"><Asked headRef={headRef} words={item.q} kicker={`${item.topic}. ${t("Question {v1} of {length}", { v1: n + 1, length: total })}. ${t(KIND_WORDS[kindOf(item)])}`} />
+  return (<section className="q"><div className="q-m"><Asked headRef={headRef} why={item.why} words={item.q} kicker={`${item.topic}. ${t("Question {v1} of {length}", { v1: n + 1, length: total })}. ${t(KIND_WORDS[kindOf(item)])}`} />
       <AnswerBox item={item} pick={pick} onPick={onPick} done={done} level={level} />
       <div className="q-f">{exit}{done && item.deck && <ReportQuestion item={item} />}<p className="small">{t("{n} min left", { n: left })}</p><p className="kb"><Rich text={t("{a} to {d} choose, {k} how sure, {enter} next")} parts={{ a: <kbd>A</kbd>, d: <kbd>D</kbd>, k: <><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></>, enter: <kbd>{t("Enter")}</kbd> }} /></p></div></div>
     <aside className="sd" ref={panel} aria-label={done ? t("Result of this answer") : t("How sure are you?")}>

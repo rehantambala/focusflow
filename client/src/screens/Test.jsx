@@ -4,21 +4,25 @@ import { answers, clock, discardDraft, readDraft, resumeLine, writeDraft } from 
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
 export const savedTest = () => readDraft(localStorage); export const clearSavedTest = () => discardDraft(localStorage);
+// The server chooses the questions and begins the paper. Asked again with the same id, it gives the same paper.
+const choose = attempt => api("/test/start", { method: "POST", json: { attempt, choose: true } }).then(d => ({ ...d, attempt }));
 const toPractice = () => { location.hash = "#app/practice"; };
 export default function Test() {
-  const draft = useMemo(savedTest, []), [use, setUse] = useState(draft ? "ask" : "new"), saved = use === "resume" ? draft : null, s = useAsync(() => (use === "new" ? api("/decks") : Promise.resolve(null)), [use]);
+  const draft = useMemo(savedTest, []), [use, setUse] = useState(draft ? "ask" : "new"), saved = use === "resume" ? draft : null, s = useAsync(() => (use === "new" ? choose(uid()) : Promise.resolve(null)), [use]);
   if (use === "ask") return (<StateCard on="few" title={t("You left a test halfway")} line={resumeLine(draft)} text={draft.timed ? t("The time of the paper goes on while you are away. When it ends, what you have answered is submitted.") : t("Your answers stay on this device until you submit the paper or discard it.")} action={<Go className="big" onClick={() => setUse("resume")}>{t("Resume test")}</Go>} link={<button type="button" className="lk" onClick={() => { clearSavedTest(); setUse("new"); }}>{t("Discard it and start a new test")}</button>} />);
   if (!saved && !s.error && (s.loading || !s.data)) return <Load>{t("Loading questions…")}</Load>;
   if (!saved && s.error) return <Failed s={s} />;
-  const qs = saved ? saved.qs : s.data.filter(d => d.status === "ready").flatMap(d => (d.mcqs || []).map((m, i) => ({ ...m, deck: d._id, i }))).filter(m => !m.hidden).slice(0, 10);
+  const qs = saved ? saved.qs : s.data.questions || [];
   if (!qs.length) return (<StateCard on="few" title={t("No questions yet")} line={t("A paper needs questions from your own material.")} text={t("Add study material first. The questions are written from it.")} action={<Go className="big" href="#app/materials">{t("Add study material")}</Go>} link={<a className="lk" href="#app/practice">{t("Back to Practice")}</a>} />);
-  return <Begin init={saved || { attempt: uid(), qs, i: 0, log: [], elapsed: 0 }} resumed={!!saved && (saved.i > 0 || answers(saved).length > 0)} />;
+  if (!saved) return <Paper init={{ attempt: s.data.attempt, qs, i: 0, log: [], elapsed: 0 }} resumed={false} time={timeOf(s.data)} />;
+  return <Begin init={saved} resumed={saved.i > 0 || answers(saved).length > 0} />;
 }
-// The server is told that the paper begins, and answers with the time left. Asked again for the same paper it gives the same end.
+const timeOf = d => ({ minutes: d.minutes ?? null, left: d.left ?? null });
+// A paper begun earlier: the server answers with the time left, and gives the same end however often it is asked.
 function Begin({ init, resumed }) {
   const [paper] = useState(init), s = useAsync(() => startOf(paper.attempt, paper.qs).catch(e => { if (e.status !== 409 || e.code === "full") throw e; clearSavedTest(); location.hash = "#app/plan"; return null; }), []); // 409: this paper has been submitted
   if (s.error) return <Failed head={t("The paper could not be started")} s={s} />;
-  return s.loading || !s.data ? <Load>{t("Loading questions…")}</Load> : <Paper init={paper} resumed={resumed} time={{ minutes: s.data.minutes ?? null, left: s.data.left ?? null }} />;
+  return s.loading || !s.data ? <Load>{t("Loading questions…")}</Load> : <Paper init={paper} resumed={resumed} time={timeOf(s.data)} />;
 }
 // The paper: any question can be opened at any time, and no mark or explanation is shown until it is submitted or its time ends.
 function Paper({ init, resumed, time }) {
@@ -46,7 +50,7 @@ function Paper({ init, resumed, time }) {
   if (res) return <Marked {...res} qs={qs} log={log} headRef={head} />;
   if (ended) return (<StateCard on="few" title={t("The time has ended")} line={busy || !err ? t("Your paper is being submitted with what you have answered.") : t("Your paper is not submitted yet.")} text={t("The answers given in time are kept.")} action={err ? <Go busy={busy} onClick={submit}>{t("Submit the paper")}</Go> : null}>{err && <Fail m={err} />}</StateCard>);
   const state = k => (log[k] ? t("answered") : later.includes(k) ? t("to return to") : t("not answered"));
-  return (<section className="q mk"><div className="q-m"><Asked headRef={head} words={q.q} kicker={`${t("Mock test")}. ${t("Question {v1} of {length}", { v1: i + 1, length: qs.length })}. ${t(KIND_WORDS[kindOf(q)])}`} /><AnswerBox key={i} item={q} pick={pick} onPick={v => put(v)} />
+  return (<section className="q mk"><div className="q-m"><Asked headRef={head} why={q.why} words={q.q} kicker={`${t("Mock test")}. ${t("Question {v1} of {length}", { v1: i + 1, length: qs.length })}. ${t(KIND_WORDS[kindOf(q)])}`} /><AnswerBox key={i} item={q} pick={pick} onPick={v => put(v)} />
       <div className="row"><Go tone="big" onClick={next}>{t("Save and next")}</Go><button type="button" className="lk" onClick={() => { setLater(l => [...new Set([...l, i])]); go(i + 1); }}>{t("Mark to return to")}</button></div>
       <div className="q-f"><div><button type="button" className="lk" onClick={toPractice}>{t("Save and exit test")}</button><p className="help" role="status">{status}</p></div></div></div>
     <aside className="box">{clockOf.timed ? <><p className="clock cap" role="timer" aria-label={t("Time left")}>{clock(clockOf.left)}</p><p className="small">{tn(time.minutes, "Time left of {n} minute, at the pace of your exam. It goes on if you leave.", "Time left of {n} minutes, at the pace of your exam. It goes on if you leave.")}</p></>

@@ -68,11 +68,11 @@ Generated from the code by `node scripts/routes.mjs`; do not edit the table by h
 | API | GET | `/api/plan/feasibility` | signed in | perUser | server/index.js:1498 |
 | API | POST | `/api/plan/explain` | signed in | explainLimit | server/index.js:1503 |
 | API | PATCH | `/api/plan/day` | signed in | perUser | server/index.js:1517 |
-| API | POST | `/api/test/start` | signed in | perUser | server/index.js:1525 |
-| API | PUT | `/api/test/answers` | signed in | checkLimit | server/index.js:1538 |
-| API | POST | `/api/test/submit` | signed in | planLimit | server/index.js:1558 |
-| API | POST | `/api/rooms` | signed in | roomCreateLimit | server/index.js:1591 |
-| API | POST | `/api/rooms/join` | signed in | roomJoinLimit | server/index.js:1595 |
+| API | POST | `/api/test/start` | signed in | perUser | server/index.js:1538 |
+| API | PUT | `/api/test/answers` | signed in | checkLimit | server/index.js:1553 |
+| API | POST | `/api/test/submit` | signed in | planLimit | server/index.js:1573 |
+| API | POST | `/api/rooms` | signed in | roomCreateLimit | server/index.js:1606 |
+| API | POST | `/api/rooms/join` | signed in | roomJoinLimit | server/index.js:1610 |
 | Agents | POST | `/summarise` | agents token | one job slot per model call | agents/service.py:298 |
 | Agents | POST | `/quiz` | agents token | one job slot per model call | agents/service.py:320 |
 | Agents | POST | `/check` | agents token | one job slot per model call | agents/service.py:340 |

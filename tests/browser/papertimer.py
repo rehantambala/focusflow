@@ -17,7 +17,7 @@ def run(b, width, theme, minutes=28, left=310, submit=lambda n: (200, {})):
     c.add_init_script(f"if(!sessionStorage.seeded){{sessionStorage.seeded='1';localStorage.setItem('ff.user',{json.dumps(json.dumps(rs.user()))});localStorage.setItem('ff.evening','{theme}');}}")
     def api(route, req):
         path = req.url.split("/api", 1)[1].split("?")[0]; j = lambda d, s=200: route.fulfill(status=s, content_type="application/json", body=json.dumps(d)); body = lambda: json.loads(req.post_data or "{}")
-        if path == "/test/start": st["starts"].append(body()); return j({"attempt": "x", "minutes": minutes, "left": st["left"]})
+        if path == "/test/start": st["starts"].append(body()); return j({"attempt": "x", "minutes": minutes, "left": st["left"], "questions": rs.PAPER})
         if path == "/test/answers": st["kept"].append(body()); return j({"left": st["left"]})
         if path == "/test/submit":
             st["sent"].append(body()); status, more = submit(len(st["sent"])); return j({"days": [], "score": SCORE, "weakTopics": [], **more} if status == 200 else {"error": "The test could not be saved or the plan could not be rebuilt. Try again."}, status)
@@ -32,7 +32,7 @@ with sync_playwright() as pw:
     for width in (390, 768, 1440):
         for theme in ("off", "on"):
             name = f"{width}-{'evening' if theme == 'on' else 'day'}"; c, p, st = run(b, width, theme)
-            check(290 <= seconds(p) <= 310 and p.get_by_role("timer", name="Time left").count() == 1, f"{name}: the time left is shown"); check(len(st["starts"]) == 1 and all(set(x) == {"deck", "i"} for x in st["starts"][0]["questions"]), f"{name}: the paper is begun once, by its questions")
+            check(290 <= seconds(p) <= 310 and p.get_by_role("timer", name="Time left").count() == 1, f"{name}: the time left is shown"); check(len(st["starts"]) == 1 and st["starts"][0].get("choose") is True and "questions" not in st["starts"][0], f"{name}: the paper is begun once, and the server chooses its questions")
             p.locator(".ops .op").first.click(); p.clock.run_for(2000); p.wait_for_timeout(150); check(st["kept"] and st["kept"][-1]["answers"][0]["chosen"] == 0 and st["kept"][-1]["answers"][1]["chosen"] == -1, f"{name}: an answer is kept by the server as it is given")
             p.clock.run_for(12_000); w = p.get_by_role("status").filter(has_text=WARNING); check(w.count() == 1, f"{name}: one polite warning at five minutes"); shot(p, f"{name}-paper")
             c.close()
