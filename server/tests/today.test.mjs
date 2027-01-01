@@ -65,3 +65,8 @@ test("the time studied is in the export and goes with the account", { skip }, as
   const who = await person(), d = await deckOf(who, [Q("one")]); await finish(who, "s1", [row(d, 0, 0)], { elapsed: 60 }); assert.deepEqual((await call(who, "GET", "/me/export")).d.studyTimes.map(x => x.seconds), [60]);
   assert.equal((await call(who, "DELETE", "/me", {})).s, 200); assert.equal(await app.Study.countDocuments({ userId: who.id }), 0);
 });
+test("Today names the planned topics there is no material on, and the files there are", { skip }, async () => {
+  const who = await person(), other = await person(), d = await app.Deck.create({ user: who.id, title: "N", status: "ready", cards: [{ topic: "Heat", q: "Q", a: "A", topicId: "unit-1" }], mcqs: [{ topic: "Light", q: "Q", options: ["a", "b"], answer: 0 }, { topic: "Hidden", q: "Q", options: ["a", "b"], answer: 0, hidden: true }] });
+  const date = (await call(who, "GET", "/today")).d.view.studyDate, task = (topic, topicId) => ({ topic, topicId, kind: "cards", minutes: 20 }), plan = { source: "starter", days: [{ date, minutes: 100, tasks: [task("heat "), task("Named otherwise", "unit-1"), task("Light"), task("All topics"), task("Sound"), task("Hidden")] }] };
+  for (const w of [who, other]) await app.User.updateOne({ _id: w.id }, { $set: { plan, examDate: new Date(Date.now() + 30 * 864e5) } }); let now = (await call(who, "GET", "/today")).d; assert.deepEqual([now.without, now.decks, now.day.tasks.length], [["Sound", "Hidden"], [d.id], 6], "the plan itself is whole");
+  now = (await call(other, "GET", "/today")).d; assert.deepEqual([now.without.length, now.decks], [5, []], "another account's material does not count"); });

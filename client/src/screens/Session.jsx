@@ -12,7 +12,14 @@ const params = () => new URLSearchParams(location.hash.split("?")[1] || "");
 const readSaved = (key = KEY) => { try { const s = JSON.parse(localStorage.getItem(key)); return s && s.n < s.queue.length ? { ...s, log: s.log.slice(0, s.n) } : null; } catch { return null; } };
 // Redoing mistakes is kept apart from an ordinary session, so that neither takes the place of the other. It is resumed only for the same choice of entries.
 const savedRedo = which => { const s = readSaved(REDO); return s?.which === which ? s : null; };
-export const savedSession = () => readSaved(); export const clearSavedSession = () => localStorage.removeItem(KEY);
+// The saved session without the items whose file has been deleted: [what is left of it, or null, and whether nothing of it was left]. decks: the ids of the files there are.
+export function sessionWithout(decks) {
+  const s = readSaved(); if (!s || !Array.isArray(decks)) return [s, false];
+  const rest = s.queue.slice(s.n).filter(x => decks.includes(x.deck)); if (rest.length === s.queue.length - s.n) return [s, false];
+  if (!rest.length) { localStorage.removeItem(KEY); return [null, true]; }
+  const next = { ...s, queue: [...s.queue.slice(0, s.n), ...rest] }; try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* the old one stands */ } return [next, false];
+}
+export const clearSavedSession = () => localStorage.removeItem(KEY);
 // Whether this learner likes to type before looking. Kept on the device; storage may be refused.
 const recallFirst = on => { try { if (on === undefined) return localStorage.getItem("ff.typefirst") === "1"; localStorage.setItem("ff.typefirst", on ? "1" : ""); } catch { /* not kept */ } return false; };
 export default function Session() {

@@ -372,6 +372,7 @@ const INDEXED = !!process.env.NOTES_INDEX || !TEST, INDEXING = INDEXED && proces
 // The starter timetable is built without a model, so a plan exists as soon as material and an exam date do.
 // The Planner agent replaces it after the first mock test, when there are scores to plan from.
 const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const ALL_TOPICS = "All topics"; // the task of a mixed test, which belongs to no one topic
 const starterPlan = (me, decks) => {
   const count = new Map(); decks.forEach(k => k.cards.forEach(c => count.set(c.topic, (count.get(c.topic) || 0) + 1)));
   const topics = [...count.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]); if (!topics.length || !me.examDate) return null;
@@ -379,7 +380,7 @@ const starterPlan = (me, decks) => {
   for (let i = 0; i < 60 && addDays(today, i) <= last; i++) { const date = addDays(today, i), left = Math.round((new Date(last) - new Date(date)) / 864e5);
     if (i % 7 === 6 && left > 2) { days.push({ date, minutes: 0, rest: true, tasks: [] }); continue; }
     const tasks = left <= 2 ? [{ topic: topics[0], kind: "read", minutes: 20, reason: "The last days are for reading, not new questions." }, { topic: topics[topics.length - 1], kind: "read", minutes: 20, reason: "A last read of your other main topic." }]
-      : [{ topic: topics[t % topics.length], kind: "cards", minutes: 20, reason: "Your material has the most cards here." }, { topic: topics[(t + 1) % topics.length], kind: "cards", minutes: 20, reason: "Alternated with the topic before it." }, ...(i % 4 === 3 ? [{ topic: "All topics", kind: "test", minutes: 20, reason: "A mixed test every fourth day shows what to move forward." }] : [])];
+      : [{ topic: topics[t % topics.length], kind: "cards", minutes: 20, reason: "Your material has the most cards here." }, { topic: topics[(t + 1) % topics.length], kind: "cards", minutes: 20, reason: "Alternated with the topic before it." }, ...(i % 4 === 3 ? [{ topic: ALL_TOPICS, kind: "test", minutes: 20, reason: "A mixed test every fourth day shows what to move forward." }] : [])];
     t += 2; days.push({ date, minutes: tasks.reduce((n, x) => n + x.minutes, 0), tasks }); }
   return { source: "starter", weakTopics: [], days };
 };
@@ -991,9 +992,13 @@ const toCheck = async (q, r) => { const deck = oid(q.params.id) && await Deck.fi
   return { deck, material }; };
 app.get("/api/decks/:id/check", guard, async (q, r) => { const held = await toCheck(q, r); if (!held) return;
   const here = held.material.pages.some(readHere);
-  r.json({ title: held.deck.title, unit: held.material.unit, ...(here && { rereadCalls: Math.ceil(held.material.pages.length / LIMITS.readBatch) }), pages: held.material.pages.map(p => ({ n: p.n, checked: !!p.checked, problem: problemOf(p) })) }); });
-app.put("/api/decks/:id/check", guard, checkLimit, async (q, r) => { const { page, text } = q.body;
+  r.json({ title: held.deck.title, unit: held.material.unit, ...(here && { rereadCalls: Math.ceil(held.material.pages.length / LIMITS.readBatch) }), pages: held.material.pages.map(p => ({ n: p.n, checked: !!p.checked, problem: problemOf(p), ...(!p.text?.trim() && { empty: true }) })) }); });
+app.put("/api/decks/:id/check", guard, checkLimit, async (q, r) => { const { page, text, rest } = q.body;
   if (!oid(q.params.id)) return r.sendStatus(404);
+  // rest: every page not checked yet is used as the model read it, after the learner was asked once. Text from the simple reader is never taken unread.
+  if (rest === true) { const held = await toCheck(q, r); if (!held) return; const left = held.material.pages.filter(p => !p.checked);
+    if (left.some(readHere)) return r.status(409).json({ error: "This text comes from a simple reader, so each page has to be checked." });
+    await Material.updateOne({ _id: held.material._id, user: q.uid }, { $set: { pages: held.material.pages.map(p => (p.checked ? p : correctedPage(p, p.text || ""))) } }); return r.json({ ok: true, pages: left.length }); }
   if (!Number.isInteger(page) || typeof text !== "string" || text.length > PAGE_CHARS) return r.status(400).json({ error: `The text of one page can have up to ${PAGE_CHARS.toLocaleString("en-GB")} characters.` });
   const held = await toCheck(q, r); if (!held) return;
   const old = held.material.pages.find(p => p.n === page); if (!old) return r.sendStatus(404);
@@ -1134,8 +1139,11 @@ app.get("/api/today", guard, async (q, r) => { const me = await User.findById(q.
     .sort((a, b) => a.at - b.at).slice(0, DUE_SHOWN).map(({ at, ...c }) => c);
   // The methods that suit this hour, from what the learner has to work on. Words for them are the screen's own.
   const chosen = choose({ days: view.daysToExam, hour: Math.floor(view.minutes / 60), stopHour: me.stopHour ?? undefined, mode: view.mode, on: prefsOf(me).methods, due: due.length, mistakes: await openMistakes(q.uid, decks), unseen: decks.reduce((n, k) => n + (k.mcqs || []).filter(m => !m.hidden && !m.seenAt).length, 0) });
+  // A task is about a topic the learner has cards or questions on, or it is named here, so that the screen can leave it out and say what to do. The plan itself is not changed.
+  const key = s => String(s ?? "").trim().toLowerCase(), held = new Set(decks.flatMap(k => [...k.cards.flatMap(c => [key(c.topic), c.topicId]), ...(k.mcqs || []).filter(m => !m.hidden).map(m => key(m.topic))]).filter(Boolean));
+  const day = view.newTasks ? me.plan?.days?.find(x => x.date === d) || null : null, without = [...new Set((day?.tasks || []).filter(x => x.topic !== ALL_TOPICS && !held.has(x.topicId) && !held.has(key(x.topic))).map(x => x.topic))];
   // After the stop time no new tasks are offered: the plan day is withheld, and the screen says to stop.
-  r.json({ day: view.newTasks ? me.plan?.days?.find(x => x.date === d) || null : null, due, source: me.plan?.source || null, feasibility: me.plan?.feasibility || null, view, chosen }); });
+  r.json({ day, without, decks: decks.map(k => k.id), due, source: me.plan?.source || null, feasibility: me.plan?.feasibility || null, view, chosen }); });
 app.post("/api/review", guard, async (q, r) => { const { deck, card, grade, certainty = 0 } = q.body; // grade 0 again, 1 hard, 2 good, 3 easy
   if (!oid(deck) || !oid(card) || !validGrade(grade) || ![0, 1, 2, 3].includes(certainty)) return r.status(400).json({ error: "That review could not be read." });
   const id = str(q.body.id, 80), release = claim("review", q.uid, id && `${card}:${id}`); // a double click, or a queued repeat, is one review

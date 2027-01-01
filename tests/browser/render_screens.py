@@ -87,6 +87,8 @@ SHORT = {**SESSION, "mistakes": [SESSION["mixed"][0] | {"mistake": f"{1:024x}"}]
 def notebook(items=MISTAKES): return {"items": items, "counts": {"total": len(items), "open": sum(not x["clearedAt"] for x in items), "due": sum(x["due"] for x in items), "clearedThisWeek": sum(bool(x["clearedAt"]) for x in items), "byCause": {c: sum(x["cause"] == c for x in items) for c in ("concept", "formula", "careless", "misread")}}}
 REDO = {**SESSION, "recall": [], "dueCount": 0, "returning": 0, "mixed": [m | {"mistake": f"{i + 1:024x}"} for i, m in enumerate(SESSION["mixed"])]}
 
+# One page of handwriting, for "Check what we read".
+PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1100"><rect width="800" height="1100" fill="#fff"/><g font-family="Bradley Hand,cursive" font-size="40" fill="#123"><text x="60" y="120">The four conditions</text><text x="60" y="220">Mutual exclusion</text><text x="60" y="300">Hold and wait</text><text x="60" y="380">No pre-emption</text></g></svg>'
 # POST /test/start without questions: the paper the server chose.
 PAPER = [m | {"deck": d["_id"], "i": i, "why": ["weak", "unseen", "oldest"][i % 3]} for d in DECKS if d["status"] == "ready" for i, m in enumerate(d.get("mcqs", []))][:10]
 # GET /results/{attempt}: one session as it was stored, and GET /progress/marks.
@@ -117,6 +119,7 @@ def fixtures(route, req):
     if u == "/decks" and m == "GET": return j(DECKS)
     if u.startswith("/decks/") and m == "DELETE": return route.fulfill(status=204)
     if u == "/ask": return j(ASKED)
+    if u.endswith("/picture"): return route.fulfill(status=200, content_type="image/svg+xml", body=PICTURE)
     if u.startswith("/decks/") and u.endswith("/check") and m == "GET": return j({"title": "Databases.pdf", "unit": "page", "pages": [{"n": 1, "checked": False, "problem": "faint"}, {"n": 2, "checked": False, "problem": None}]})
     if u.endswith("/picture"): return route.fulfill(status=200, content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1100"><rect width="800" height="1100" fill="#fff"/></svg>')
     if u.startswith("/decks/") and "/pages/" in u: return j({"n": int(u.rsplit("/", 1)[1]), "text": ASKED["passages"][0]["text"]})
