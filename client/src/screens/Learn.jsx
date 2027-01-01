@@ -26,6 +26,13 @@ export default function Learn() {
           return (<section key={sec} id={sec} className="sec" data-open={open}><h3 className="sec-h"><button type="button" aria-expanded={open} aria-controls={sec + "-b"} onClick={() => setOpened({ ...opened, [sec]: !open })}><Md inline>{o.heading}</Md></button></h3>
             <div className="sec-b" id={sec + "-b"}><div className="sec-i">{pts.length > 0 && <ul className="kp">{pts.map((p, k) => <li key={k} style={{ "--i": Math.min(k, 7) }}><Md inline>{p}</Md></li>)}</ul>}</div></div></section>); })}</>}</section>
       <aside>{outline.length > 0 && <><h2 className="ser two-h">{t("In this material")}</h2><ul className="mem">{outline.map((o, n) => <li key={n}><button type="button" className="lk" onClick={() => jump(secId(d, n))}><Md inline>{o.heading}</Md></button></li>)}</ul></>}
-        <div className="row"><Go href="#app/practice">{t("Practise these topics")}</Go><a className="lk" href="#app/ask">{t("Ask about it")}</a></div>
-        {d.tree?.length > 0 && <details className="mm"><summary className="lk">{t("Mind map")}</summary><nav aria-label={t("Mind map of {title}", { title: d.title })}><Tree nodes={d.tree} label={n => <Md inline>{n.title}</Md>} /></nav></details>}</aside></div></Screen>);
+        <div className="row"><Go href="#app/practice">{t("Practise these topics")}</Go><a className="lk" href="#app/ask">{t("Ask about it")}</a></div></aside></div>
+    <MindMap d={d} outline={outline} /></Screen>);
+}
+// The mind map, open below the summary. An upload without a stored tree says so and shows its outline.
+function MindMap({ d, outline }) {
+  const drawn = d.tree?.length > 0, title = plainName(d.title);
+  return (<section className="box map-w" aria-labelledby="map-h"><h2 id="map-h" className="ser">{t("Mind map")}</h2>
+    {drawn ? <Tree nodes={d.tree} title={title} name={t("Mind map of {title}", { title })} label={n => <Md inline>{n.title}</Md>} />
+      : <><p>{outline.length ? t("No mind map was made for this material. This is its outline.") : t("No mind map was made for this material.")}</p>{outline.length > 0 && <ul className="kp">{outline.map((o, n) => <li key={n}><Md inline>{o.heading}</Md></li>)}</ul>}</>}</section>);
 }

@@ -1802,4 +1802,6 @@ export default {
 "The Analyst and the Planner gave an answer that could not be used.": "విశ్లేషకుడు, ప్రణాళికకర్త ఇచ్చిన సమాధానాన్ని ఉపయోగించలేకపోయాము.",
 "The Analyst and the Planner could not finish.": "విశ్లేషకుడు, ప్రణాళికకర్త పని పూర్తి చేయలేకపోయారు.",
 "A model never changes the minutes, the free days or the exam date.": "నిమిషాలను, ఖాళీ రోజులను, పరీక్ష తేదీని మోడల్ ఎప్పుడూ మార్చదు.",
+"No mind map was made for this material. This is its outline.": "ఈ విషయానికి మైండ్ మ్యాప్ రూపొందలేదు. ఇది దాని రూపురేఖ.",
+"No mind map was made for this material.": "ఈ విషయానికి మైండ్ మ్యాప్ రూపొందలేదు.",
 };

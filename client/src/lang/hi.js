@@ -1802,4 +1802,6 @@ export default {
 "The Analyst and the Planner gave an answer that could not be used.": "विश्लेषक और योजनाकार का उत्तर उपयोग के योग्य नहीं था।",
 "The Analyst and the Planner could not finish.": "विश्लेषक और योजनाकार काम पूरा नहीं कर सके।",
 "A model never changes the minutes, the free days or the exam date.": "मॉडल मिनट, खाली दिन या परीक्षा की तारीख कभी नहीं बदलता।",
+"No mind map was made for this material. This is its outline.": "इस सामग्री के लिए माइंड मैप नहीं बना। यह इसकी रूपरेखा है।",
+"No mind map was made for this material.": "इस सामग्री के लिए माइंड मैप नहीं बना।",
 };

@@ -1802,4 +1802,6 @@ export default {
 "The Analyst and the Planner gave an answer that could not be used.": "The Analyst and the Planner gave an answer that could not be used.",
 "The Analyst and the Planner could not finish.": "The Analyst and the Planner could not finish.",
 "A model never changes the minutes, the free days or the exam date.": "A model never changes the minutes, the free days or the exam date.",
+"No mind map was made for this material. This is its outline.": "No mind map was made for this material. This is its outline.",
+"No mind map was made for this material.": "No mind map was made for this material.",
 };

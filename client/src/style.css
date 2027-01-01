@@ -418,13 +418,17 @@ html[data-theme="evening"] .heat .l4{background:var(--heat4);color:var(--hair)}
 /* Signs above and below the letters need more room than capitals do, and weekday names are longer than three letters. */
 .app[data-script="indic"] .week>*{min-width:0;padding-inline:0}
 @media (max-width:420px){.app[data-script="indic"] .week .lb{font-size:.875rem;letter-spacing:0;padding:0}.app[data-script="indic"] .week .hl{padding:0 2px}}
-.tree,.tree ul{list-style:none;margin:0;padding:0}
-.tree ul{padding-left:18px;border-left:2px solid var(--line,var(--ink))}
-.tree summary,.tree .leaf{display:flex;align-items:center;gap:8px;min-height:44px}
-.tree summary{cursor:pointer;font-weight:700}
-.tree summary::after{content:"+";margin-left:auto}
-.tree details[open]>summary::after{content:"−"}
-.tree summary::-webkit-details-marker{display:none}
+.map-w{margin-top:28px}.map{margin-top:16px;overflow-wrap:anywhere}.map ul{list-style:none;margin:0;padding:0 0 0 14px;border-left:2px solid var(--line,var(--ink))}
+.map li{padding:6px 0}.map-t{margin:0;font-weight:700}.map>.map-t{padding:10px 16px;border-radius:14px;background:var(--action);color:var(--on-action)}.map>ul{margin:10px 0 0 16px}.map>ul>li>.map-n{font-weight:700}
+/* Wide enough for four columns: the title at the left, and a branch to each topic and sub-topic. A level below the third stays an indented list. */
+@media (min-width:1000px){.map{display:flex;align-items:center}.map>.map-t{flex:0 0 210px}.map>ul{margin:0;flex:1;min-width:0}
+  .map>ul,.map>ul>li>ul,.map>ul>li>ul>li>ul{position:relative;border:0;padding-left:44px}.map>ul>li>ul,.map>ul>li>ul>li>ul{flex:1;min-width:0}
+  .map>ul>li,.map>ul>li>ul>li{display:flex;align-items:center}.map>ul>li,.map>ul>li>ul>li,.map>ul>li>ul>li>ul>li{position:relative;padding:5px 0}
+  .map>ul>li>.map-n{flex:0 0 220px;padding:8px 14px;border:2px solid var(--line,var(--ink));border-radius:14px}.map>ul>li>ul>li>.map-n{flex:0 0 220px}
+  .map>ul::before,.map>ul>li>ul::before,.map>ul>li>ul>li>ul::before,.map>ul>li::before,.map>ul>li>ul>li::before,.map>ul>li>ul>li>ul>li::before{content:"";position:absolute;top:50%;width:18px;border-top:2px solid var(--line,var(--ink))}
+  .map>ul::before,.map>ul>li>ul::before,.map>ul>li>ul>li>ul::before{left:4px}.map>ul>li::before,.map>ul>li>ul>li::before,.map>ul>li>ul>li>ul>li::before{left:-22px}
+  .map>ul>li::after,.map>ul>li>ul>li::after,.map>ul>li>ul>li>ul>li::after{content:"";position:absolute;left:-22px;top:0;bottom:0;border-left:2px solid var(--line,var(--ink))}
+  .map ul>li:first-child::after{top:50%}.map ul>li:last-child::after{bottom:50%}}
 
 .offline{position:sticky;top:0;z-index:60;background:var(--mark);color:var(--hair);padding:10px 16px;font-weight:700;text-align:center}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
