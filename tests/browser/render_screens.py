@@ -106,7 +106,7 @@ ASKED = {"found": True, "answer": "Deadlock needs **no pre-emption**, so allowin
     "citations": [{"deckId": "d1", "page": 4, "quote": "Mutual exclusion, hold and wait, no pre-emption, circular wait."}, {"deckId": "d2", "page": 2, "quote": "A lock <img src=x> can be taken back."}],
     "passages": [{"deckId": "d1", "page": 4, "text": "The four conditions. Mutual exclusion, hold and wait, no pre-emption, circular wait."}, {"deckId": "d2", "page": 2, "text": "A lock <img src=x> can be taken back."}]}
 
-def user(exam_in=40, lang="English"): return {"name": "Rehan", "email": "student@example.com", "exam": "GATE", "language": lang, "timezone": NOON, "examDate": iso(T + dt.timedelta(days=exam_in)), "planStart": iso(T - dt.timedelta(days=30))}
+def user(exam_in=40, lang="English"): return {"name": "Rehan", "email": "student@example.com", "accepted": True, "exam": "GATE", "language": lang, "timezone": NOON, "examDate": iso(T + dt.timedelta(days=exam_in)), "planStart": iso(T - dt.timedelta(days=30))}
 
 # The same answers with today's plan day complete.
 def finished(route, req):
@@ -152,10 +152,11 @@ def fixtures(route, req):
     if u == "/allowance": return j({"left": 40, "total": 60, "used": 20, "checks": 10})
     if u.startswith("/cards/") and u.endswith("/check"): return j({"verdict": "partly", "missing": "Hold and wait, and circular wait.", "by": "model", "suggested": 1, "left": 9, "book": {"retryAt": (NOW + dt.timedelta(days=1)).isoformat(), "streak": 0, "cleared": False}})
     if u == "/exams": return j(EXAM_LINES)
+    if u == "/auth/exams": return j([x for x in EXAM_LINES if x["exam"] not in ("JEE", "NEET")])
     if u == "/review": g = json.loads(req.post_data or "{}").get("grade", 0); return j({"due": (NOW + dt.timedelta(days=(1, 2, 9, 20)[g])).isoformat(), "confidentError": False})
     if u in ("/results", "/reflections"): return j({"ok": True})
     if u == "/me": return j({"user": user()})
-    if u == "/auth/login" or u == "/auth/register": return j({"user": {"name": "Rehan", "email": "student@example.com", "language": "English"}})
+    if u == "/auth/login" or u == "/auth/register": return j({"user": {"name": "Rehan", "email": "student@example.com", "accepted": True, "language": "English"}})
     return j({"error": "no fixture for " + u}, 404)
 
 AXE = open(os.getenv("AXE_JS")).read() if os.getenv("AXE_JS") and os.path.exists(os.getenv("AXE_JS")) else ""

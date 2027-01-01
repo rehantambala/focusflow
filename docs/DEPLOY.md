@@ -52,7 +52,7 @@ None is needed for a first deployment: the code has a default for each. The mean
 | Reading files | `EXTRACT_SECONDS`, `PAGE_SECONDS`, `EXTRACT_MEMORY_MB`, `MAX_MEGAPIXELS`, `MAX_UNZIPPED_MB`, `MAX_ZIP_ENTRIES`, `DOC_ENGINE`, `TEXT_MIN`, `OCR_MIN`, `LOCAL_TAGGER`, `LOCAL_TAGGER_SECONDS` |
 | Ask your notes | `NOTES_INDEX`, `NOTES_INDEX_DIR`, `NOTES_TIMEOUT_MS`, `NOTES_MEMORY_MB`, `NOTES_CHUNK_CHARS`, `NOTES_CHUNK_OVERLAP`, `RETRIEVAL_MIN_SCORE` |
 | Limits for one account or address | `WRITES_PER_MINUTE`, `ATTEMPTS_PER_DAY`, `MAX_STORED_ANSWERS`, `MAX_MISTAKES`, `MAX_STUDY_TIMES`, `MAX_SELF_RATINGS`, `SOCKETS_PER_ACCOUNT`, `SOCKETS_PER_ADDRESS`, `SOCKET_MAX_BYTES`, `ROOM_PROGRESS_PER_MINUTE` |
-| Sign-in | `SESSION_MAX_DAYS`, `PWNED_CHECK` |
+| Sign-in | `SESSION_MAX_DAYS`, `PWNED_CHECK`, `OPEN_EXAMS` |
 | Set by the code itself, to stop reports to other companies | `CREWAI_DISABLE_TELEMETRY`, `OTEL_SDK_DISABLED`, `ORT_DISABLE_TELEMETRY`, `LANGSMITH_TRACING`, `LANGCHAIN_TRACING_V2` |
 | Certificates for calls out of the agents service | `SSL_CERT_FILE`, `SSL_CERT_DIR` (default: the list that comes with the `certifi` library) |
 | Outside production only | `SERVE_CLIENT` |

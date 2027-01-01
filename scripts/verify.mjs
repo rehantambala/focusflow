@@ -27,7 +27,7 @@ const journey = step("journey (stand-in agents)", async () => { const r = await 
 const built = await step("client build", async () => ({ ok: (await run("npm", ["run", "build"], "client")).ok, note: "vite" })); await journey;
 // Budgets are gzipped sizes, set a little above today's, so that growth is noticed.
 await step("bundle budget", () => { const dir = join(root, "client/dist/assets"), size = re => readdirSync(dir).filter(f => re.test(f)).reduce((n, f) => n + gzipSync(readFileSync(join(dir, f))).length, 0) / 1024;
-  const parts = [["first script", size(/^index-.*\.js$/), 125], ["style sheet", size(/^index-.*\.css$/), 24], ["formatted text", size(/^rich-view-.*\.js$/), 140], ["landing motion", size(/^landing-motion-.*\.js$/), 100], ["ask your notes", size(/^Ask-.*\.js$/), 4], ["public pages", size(/^Public-.*\.js$/), 12]];
+  const parts = [["first script", size(/^index-.*\.js$/), 125], ["style sheet", size(/^index-.*\.css$/), 24], ["formatted text", size(/^rich-view-.*\.js$/), 140], ["landing motion", size(/^landing-motion-.*\.js$/), 100], ["ask your notes", size(/^Ask-.*\.js$/), 4], ["public pages", size(/^(?:Public|Accept)-.*\.js$/), 12]];
   return { ok: built && parts.every(([, now, max]) => now > 0 && now <= max), note: parts.map(([n, now, max]) => `${n} ${now.toFixed(0)}/${max} kB`).join(", ") }; });
 const python = "tests/browser/.venv/bin/python";
 if (!existsSync(join(root, python))) rows.push({ name: "accessibility", ok: false, note: "not run: tests/browser/.venv is missing" });

@@ -1,7 +1,7 @@
 // The server's routes, run in production mode against stand-in models, so no database is needed. These tests show what the server accepts and refuses and what it
 // asks the database to do. They do not show that MongoDB behaves as the stand-ins do: scripts/e2e_live.mjs does that, run through scripts/stub_e2e.mjs against a real mongod.
 process.env.FOCUSFLOW_TEST = "1"; process.env.SOCKETS_PER_ADDRESS = "100"; /* one test fills a room from this machine */ process.env.GROUP_CHARS = "120000"; /* the group size these figures were worked out with */ process.env.NODE_ENV = "production"; process.env.JWT_SECRET = "test-secret-".repeat(4); process.env.AGENTS_TOKEN = "test-agents-token-12345"; process.env.AGENTS_URL = "http://127.0.0.1:9"; // port 9 (discard) never answers, so a real agents service on this machine cannot change the result
-process.env.GOOGLE_CLIENT_ID = "test-client.apps.googleusercontent.com"; delete process.env.CORS_ORIGIN; delete process.env.S3_BUCKET; delete process.env.PWNED_CHECK;
+process.env.OPEN_EXAMS = "University semester,GATE,JEE,NEET,Other"; /* every exam is open here; signup.test.mjs covers the setting */ process.env.GOOGLE_CLIENT_ID = "test-client.apps.googleusercontent.com"; delete process.env.CORS_ORIGIN; delete process.env.S3_BUCKET; delete process.env.PWNED_CHECK;
 process.env.UPLOAD_DIR = new URL("../.test-uploads", import.meta.url).pathname;
 import test, { before, after } from "node:test"; import assert from "node:assert/strict"; import jwt from "jsonwebtoken"; import mongoose from "mongoose"; import { existsSync } from "node:fs";
 import { OAuth2Client } from "google-auth-library"; import { io as connect } from "socket.io-client"; import fs from "node:fs/promises";
@@ -104,16 +104,16 @@ test("the built client is served with the same headers", { skip: !existsSync(new
 
 test("registration normalises the address and checks the password", async () => {
   reset();
-  const ok = await call("POST", "/api/auth/register", { json: { email: "  New.Student@Example.COM ", password: "river-lantern-47", name: " Asha \u0007 Reddy " } });
+  const ok = await call("POST", "/api/auth/register", { json: { accept: true, email: "  New.Student@Example.COM ", password: "river-lantern-47", name: " Asha \u0007 Reddy " } });
   assert.equal(ok.status, 200); assert.equal(ok.body.token, undefined); assert.equal(ok.body.user.email, "new.student@example.com");
   assert.equal(seen("User.create")[0].args[0].email, "new.student@example.com"); assert.equal(seen("User.create")[0].args[0].name, "Asha Reddy"); assert.match(seen("User.create")[0].args[0].hash, /^\$2[aby]\$12\$/);
   assert.ok(!("emailVerified" in seen("User.create")[0].args[0]), "a password account is not marked verified");
-  const dup = await call("POST", "/api/auth/register", { json: { email: "NEW.student@example.com", password: "another-long-one-9" } });
+  const dup = await call("POST", "/api/auth/register", { json: { accept: true, email: "NEW.student@example.com", password: "another-long-one-9" } });
   assert.equal(dup.status, 409); assert.doesNotMatch(dup.body.error, /already (registered|exists|in use)/i);
   reset();
   for (const [name, b] of Object.entries({ "object email": { email: { $ne: null }, password: "river-lantern-47" }, "bad email": { email: "nobody", password: "river-lantern-47" }, "short": { email: "a1@example.com", password: "abc" },
     "common": { email: "a2@example.com", password: "password123" }, "over 72 bytes": { email: "a3@example.com", password: "k".repeat(73) }, "object password": { email: "a4@example.com", password: { a: 1 } }, "array password": { email: "a5@example.com", password: ["x"] } })) {
-    const r = await call("POST", "/api/auth/register", { json: b }); assert.equal(r.status, 400, name);
+    const r = await call("POST", "/api/auth/register", { json: { accept: true, ...b } }); assert.equal(r.status, 400, name);
   }
   assert.equal(seen("User.create").length, 0);
 });
@@ -267,7 +267,7 @@ test("Google sign-in", async () => {
   googleReply = { ...sub, email: undefined }; assert.equal((await call("POST", "/api/auth/google", { json: { credential: "x" } })).status, 401);
   assert.equal((await call("POST", "/api/auth/google", { json: { credential: { $ne: 1 } } })).status, 401);
   // a new account
-  googleReply = sub; let r = await call("POST", "/api/auth/google", { json: { credential: "x" } }); assert.equal(r.status, 200); assert.equal(r.body.user.email, "student@example.com");
+  googleReply = sub; let r = await call("POST", "/api/auth/google", { json: { credential: "x", accept: true } }); assert.equal(r.status, 200); assert.equal(r.body.user.email, "student@example.com");
   const created = [...users.values()].find(x => x.email === "student@example.com"); assert.equal(created.emailVerified, true); assert.ok(!created.hash);
   // an account made with a password, whose address nobody has proved, is neither joined to the Google account nor changed
   const mine = makeUser({ email: "owner@example.com", hash: "$2a$12$somehash", emailVerified: false, tokenVersion: 3 }), held = sign(mine);
@@ -633,9 +633,9 @@ test("a duplicate registration, and a fault that carries an email address, log n
   const email = "private.person@example.com", seenLog = [], was = { error: console.error, warn: console.warn, log: console.log }, create = User.create, find = User.findOne;
   for (const k of Object.keys(was)) console[k] = (...a) => seenLog.push(a.map(x => (typeof x === "string" ? x : JSON.stringify(x, Object.getOwnPropertyNames(Object(x))))).join(" "));
   try {
-    const made = await call("POST", "/api/auth/register", { json: { email, password: "river-lantern-47", name: "Private" } }); assert.equal(made.status, 200);
+    const made = await call("POST", "/api/auth/register", { json: { accept: true, email, password: "river-lantern-47", name: "Private" } }); assert.equal(made.status, 200);
     User.findOne = () => q(null); User.create = async () => { throw Object.assign(new Error(`E11000 duplicate key error collection: focusflow.users index: email_1 dup key: { email: "${email}" }`), { name: "MongoServerError", code: 11000, keyValue: { email } }); };
-    assert.equal((await call("POST", "/api/auth/register", { json: { email, password: "river-lantern-47" } })).status, 409, "the repeat is told it cannot be used");
+    assert.equal((await call("POST", "/api/auth/register", { json: { accept: true, email, password: "river-lantern-47" } })).status, 409, "the repeat is told it cannot be used");
     User.findOne = () => { throw Object.assign(new Error(`E11000 dup key { email: "${email}" } for ${email}`), { name: "MongoServerError", code: 11000, keyValue: { email } }); };
     assert.equal((await call("POST", "/api/auth/login", { json: { email, password: "river-lantern-47" } })).status, 500);
   } finally { Object.assign(console, was); User.create = create; User.findOne = find; }

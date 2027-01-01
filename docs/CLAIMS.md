@@ -12,6 +12,7 @@ OWNER means `client/src/lib/owner.js`: a fact the owner gave, which code cannot 
 | short | No advertising and no analytics service | `client/package.json`, `client/index.html` and the content security policy in `server/index.js` name none; telemetry is turned off in `agents/` |
 | short, who, where | Azure holds the app and files, Atlas the rest | OWNER |
 | kept | Email, one-way hash, Google name and number | `server/index.js`: `userSchema`, `POST /api/auth/google` |
+| kept | The acceptance, its version and time | `server/index.js`: `acceptance`, `POST /api/auth/register`, `POST /api/auth/google`, `POST /api/me/accept` |
 | kept | Files, text, video addresses, summaries, cards, questions | `server/index.js`: `Deck`, `Material`, `Passage` |
 | kept | Exam, date, language, time zone, plan, chapters, preferences | `server/index.js`: `userSchema`, `PATCH /api/me` |
 | kept | Answers, certainty, scores, study times, mistake book, reports, the look back on a day | `server/index.js`: `Attempt`, `Result`, `Score`, `Study`, `Mistake`, `Report` |
@@ -80,6 +81,7 @@ Terms are rules that the owner sets. Only what they say about the product needs 
 
 | Section | Statement | Proof |
 |---|---|---|
+| exams | The list | `server/index.js`: `OPEN_EXAMS`, `GET /api/auth/exams` |
 | made | How questions are made and chosen | `client/src/lib/made.js`; `server/study/order.js`, `paper.js`, `cards.js` |
 | exams | The exam sets marking, kinds and time | `server/study/exams.js` |
 | marks | The marks for each certainty | `client/src/lib/session.js`: `MARKS`; the test compares them with `server/study/exams.js` |

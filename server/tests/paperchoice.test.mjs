@@ -1,6 +1,6 @@
 // Which questions a mock test holds, and why. The rules alone, then the real routes on a temporary MongoDB.
 import test, { before, after } from "node:test"; import assert from "node:assert/strict"; import { skip, start } from "./mongo.mjs"; import { choosePaper, keepsOrder, kindShares, onPage, optionOrder, toPage, toStored } from "../study/paper.js"; import { kindsOf } from "../study/exams.js";
-let app, person, call, stop; before(async () => { if (!skip) ({ app, person, call, stop } = await start("paperchoice", 26200 + (process.pid % 90))); }); after(() => stop?.());
+let app, person, call, stop; before(async () => { if (!skip) ({ app, person, call, stop } = await start("paperchoice", 26200 + (process.pid % 90), { OPEN_EXAMS: "University semester,GATE,JEE,NEET,Other" })); }); after(() => stop?.());
 const q = (i, topic, more) => ({ deck: "d", i, topic, type: "mcq", ...more }), many = (n, topic, from = 0, more) => Array.from({ length: n }, (_, k) => q(from + k, topic, more)), count = (list, f) => list.filter(f).length, old = d => new Date(Date.now() - d * 864e5);
 
 test("up to half from weak topics, then not seen, then seen longest ago", () => {

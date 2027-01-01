@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, session } from "../lib/api.js"; import { t, tn } from "../lib/i18n.js"; import { addDays, todayStr } from "../lib/dates.js"; import { usePageHead } from "../lib/hooks.js"; import { STEPS } from "./story.js";
-import DatePicker from "../ui/DatePicker.jsx"; import Select from "../ui/Select.jsx"; import { useExamLines } from "../lib/examrules.js"; import { keepButtonDrawn } from "../lib/gsi.js"; import Art from "../ui/Art.jsx"; import Board from "../ui/Board.jsx"; import Foot from "../ui/Foot.jsx"; import { RUN, Scratch, Ticket, useTier } from "../ui/ui.jsx"; import { landing, motionTier } from "../theme/fx.js"; import { Fail } from "../ui/parts.jsx";
+import DatePicker from "../ui/DatePicker.jsx"; import Select from "../ui/Select.jsx"; import { useExams } from "../lib/examrules.js"; import { coachLine, useOpenExams } from "../lib/openexams.js"; import Consent from "../ui/Consent.jsx"; import { keepButtonDrawn } from "../lib/gsi.js"; import Art from "../ui/Art.jsx"; import Board from "../ui/Board.jsx"; import Foot from "../ui/Foot.jsx"; import { RUN, Scratch, Ticket, useTier } from "../ui/ui.jsx"; import { landing, motionTier } from "../theme/fx.js"; import { Fail } from "../ui/parts.jsx";
 
-export const EXAMS = ["University semester", "GATE", "JEE", "NEET", "Other"], LANGS = ["English", "Hindi", "Telugu"];
+export const LANGS = ["English", "Hindi", "Telugu"];
 export const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
 
 // ---- All words and controls are here; landing-motion.js, when motion is allowed, only sets the page moving (data-live). Without it the same markup is an ordinary page. ----
@@ -53,7 +53,8 @@ function Question({ dlg, onAccount }) {
 }
 
 export default function Landing({ onDone, signIn }) {
-  const [mode, setMode] = useState(signIn ? "login" : "register"), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [show, setShow] = useState(false), [f, setF] = useState({ email: "", password: "" });
+  const [mode, setMode] = useState(signIn ? "login" : "register"), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [show, setShow] = useState(false), [f, setF] = useState({ email: "", password: "" }), [accept, setAccept] = useState(false), { rows } = useOpenExams(), said = useRef();
+  said.current = mode === "register" && accept; // for the Google button, which is set up once
   const gid = import.meta.env.VITE_GOOGLE_CLIENT_ID, gref = useRef(), landRef = useRef(), dlg = useRef(), tier = useTier();
   // The opening plays only when the motion code was there before the first paint, so the headline is never shown and then taken away.
   // Everything is taken down when the page is left or motion is reduced.
@@ -66,10 +67,10 @@ export default function Landing({ onDone, signIn }) {
       // The browser's time zone is saved at sign-in, so "today" is the learner's own day. A failure here leaves the saved zone, or India.
       const zone = tz(); if (zone && zone !== d.user.timezone) api("/me", { method: "PATCH", json: { timezone: zone } }).then(x => session.set(x.user), () => {});
       onDone(); }
-    catch (e) { setErr(e.message); setBusy(false); }
+    catch (e) { if (e.code === "accept") setMode("register"); setErr(e.message); setBusy(false); } // a first sign-in with Google creates an account, so it needs the box as well
   }
   useEffect(() => { if (!gid) return; let stop; const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true;
-    s.onload = () => { if (!gref.current) return; window.google.accounts.id.initialize({ client_id: gid, callback: r => finish("/auth/google", { credential: r.credential }) });
+    s.onload = () => { if (!gref.current) return; window.google.accounts.id.initialize({ client_id: gid, callback: r => finish("/auth/google", { credential: r.credential, accept: said.current }) });
       stop = keepButtonDrawn(gref.current, window.google.accounts.id); };
     document.head.appendChild(s); return () => { s.onload = null; stop?.(); s.remove(); }; }, []);
   const ask = () => { dlg.current.showModal(); dlg.current.querySelector("[role=radio]").focus(); }; // the first choice, not the Close button before it
@@ -81,7 +82,7 @@ export default function Landing({ onDone, signIn }) {
     <header className="nbar"><button type="button" className="tk" aria-haspopup="dialog" onClick={ask}>{t("Try one")}</button><span className="brand">FocusFlow</span>
       <span className="nbar-r"><button type="button" className="tk out" onClick={() => to("login")}>{t("Sign in")}</button><button type="button" className="tk nbar-a" onClick={() => to("register")}>{t("Create account")}</button></span></header>
     <main><section className="run dk"><div className="pin"><div className="hero"><div className="hero-t"><h1 className="cap">{t("Answer first.")} <Marked text={t("Then learn why.")} /></h1>
-        <p className="ser">{t("A study coach for GATE, JEE, NEET and university exams")}</p>
+        <p className="ser">{coachLine(rows)}</p>
         <div className="row"><Ticket className="big" aria-haspopup="dialog" onClick={ask}>{t("Try one question")}</Ticket><button type="button" className="lk" onClick={() => to("register")}>{t("Create an account")}</button></div></div>
         <div className="hero-f"><p className="cpt ser">{t("The Navier–Stokes equation. The marked term is why it is so hard.")}</p><Board fig /></div>
         <div className="scr" aria-hidden="true"><svg viewBox="0 0 26 120"><path pathLength="1" d="M13 6C2 26 24 44 13 62S4 98 13 114" /></svg><b>{t("Scroll")}</b></div></div>
@@ -91,13 +92,14 @@ export default function Landing({ onDone, signIn }) {
       <When />
       <section className="gate dk" id="signin" aria-labelledby="mode"><div className="gate-t"><h2 className="cap" id="mode">{reg ? t("Begin") : t("Welcome back")}</h2>
         <p className="ser">{reg ? t("Add your own notes and your exam date. FocusFlow plans each day from there.") : t("Your plan, your cards and your mistake book are where you left them.")}</p>
-      <form className="signin box" onSubmit={e => { e.preventDefault(); finish("/auth/" + mode, { email: f.email.trim(), password: f.password }); }}>
+      <form className="signin box" onSubmit={e => { e.preventDefault(); finish("/auth/" + mode, { email: f.email.trim(), password: f.password, ...(reg && { accept }) }); }}>
         <h3 className="ser">{reg ? t("Create an account") : t("Sign in")}</h3>
         <label htmlFor="em" className="fd">{t("Email address")}</label>
         <input id="em" className="in" type="email" value={f.email} onChange={set("email")} placeholder={t("name@example.com")} required autoComplete="email" />
         <label htmlFor="pw" className="fd" style={{ marginTop: 6 }}>{t("Password")}{reg ? t(" (at least eight characters)") : ""}</label>
         <div className="pw"><input id="pw" className="in" type={show ? "text" : "password"} value={f.password} onChange={set("password")} placeholder={t("Your password")} required minLength={reg ? 8 : undefined} maxLength={reg ? 72 : undefined} autoComplete={reg ? "new-password" : "current-password"} />
           <button type="button" className="lk" aria-pressed={show} onClick={() => setShow(!show)}>{show ? t("Hide password") : t("Show password")}</button></div>
+        {reg && <Consent on={accept} set={setAccept} />}
         {err && <Fail m={err} />}
         <Ticket type="submit" className="big" busy={busy}>{busy ? (reg ? t("Creating account…") : t("Signing in…")) : reg ? t("Create account") : t("Sign in")}</Ticket>
         {gid && <><div className="small" style={{ margin: "8px 0" }}>{t("or")}</div><div ref={gref} style={{ minWidth: 0, width: "100%" }} /></>}
@@ -111,7 +113,7 @@ export default function Landing({ onDone, signIn }) {
 
 // Step 2 of 2: the exam, its date and the language of explanations. The timetable is worked backwards from the date.
 export function Setup({ onDone }) {
-  const [f, setF] = useState({ exam: EXAMS[1], examDate: "", language: t("English") }), [when, setWhen] = useState(localStorage.getItem("ff.when") || ""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const [f, setF] = useState({ exam: "", examDate: "", language: t("English") }), [when, setWhen] = useState(localStorage.getItem("ff.when") || ""), [err, setErr] = useState(""), [busy, setBusy] = useState(false), exams = useExams(), exam = f.exam || (exams.names.includes("GATE") ? "GATE" : exams.names[0]);
   useEffect(() => { document.title = t("Your exam · FocusFlow"); }, []);
   // "Save and add a file" saves the same form and opens Materials; the ordinary button skips that step. It comes first, so Enter uses it.
   async function save(e) {
@@ -119,20 +121,20 @@ export function Setup({ onDone }) {
     if (!f.examDate) return setErr(t("Choose your exam date."));
     if (f.examDate < todayStr()) return setErr(t("The exam date is in the past. Choose a date from today onwards."));
     setBusy(true);
-    try { const d = await api("/me", { method: "PATCH", json: { ...f, timezone: tz() } }); session.set(d.user); try { localStorage.setItem("ff.when", when.trim().slice(0, 80)); } catch { /* optional */ } if (next) history.replaceState(null, "", next); onDone(); }
+    try { const d = await api("/me", { method: "PATCH", json: { ...f, exam, timezone: tz() } }); session.set(d.user); try { localStorage.setItem("ff.when", when.trim().slice(0, 80)); } catch { /* optional */ } if (next) history.replaceState(null, "", next); onDone(); }
     catch (x) { setErr(x.message); setBusy(false); }
   }
-  const line = useExamLines(), pick = (k, id, list, more) => <Select id={id} labelledby={`${id}-l`} value={f[k]} options={list.map(o => [o, t(o), more?.(o)])} onChange={v => setF(x => ({ ...x, [k]: v }))} />;
+  const pick = (k, id, list, more, value = f[k]) => <Select id={id} labelledby={`${id}-l`} value={value} options={list.map(o => [o, t(o), more?.(o)])} onChange={v => setF(x => ({ ...x, [k]: v }))} />;
   return (<div className="app" data-ground="paper"><header className="nbar"><button type="button" className="tk out" onClick={() => { session.end(); onDone(); }}>{t("Sign out")}</button><span className="brand">FocusFlow</span></header>
     <main className="page"><header className="pgh" data-size="small"><h1 className="cap" ref={usePageHead()} tabIndex={-1}>{t("When is your exam?")}</h1><p className="ser">{t("Step 2 of 2. The date decides the plan, and nothing else is needed today.")}</p></header>
       <div className="hb cols setup"><form className="box stack" onSubmit={save}>
-        <div className="field"><label className="fd" id="ex-l" htmlFor="ex">{t("Exam")}</label>{pick("exam", "ex", EXAMS, line)}</div>
+        <div className="field"><label className="fd" id="ex-l" htmlFor="ex">{t("Exam")}</label>{exams.names.length ? pick("exam", "ex", exams.names, exams.line, exam) : exams.loading ? <p id="ex">{t("Loading…")}</p> : <Fail m={t("The exams could not be read.")} retry={exams.retry} />}</div>
         <div className="field"><label className="fd" htmlFor="d">{t("Exam date")}</label><DatePicker id="d" value={f.examDate} onChange={v => setF(x => ({ ...x, examDate: v }))} lang={f.language} required /></div>
         <div className="field"><label className="fd" id="la-l" htmlFor="la">{t("Explanations in")}</label>{pick("language", "la", LANGS)}</div>
         <div className="field"><label className="fd" htmlFor="when">{t("When do you usually study? (optional)")}</label><input id="when" className="in" value={when} onChange={e => setWhen(e.target.value)} placeholder={t("For example, weekdays after dinner")} maxLength={80} />
           <span className="help">{t("Kept on this device only. Today shows it back to you, because a planned time is easier to keep.")}</span></div>
         {err && <Fail m={err} />}
-        <div className="row"><Ticket type="submit" className="big" busy={busy}>{busy ? t("Saving…") : t("Plan backwards from this date")}</Ticket>
-          <button type="submit" className="lk" value="#app/materials" disabled={busy}>{t("Save and add a file")}</button></div></form>
+        <div className="row"><Ticket type="submit" className="big" busy={busy} disabled={!exam}>{busy ? t("Saving…") : t("Plan backwards from this date")}</Ticket>
+          <button type="submit" className="lk" value="#app/materials" disabled={busy || !exam}>{t("Save and add a file")}</button></div></form>
       <div className="setup-a"><Art k="cal" /><p className="ser">{t("Each day is worked out backwards from the exam, and made again after every mock test.")}</p></div></div></main></div>);
 }

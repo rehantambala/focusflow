@@ -16,6 +16,7 @@ export const PAGES = {
       "FocusFlow is for people who are 18 or over."]],
     ["kept", "What is kept, and why", [
       "To sign you in: your email address and a one-way hash of your password. If you use Google, your name and the number by which Google knows your account.",
+      "That you accepted the Terms and the Privacy notice: the version and the time.",
       "To make your study material: the files, text and video addresses you add, the text read from them, and the summaries, cards and questions made from them.",
       "To plan your days: your exam and its date, your language and time zone, your plan, how you rate your chapters, and your study preferences.",
       "To mark your work and show what is weak: your answers and how sure you were, your scores and study times, your mistake book and its notes, the questions you report, and what you choose or write when you look back on a day.",

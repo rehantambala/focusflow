@@ -18,7 +18,7 @@ const must = (r, what) => { if (r.s >= 300) throw new Error(`${what}: ${r.s} ${r
 const email = `qa-${Date.now()}@example.com`, password = randomBytes(12).toString("base64url");
 let db, uid, ObjectId, second = null; // second: { token, password } of the other account
 async function main() {
-  token = must(await api("/auth/register", { method: "POST", json: { email, password, name: "QA Learner" } }), "sign-up").token;
+  token = must(await api("/auth/register", { method: "POST", json: { accept: true, email, password, name: "QA Learner" } }), "sign-up").token;
   const exam = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   if (db) uid = (await db.collection("users").findOne({ email }))?._id;
   must(await api("/me", { method: "PATCH", json: { examDate: exam, exam: "GATE", language: "English", timezone: NOON } }), "exam date");
@@ -117,7 +117,7 @@ async function deletedDeck() {
 }
 // The exam summary on an account of its own: the latest mock test is shown only while the exam it was taken under is the saved one. No topic has three answers, so no model is called.
 async function examSummary() {
-  const pw = randomBytes(12).toString("base64url"), reg = await api("/auth/register", { method: "POST", json: { email: `qa-c-${Date.now()}@example.com`, password: pw, name: "QA Exam" }, as: "" });
+  const pw = randomBytes(12).toString("base64url"), reg = await api("/auth/register", { method: "POST", json: { accept: true, email: `qa-c-${Date.now()}@example.com`, password: pw, name: "QA Exam" }, as: "" });
   if (reg.s !== 200) return row("an account for the exam summary is created", false, `status ${reg.s}`);
   const as = reg.d.token, examDate = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), read = () => api("/progress/exam", { as }), choose = async exam => must(await api("/me", { method: "PATCH", json: { exam, examDate }, as }), "exam");
   try {
@@ -132,7 +132,7 @@ async function examSummary() {
 }
 // A second account must not read, delete or change the first account's material.
 async function otherAccount(id, deck) {
-  const pw = randomBytes(12).toString("base64url"), em = `qa-b-${Date.now()}@example.com`, reg = await api("/auth/register", { method: "POST", json: { email: em, password: pw, name: "QA Other" }, as: "" });
+  const pw = randomBytes(12).toString("base64url"), em = `qa-b-${Date.now()}@example.com`, reg = await api("/auth/register", { method: "POST", json: { accept: true, email: em, password: pw, name: "QA Other" }, as: "" });
   if (reg.s !== 200) return row("a second account is created", false, `status ${reg.s}`);
   const as = reg.d.token; second = { token: as, password: pw, email: em };
   const list = await api("/decks", { as }), card = deck.cards[0]?._id || deck.cards[0]?.id;
@@ -244,7 +244,7 @@ finally {
     let left = 0; if (db && uid) for (const c of ["decks", "results", "attempts", "scores", "agentcalls"]) left += await db.collection(c).countDocuments({ user: uid }); if (db && uid) for (const c of ["mistakes", "studies"]) left += await db.collection(c).countDocuments({ userId: uid });
     row("delete the account through the app", r.s === 200 && r.d?.filesNotRemoved === 0 && !left, `filesNotRemoved ${r.d?.filesNotRemoved}${db ? `, ${left} records left` : ""}`);
     // The day's count of model calls stays, so registering the same address again gives no fresh allowance.
-    const again = await api("/auth/register", { method: "POST", json: { email, password, name: "QA Learner" }, as: "" }), as = again.d?.token, now = as ? (await api("/allowance", { as })).d?.used : null;
+    const again = await api("/auth/register", { method: "POST", json: { accept: true, email, password, name: "QA Learner" }, as: "" }), as = again.d?.token, now = as ? (await api("/allowance", { as })).d?.used : null;
     row("a deleted account registered again keeps the day's count of model calls", used > 0 && now === used, `${used} before, ${now} after`);
     if (as) row("delete the account registered again", (await api("/me", { method: "DELETE", json: { password }, as })).s === 200); }
   console.log(rows.join("\n"));

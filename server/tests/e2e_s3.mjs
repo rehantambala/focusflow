@@ -22,7 +22,7 @@ async function upload() {
   throw new Error("the upload job did not finish");
 }
 try {
-  token = (await api("/auth/register", { method: "POST", json: { email: `qa-s3-${Date.now()}@example.com`, password } })).d.token;
+  token = (await api("/auth/register", { method: "POST", json: { email: `qa-s3-${Date.now()}@example.com`, password, accept: true } })).d.token;
   const one = await upload();
   ok("upload stores the file in the bucket", (await keys()).includes(one.key));
   const got = Buffer.from(await (await s3.send(new GetObjectCommand({ Bucket, Key: one.key }))).Body.transformToByteArray());

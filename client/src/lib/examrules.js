@@ -5,5 +5,5 @@ export const ruleLine = r => { if (!r) return ""; if (!r.known) return t("No fix
   const kinds = list(r.kinds.map(k => t(KIND[k]))), head = `${kinds[0]?.toUpperCase()}${kinds.slice(1)}.`;
   const marks = r.part ? t("{right} marks; a wrong “one answer” loses {part} of them.", { right: r.right.length > 1 ? t("{a} or {b}", { a: r.right[0], b: r.right.at(-1) }) : r.right[0], part: r.part }) : t("{right} right, {wrong} wrong.", { right: signed(r.right[0]), wrong: signed(r.wrong) });
   return [head, marks, r.provisional && t("Provisional.")].filter(Boolean).join(" "); };
-// The line for an exam by its name; empty until the rules are here, or if they cannot be read.
-export function useExamLines() { const s = useAsync(() => api("/exams").catch(() => []), []), by = new Map((s.data || []).map(r => [r.exam, r])); return exam => ruleLine(by.get(exam)); }
+// The exams this account may choose, with the line for each: those open to new accounts, and the one it has. No name is here until the server has answered.
+export function useExams() { const s = useAsync(() => api("/exams"), []), rows = Array.isArray(s.data) ? s.data : []; return { ...s, names: rows.map(r => r.exam), line: exam => ruleLine(rows.find(r => r.exam === exam)) }; }

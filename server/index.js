@@ -5,7 +5,7 @@ import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript }
 import { S3Client, GetObjectCommand, HeadObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./study/planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./study/fsrs.js"; import { examLine, paperMinutes, PROFILES, RULES, isCorrect, ruleFor, ruleIdFor, scoreTest } from "./study/exams.js"; import { answersToDrop } from "./study/answers.js"; import { CAUSES, CAUSE_OF_TAG, NOTE_MAX, afterAnswer, isDue, questionAt, questionIdOf, readNote, readQuestionId, retryAt, weekStart } from "./study/mistakes.js"; import { roomCodes } from "./core/roomcodes.js"; import { confidenceSummary } from "./study/confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, reserved, sameSecret, str, table, validEmail, whole, youtubeUrl } from "./core/security.js";
-import { youtubeFetch } from "./core/safefetch.js"; import { MongoStore } from "./core/ratestore.js"; import { headingTree } from "./study/headings.js"; import { places, rate } from "./core/limits.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { MIN_SCORE, allowedFrom, answerFrom, notFound, readQuestion } from "./study/ask.js"; import { notesIndex } from "./intake/notes.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { KINDS, choose } from "./study/choose.js"; import { randomUUID } from "node:crypto"; import { Readable } from "node:stream"; import { pipeline as sendAll } from "node:stream/promises"; import { createRequire } from "node:module";
+import { youtubeFetch } from "./core/safefetch.js"; import { MongoStore } from "./core/ratestore.js"; import { headingTree } from "./study/headings.js"; import { places, rate } from "./core/limits.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { NOTICE } from "../shared/notice.js"; import { withSources } from "./study/evidence.js"; import { MIN_SCORE, allowedFrom, answerFrom, notFound, readQuestion } from "./study/ask.js"; import { notesIndex } from "./intake/notes.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { KINDS, choose } from "./study/choose.js"; import { randomUUID } from "node:crypto"; import { Readable } from "node:stream"; import { pipeline as sendAll } from "node:stream/promises"; import { createRequire } from "node:module";
 const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, plainWhy, PICTURED, PAGE_CHARS, problemOf, correctedPage, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, VIDEO_ID, noCaptions, videoParts, videoLink, transcriptProblem, unreadReason } from "./intake/ingest.js"; import { DEFAULTS, MAX_DAYS_AHEAD, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { CHECKS, SUGGESTED, TYPED_MAX, VERDICTS, cardAt, cardIdOf, cardIn, readShowing, readTyped, readVerdict, sameAnswer } from "./study/cards.js"; import { choosePaper, onPage, optionOrder, toPage, toStored } from "./study/paper.js"; import { nextStep, resultItems, resultLines } from "./study/result.js"; import { answerTotals, certaintyTotals, markedTotals, openTotals, topicTotals } from "./study/tallies.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
@@ -88,6 +88,7 @@ const s3 = S3_BUCKET ? new S3Client({ region: process.env.AWS_REGION || "ap-sout
 const userSchema = new mongoose.Schema({ email: { type: String, unique: true, required: true, lowercase: true, trim: true }, hash: String,
   googleId: { type: String, unique: true, sparse: true }, // Google's fixed id for the person (sub). It is absent, never null, on an account that has not signed in with Google
   emailVerified: { type: Boolean, default: false }, tokenVersion: { type: Number, default: 0 }, // emailVerified: set only when Google has confirmed the address
+  accepted: { type: new mongoose.Schema({ version: String, at: Date }, { _id: false }), default: undefined }, // the Terms and the Privacy notice: which version, and when. Absent on an account from before the box
   name: String, examDate: Date, exam: String, selfRatings: Array, planSettings: Object, language: { type: String, default: "English" }, plan: Object, planStart: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ }, timezone: String, rolloverHour: Number, stopHour: Number,
   preferences: { restDay: { type: String, enum: REST_DAYS, default: "none" }, dailyGoalMinutes: { type: Number, enum: DAILY_GOALS, default: DEFAULT_GOAL }, focusTimerMinutes: { type: Number, enum: FOCUS_MINUTES, default: 0 },
     reminderEnabled: { type: Boolean, default: false }, reminderTime: { type: String, match: /^([01]\d|2[0-3]):[0-5]\d$/, default: "18:00" }, methods: Object.fromEntries(Object.entries(METHODS).map(([k, on]) => [k, { type: Boolean, default: on }])) },
@@ -219,7 +220,7 @@ const COOKIE = "ff_session", WEEK = 7 * 86400, now_s = () => Math.floor(Date.now
 const SESSION_MAX = whole(process.env.SESSION_MAX_DAYS || undefined, 1, 3650, 30) * 86400;
 const COOKIE_OPTIONS = { httpOnly: true, sameSite: "strict", secure: prod, path: "/" };
 const sign = (id, v, st) => jwt.sign({ uid: String(id), v: v || 0, st: st || now_s() }, SECRET, { algorithm: "HS256", expiresIn: WEEK });
-const profile = u => ({ email: u.email, name: u.name, examDate: u.examDate, planStart: firstDay(u) || null, exam: u.exam, language: u.language, timezone: u.timezone, rolloverHour: u.rolloverHour ?? DEFAULT_ROLLOVER, stopHour: u.stopHour ?? DEFAULT_STOP, preferences: prefsOf(u), hasPassword: !!u.hash, scoring: (({ id, label, line, provisional, note }) => ({ id, label, line, provisional, note }))(ruleFor(u.exam)) });
+const profile = u => ({ email: u.email, name: u.name, examDate: u.examDate, planStart: firstDay(u) || null, exam: u.exam, language: u.language, timezone: u.timezone, rolloverHour: u.rolloverHour ?? DEFAULT_ROLLOVER, stopHour: u.stopHour ?? DEFAULT_STOP, preferences: prefsOf(u), hasPassword: !!u.hash, accepted: !!u.accepted, scoring: (({ id, label, line, provisional, note }) => ({ id, label, line, provisional, note }))(ruleFor(u.exam)) });
 const issue = (res, u, st) => { const t = sign(u.id, u.tokenVersion, st); res.cookie(COOKIE, t, { ...COOKIE_OPTIONS, maxAge: WEEK * 1000 }); return { token: t, user: profile(u) }; };
 // The answer to a sign-in. The token is in the cookie, which no script on the page can read, and stays out of the body: only a script or test that sends this header is given it.
 const signedIn = (q, r, u, st) => { const { token, user } = issue(r, u, st); return { user, ...(q.get("x-want-token") === "1" && { token }) }; };
@@ -462,13 +463,22 @@ const refreshStarter = async (uid, { force = false } = {}) => { const me = await
 // 1. Sign in and set exam date
 const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null, DUMMY = bcrypt.hashSync(crypto.randomBytes(12).toString("hex"), COST);
 const EXAMS = ["University semester", "GATE", "JEE", "NEET", "Other"], LANGS = ["English", "Hindi", "Telugu"];
-app.get("/api/exams", guard, (q, r) => r.json(EXAMS.map(examLine))); // the kinds of question and the marking of each exam, for the list it is chosen from
+// The exams that a new account may choose, from one setting. The others keep working for an account that already has one.
+const OPEN_DEFAULT = "University semester,GATE,Other", openFrom = v => { const asked = v.split(",").map(x => x.trim()).filter(Boolean), odd = asked.filter(x => !EXAMS.includes(x)); if (odd.length) console.warn(`OPEN_EXAMS names an exam that does not exist: ${odd.join(", ")}.`); return EXAMS.filter(x => asked.includes(x)); };
+const OPEN_EXAMS = [openFrom(process.env.OPEN_EXAMS || ""), openFrom(OPEN_DEFAULT)].find(x => x.length), examsFor = me => EXAMS.filter(x => OPEN_EXAMS.includes(x) || x === me?.exam);
+// A syllabus is offered with its exam, and stays with an account that has chosen it.
+const syllabusesFor = me => SYLLABUS_IDS.filter(id => { const exam = EXAMS.find(x => SYLLABUS_FOR[x] === id); return !exam || examsFor(me).includes(exam) || me?.planSettings?.syllabus === id; });
+// The box at sign-up. Only true itself counts.
+const NOT_ACCEPTED = { error: "Tick the box to say that you are 18 or over and accept the Terms and the Privacy notice.", code: "accept" }, acceptance = () => ({ version: NOTICE, at: new Date() });
+app.get("/api/auth/exams", (q, r) => r.json(OPEN_EXAMS.map(examLine))); // for the pages that are open to everyone: names and rules only
+app.get("/api/exams", guard, async (q, r) => r.json(examsFor(await User.findById(q.uid).select("exam").lean()).map(examLine))); // the kinds of question and the marking of each exam, for the list it is chosen from
 app.post("/api/auth/register", registerByIp, async (q, r) => {
   const email = normEmail(q.body.email), password = q.body.password, name = plain(q.body.name, 80) || undefined;
   if (!validEmail(email)) return r.status(400).json({ error: "Enter a valid email address." });
+  if (q.body.accept !== true) return r.status(400).json(NOT_ACCEPTED);
   const bad = passwordProblem(password, email); if (bad) return r.status(400).json({ error: bad });
   if (PWNED && await isPwned(password)) return r.status(400).json({ error: "That password appears in published data breaches. Choose a different one." });
-  try { r.json(signedIn(q, r, await User.create({ email, name, hash: await bcrypt.hash(password, COST) }))); }
+  try { r.json(signedIn(q, r, await User.create({ email, name, accepted: acceptance(), hash: await bcrypt.hash(password, COST) }))); }
   catch (e) { if (e?.code === 11000) return r.status(409).json({ error: "This email address cannot be used to register. If it is yours, sign in instead." }); throw e; } });
 app.post("/api/auth/login", signInByIp, signInByAccount, async (q, r) => {
   const email = normEmail(q.body.email), password = typeof q.body.password === "string" ? q.body.password : "";
@@ -484,7 +494,8 @@ app.post("/api/auth/google", signInByIp, async (q, r) => {
   // The account is the one that holds Google's fixed id. An address can pass to another person, so it is looked at only when no account holds the id.
   const find = async () => (await User.findOne({ googleId: sub })) || User.findOne({ email });
   let u = await find();
-  if (!u) { try { u = await User.create({ email, googleId: sub, name: plain(p.name, 80) || undefined, emailVerified: true }); } catch (e) { if (!dup(e)) throw e; u = await find(); if (!u) throw e; } } // two first sign-ins at once: the second finds the first
+  if (!u && q.body.accept !== true) return r.status(400).json(NOT_ACCEPTED);
+  if (!u) { try { u = await User.create({ email, googleId: sub, accepted: acceptance(), name: plain(p.name, 80) || undefined, emailVerified: true }); } catch (e) { if (!dup(e)) throw e; u = await find(); if (!u) throw e; } } // two first sign-ins at once: the second finds the first
   if (u.googleId !== sub) {
     if (u.googleId) return refused();
     if (!u.emailVerified) return refused("This address already has an account with a password. Sign in with your password instead."); // nobody has proved that the address is theirs, so the two are not joined
@@ -507,12 +518,15 @@ app.post("/api/auth/password", passwordByIp, guard, passwordLimit, async (q, r) 
   const u = await User.findOneAndUpdate({ _id: q.uid, hash: me.hash }, { $set: { hash: await bcrypt.hash(password, COST) }, $inc: { tokenVersion: 1 } }, { returnDocument: "after" }); if (!u) return wrong();
   io.in(q.uid).disconnectSockets(true); r.json(signedIn(q, r, u, q.st)); });
 app.get("/api/me", guard, async (q, r) => { const u = await User.findById(q.uid); if (!u) return r.sendStatus(401); r.json({ user: profile(u) }); }); // the caller's own profile; no id is taken
+// An account from before the box is asked once. The first answer is the one that is kept.
+app.post("/api/me/accept", guard, writeLimit, async (q, r) => { if (q.body.accept !== true) return r.status(400).json(NOT_ACCEPTED);
+  await User.updateOne({ _id: q.uid, accepted: null }, { $set: { accepted: acceptance() } }); const u = await User.findById(q.uid); if (!u) return r.sendStatus(401); r.json({ user: profile(u) }); });
 app.patch("/api/me", guard, async (q, r) => { const { examDate, exam, language, timezone, rolloverHour, stopHour } = q.body;
   // "Today" is the learner's calendar date, not the server's: at 01:45 in India the server's UTC date is still yesterday.
   const zone = validZone(timezone) ? timezone : (await User.findById(q.uid).select("timezone").lean())?.timezone, today = new Date(calendarDate(Date.now(), zone) + "T00:00:00Z"); let d = null;
   if (examDate !== undefined && examDate !== "") { d = isoDate(examDate); if (!d) return r.status(400).json({ error: "Enter the exam date as a real day (year, month, day)." });
     if (d < today) return r.status(400).json({ error: "Choose an exam date that is today or later." }); if (d - today > 1830 * 864e5) return r.status(400).json({ error: "Choose an exam date within the next five years." }); }
-  if (exam !== undefined && !EXAMS.includes(exam)) return r.status(400).json({ error: "Choose one of the listed exams." });
+  if (exam !== undefined && !(EXAMS.includes(exam) && (OPEN_EXAMS.includes(exam) || examsFor(await User.findById(q.uid).select("exam").lean()).includes(exam)))) return r.status(400).json({ error: "Choose one of the listed exams." });
   if (language !== undefined && !LANGS.includes(language)) return r.status(400).json({ error: "Choose English, Hindi or Telugu." });
   if (timezone !== undefined && !(typeof timezone === "string" && timezone.length <= 60 && validZone(timezone))) return r.status(400).json({ error: "That time zone could not be read." });
   if (rolloverHour !== undefined && !(Number.isInteger(rolloverHour) && rolloverHour >= 0 && rolloverHour <= 12)) return r.status(400).json({ error: "Choose a start of the study day between 00:00 and 12:00." });
@@ -1483,6 +1497,7 @@ app.post("/api/plan/rebuild", guard, rebuildLimit, async (q, r) => { const { wit
   if (hoursPerTopic !== undefined && !number(hoursPerTopic, 0.5, 50)) return r.status(400).json({ error: "Give between half an hour and 50 hours a topic." });
   const ratings = ratingList(selfRatings); if (ratings === false) return r.status(400).json(BAD_RATING);
   const me = await User.findById(q.uid), was = filingFor(me); let day = null;
+  if (SYLLABUS_IDS.includes(syllabus) && !syllabusesFor(me).includes(syllabus)) return r.status(400).json({ error: "Choose one of the listed syllabuses." });
   if (at !== undefined) { day = examDay(at, me.timezone); if (!day) return r.status(400).json({ error: "Enter the exam date as a real day (year, month, day)." });
     const ahead = (day - isoDate(calendarDate(Date.now(), me.timezone))) / 864e5; // from yesterday, so that a date still current in another time zone is not refused
     if (ahead < -1) return r.status(400).json({ error: "Choose an exam date no earlier than yesterday." }); if (ahead > MAX_DAYS_AHEAD) return r.status(400).json({ error: "Choose an exam date within the next five years." }); }
@@ -1500,7 +1515,7 @@ app.post("/api/plan/rebuild", guard, rebuildLimit, async (q, r) => { const { wit
 // What Settings shows: the saved choices, the syllabuses there are, and our default estimates.
 app.get("/api/plan/settings", guard, async (q, r) => { const me = await User.findById(q.uid), s = me.planSettings || {};
   r.json({ syllabus: s.syllabus || SYLLABUS_FOR[me.exam] || "none", within: s.within || null, at: s.at || null, hoursPerDay: s.hoursPerDay || DEFAULTS.hoursPerDay, hoursPerTopic: s.hoursPerTopic || DEFAULTS.hoursPerTopic,
-    defaults: { hoursPerDay: DEFAULTS.hoursPerDay, hoursPerTopic: DEFAULTS.hoursPerTopic }, ratings: table(me.selfRatings || []), syllabuses: SYLLABUS_IDS.map(id => ({ id, label: `${loadSyllabus(id).exam} ${loadSyllabus(id).year}` })) }); });
+    defaults: { hoursPerDay: DEFAULTS.hoursPerDay, hoursPerTopic: DEFAULTS.hoursPerTopic }, ratings: table(me.selfRatings || []), syllabuses: syllabusesFor(me).map(id => ({ id, label: `${loadSyllabus(id).exam} ${loadSyllabus(id).year}` })) }); });
 app.put("/api/plan/ratings", guard, async (q, r) => { const ratings = ratingList(q.body.ratings); if (!ratings) return r.status(400).json(BAD_RATING);
   const me = await User.findById(q.uid); if (!addRatings(me, ratings)) return r.status(409).json(FULL_RATINGS); await me.save(); r.json({ ok: true }); });
 app.get("/api/syllabus/:id", guard, async (q, r) => { if (!SYLLABUS_IDS.includes(q.params.id)) return r.sendStatus(404);
@@ -1704,7 +1719,7 @@ async function housekeeping() {
   } catch (e) { fault("Upload clean-up skipped:", e, "warn"); }
 }
 
-export { SESSION_MAX, app, server, io, known, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, Paper, CardCheck, Mistake, Study, AgentCall, Allowance, Passage, Removal, notes, accountKey, keyOfPerson, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeAnswers, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
+export { OPEN_EXAMS, SESSION_MAX, app, server, io, known, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, Paper, CardCheck, Mistake, Study, AgentCall, Allowance, Passage, Removal, notes, accountKey, keyOfPerson, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeAnswers, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
 if (!TEST) {
   if (prod) { const bad = productionProblems(process.env); if (bad.length) { console.error("Production start-up refused:\n - " + bad.join("\n - ")); process.exit(1); } }
   server.listen(PORT, HOST, () => console.log(`API on ${HOST}:${PORT}`));

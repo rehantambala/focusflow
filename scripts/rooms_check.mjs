@@ -8,7 +8,7 @@ const sockets = [], failed = [];
 const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) failed.push(what); };
 const api = async (method, path, body, cookie) => fetch(BASE + "/api" + path, { method, headers: { "content-type": "application/json", "x-requested-with": "focusflow", ...(cookie && { cookie }) }, body: body && JSON.stringify(body) });
 async function account(name) {
-  const r = await api("POST", "/auth/register", { email: `qa-${randomBytes(6).toString("hex")}@example.com`, password, name });
+  const r = await api("POST", "/auth/register", { email: `qa-${randomBytes(6).toString("hex")}@example.com`, password, name, accept: true });
   if (!r.ok) throw new Error(`could not register: ${r.status} ${await r.text()}`);
   return r.headers.getSetCookie().map(c => c.split(";")[0]).join("; ");
 }

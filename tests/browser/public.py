@@ -19,8 +19,8 @@ def check(ok, what, note=""):
 def page(b, width=1180, theme="off", who=None, motion="reduce", lang=None):
     c = b.new_context(viewport={"width": width, "height": 900 if width > 500 else 844}, reduced_motion=motion); who = who or (lang and user(lang=lang))
     c.add_init_script("if (location.protocol !== 'about:') { sessionStorage.setItem('ff-intro','1');" + f"localStorage.setItem('ff.evening','{theme}');" + (f"if (!localStorage.getItem('ff.user')) localStorage.setItem('ff.user',{json.dumps(json.dumps(who))});" if who else "") + "}")
-    c.route("**/api/**", fixtures if who else lambda r: r.fulfill(status=401, json={"error": "Sign in to continue."})); c.route("**/socket.io/**", lambda r: r.abort()); c.route("https://accounts.google.com/**", lambda r: r.abort())
-    p = c.new_page(); p.errors = []; p.on("pageerror", lambda e: p.errors.append(str(e))); return p
+    c.route("**/api/**", fixtures if who else lambda r: fixtures(r, r.request) if r.request.url.endswith("/auth/exams") else r.fulfill(status=401, json={"error": "Sign in to continue."})); c.route("**/socket.io/**", lambda r: r.abort()); c.route("https://accounts.google.com/**", lambda r: r.abort())
+    p = c.new_page(); p.set_default_timeout(10000); p.errors = []; p.on("pageerror", lambda e: p.errors.append(str(e))); return p
 def go(p, address): p.goto("about:blank"); p.goto(BASE + address); p.wait_for_selector("h1"); p.wait_for_timeout(150)
 WIDE = "document.documentElement.scrollWidth - innerWidth"
 SMALL = """() => [...document.querySelectorAll('nav a, .nbar a, .nbar button, .foot a, .trust a, .prob a')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height < 43.5; }).map(e => e.textContent).slice(0, 4)"""
@@ -54,7 +54,7 @@ def moves(b):
         for name in NAMES: go(p, "#" + name); check(p.title().endswith(" · FocusFlow") and p.locator("h1").inner_text().strip() != "", f"{name}, {kind}: opens by its address, with a title", p.title()); links |= set(p.evaluate("[...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href'))"))
         check(len({(go(p, "#" + n), p.title())[1] for n in NAMES}) == len(NAMES), f"{kind}: each title is its own")
         # Back: from a page opened in the app or on the landing page, to the place that was left.
-        start = "#app/settings" if who else ""; go(p, start); p.wait_for_timeout(500); link = p.locator("a[href='#privacy']").first; link.scroll_into_view_if_needed(); p.wait_for_timeout(200); y = p.evaluate("scrollY"); link.click(); p.wait_for_selector(".pub h1"); p.wait_for_timeout(200)
+        start = "#app/settings" if who else ""; go(p, start); p.wait_for_timeout(500); link = p.locator("a[href='#privacy']:not([target])").first; link.scroll_into_view_if_needed(); p.wait_for_timeout(200); y = p.evaluate("scrollY"); link.click(); p.wait_for_selector(".pub h1"); p.wait_for_timeout(200)
         check(p.evaluate("scrollY") == 0, f"{kind}: a page opens at its top", p.evaluate("scrollY")); p.locator(".pub-l a").nth(3).click(); p.wait_for_timeout(300); check(p.evaluate("scrollY") > 0, f"{kind}: the contents lead to a part")
         p.go_back(); p.wait_for_timeout(300); check(p.evaluate("scrollY") == 0 and p.locator(".pub").count() == 1, f"{kind}: Back returns to the top of the page", p.evaluate("scrollY")); p.go_back(); p.wait_for_selector(".pub", state="detached"); p.wait_for_timeout(900)
         check(abs(p.evaluate("scrollY") - y) < 4, f"{kind}: Back returns to the place that was left", f"{y} then {p.evaluate('scrollY')}"); p.go_forward(); p.wait_for_selector(".pub h1"); check(True, "")

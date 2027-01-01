@@ -33,7 +33,7 @@ try {
   start("mongod", ["--dbpath", dir, "--port", String(ports.db), "--bind_ip", "127.0.0.1", "--quiet"]);
   const MONGO_URL = `mongodb://127.0.0.1:${ports.db}/e2e`;
   start(process.execPath, ["server/index.js"], { PORT: String(ports.api), MONGO_URL, AGENTS_URL: `http://127.0.0.1:${ports.agents}`, AGENTS_TOKEN: "", S3_BUCKET: "", UPLOAD_DIR: join(dir, "up"),
-    JWT_SECRET: randomBytes(32).toString("hex"), PWNED_CHECK: "false", NODE_ENV: "development", RATE_LIMIT_STORE: "" });
+    JWT_SECRET: randomBytes(32).toString("hex"), PWNED_CHECK: "false", OPEN_EXAMS: "University semester,GATE,JEE,NEET,Other", NODE_ENV: "development", RATE_LIMIT_STORE: "" });
   await up(`http://127.0.0.1:${ports.api}/api/health`);
   if (plan) { start(process.execPath, [join(root, "client/node_modules/vite/bin/vite.js"), "preview", join(root, "client"), "--host", "127.0.0.1", "--port", String(ports.web), "--strictPort"], { API_PORT: String(ports.api) }); await up(`http://127.0.0.1:${ports.web}/`); }
   const run = plan ? spawn(join(root, "tests/browser/.venv/bin/python"), ["tests/browser/studyplan.py"], { cwd: root, env: { ...process.env, BASE: `http://127.0.0.1:${ports.web}` }, stdio: "inherit" }) : spawn(process.execPath, ["scripts/e2e_live.mjs"], { cwd: root, env: { ...process.env, API_URL: `http://127.0.0.1:${ports.api}`, MONGO_URL }, stdio: "inherit" });

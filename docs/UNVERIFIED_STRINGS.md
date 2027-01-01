@@ -284,3 +284,16 @@ Added on `feat/public-pages`. UNVERIFIED in Hindi and Telugu, in the same way.
 - A mark at the end of a paper does not say what to work on next.
 - FocusFlow counts your answers by topic, and a mock test shows which topics to work on first.
 - More answers
+- I am 18 or over, and I accept the {terms} and the {privacy}
+- Privacy notice
+- Before you go on · FocusFlow
+- Before you go on
+- FocusFlow now has Terms. You are asked once.
+- If you do not accept
+- You can download your data and delete your account here. Until you choose, everything stays as it is.
+- Tick the box to say that you are 18 or over and accept the Terms and the Privacy notice.
+- university exams
+- A study coach for {exams}
+- A study coach for Indian exams
+- The exams could not be read.
+- That you accepted the Terms and the Privacy notice: the version and the time.

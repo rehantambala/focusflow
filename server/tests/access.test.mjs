@@ -43,7 +43,7 @@ const call = async (method, path, { json, token } = {}) => {
 };
 
 // ---- (a) every route
-const PUBLIC = new Set(["POST /api/auth/register", "POST /api/auth/login", "POST /api/auth/google", "POST /api/auth/logout", "GET /api/health"]);
+const PUBLIC = new Set(["POST /api/auth/register", "POST /api/auth/login", "POST /api/auth/google", "POST /api/auth/logout", "GET /api/auth/exams", "GET /api/health"]);
 const routes = () => app._router.stack.filter(l => l.route && String(l.route.path).startsWith("/api")).flatMap(l => Object.keys(l.route.methods).map(m => ({ method: m.toUpperCase(), path: l.route.path })));
 
 test("every /api route is found, and each one refuses a caller with no credentials unless it is public", async () => {

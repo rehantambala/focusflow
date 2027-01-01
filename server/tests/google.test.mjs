@@ -16,7 +16,7 @@ after(async () => { io.close(); await new Promise(r => server.close(r)); });
 
 const now = () => Math.floor(Date.now() / 1000);
 const token = (claims = {}, key = google.privateKey) => jwt.sign({ iss: "https://accounts.google.com", aud: CLIENT, sub: "1", email: "qa-learner@example.com", email_verified: true, iat: now(), exp: now() + 600, ...claims }, key, { algorithm: "RS256", keyid: "k1", noTimestamp: false });
-const signIn = credential => fetch(base + "/api/auth/google", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ credential }) });
+const signIn = credential => fetch(base + "/api/auth/google", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ credential, accept: true }) });
 
 test("a token signed for this app signs the person in", async () => {
   const r = await signIn(token()); assert.equal(r.status, 200); assert.match(r.headers.get("set-cookie"), /ff_session=/); assert.equal(created.length, 1);

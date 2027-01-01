@@ -28,7 +28,7 @@ with sync_playwright() as p:
         errors = []; page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(BASE)
         email = f"{name}-{EMAIL}"
-        status, user = api(page, "POST", "/auth/register", {"email": email, "password": PW})
+        status, user = api(page, "POST", "/auth/register", {"email": email, "password": PW, "accept": True})
         check(status == 200, f"register {status}")
         try:
             api(page, "PATCH", "/me", {"exam": "JEE", "examDate": EXAM})

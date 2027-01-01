@@ -48,6 +48,7 @@ Every setting that the API (`server/`) and the agents service (`agents/`) read. 
 | `GOOGLE_CLIENT_ID` | API | Only for Google sign-in | The OAuth client that sign-in tokens must name |
 | `PWNED_CHECK` | API | No | `true` refuses passwords found in published breaches |
 | `SESSION_MAX_DAYS` | API | No | Longest time a sign-in can be renewed before the password is asked again (default 30) |
+| `OPEN_EXAMS` | API | No | Exams a new account may choose, separated by commas, from `University semester`, `GATE`, `JEE`, `NEET` and `Other` (default `University semester,GATE,Other`). An account that already has another exam keeps it |
 | `UPLOAD_DIR` | API | No | Folder for uploaded files when no bucket is set (default `./uploads`) |
 | `S3_BUCKET` | API | Only for file storage in a bucket | Name of the private bucket |
 | `S3_ENDPOINT` | API | No | Address of an S3-compatible store that is not Amazon's |

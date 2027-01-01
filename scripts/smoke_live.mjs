@@ -70,7 +70,7 @@ async function oneFile(path) {
   say(deck?.status === "ready" && !short(deck) && !working(deck), `${name} finished`, state);
 }
 async function main() {
-  token = (await api("/auth/register", { method: "POST", json: { email, password, name: "QA Smoke" } })).token;
+  token = (await api("/auth/register", { method: "POST", json: { email, password, name: "QA Smoke", accept: true } })).token;
   await api("/me", { method: "PATCH", json: { exam: "GATE", language: "English", timezone: "Asia/Kolkata", examDate: new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10) } });
   say(true, "test account created", "GATE, exam in 60 days");
 
