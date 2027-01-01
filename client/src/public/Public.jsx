@@ -1,12 +1,21 @@
 // The one layout of the public pages: the bar, the title, the date, the contents and the text, then the foot. It is open to everyone, signed in or not.
 import { useEffect, useLayoutEffect } from "react"; import { session } from "../lib/api.js"; import { t } from "../lib/i18n.js"; import { fullDate } from "../lib/dates.js"; import { leaving, manualScroll } from "../lib/nav.js"; import { HOSTS, OWNER } from "../lib/owner.js";
 import { Screen } from "../ui/screen.jsx"; import { Rich } from "../ui/ui.jsx"; import Foot from "../ui/Foot.jsx"; import { PAGES } from "./pages.js";
+import { EXAMS } from "../landing/Landing.jsx"; import { PROBLEM } from "../landing/problem.js"; import { STEPS } from "../landing/story.js"; import { MADE } from "../lib/made.js"; import { CERTAINTY, MARKS, signed } from "../lib/session.js";
 
 const to = (href, words) => <a href={href}>{words}</a>;
 const parts = () => ({ name: OWNER.name, email: to(`mailto:${OWNER.email}`, OWNER.email), server: HOSTS.server.company, database: HOSTS.database.company, serverRegion: HOSTS.server.region, databaseRegion: HOSTS.database.region,
   privacy: to("#privacy", t("Privacy")), terms: to("#terms", t("Terms")), file: to("/.well-known/security.txt", "/.well-known/security.txt") });
 const Words = ({ k }) => <Rich text={t(k)} parts={parts()} />;
-const DRAWN = {};
+// The parts that are drawn from the same data as the rest of the app.
+const Keys = ({ list }) => <ul className="kp">{list.map(x => <li key={x}>{t(x)}</li>)}</ul>;
+const DRAWN = {
+  problem: () => <dl className="pub-d">{PROBLEM.map(([head, why, does]) => <div key={head}><dt>{t(head)}</dt><dd>{t(why)} {t(does)}</dd></div>)}</dl>,
+  steps: () => <ol className="kp">{STEPS.map(([k, head, text]) => <li key={k}><b>{t(head)}</b> {t(text)}</li>)}</ol>,
+  made: () => <Keys list={MADE} />,
+  exams: () => <ul className="kp">{EXAMS.map(x => <li key={x}>{t(x)}</li>)}</ul>,
+  marks: () => <ul className="kp">{CERTAINTY.map(({ level, label }) => <li key={level}>{t("{level}: {right} if right, {wrong} if wrong.", { level: t(label), right: signed(MARKS[level][0]), wrong: signed(MARKS[level][1]) })}</li>)}</ul>,
+};
 const Block = ({ b }) => { if (b.show) { const Part = DRAWN[b.show]; return <Part />; } return Array.isArray(b) ? <ul className="kp">{b.map(x => <li key={x}><Words k={x} /></li>)}</ul> : <p><Words k={b} /></p>; };
 
 export default function Public({ page }) {

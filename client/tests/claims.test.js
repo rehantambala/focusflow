@@ -1,6 +1,6 @@
 // The numbers and the names on the public pages are those of the code, and docs/CLAIMS.md lists every section of every page.
 import test from "node:test"; import assert from "node:assert/strict"; import { readFileSync } from "node:fs";
-import { PAGES } from "../src/public/pages.js"; import { OWNER } from "../src/lib/owner.js"; import { publicAt } from "../src/lib/pages.js";
+import { PAGES } from "../src/public/pages.js"; import { OWNER } from "../src/lib/owner.js"; import { MARKS } from "../src/lib/session.js"; import { RULES } from "../../server/study/exams.js"; import { publicAt } from "../src/lib/pages.js";
 const read = p => readFileSync(new URL("../../" + p, import.meta.url), "utf8"), server = read("server/index.js"), ingest = read("server/intake/ingest.js");
 const words = page => JSON.stringify(PAGES[page].sections);
 
@@ -24,3 +24,4 @@ test("nothing on the pages is a draft, a boast or a promise about the law", () =
 test("security.txt names the owner's address and has not run out", () => {
   const s = read("client/public/.well-known/security.txt"), ends = new Date(s.match(/^Expires: (.+)$/m)[1]); assert.ok(s.includes(`Contact: mailto:${OWNER.email}\n`)); assert.ok(ends > new Date(), "Expires has passed: read the file again and set a new date"); assert.ok(ends - Date.now() < 366 * 86400e3, "no more than a year ahead");
 });
+test("the marks on the Help page are those of the server", () => { const { right, wrong } = RULES.generic.certainty; for (const [level, got] of Object.entries(MARKS)) assert.deepEqual(got, [right[level], wrong[level]]); });

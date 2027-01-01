@@ -213,3 +213,74 @@ Added on `feat/public-pages`. UNVERIFIED in Hindi and Telugu, in the same way.
 - Write to {email}. Say what you did, what happened, and when.
 - Please use only your own account and your own data, and give us time to mend the fault before you tell others.
 - The same address is in {file}, where security tools look for it.
+- The rules for using FocusFlow.
+- Who may use FocusFlow
+- You may use FocusFlow if you are 18 or over.
+- Your account
+- Use an email address of your own, and keep your password to yourself. You are responsible for what is done with your account.
+- Your material stays yours
+- What you upload stays yours, and so do your answers and your notes.
+- You allow FocusFlow to keep your material, and to send it to the services named in the notice on {privacy}, only to do its work for you: to read it, to make summaries, cards and questions from it, and to answer what you ask.
+- What you may upload
+- Upload only what you wrote yourself, or what you are allowed to copy and use in this way.
+- Do not upload private information about another person without that person’s permission.
+- Fair use and daily limits
+- There is a daily limit on requests to the model, and there are limits on uploads. They keep FocusFlow usable for everyone.
+- Do not try to get round a limit, to reach another person’s data, or to stop FocusFlow from working.
+- Answers can be wrong
+- Summaries, cards, questions and answers are written by a language model. They can be wrong. Check them against your own notes and your textbooks.
+- If a question is wrong, report it. It is then left out of your practice.
+- No promise of marks
+- FocusFlow helps you to study. It does not promise any mark, rank or result, and it does not promise to be available at all times.
+- Ending an account
+- You can delete your account in Settings at any time.
+- Changes to these terms
+- The date at the top changes whenever these terms do. If you do not accept a change, stop using FocusFlow and delete your account.
+- FocusFlow is run by {name}. Write to {email} about anything in these terms.
+- A study coach that works from your own notes.
+- The problem
+- Who made it
+- FocusFlow was made by {name}, who also runs it.
+- What it does
+- From a page of notes to a plan for each day, in ten steps.
+- What FocusFlow does not do
+- It does not replace your teachers or your textbooks.
+- It does not promise you marks.
+- It does not let a model decide your plan or your next question. Fixed rules in the app do that.
+- It does not rank you against other people.
+- It does not send you email.
+- It does not show you advertising.
+- Write to {email}.
+- Answers to common questions.
+- The exams
+- The exam you choose sets the marking, the kinds of question, and the time of a mock test.
+- How marks work
+- In practice you say how sure you are before you see the answer. Being sure earns more when you are right, and costs more when you are wrong.
+- {level}: {right} if right, {wrong} if wrong.
+- A mock test is marked by the rules of your exam. Where your exam has no fixed pattern, the marks above are used.
+- The daily limit
+- Each account has a number of requests to the model for each day. Reading some pages, writing questions, checking a typed answer and asking your notes all use them.
+- Materials shows how many are left. When none is left, a new file waits, and is read after the limit resets. You can go on practising with the cards and questions you have.
+- A question is wrong
+- A file fails
+- Materials shows the reason beside the file. Where “Try again” is shown, it reads the file again.
+- A file can be at most 50 MB and 300 pages. A damaged file, or one protected by a password, cannot be read.
+- A video without captions cannot be read. Paste your own notes on it instead.
+- I have forgotten my password
+- FocusFlow cannot reset a password yet. Only a one-way hash of it is kept, so nobody can tell you what it was.
+- If you are still signed in on a device, you can download your data there, in Settings. Otherwise you can begin again with another email address.
+- If you sign in with Google, you have no FocusFlow password to forget.
+- Deleting your account
+- Choose “Delete account” in Settings. Everything you have added and every result is removed and cannot be restored. Download your data first if you want to keep it.
+- {privacy} says what stays for a short time afterwards.
+- Write to {email}. Say what you did and what you saw.
+- Notes pile up.
+- Lecture pages, slides and photographs collect, and nothing says where to begin.
+- FocusFlow reads each page and writes cards and questions from it.
+- Rereading feels like learning.
+- The words look familiar, so the page seems known.
+- FocusFlow asks first, and asks how sure you are. The answer comes after that.
+- Nobody shows you which topic is weak.
+- A mark at the end of a paper does not say what to work on next.
+- FocusFlow counts your answers by topic, and a mock test shows which topics to work on first.
+- More answers

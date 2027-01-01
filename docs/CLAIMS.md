@@ -48,3 +48,45 @@ OWNER means `client/src/lib/owner.js`: a fact the owner gave, which code cannot 
 | limits | Sign-ins, accounts, uploads, model requests, room messages | `server/index.js`: the limiters, `Allowance`, the socket handlers |
 | missing | No reset, second step, address check, virus scan or encryption of its own | absent from `server/` and `agents/` |
 | report | The address for a fault | OWNER; `client/public/.well-known/security.txt` |
+
+## Terms
+
+Terms are rules that the owner sets. Only what they say about the product needs proof.
+
+| Section | Statement | Proof |
+|---|---|---|
+| who, contact | 18 or over; who runs it | OWNER |
+| account | One address for each account | `server/index.js`: `userSchema`, unique email |
+| yours | What is done with the material | `server/index.js`, `agents/service.py`: no other use of an upload |
+| upload | A rule for the reader | no claim about the code |
+| fair | A daily limit, and limits on uploads | `server/index.js`: `Allowance`, `uploadLimit` |
+| wrong | A model writes the material; a reported question is left out | `agents/service.py`; `server/index.js`: `POST /api/report` and `hidden` |
+| marks | No promise | no claim about the code |
+| ending | Delete in Settings | `client/src/screens/Settings.jsx`; `DELETE /api/me` |
+| changes | The date is the version | `shared/notice.js` |
+
+## About
+
+| Section | Statement | Proof |
+|---|---|---|
+| problem | What FocusFlow does about each part | `agents/service.py`; `client/src/screens/`; `server/study/tallies.js`, `server/study/paper.js` |
+| who, contact | Who made and runs it; the address | OWNER |
+| how | The ten steps | `client/src/landing/story.js`, the same list as the landing page |
+| not | Rules, not a model, choose the plan and the questions | `server/study/` holds no call to a model |
+| not | No ranking | `server/index.js`: room members are in alphabetical order |
+| not | No email, no advertising | `server/package.json`, `client/index.html` |
+
+## Help
+
+| Section | Statement | Proof |
+|---|---|---|
+| made | How questions are made and chosen | `client/src/lib/made.js`; `server/study/order.js`, `paper.js`, `cards.js` |
+| exams | The exam sets marking, kinds and time | `server/study/exams.js` |
+| marks | The marks for each certainty | `client/src/lib/session.js`: `MARKS`; the test compares them with `server/study/exams.js` |
+| marks | A mock test uses the exam's rules, or the same marks where there is no pattern | `server/study/exams.js`: `ruleFor` |
+| limit | What uses a request; the count on Materials; a file waits | `server/index.js`: `Allowance`, `pausedUntil`; `client/src/screens/Materials.jsx` |
+| wrong | Reporting, and the way back | `server/index.js`: `POST /api/report`, `DELETE /api/reports/:id` |
+| file | The reason is shown; 50 MB and 300 pages; passwords; captions | `server/intake/ingest.js`, `agents/extract.py` |
+| password | No reset; only a hash; the download while signed in | no such route in `server/index.js`; `GET /api/me/export` |
+| delete | What deletion removes | `DELETE /api/me` |
+| contact | The address | OWNER |

@@ -104,7 +104,7 @@ export default function Landing({ onDone, signIn }) {
         <button type="button" className="lk" onClick={() => { setMode(reg ? "login" : "register"); setErr(""); }}>{reg ? t("Already have an account? Sign in") : t("Create account")}</button>
       </form></div>
         <div className="gate-f"><Board fig /></div></section></main>
-    <Foot />
+    <Foot how="#how" />
     <div className="intro dk" aria-hidden="true"><Run /><b className="brand">FocusFlow</b></div>
     <Question dlg={dlg} onAccount={() => to("register")} /></div>);
 }
