@@ -25,7 +25,7 @@ Unverified or not finished:
 - The live journey has passed once on 2026-12-13, through the fallback model after the main model refused requests with code 429.
 - The quality of generated questions and of Hindi and Telugu text has not been reviewed by a person.
 - Google sign-in, cloud file storage and hosting have not been checked against the live services in this work.
-- The privacy notice is a draft. There is no password reset.
+- There is no password reset. What the public pages say is listed with its proof in `docs/CLAIMS.md`.
 - No mobile application (deferred).
 
 ## Architecture

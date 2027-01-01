@@ -99,6 +99,7 @@ test("security headers, no CORS for other origins, and no framework banner", asy
 
 test("the built client is served with the same headers", { skip: !existsSync(new URL("../../client/dist/index.html", import.meta.url)) && "client is not built" }, async () => {
   const r = await fetch(base + "/"); assert.equal(r.status, 200); assert.match(r.headers.get("content-type"), /html/); assert.match(r.headers.get("content-security-policy"), /default-src 'self'/); assert.equal(r.headers.get("cache-control"), "no-cache");
+  const s = await fetch(base + "/.well-known/security.txt"); assert.equal(s.status, 200); assert.match(s.headers.get("content-type"), /text\/plain/); assert.match(await s.text(), /^Contact: mailto:/); assert.equal(s.headers.get("cache-control"), "no-cache");
 });
 
 test("registration normalises the address and checks the password", async () => {

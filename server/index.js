@@ -41,7 +41,8 @@ app.use(cors({ origin: ORIGIN, credentials: true, exposedHeaders: ["x-token"] })
 app.use("/api", (q, r, n) => { r.set("Cache-Control", "no-store"); n(); }); // nothing personal is kept by a browser cache or a shared one
 // In production this server also serves the built client, so the headers above (including the content security policy) apply to the pages too.
 const DIST = fileURLToPath(new URL("../client/dist", import.meta.url));
-if ((prod || process.env.SERVE_CLIENT === "true") && existsSync(DIST)) app.use(express.static(DIST, { setHeaders: (res, f) => res.setHeader("Cache-Control", f.endsWith("index.html") ? "no-cache" : "public, max-age=31536000, immutable") }));
+if ((prod || process.env.SERVE_CLIENT === "true") && existsSync(DIST)) app.use("/.well-known", express.static(DIST + "/.well-known", { index: false, setHeaders: res => res.setHeader("Cache-Control", "no-cache") })), app.use( /* security.txt: a folder that begins with a dot is otherwise not served */
+  express.static(DIST, { setHeaders: (res, f) => res.setHeader("Cache-Control", f.endsWith("index.html") ? "no-cache" : "public, max-age=31536000, immutable") }));
 
 // Limits. Sign-in is counted per address and per account; everything after sign-in per person, because a hostel or college can share one address.
 // RATE_LIMIT_STORE=mongo keeps the counts in MongoDB so that every API process shares them. Without it, each process counts for itself.

@@ -106,6 +106,6 @@ None of these steps has been carried out. Put secrets only in the host's secret 
 10. **One live run.** `API_URL=https://<address> node scripts/smoke_live.mjs`. It spends about four model calls and deletes its own account. Then follow section 2 of `docs/SMOKE.md` on the public address.
 11. **Backups.** Schedule `scripts/backup.mjs` and decide how long copies are kept.
 12. **The regions.** Fill in both regions in `client/src/lib/owner.js`. Until then `npm --prefix client run build:production`, the build for the public site, is refused.
-13. **Before inviting anyone.** Review the privacy notice, and decide what to do about password reset: there is none.
+13. **Before inviting anyone.** Read the public pages again beside `docs/CLAIMS.md`, set a new `Expires` in `client/public/.well-known/security.txt` (no more than a year ahead), and decide what to do about password reset: there is none.
 
 The agents service fetches its reading models (about 57 MB) and the topic tagger (about 135 MB) on first use, and its search index is a cache: all are lost at a deployment and made again.
