@@ -51,7 +51,7 @@ Not on the accepted list, to review: @img/sharp-libvips-darwin-arm64 1.3.5 (LGPL
 | google-auth-library | 10.9.1 | Apache-2.0 | Google sign-in |
 | helmet | 8.3.1 | MIT | Security headers |
 | jsonwebtoken | 9.0.3 | MIT | Sign-in tokens |
-| mongoose | 9.13.4 | MIT | MongoDB |
+| mongoose | 9.13.5 | MIT | MongoDB |
 | multer | 2.5.0 | MIT | Uploads |
 | socket.io | 4.8.4 | MIT | Study rooms, upload progress |
 | ts-fsrs | 5.4.2 | MIT | Review scheduling |

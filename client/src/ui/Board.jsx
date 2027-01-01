@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react"; import { t } from "../lib/i18n.js"; import { useTier } from "./ui.jsx";
 // The senior engineer at the board, drawn for FocusFlow (design/highlighter/figure.js). Each symbol is a set of chalk strokes; her hand follows the end of the
-// stroke being drawn, and then she marks the term that makes the equation hard. Each symbol: its width, then its strokes.
+// stroke being drawn, and then she marks the term that makes the equation hard. Her raised arm is drawn before her head, because she faces the board; she stays far enough
+// from its left edge (290) for her folder to be seen whole. Each symbol: its width, then its strokes.
 const G = {
   rho: [52, "M6 24C8 6 8 -10 12 -26C16 -44 38 -48 44 -32C50 -14 34 2 22 0C14 -2 11 -8 11 -14"],
   d: [54, "M14 -58C26 -74 46 -66 46 -42C46 -14 36 2 22 2C8 2 4 -14 12 -26C20 -38 38 -36 45 -26"],
@@ -42,11 +43,15 @@ stop:["M230 160H470L550 240V590H230Z","M320 330L460 480","M460 330L320 480"]};
 const SMEAR = "M40 250C200 190 300 300 460 220C560 180 640 260 730 210";
 const Woman = () => (<g data-p="whole" transform="translate(500 640)">
 <g>
-<path d="M-112 30L-178 142Q-202 178 -212 134L-220 74" fill="none" stroke="var(--hair)" strokeWidth="70" strokeLinecap="round" strokeLinejoin="round" /><path d="M-112 30L-178 142Q-202 178 -212 134L-220 74" fill="none" stroke="var(--jacket)" strokeWidth="58" strokeLinecap="round" strokeLinejoin="round" />
-<path d="M-248 48L-193 40" stroke="var(--white)" strokeWidth="17" strokeLinecap="round" />
-<g transform="rotate(-8 -236 -40)"><path d="M-330-142H-196V34H-330Z" fill="var(--ledge)" stroke="var(--hair)" strokeWidth="6" strokeLinejoin="round" /><path className="wt" d="M-316-154H-184V20H-316Z" /><path className="ln" d="M-298-126h92M-298-100h78M-298-48h92M-298-22h60" /><path d="M-296-74h76" stroke="var(--mark)" strokeWidth="16" strokeLinecap="round" /></g>
-<path className="sk" d="M-250 34c-20-2-26 16-10 22c-12 4-10 20 4 20c4 12 26 10 38 0c14-12 16-34 4-42c-10-6-24-4-36 0z" />
+<path d="M-104 34L-148 150Q-166 190 -174 150L-178 112" fill="none" stroke="var(--hair)" strokeWidth="70" strokeLinecap="round" strokeLinejoin="round" /><path d="M-104 34L-148 150Q-166 190 -174 150L-178 112" fill="none" stroke="var(--jacket)" strokeWidth="58" strokeLinecap="round" strokeLinejoin="round" />
+<path d="M-206 88L-151 80" stroke="var(--white)" strokeWidth="17" strokeLinecap="round" />
+<g transform="translate(70 40) rotate(-8 -236 -40)"><path d="M-330-142H-196V34H-330Z" fill="var(--ledge)" stroke="var(--hair)" strokeWidth="6" strokeLinejoin="round" /><path className="wt" d="M-316-154H-184V20H-316Z" /><path className="ln" d="M-298-126h92M-298-100h78M-298-48h92M-298-22h60" /><path d="M-296-74h76" stroke="var(--mark)" strokeWidth="16" strokeLinecap="round" /></g>
+<path className="sk" d="M-208 74c-20-2-26 16-10 22c-12 4-10 20 4 20c4 12 26 10 38 0c14-12 16-34 4-42c-10-6-24-4-36 0z" />
 </g>
+<path data-p="arm-out" d="M112 26L190 -120L100 -300" fill="none" stroke="var(--hair)" strokeWidth="72" strokeLinecap="round" strokeLinejoin="round" />
+<path data-p="arm" d="M112 26L190 -120L100 -300" fill="none" stroke="var(--jacket)" strokeWidth="60" strokeLinecap="round" strokeLinejoin="round" />
+<path data-p="cuff" d="M70 -310L130 -320" fill="none" stroke="var(--white)" strokeWidth="17" strokeLinecap="round" />
+<g data-p="hand" transform="translate(90 -330)"><path d="M-8-22L-20-48" stroke="var(--white)" strokeWidth="9" strokeLinecap="round" /><path className="sk" d="M-24 10C-34-6-26-26-10-30C-6-40 10-40 12-30C24-34 32-22 26-10C34 0 28 22 14 28H-12C-20 26-24 18-24 10Z" /><path className="ln" d="M-10-30q-2 12 6 16M12-30q-2 10 2 16M26-10q-10-2-14 4" /></g>
 <g data-p="lean">
 <path className="ln" d="M-96 330V420M96 330V420" />
 <path d="M-104 300H104L112 460H-112Z" fill="var(--jacket-shade)" stroke="var(--hair)" strokeWidth="6" />
@@ -65,10 +70,6 @@ const Woman = () => (<g data-p="whole" transform="translate(500 640)">
 <path className="ln" d="M-76-160l-10-7M76-160l10-7" strokeWidth="6" />
 </g>
 </g>
-<path data-p="arm-out" d="M112 26L190 -120L100 -300" fill="none" stroke="var(--hair)" strokeWidth="72" strokeLinecap="round" strokeLinejoin="round" />
-<path data-p="arm" d="M112 26L190 -120L100 -300" fill="none" stroke="var(--jacket)" strokeWidth="60" strokeLinecap="round" strokeLinejoin="round" />
-<path data-p="cuff" d="M70 -310L130 -320" fill="none" stroke="var(--white)" strokeWidth="17" strokeLinecap="round" />
-<g data-p="hand" transform="translate(90 -330)"><path d="M-8-22L-20-48" stroke="var(--white)" strokeWidth="9" strokeLinecap="round" /><path className="sk" d="M-24 10C-34-6-26-26-10-30C-6-40 10-40 12-30C24-34 32-22 26-10C34 0 28 22 14 28H-12C-20 26-24 18-24 10Z" /><path className="ln" d="M-10-30q-2 12 6 16M12-30q-2 10 2 16M26-10q-10-2-14 4" /></g>
 </g>);
 const Ledge = ({ broken }) => (<g><rect y="690" width="900" height="17" rx="8" fill="var(--ledge)" />{broken ? <><rect x="150" y="673" width="50" height="17" rx="6" fill="var(--white)" /><rect x="222" y="672" width="30" height="17" rx="6" fill="var(--white)" transform="rotate(24 237 680)" /></> : <rect x="150" y="673" width="104" height="17" rx="7" fill="var(--white)" />}
   <path d="M330 662h152v28H330z" fill="var(--mark)" /><path d="M440 662h12v28h-12z" fill="var(--hair)" /><path d="M560 640h130v50H560z" fill="var(--jacket)" /><path d="M560 672h130v18H560z" fill="var(--jacket-shade)" /></g>);
@@ -78,9 +79,9 @@ const between = (a, b, v) => Math.max(a, Math.min(b, v)), ease = u => (u < .5 ? 
 export function write(svg, still) {
   const one = s => svg.querySelector(`[data-p="${s}"]`), [whole, head, lean, hand, armOut, arm, cuff] = ["whole", "head", "lean", "hand", "arm-out", "arm", "cuff"].map(one);
   const marks = [...svg.querySelectorAll(".mkk")], strokes = [...svg.querySelectorAll(".ch")], all = [...strokes, ...marks];
-  const A = 242, B = 232, REST = [655, 300], END = 455; let bx = 250, vx = 0, lift = 0, hx = 330, hy = 330;
-  const pose = br => { const sx = 112, sy = 26; lift += (between(0, 112, Math.hypot(hx - bx - sx, hy - 684 - sy) - A - B + 8) - lift) * .2;
-    const y0 = 684 - lift + br; let dx = hx - bx - sx, dy = hy - y0 - sy, d = Math.hypot(dx, dy); const most = A + B - 5; if (d > most) { dx *= most / d; dy *= most / d; d = most; }
+  const A = 242, B = 232, REST = [655, 300], END = 455; let bx = 290, vx = 0, lift = 0, hx = 330, hy = 330;
+  const pose = br => { const sx = 112, sy = 26; lift += (between(0, 154, Math.hypot(hx - bx - sx, hy - 726 - sy) - A - B + 8) - lift) * .2;
+    const y0 = 726 - lift + br; let dx = hx - bx - sx, dy = hy - y0 - sy, d = Math.hypot(dx, dy); const most = A + B - 5; if (d > most) { dx *= most / d; dy *= most / d; d = most; }
     const a = Math.atan2(dy, dx) + Math.acos(between(-1, 1, (A * A + d * d - B * B) / (2 * A * d))), ex = sx + Math.cos(a) * A, ey = sy + Math.sin(a) * A, wx = sx + dx, wy = sy + dy, f = (p, r, u) => p + (r - p) * u;
     const D = `M${sx} ${sy}L${f(ex, sx, .2)} ${f(ey, sy, .2)}Q${ex} ${ey} ${f(ex, wx, .2)} ${f(ey, wy, .2)}L${f(wx, ex, .15)} ${f(wy, ey, .15)}`, an = Math.atan2(wy - ey, wx - ex), nx = -Math.sin(an) * 30, ny = Math.cos(an) * 30, cx = f(wx, ex, .14), cy = f(wy, ey, .14);
     armOut.setAttribute("d", D); arm.setAttribute("d", D); cuff.setAttribute("d", `M${cx + nx} ${cy + ny}L${cx - nx} ${cy - ny}`); hand.setAttribute("transform", `translate(${wx} ${wy}) rotate(${an * 180 / Math.PI + 90})`); whole.setAttribute("transform", `translate(${bx} ${y0})`);
@@ -96,7 +97,7 @@ export function write(svg, still) {
     else { const e = ease(u), c = o.p.getPointAtLength(o.L * e); o.p.style.strokeDashoffset = (o.L + 1) * (1 - e); hx = c.x + 10; hy = c.y + 46;
       if (o.m) for (const p of inked) { const b = p.getBBox(); if (b.x + b.width / 2 < c.x && Math.abs(b.y + b.height / 2 - c.y) < 58) p.classList.add("ik"); }
       if (u === 1) { from = [hx, hy]; writing = false; began = clock; const n = P[++i]; dur = n ? between(50, 420, Math.hypot(n.a.x + 10 - hx, n.a.y + 46 - hy) * 1.1) : 900; } }
-    vx += (((i >= P.length ? END : between(262, 530, hx - 96)) - bx) * .01 - vx * .2) * dt / 16; bx += vx * dt / 16 * 1.6; pose(Math.sin(clock / 1100) * 1.5);
+    vx += (((i >= P.length ? END : between(290, 530, hx - 96)) - bx) * .01 - vx * .2) * dt / 16; bx += vx * dt / 16 * 1.6; pose(Math.sin(clock / 1100) * 1.5);
     if (i >= P.length && !writing && clock - began > 3000 && Math.abs(vx) < .02) { over = true; stop(); return; } run(); };
   const run = () => { if (!raf && !over && seen && !document.hidden) raf = requestAnimationFrame(frame); }, stop = () => { cancelAnimationFrame(raf); raf = 0; last = 0; }, look = () => (document.hidden ? stop() : run());
   const eye = new IntersectionObserver(e => { seen = e.at(-1).isIntersecting; if (seen) run(); else stop(); }); eye.observe(svg); document.addEventListener("visibilitychange", look); pose(0);
