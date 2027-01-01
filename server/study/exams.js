@@ -73,6 +73,29 @@ const RULE_OF_EXAM = { GATE: "GATE", JEE: "JEE_MAIN", NEET: "NEET" };
 export const ruleIdFor = exam => (typeof exam === "string" && Object.hasOwn(RULE_OF_EXAM, exam) ? RULE_OF_EXAM[exam] : "generic");
 export const ruleFor = exam => RULES[ruleIdFor(exam)];
 
+// The kinds of question the exam sets, read from its sections, and how many of each where every section names its kind. A section that names none holds every kind. known: false where the app holds no pattern.
+export function kindsOf(exam) {
+  const sections = PROFILES[ruleIdFor(exam)]?.sections; if (!sections?.length) return { kinds: TYPES, counts: null, known: false };
+  if (sections.some(s => !s.type)) return { kinds: TYPES, counts: null, known: true };
+  const counts = {}; for (const s of sections) counts[s.type] = (counts[s.type] || 0) + s.count;
+  return { kinds: TYPES.filter(k => counts[k]), counts, known: true };
+}
+
+// One exam in a few figures, for the list it is chosen from: its kinds, what a right answer earns, and what a wrong one loses, as marks or as a part of the question's own.
+export function examLine(exam) {
+  const { kinds, known } = kindsOf(exam), rule = ruleFor(exam); if (!known || !rule.marks) return { exam, known: false };
+  const lost = rule.penalty.mcq, part = lost.fractionOfMarks;
+  return { exam, known: true, kinds, right: rule.marks.fromQuestion || [rule.marks.flat], ...(part ? { part: `1/${Math.round(1 / part)}` } : { wrong: -lost.flat }), ...(rule.provisional && { provisional: true }) };
+}
+
+// How long a paper of n questions lasts, in minutes: the exam's own time for its full length, and the same time for each question, rounded up to a minute, for a shorter one.
+// Null when the profile of the exam gives no time or no number of questions.
+export function paperMinutes(exam, n) {
+  const p = PROFILES[ruleIdFor(exam)], full = p?.questions ?? p?.sections?.reduce((s, x) => s + (x.count ?? NaN), 0);
+  if (!p?.durationMin || !(full > 0) || !(n > 0)) return null;
+  return n >= full ? p.durationMin : Math.ceil((p.durationMin * n) / full);
+}
+
 // Every amount is a whole number of thirds. Adding thirds as integers and dividing once leaves no floating error.
 const thirds = n => Math.round(n * 3);
 export const exactSum = values => values.reduce((s, n) => s + thirds(n), 0) / 3;

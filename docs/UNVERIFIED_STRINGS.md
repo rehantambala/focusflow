@@ -1,0 +1,305 @@
+# Hindi and Telugu strings to be reviewed
+
+Added on `feat/answer-analysis`, in `client/src/lang/hi.js` and `te.js`. UNVERIFIED: no native speaker has read them. Each line is the English text, which is also the key.
+
+- Type my answer and check it
+- {n} check by the model is left in this session. The same words or the same number need none.
+- {n} checks by the model are left in this session. The same words or the same number need none.
+- No checks by the model are left. Unless your words are the same as the answer, you mark it yourself.
+- Checking your answer…
+- Partly right
+- What was missing: {words}
+- Marked by the app: your words are the same as the answer.
+- Marked by the model. It can be mistaken, so compare the two answers.
+- You mark this yourself.
+- The ten checks of this session are used, so you mark this yourself.
+- Today’s allowance for the study agents is used up, so you mark this yourself.
+- Your answer could not be checked just now, so you mark this yourself.
+- Suggested
+- The grade decides when the card returns. Choose another if it fits better.
+- It is in your mistake book.
+- Answer this card in a session
+- This card is due. Answer it from memory in a session; the answer stays hidden here until then.
+- You did not type an answer.
+- You marked this yourself
+- That answer is already being checked.
+- Type an answer of up to {s1} characters.
+- Marked by the app.
+- Marked by the model.
+- You marked this yourself.
+- {n} mistake is due again.
+- {n} mistakes are due again.
+- Try them again
+- {n} card is due.
+- {n} cards are due.
+- {n} question is not seen yet.
+- {n} questions are not seen yet.
+- Practise new questions
+- What you missed is in your mistake book, until its day comes.
+- Nothing more is due. You can stop here.
+- What this session shows
+- Went well
+- To work on
+- Next step
+- Too early to judge: fewer than three answers to a topic.
+- No topic is at four in five yet.
+- No topic is below four in five.
+- Not typed
+- Correct answer
+- What was missing
+- Your grade: {grade}.
+- Suggested: {grade}.
+- No date is set for it.
+- The list of your answers could not be loaded.
+- Every answer, wrong and sure first
+- It is too early to judge: there are fewer than three answers.
+- Too early to judge
+- What was counted
+- answers to questions, {right} right
+- answers to cards, {right} right
+- marked by the app or the model, {right} right
+- marked by you, {right} right
+- Your own marks are kept apart, because only you can know how strict they were.
+- Chosen because you got it wrong before.
+- Chosen because you were sure of it and it was wrong.
+- Chosen because this card is due.
+- Chosen because its topic is one of your weakest.
+- Chosen because you have not seen it yet.
+- Chosen because it is among those you saw longest ago.
+- How questions are made and chosen
+- A model writes the cards and questions from your own file, and reads the questions a second time.
+- Which question comes next is worked out by fixed rules in the app, never by a model.
+- Cards come when they are due. One you were sure of and got wrong comes back sooner.
+- Practice takes the questions you have not seen, then those seen longest ago, with topics mixed.
+- A mock test takes up to half from your weakest topics, then questions not seen, then those seen longest ago.
+- It uses the kinds of question your exam sets, and the options stand in a new order in each paper.
+- A wrong answer goes to your mistake book. It leaves after two right answers in a row, each on its day.
+- A typed card answer with the same words is right. Otherwise a model compares it, and you can change the grade.
+- Focus timer: {n} minute left.
+- Focus timer: {n} minutes left.
+- {n} minutes are over. Rest for {rest}, then go on. Your place is kept.
+- Off: it is not in Practice, and it is not chosen for you.
+- Off: mistakes are not in Practice and are not chosen for you. Wrong answers are still kept in the book.
+- Off: the look back is not shown when your study day is complete.
+- Off: the small step is not shown when your study day is complete.
+- On: Study room is in the menu.
+- Off: a spaced review is not chosen for you on Today. Your cards keep their dates, and due cards still come in Practice and in mixed sessions.
+- Off: recall and prediction are not chosen for you. Sessions ask in the same way.
+- On: a timer runs in each session and says once when to rest. It lasts 25 minutes, or 50 if you choose that in Settings.
+- It runs in a session and says once when to rest. There is no sound.
+- It sets the marking, and the kinds of question and the time of a mock test.
+- The language of the app, and of what is written for you from now on.
+- The line your study minutes are compared with in Progress and at the end of the day.
+- Darker colours on every study page.
+- Large makes the words bigger on every page.
+- Reduce motion stops what moves. The system setting follows this device.
+- The chapters your plan is built from.
+- The day your plan is worked back from.
+- You have no material on {topics}, so it is not among today’s tasks.
+- You have no material on {topics}, so they are not among today’s tasks.
+- {n} more topics are left out.
+- The file of your last session was deleted, so that session cannot go on. A new one is ready when you are.
+- Nothing in today’s plan can be studied yet. Add notes on one of its topics, and its cards and questions appear here.
+- Each file you add appears here with its cards, its questions and how far it has been read.
+- Use the text of all remaining pages
+- Use the text without checking it?
+- Use all remaining pages
+- Go on page by page
+- {n} page is used as the model read it. Handwriting is easily misread, and the cards are written from this text.
+- {n} pages are used as the model read them. Handwriting is easily misread, and the cards are written from this text.
+- {n} of them has no text and is left out.
+- {n} of them have no text and are left out.
+- This text comes from a simple reader, so each page has to be checked.
+- {n} mistake is due now.
+- {n} mistakes are due now.
+- Nothing to practise yet
+- Practice is made from your own notes.
+- Due cards, mixed questions, a mock test and your mistakes appear here once a file has been read.
+- No fixed pattern
+- one answer
+- several answers
+- a number
+- {right} marks; a wrong “one answer” loses {part} of them.
+- {right} right, {wrong} wrong.
+- Provisional.
+- {a} or {b}
+
+Added on `feat/public-pages`. UNVERIFIED in Hindi and Telugu, in the same way.
+
+- Product
+- How it works
+- Exams
+- Trust
+- Terms
+- Security
+- About
+- Contact
+- Home
+- More about FocusFlow
+- On this page
+- Last updated: {date}
+- The English text of this page is the one that counts. The Hindi and Telugu texts are translations.
+- What FocusFlow keeps about you, and who receives it.
+- In short
+- FocusFlow keeps your email address, your notes, and your answers to the questions made from them.
+- Your notes are sent to Google’s Gemini, which writes the cards and questions.
+- Your files are kept on {server}, and the rest in {database}.
+- FocusFlow uses no advertising and no analytics service.
+- You can download your data, or delete your account, in Settings.
+- FocusFlow is for people who are 18 or over.
+- What is kept, and why
+- To sign you in: your email address and a one-way hash of your password. If you use Google, your name and the number by which Google knows your account.
+- To make your study material: the files, text and video addresses you add, the text read from them, and the summaries, cards and questions made from them.
+- To plan your days: your exam and its date, your language and time zone, your plan, how you rate your chapters, and your study preferences.
+- To mark your work and show what is weak: your answers and how sure you were, your scores and study times, your mistake book and its notes, the questions you report, and what you choose or write when you look back on a day.
+- To keep to the daily limit: a record of each request to the model, and a count kept under a code made from your email address.
+- To slow down attacks: your network address, and the email address typed at sign-in, beside a count of recent attempts.
+- Who receives it
+- Google’s Gemini receives the text or the page images of your notes, and writes the summaries, cards and questions from them.
+- Gemini also receives a question you ask your notes, with the passages found; a typed answer you ask to have checked, with its card; and your weak topics and next seven days, when you ask for your plan to be explained.
+- YouTube is asked by our server for the captions when you add a video address.
+- Google sign-in, where it is offered, loads a button from Google on the first page. Google then sees your network address. If you use the button, Google learns that you signed in.
+- {server} holds the app and your files. {database} holds the rest.
+- FocusFlow does not add your name or your email address to what it sends to Gemini. Your notes are sent as they are, with any names in them.
+- What Google does with what it receives is set by Google’s own terms. This notice makes no promise about that.
+- Where it is kept
+- The app, your uploaded files and the search index of your notes are on one virtual machine on {server}. The database is {database}.
+- The virtual machine is in this region: {serverRegion}.
+- The database is in this region: {databaseRegion}.
+- How long it is kept
+- Your account and your work are kept until you delete them. An unused account is not deleted by itself.
+- When you delete an upload, its file, its text, its cards and your answers to it are removed.
+- The record of each request to the model is removed after 90 days. So is the record of each check of a typed answer; the answer itself stays with your other answers.
+- The count for the daily limit is removed 48 hours after it began, even if you delete your account before that.
+- A count of recent attempts is removed after about an hour.
+- If a backup was made before you deleted your account, your data stays in that copy until the copy is removed.
+- Cookies and browser storage
+- One cookie keeps you signed in. It lasts seven days and is renewed while you use FocusFlow. It ends at the latest 30 days after you signed in.
+- Your browser also keeps your profile, your display settings, and a session or test that you have not finished. Deleting your account in a browser clears them there.
+- Google may set cookies of its own for its sign-in button.
+- Download or delete everything
+- “Download my data” in Settings gives you one file with your account, your materials, the text read from them, and your answers. It lists your original files but does not hold them.
+- “Delete account” in Settings removes your files, your materials, your cards, your answers and your account. It asks for your password, or for a recent sign-in with Google.
+- For a copy of an original file, or to correct something, write to {email}.
+- Age
+- FocusFlow is run by {name}. Write to {email} about anything in this notice.
+- Changes to this notice
+- The date at the top changes whenever this notice does. FocusFlow sends no email, so a change is shown only here.
+- How your account and your files are protected, and what is still missing.
+- Passwords
+- Only a one-way hash of your password is kept, made with bcrypt. Nobody can read the password back from it.
+- A password must have at least eight characters, and very common passwords are refused.
+- After eight wrong attempts on one account from one address, sign-in from there is held back for up to 15 minutes.
+- Signing in and out
+- Your sign-in is kept in a cookie that scripts on a page cannot read.
+- Signing out ends your sign-in on every device.
+- However often you use FocusFlow, a sign-in ends after 30 days.
+- A change to your account is refused when the request comes from another website.
+- Uploads
+- A file is checked by its contents and not only by its name. It can be at most 50 MB and 300 pages.
+- A file is read in a process of its own, with a limit on its time and its memory.
+- Private files
+- Your files have no public address.
+- Each request for a file, a card or an answer is checked against the account that is signed in.
+- Limits
+- There are limits on sign-ins, new accounts, uploads, requests to the model, and messages in study rooms. They slow down anyone who misuses FocusFlow.
+- What FocusFlow does not have yet
+- A way to reset a forgotten password.
+- A second step at sign-in, such as a code on your telephone.
+- A check that the email address of an account with a password is yours.
+- A virus scan of uploaded files.
+- Encryption of your notes by FocusFlow itself. The person who runs the server can read what is stored there.
+- How to report a fault
+- Write to {email}. Say what you did, what happened, and when.
+- Please use only your own account and your own data, and give us time to mend the fault before you tell others.
+- The same address is in {file}, where security tools look for it.
+- The rules for using FocusFlow.
+- Who may use FocusFlow
+- You may use FocusFlow if you are 18 or over.
+- Your account
+- Use an email address of your own, and keep your password to yourself. You are responsible for what is done with your account.
+- Your material stays yours
+- What you upload stays yours, and so do your answers and your notes.
+- You allow FocusFlow to keep your material, and to send it to the services named in the notice on {privacy}, only to do its work for you: to read it, to make summaries, cards and questions from it, and to answer what you ask.
+- What you may upload
+- Upload only what you wrote yourself, or what you are allowed to copy and use in this way.
+- Do not upload private information about another person without that person’s permission.
+- Fair use and daily limits
+- There is a daily limit on requests to the model, and there are limits on uploads. They keep FocusFlow usable for everyone.
+- Do not try to get round a limit, to reach another person’s data, or to stop FocusFlow from working.
+- Answers can be wrong
+- Summaries, cards, questions and answers are written by a language model. They can be wrong. Check them against your own notes and your textbooks.
+- If a question is wrong, report it. It is then left out of your practice.
+- No promise of marks
+- FocusFlow helps you to study. It does not promise any mark, rank or result, and it does not promise to be available at all times.
+- Ending an account
+- You can delete your account in Settings at any time.
+- Changes to these terms
+- The date at the top changes whenever these terms do. If you do not accept a change, stop using FocusFlow and delete your account.
+- FocusFlow is run by {name}. Write to {email} about anything in these terms.
+- A study coach that works from your own notes.
+- The problem
+- Who made it
+- FocusFlow was made by {name}, who also runs it.
+- What it does
+- From a page of notes to a plan for each day, in ten steps.
+- What FocusFlow does not do
+- It does not replace your teachers or your textbooks.
+- It does not promise you marks.
+- It does not let a model decide your plan or your next question. Fixed rules in the app do that.
+- It does not rank you against other people.
+- It does not send you email.
+- It does not show you advertising.
+- Write to {email}.
+- Answers to common questions.
+- The exams
+- The exam you choose sets the marking, the kinds of question, and the time of a mock test.
+- How marks work
+- In practice you say how sure you are before you see the answer. Being sure earns more when you are right, and costs more when you are wrong.
+- {level}: {right} if right, {wrong} if wrong.
+- A mock test is marked by the rules of your exam. Where your exam has no fixed pattern, the marks above are used.
+- The daily limit
+- Each account has a number of requests to the model for each day. Reading some pages, writing questions, checking a typed answer and asking your notes all use them.
+- Materials shows how many are left. When none is left, a new file waits, and is read after the limit resets. You can go on practising with the cards and questions you have.
+- A question is wrong
+- A file fails
+- Materials shows the reason beside the file. Where “Try again” is shown, it reads the file again.
+- A file can be at most 50 MB and 300 pages. A damaged file, or one protected by a password, cannot be read.
+- A video without captions cannot be read. Paste your own notes on it instead.
+- I have forgotten my password
+- FocusFlow cannot reset a password yet. Only a one-way hash of it is kept, so nobody can tell you what it was.
+- If you are still signed in on a device, you can download your data there, in Settings. Otherwise you can begin again with another email address.
+- If you sign in with Google, you have no FocusFlow password to forget.
+- Deleting your account
+- Choose “Delete account” in Settings. Everything you have added and every result is removed and cannot be restored. Download your data first if you want to keep it.
+- {privacy} says what stays for a short time afterwards.
+- Write to {email}. Say what you did and what you saw.
+- Notes pile up.
+- Lecture pages, slides and photographs collect, and nothing says where to begin.
+- FocusFlow reads each page and writes cards and questions from it.
+- Rereading feels like learning.
+- The words look familiar, so the page seems known.
+- FocusFlow asks first, and asks how sure you are. The answer comes after that.
+- Nobody shows you which topic is weak.
+- A mark at the end of a paper does not say what to work on next.
+- FocusFlow counts your answers by topic, and a mock test shows which topics to work on first.
+- More answers
+- I am 18 or over, and I accept the {terms} and the {privacy}
+- Privacy notice
+- Before you go on · FocusFlow
+- Before you go on
+- FocusFlow now has Terms. You are asked once.
+- If you do not accept
+- You can download your data and delete your account here. Until you choose, everything stays as it is.
+- Tick the box to say that you are 18 or over and accept the Terms and the Privacy notice.
+- university exams
+- A study coach for {exams}
+- A study coach for Indian exams
+- The exams could not be read.
+- That you accepted the Terms and the Privacy notice: the version and the time.
+- Where study goes wrong
+- What FocusFlow does
+- See how a page becomes questions
+- See how you answer first
+- See how weak topics are found
+- Where your notes go

@@ -1,6 +1,5 @@
-"""Every upload stage limits the model's thinking, and the study writer makes one pass. The SDK's calls are replaced, so no network is used."""
+"""Every upload stage limits the model's thinking, and the Summariser and the Quiz agent make one pass each. The SDK's calls are replaced, so no network is used."""
 import json, os, sys, unittest
-from types import SimpleNamespace
 from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -13,7 +12,8 @@ import service
 
 STUDY = {"summary": "S", "outline": [], "tree": [], "prequestions": [], "cards": [{"topic": "T", "q": "Q", "a": "A"}],
          "mcqs": [{"type": "mcq", "topic": "T", "q": "Q?", "options": ["a", "b", "c", "d"], "answer": 0, "explanation": "E"}]}
-ANSWERS = {"study": STUDY, "solver": {"answers": [{"id": 0, "options": [0], "value": 0}]}, "tagger": {"tags": []}, "reading": {"pages": [{"page": 1, "text": "words"}]}}
+SUMMARY, QUIZ = {k: STUDY[k] for k in ("summary", "outline", "tree", "prequestions")}, {k: STUDY[k] for k in ("cards", "mcqs")}
+ANSWERS = {"summariser": SUMMARY, "quiz": QUIZ, "solver": {"answers": [{"id": 0, "options": [0], "value": 0}]}, "tagger": {"tags": []}, "reading": {"pages": [{"page": 1, "text": "words"}]}}
 MCQ = STUDY["mcqs"][0]
 BUSY, REFUSED = (503, "busy"), (400, "Thinking level MINIMAL is not supported for this model.")
 
@@ -65,7 +65,10 @@ class Thinking(unittest.TestCase):
             self.assertEqual(config.max_output_tokens, service.CAPS[stage], f"{path}: {stage}")
 
     def test_summarise_and_its_check(self):
-        self.post("/summarise", ["study", "solver"], json={"text": "x" * 300})
+        self.post("/summarise", ["summariser", "quiz", "solver"], json={"text": "x" * 300})
+
+    def test_quiz(self):
+        self.post("/quiz", ["quiz"], json={"text": "x" * 300, "points": SUMMARY})
 
     def test_check(self):
         self.post("/check", ["solver"], json={"mcqs": [MCQ]})
@@ -76,13 +79,13 @@ class Thinking(unittest.TestCase):
     def test_read_pages(self):
         self.post("/read-pages?ext=pdf&pages=1", ["reading"], content=fixtures.text_pdf(["words on a page"]))
 
-    def test_the_study_writer_has_one_iteration(self):
-        with mock.patch.object(service, "Agent", wraps=service.Agent) as agent, mock.patch.object(service, "Task"), mock.patch.object(service, "Crew") as crew:
-            crew.return_value.kickoff.return_value = SimpleNamespace(tasks_output=[SimpleNamespace(raw=json.dumps(STUDY))])
+    def test_each_agent_has_one_iteration(self):
+        self.texts = [json.dumps(SUMMARY), json.dumps(QUIZ)]
+        with mock.patch.object(service, "Agent", wraps=service.Agent) as agent:
             service.crew_run(service.Material(text="x" * 300))
-        self.assertEqual(agent.call_args.kwargs["max_iter"], 1)
+        self.assertEqual([(c.kwargs["role"], c.kwargs["max_iter"]) for c in agent.call_args_list], [("Summariser", 1), ("Quiz agent", 1)])
 
-    PATHS = (("/summarise", "study", {"json": {"text": "x" * 300, "check": False}}), ("/check", "solver", {"json": {"mcqs": [MCQ]}}),
+    PATHS = (("/quiz", "quiz", {"json": {"text": "x" * 300, "points": SUMMARY}}), ("/check", "solver", {"json": {"mcqs": [MCQ]}}),
              ("/tag", "tagger", {"json": {"topics": [{"id": "u1", "title": "Optics", "topics": ["Lenses"]}], "cards": [{"card": 0, "topic": "Lenses", "q": "Q"}]}}),
              ("/read-pages?ext=pdf&pages=1", "reading", {"content": fixtures.text_pdf(["words on a page"])}))
 
@@ -115,9 +118,9 @@ class Thinking(unittest.TestCase):
             self.assertEqual((r.status_code, len(self.sent)), (502, asked), f"{errors_sent}: {r.text}")
 
     def test_an_empty_answer_is_asked_for_once_more(self):
-        self.texts = ["", json.dumps(STUDY)]
+        self.texts = ["", json.dumps(SUMMARY), json.dumps(QUIZ)]
         r = self.api.post("/summarise", json={"text": "x" * 300, "check": False})
-        self.assertEqual((r.status_code, len(self.sent)), (200, 2), r.text)
+        self.assertEqual((r.status_code, len(self.sent)), (200, 3), r.text)
         self.assertEqual(self.sent[0], self.sent[1])
         self.assertEqual(self.asked[0], self.asked[1])
 

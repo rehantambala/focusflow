@@ -6,7 +6,7 @@ import datetime as dt, json, sys
 from playwright.sync_api import sync_playwright
 from render_screens import BASE, ENGINE, OUT, fixtures, launch, user
 
-TODAY = dt.date.today()
+TODAY = (dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30))) - dt.timedelta(hours=4)).date()  # the study day, which opens at 04:00
 dmy = lambda d: d.strftime("%d/%m/%Y")
 # contrast of the selected day, the month title and a plain day, read from what the browser computed
 CONTRAST = """() => {
@@ -63,7 +63,7 @@ with sync_playwright() as pw:
                 field.fill("31/02/2027"); field.blur(); check("day, month and year" in p.locator(".dp-error").inner_text(), f"{tag}: impossible date")
                 field.fill("01/01/2020"); field.blur(); check("Choose a date from" in p.locator(".dp-error").inner_text(), f"{tag}: past date")
                 if place == "setup":
-                    p.get_by_role("button", name="Hindi").click(); field.fill(""); button.click()
+                    p.locator("#la").click(); p.get_by_role("option", name="Hindi").click(); field.fill(""); button.click()
                     check(any("ऀ" <= ch <= "ॿ" for ch in p.locator(".dp-title").inner_text()), f"{tag}: Hindi month name"); p.keyboard.press("Escape")
                 check(not errors, f"{tag}: {errors[:1]}")
                 c.close()

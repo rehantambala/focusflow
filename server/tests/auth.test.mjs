@@ -21,13 +21,13 @@ const call = async (method, path, { json, jar, token, headers = {}, ip = "10.0.0
   const r = await fetch(base + path, { method, headers: { "x-forwarded-for": ip, ...(json && { "content-type": "application/json" }), ...(jar && { cookie: `ff_session=${jar}`, ...APP }), ...(token && { authorization: "Bearer " + token }), ...headers }, body: json && JSON.stringify(json) });
   const set = r.headers.get("set-cookie") || ""; return { s: r.status, d: await r.json().catch(() => null), set, jar: /ff_session=([^;]+)/.exec(set)?.[1], renewed: r.headers.get("x-token") }; };
 const person = async (more = {}) => { const email = `qa-auth-${++n}@example.com`, u = await app.User.create({ email, ...more }); return { u, email, jar: app.issue({ cookie() {} }, u).token }; };
-const signUp = async (headers = {}) => { const email = `qa-auth-${++n}@example.com`; return { email, r: await call("POST", "/auth/register", { json: { email, password: PASSWORD }, headers, ip: address() }) }; };
+const signUp = async (headers = {}) => { const email = `qa-auth-${++n}@example.com`; return { email, r: await call("POST", "/auth/register", { json: { email, password: PASSWORD, accept: true }, headers, ip: address() }) }; };
 
 // ---- S-04: the token is in the HttpOnly cookie and not in an answer
 test("no sign-in answer holds the session token unless the caller asks for it by header", { skip }, async () => {
   const hidden = (r, what) => { assert.equal(r.s, 200, what); assert.ok(r.jar, `${what} sets the cookie`); assert.deepEqual(Object.keys(r.d).filter(k => !["user", "planReset", "refile"].includes(k)), [], what); assert.ok(!JSON.stringify(r.d).includes(r.jar), what); };
   const { email, r } = await signUp(); hidden(r, "register"); hidden(await call("POST", "/auth/login", { json: { email, password: PASSWORD } }), "sign-in");
-  google = { sub: "s04", email: "qa-auth-g@example.com", email_verified: true }; const viaGoogle = h => call("POST", "/auth/google", { json: { credential: "x" }, headers: h }); hidden(await viaGoogle(), "Google");
+  google = { sub: "s04", email: "qa-auth-g@example.com", email_verified: true }; const viaGoogle = h => call("POST", "/auth/google", { json: { credential: "x", accept: true }, headers: h }); hidden(await viaGoogle(), "Google");
   const ask = { "x-want-token": "1" }, asked = [(await signUp(ask)).r, await call("POST", "/auth/login", { json: { email, password: PASSWORD }, headers: ask }), await viaGoogle(ask)];
   for (const x of asked) { assert.equal(x.d.token, x.jar); assert.equal((await call("GET", "/me", { token: x.d.token })).s, 200); }
 });
@@ -100,7 +100,7 @@ test("password changes are limited for each account, wherever they come from, an
 });
 
 // ---- S-14: a Google account is known by Google's fixed id, not by its address
-const byGoogle = (sub, email, more = {}) => { google = { sub, email, email_verified: true, name: "QA Google", ...more }; return call("POST", "/auth/google", { json: { credential: "x" }, ip: address() }); };
+const byGoogle = (sub, email, more = {}) => { google = { sub, email, email_verified: true, name: "QA Google", ...more }; return call("POST", "/auth/google", { json: { credential: "x", accept: true }, ip: address() }); };
 const REFUSED = "Google sign-in could not be verified.", fresh = () => `qa-auth-${++n}@example.com`;
 test("the first Google sign-in stores the id, and later ones find the account by it, even after its address has changed", { skip }, async () => {
   const email = fresh(), a = await byGoogle("sub-1", email); assert.equal(a.s, 200); const u = await app.User.findOne({ email }).lean(); assert.equal(u.googleId, "sub-1"); assert.equal(u.emailVerified, true);
@@ -120,7 +120,7 @@ test("a Google token without a usable id is refused", { skip }, async () => {
   for (const sub of [undefined, "", 7, { $ne: 1 }, "x".repeat(256)]) { const email = fresh(); assert.equal((await byGoogle(sub, email)).s, 401, String(sub)); assert.equal(await app.User.countDocuments({ email }), 0); }
 });
 test("sign-ins at the same moment make one account, and link an older one to one id only", { skip }, async () => {
-  const email = fresh(); google = { sub: "sub-7", email, email_verified: true }; const go = () => call("POST", "/auth/google", { json: { credential: "x" }, ip: address() });
+  const email = fresh(); google = { sub: "sub-7", email, email_verified: true }; const go = () => call("POST", "/auth/google", { json: { credential: "x", accept: true }, ip: address() });
   assert.deepEqual((await Promise.all([go(), go(), go()])).map(r => r.s), [200, 200, 200]); assert.equal(await app.User.countDocuments({ email }), 1);
   const old = await person({ emailVerified: true }); let k = 0;
   const { OAuth2Client } = await import("google-auth-library"), was = OAuth2Client.prototype.verifyIdToken; OAuth2Client.prototype.verifyIdToken = async () => { const p = { sub: `race-${++k}`, email: old.email, email_verified: true }; return { getPayload: () => p }; };

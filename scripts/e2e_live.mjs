@@ -1,4 +1,4 @@
-// One learner from sign-up to a rebuilt plan, against a running stack and the model it is configured with. This spends up to four model calls (summary, cards, topic tags, note).
+// One learner from sign-up to a rebuilt plan, against a running stack and the model it is configured with. This spends up to seven model calls (the summary, the quiz, the second check, topic tags, the two turns after the test, a question to the notes).
 // Usage (from the project root, after node scripts/dev.mjs):  node scripts/e2e_live.mjs
 //   API_URL    default http://localhost:4000
 //   PDF        default server/tests/sample.pdf
@@ -18,7 +18,7 @@ const must = (r, what) => { if (r.s >= 300) throw new Error(`${what}: ${r.s} ${r
 const email = `qa-${Date.now()}@example.com`, password = randomBytes(12).toString("base64url");
 let db, uid, ObjectId, second = null; // second: { token, password } of the other account
 async function main() {
-  token = must(await api("/auth/register", { method: "POST", json: { email, password, name: "QA Learner" } }), "sign-up").token;
+  token = must(await api("/auth/register", { method: "POST", json: { accept: true, email, password, name: "QA Learner" } }), "sign-up").token;
   const exam = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   if (db) uid = (await db.collection("users").findOne({ email }))?._id;
   must(await api("/me", { method: "PATCH", json: { examDate: exam, exam: "GATE", language: "English", timezone: NOON } }), "exam date");
@@ -33,7 +33,7 @@ async function main() {
   if (deck?.status !== "ready") return;
   row("the summary, its sections and the cards are kept", !!deck.summary?.trim() && deck.outline?.length > 0 && deck.cards.every(c => c.q && c.topic), `${deck.outline?.length || 0} sections, topics: ${[...new Set(deck.cards.map(c => c.topic))].join(", ")}`);
 
-  await seenIndexes(id, deck); await otherAccount(id, deck); await refile(id); await refileLarge(); await deletedDeck(); await askNotes(id); await examSummary(); await cookieAndRooms();
+  await seenIndexes(id, deck); await otherAccount(id, deck); await reported(id); await refile(id); await refileLarge(); await deletedDeck(); await askNotes(id); await examSummary(); await cookieAndRooms();
 
   const today = must(await api("/today"), "today"), before = must(await api("/plan"), "plan");
   row("today has cards due and a plan day", today.due.length > 0 && today.day?.tasks?.length > 0, `${today.due.length} due, ${today.day?.tasks?.length || 0} tasks`);
@@ -49,10 +49,16 @@ async function main() {
   if (practice.length) must(await api("/results", { method: "POST", json: { attempt: "qa-practice", topics: totals(practice), answers: practice } }), "practice");
   const missed = count[target] + practice.length;
 
+  // The time of the paper is stored once, and the answers are kept as they are given.
+  const begin = () => api("/test/start", { method: "POST", json: { attempt: "qa-paper", questions: paper.map(({ deck, i }) => ({ deck, i })) } }), [one, two] = [await begin(), await begin()], held = await api("/test/answers", { method: "PUT", json: { attempt: "qa-paper", answers: paper } });
+  row("a mock test has its time from the server, once", one.s === 200 && one.d.minutes > 0 && two.d?.left <= one.d.left && held.s === 200, `${one.d?.minutes} min for ${paper.length} questions, ${two.d?.left} s left`);
   const res = await api("/test/submit", { method: "POST", json: { attempt: "qa-paper", topics: totals(paper), answers: paper, elapsed: 120 } });
   row("submit a mock test with one topic missed", res.s === 200 && res.d?.score?.rule === "GATE", res.s === 200 ? `${target}: 0 of ${missed}; marks ${res.d.score?.net} of ${res.d.score?.maxMarks}` : `${res.s} ${res.d?.error || ""}`);
   if (res.s === 200) await planAfterTest(res, before);
   if (res.s === 200) await notebook(paper, id);
+  await cardAnswers(id);
+  const chosen = async as => (await api("/test/start", { method: "POST", json: { attempt: "qa-chosen", choose: true }, as })).d, [p1, p2] = [await chosen(), await chosen()], same = JSON.stringify(p1?.questions) === JSON.stringify(p2?.questions), theirs = second && await chosen(second.token);
+  row("the server chooses a paper, says why, and gives it again after a reload", p1?.questions?.length > 0 && same && p1.questions.every(x => ["weak", "unseen", "oldest"].includes(x.why)) && !(theirs?.questions || []).some(x => p1.questions.some(y => y.deck === x.deck)), `${p1?.questions?.length} questions, ${same ? "the same" : "another"} when asked again; another account is given ${theirs?.questions?.length ?? 0} of its own`);
   const wk = (await api("/me/week")).d, day = wk?.days?.find(d => d.isToday), pref = await api("/me/preferences", { method: "PATCH", json: { restDay: "sunday" } });
   row("the week counts today's paper, and a rest day is kept", day?.state === "done" && day.tasks >= 1 && !!wk.lastQuiz && pref.d?.preferences?.restDay === "sunday", `today ${day?.state}, ${day?.tasks} finished`);
   await feasibility();
@@ -81,6 +87,16 @@ async function askNotes(id) {
   if (!second) return;
   const other = await api("/ask", { method: "POST", json: { question: "What is entropy?", decks: [id] }, as: second.token }); row("another account cannot search this upload", other.s === 404, `status ${other.s}`);
 }
+// A typed answer to a card: the same words need no model, other words take one call, and a showing is checked once. A wrong one is in the mistake book at once.
+async function cardAnswers(id) {
+  const { recall } = must(await api("/session?minutes=25&mode=recall"), "session"), [a, b] = recall, ask = (c, n, typed, as) => api(`/cards/${c.deck}/${c.id}/check`, { method: "POST", json: { typed, id: `qa-cards:${n}`, level: 2 }, as });
+  const same = await ask(a, 0, a.a), used = must(await api("/allowance?attempt=qa-cards"), "allowance").checks, other = await ask(b, 1, "I do not know"), again = await ask(b, 1, "I do not know");
+  row("the same words as the card are right, without a model", same.d?.verdict === "right" && same.d.by === "app" && used === 10, `${same.s}, ${used} checks left`);
+  row("another answer is checked by the model, once", ["right", "partly", "wrong"].includes(other.d?.verdict) && other.d.by === "model" && other.d.left === 9 && again.d?.left === 9, `${other.d?.verdict}, ${again.d?.left} checks left`);
+  for (const [c, n, grade] of [[a, 0, 2], [b, 1, 0]]) must(await api("/review", { method: "POST", json: { deck: c.deck, card: c.id, grade, certainty: 2, id: `qa-cards:${n}` } }), "review");
+  const book = must(await api("/mistakes"), "mistake book"); row("a card that was not right is in the mistake book", other.d?.verdict === "right" || book.items.some(x => x.type === "card" && x.card === b.id), `${book.items.length} entries`);
+  if (second) { const s = (await ask(b, 2, "x", second.token)).s; row("another account cannot answer this card", s === 404, `status ${s}`); }
+}
 async function deletedDeck() {
   const name = "deleting a deck removes its answers and corrects the score";
   if (!db || !uid || !second) return row(name, true, "UNVERIFIED without MONGO_URL");
@@ -101,7 +117,7 @@ async function deletedDeck() {
 }
 // The exam summary on an account of its own: the latest mock test is shown only while the exam it was taken under is the saved one. No topic has three answers, so no model is called.
 async function examSummary() {
-  const pw = randomBytes(12).toString("base64url"), reg = await api("/auth/register", { method: "POST", json: { email: `qa-c-${Date.now()}@example.com`, password: pw, name: "QA Exam" }, as: "" });
+  const pw = randomBytes(12).toString("base64url"), reg = await api("/auth/register", { method: "POST", json: { accept: true, email: `qa-c-${Date.now()}@example.com`, password: pw, name: "QA Exam" }, as: "" });
   if (reg.s !== 200) return row("an account for the exam summary is created", false, `status ${reg.s}`);
   const as = reg.d.token, examDate = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), read = () => api("/progress/exam", { as }), choose = async exam => must(await api("/me", { method: "PATCH", json: { exam, examDate }, as }), "exam");
   try {
@@ -116,7 +132,7 @@ async function examSummary() {
 }
 // A second account must not read, delete or change the first account's material.
 async function otherAccount(id, deck) {
-  const pw = randomBytes(12).toString("base64url"), em = `qa-b-${Date.now()}@example.com`, reg = await api("/auth/register", { method: "POST", json: { email: em, password: pw, name: "QA Other" }, as: "" });
+  const pw = randomBytes(12).toString("base64url"), em = `qa-b-${Date.now()}@example.com`, reg = await api("/auth/register", { method: "POST", json: { accept: true, email: em, password: pw, name: "QA Other" }, as: "" });
   if (reg.s !== 200) return row("a second account is created", false, `status ${reg.s}`);
   const as = reg.d.token; second = { token: as, password: pw, email: em };
   const list = await api("/decks", { as }), card = deck.cards[0]?._id || deck.cards[0]?.id;
@@ -125,10 +141,16 @@ async function otherAccount(id, deck) {
   const del = await api(`/decks/${id}`, { method: "DELETE", as }), still = must(await api("/decks"), "materials").some(d => d._id === id);
   row("the other account cannot delete it", del.s === 404 && still, `status ${del.s}`);
   const before = db && JSON.stringify(await db.collection("decks").findOne({ _id: new ObjectId(id) }));
-  const writes = [await api("/report", { method: "POST", json: { deck: id, i: 0, reason: "qa check" }, as }), await api("/review", { method: "POST", json: { deck: id, card, grade: 2 }, as }),
+  const writes = [await api("/report", { method: "POST", json: { deck: id, i: 0, reason: "wrong" }, as }), await api("/review", { method: "POST", json: { deck: id, card, grade: 2 }, as }),
     await api("/results", { method: "POST", json: { attempt: "qa-other", topics: [{ topic: "x", correct: 1, total: 1 }], answers: [], seen: [{ deck: id, i: 2 }] }, as })];
   const same = db ? before === JSON.stringify(await db.collection("decks").findOne({ _id: new ObjectId(id) })) : null;
   row("the other account cannot change it", !!card && writes[0].s === 404 && writes[1].s === 404 && writes[2].s < 300 && same !== false, `report ${writes[0].s}, review ${writes[1].s}, results ${writes[2].s}${same === null ? ", deck unchecked without MONGO_URL" : same ? ", deck unchanged" : ", DECK CHANGED"}`);
+}
+// A reported question leaves the sessions and the mistake book of its owner, and the way back is open to the owner only.
+async function reported(id) {
+  const has = async () => (must(await api("/decks"), "materials").find(d => d._id === id).mcqs[0].hidden === true), open = async () => (await api("/mistakes")).d.counts.open, before = await open(), sent = await api("/report", { method: "POST", json: { deck: id, i: 0, reason: "unclear" } }), list = (await api("/reports")).d, out = await has(), during = await open(), today = await api("/today");
+  const theirs = second ? (await api(`/reports/${sent.d?.id}`, { method: "DELETE", as: second.token })).s : null, back = await api(`/reports/${sent.d?.id}`, { method: "DELETE" });
+  row("a reported question is left out, and can be brought back by its owner", sent.s === 200 && out && list.length === 1 && during <= before && today.s === 200 && theirs === 404 && back.s === 200 && !(await has()) && await open() === before, `mistakes open ${before}, ${during}, then ${await open()}; another account ${theirs}`);
 }
 // An upload made before a syllabus was set: its cards are unfiled in the database, and refiling files them for the owner only.
 async function refile(id) {
@@ -185,13 +207,15 @@ async function notebook(paper, id) {
   await due(); const a = await right("qa-1"); await due(); const b = await right("qa-2"), done = await read("?status=cleared");
   row("a cause is saved, and right twice in a row clears an entry", named.d?.mistake?.cause === "concept" && a.d?.mistake?.correctStreak === 1 && !!b.d?.mistake?.clearedAt && done.items.length === 1, `streak ${a.d?.mistake?.correctStreak}, then cleared ${!!b.d?.mistake?.clearedAt}`);
 }
-// The weak topics and the days are worked out in code; only the note comes from the model, and the plan does not depend on it.
+// The weak topics and the days are worked out in code; the Analyst and the Planner only put them into words afterwards.
 async function planAfterTest(res, before) {
   const weak = res.d.weakTopics || [];
   row("weak topics returned with evidence numbers", weak.length > 0 && weak.every(w => w.attempts >= 3 && w.correct <= w.attempts && w.accuracy >= 0 && w.accuracy < 0.6), weak.map(w => `${w.topic} ${w.correct}/${w.attempts}`).join(", ") || "none");
-  const after = must(await api("/plan"), "plan"), words = String(after?.note || "").split(/\s+/).filter(Boolean).length;
+  const after = must(await api("/plan"), "plan");
   row("the plan was rebuilt in code", after?.source === "planner" && after.days.length > 0 && JSON.stringify(after.days) !== JSON.stringify(before?.days), `${before?.source} to ${after?.source}, ${after?.days?.length} days`);
-  row("any note is at most 60 words", words <= 60, words ? `${words} words` : "no note was written");
+  const told = await api("/plan/explain", { method: "POST", json: {} }), turns = told.d?.turns || [], length = x => x.text.split(/\s+/).filter(Boolean).length;
+  row("the Analyst and the Planner explain the plan in at most 60 words each", told.s === 200 && turns.map(x => x.who).join() === "Analyst,Planner" && turns.every(x => length(x) <= 60), told.s === 200 ? turns.map(x => `${x.who} ${length(x)} words`).join(", ") : `${told.s} ${told.d?.error || ""}`);
+  row("the explanation changed no day", JSON.stringify(must(await api("/plan"), "plan").days) === JSON.stringify(after?.days));
   const analysis = must(await api("/analysis"), "analysis"), seen = analysis.units.filter(u => u.attempts);
   row("the analysis covers the syllabus", analysis.units.length === 14, `${seen.length} units with answers, ${analysis.other.length} topics under no unit`);
 }
@@ -220,7 +244,7 @@ finally {
     let left = 0; if (db && uid) for (const c of ["decks", "results", "attempts", "scores", "agentcalls"]) left += await db.collection(c).countDocuments({ user: uid }); if (db && uid) for (const c of ["mistakes", "studies"]) left += await db.collection(c).countDocuments({ userId: uid });
     row("delete the account through the app", r.s === 200 && r.d?.filesNotRemoved === 0 && !left, `filesNotRemoved ${r.d?.filesNotRemoved}${db ? `, ${left} records left` : ""}`);
     // The day's count of model calls stays, so registering the same address again gives no fresh allowance.
-    const again = await api("/auth/register", { method: "POST", json: { email, password, name: "QA Learner" }, as: "" }), as = again.d?.token, now = as ? (await api("/allowance", { as })).d?.used : null;
+    const again = await api("/auth/register", { method: "POST", json: { accept: true, email, password, name: "QA Learner" }, as: "" }), as = again.d?.token, now = as ? (await api("/allowance", { as })).d?.used : null;
     row("a deleted account registered again keeps the day's count of model calls", used > 0 && now === used, `${used} before, ${now} after`);
     if (as) row("delete the account registered again", (await api("/me", { method: "DELETE", json: { password }, as })).s === 200); }
   console.log(rows.join("\n"));

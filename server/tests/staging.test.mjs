@@ -2,7 +2,7 @@
 // The Secure cookie, hidden causes of failures and refused start-ups are in http.test.mjs and startup.test.mjs.
 process.env.FOCUSFLOW_TEST = "1"; process.env.NODE_ENV = "production"; process.env.JWT_SECRET = "test-secret-".repeat(4); process.env.AGENTS_TOKEN = "t".repeat(32);
 process.env.TRUST_PROXY = "1"; process.env.CORS_ORIGIN = "*"; process.env.RATE_LIMIT_STORE = ""; process.env.S3_BUCKET = ""; process.env.PWNED_CHECK = "";
-import test, { before, after } from "node:test"; import assert from "node:assert/strict"; import { readFileSync } from "node:fs"; import mongoose from "mongoose";
+import test, { before, after } from "node:test"; import assert from "node:assert/strict"; import { readFileSync, readdirSync } from "node:fs"; import mongoose from "mongoose";
 import { productionProblems } from "../core/security.js";
 const { app, server, io } = await import("../index.js");
 Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true });
@@ -38,4 +38,14 @@ test("no answer opens the API to every site, even with CORS_ORIGIN set to *", as
   for (const method of ["GET", "OPTIONS"]) { const r = await fetch(base + "/api/health", { method, headers: { origin: "https://evil.example", "access-control-request-method": "POST" } });
     assert.equal(r.status, 403); assert.equal(r.headers.get("access-control-allow-origin"), null); }
   const page = await fetch(base + "/", { headers: { origin: "https://evil.example" } }); assert.equal(page.headers.get("access-control-allow-origin"), null);
+});
+
+test("every variable the code reads is named in render.yaml or docs/DEPLOY.md", () => {
+  const root = new URL("../../", import.meta.url), text = f => readFileSync(new URL(f, root), "utf8"), known = text("render.yaml") + text("docs/DEPLOY.md");
+  const files = ["server", "server/core", "server/study", "server/intake", "agents"].flatMap(d => readdirSync(new URL(d + "/", root)).filter(f => /\.(js|py)$/.test(f)).map(f => `${d}/${f}`));
+  const read = new Set(files.flatMap(f => { const s = text(f); return [
+    ...s.matchAll(/process\.env\.([A-Z][A-Z0-9_]+)|(?:getenv|environ\.get|environ\.setdefault|\bnumber|_number|_float)\(\s*"([A-Z][A-Z0-9_]+)"|environ\["([A-Z][A-Z0-9_]+)"\]/g)].map(m => m[1] || m[2] || m[3])
+    .concat([...s.matchAll(/\{([^{}]*)\}\s*=\s*process\.env/g)].flatMap(m => m[1].match(/\b[A-Z][A-Z0-9_]+\b/g) || [])); }));
+  assert.ok(read.size > 60, `only ${read.size} variables were found`); for (const v of ["MONGO_URL", "OCR_MIN", "EXTRACT_SECONDS", "GEMINI_API_KEY"]) assert.ok(read.has(v), v);
+  assert.deepEqual([...read].filter(v => !new RegExp(`\\b${v}\\b`).test(known)), []);
 });

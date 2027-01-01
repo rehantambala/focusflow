@@ -17,5 +17,5 @@ export function LookBack({ saved }) {
   return (<section className="box"><h2 className="lab acc">{t("Look back in two minutes")}</h2><p>{t("Two short questions about today. Nothing here is scored.")}</p>
     <h3>{t("What worked today?")}</h3><Chips label={t("What worked today?")} options={said(WORKED)} value={worked} onChange={pick(setWorked)} />
     <h3>{t("One thing to change tomorrow")}</h3><Chips label={t("One thing to change tomorrow")} options={said(CHANGE)} value={change} onChange={pick(setChange)} />
-    <div className="row"><Go tone="amber" onClick={save}>{t("Save look back")}</Go><span role="status">{msg}</span></div>{err && <Fail m={err} />}</section>);
+    <div className="row"><Go onClick={save}>{t("Save look back")}</Go><span role="status">{msg}</span></div>{err && <Fail m={err} />}</section>);
 }

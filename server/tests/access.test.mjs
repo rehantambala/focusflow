@@ -7,7 +7,7 @@ process.env.UPLOAD_DIR = new URL("../.test-uploads-access", import.meta.url).pat
 import crypto from "node:crypto"; import test, { before, after } from "node:test"; import assert from "node:assert/strict"; import jwt from "jsonwebtoken"; import mongoose from "mongoose"; import fs from "node:fs/promises";
 import { io as connect } from "socket.io-client";
 
-const { app, server, io, known, User, Deck, Material, ChunkNote, AgentCall, Report, Result, Attempt, Score, Mistake, Study } = await import("../index.js");
+const { app, server, io, known, User, Deck, Material, ChunkNote, AgentCall, Report, Result, Attempt, Score, Paper, CardCheck, Mistake, Study } = await import("../index.js");
 Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true });
 const SECRET = process.env.JWT_SECRET, hex = () => new mongoose.Types.ObjectId().toHexString();
 
@@ -23,13 +23,14 @@ const makeDeck = (user, o = {}) => { const _id = hex(), cards = [{ _id: hex(), d
   const d = { _id, id: _id, user, status: "ready", title: "Notes", cards: Object.assign(cards, { id: i => cards.find(c => same(c._id, i)) ?? null }), mcqs: [{ q: "What is a mole?" }], save: async () => { writes.push("Deck.save"); }, ...o }; decks.push(d); return d; };
 const matches = (d, f) => same(d._id, f._id) && same(d.user, f.user);
 Deck.findOne = f => q(decks.find(d => matches(d, f)) ?? null);
-Deck.find = () => q([]);
+Deck.find = () => q([]); Mistake.countDocuments = async () => 0;
 Deck.findOneAndDelete = f => { const d = decks.find(x => matches(x, f)); if (d) { writes.push("Deck.delete"); decks = decks.filter(x => x !== d); } return q(d ?? null); };
 Deck.updateOne = async (f, upd) => { const d = decks.find(x => matches(x, f)); if (d) { writes.push("Deck.updateOne"); d.touched = upd; } return {}; };
 Material.findOne = f => q(materials.find(m => same(m.user, f.user) && same(m.deck, f.deck)) ?? null);
 Result.exists = async () => null; Attempt.countDocuments = Result.countDocuments = async () => 0; Result.insertMany = async () => {}; Attempt.insertMany = async () => {}; Result.createIndexes = async () => {}; Score.updateOne = async () => {}; Score.exists = async () => null; Result.find = () => q([]); Attempt.find = () => q([]); Result.aggregate = async () => [];
-for (const M of [Report, Material, ChunkNote, AgentCall, Result, Attempt, Mistake, Study]) M.deleteMany = async () => ({}); AgentCall.updateMany = async () => ({});
-for (const M of [Attempt, Study]) M.exists = async () => null; for (const M of [Attempt, Result, Score, Study]) M.distinct = async () => []; // no session was begun today
+Paper.findOne = f => q(papers.find(x => same(x.user, f.user) && x.attempt === f.attempt) ?? null); Paper.updateOne = async () => { writes.push("Paper.updateOne"); }; Paper.updateMany = async () => ({}); const papers = [];
+for (const M of [Report, Material, ChunkNote, AgentCall, Result, Attempt, Paper, CardCheck, Mistake, Study]) M.deleteMany = async () => ({}); AgentCall.updateMany = async () => ({});
+for (const M of [Attempt, Study, Paper, CardCheck]) M.exists = async () => null; for (const M of [Attempt, Result, Score, Study, Paper, CardCheck]) M.distinct = async () => []; // no session was begun today
 AgentCall.find = () => q([]); Report.create = async () => { writes.push("Report.create"); }; Report.countDocuments = async () => 0;
 
 let base; before(async () => { await new Promise(r => server.listen(0, "127.0.0.1", r)); base = `http://127.0.0.1:${server.address().port}`; });
@@ -42,7 +43,7 @@ const call = async (method, path, { json, token } = {}) => {
 };
 
 // ---- (a) every route
-const PUBLIC = new Set(["POST /api/auth/register", "POST /api/auth/login", "POST /api/auth/google", "POST /api/auth/logout", "GET /api/health"]);
+const PUBLIC = new Set(["POST /api/auth/register", "POST /api/auth/login", "POST /api/auth/google", "POST /api/auth/logout", "GET /api/auth/exams", "GET /api/health"]);
 const routes = () => app._router.stack.filter(l => l.route && String(l.route.path).startsWith("/api")).flatMap(l => Object.keys(l.route.methods).map(m => ({ method: m.toUpperCase(), path: l.route.path })));
 
 test("every /api route is found, and each one refuses a caller with no credentials unless it is public", async () => {
@@ -76,6 +77,7 @@ test("user B cannot read, change or delete user A's deck, card, page or question
   const attempts = [
     ["DELETE", `/api/decks/${deck.id}`], ["GET", `/api/decks/${deck.id}/gaps`], ["GET", `/api/decks/${deck.id}/calls`], ["GET", `/api/decks/${deck.id}/steps`], ["GET", `/api/decks/${deck.id}/pages/1`],
     ["POST", `/api/decks/${deck.id}/retry`, {}], ["POST", `/api/decks/${deck.id}/process`, { chapters: [0] }], ["POST", `/api/decks/${deck.id}/every`, { every: true }],
+    ["GET", `/api/decks/${deck.id}/check`], ["PUT", `/api/decks/${deck.id}/check`, { page: 1, text: "x" }], ["POST", `/api/decks/${deck.id}/check`, {}], ["GET", `/api/decks/${deck.id}/pages/1/picture`],
     ["POST", "/api/review", { deck: deck.id, card, grade: 2 }], ["POST", "/api/report", { deck: deck.id, i: 0, reason: "wrong" }],
   ];
   for (const [method, path, json] of attempts) {

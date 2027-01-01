@@ -296,17 +296,17 @@ test("what jobs cost is removed after ninety days", { skip }, async () => {
   assert.deepEqual([ttl.key, ttl.expireAfterSeconds], [{ at: 1 }, 90 * 86400]);
 });
 
-test("two reports remove a question from new sessions", { skip }, async () => {
+test("one report removes a question from new sessions, with one of four reasons", { skip }, async () => {
   const who = await person();
   const d = await app.Deck.create({ user: who.u._id, title: "R", status: "ready", mcqs: [{ topic: "T", q: "Wrong one", options: ["a", "b", "c", "d"], answer: 0 }] });
   const report = body => call(who, "POST", "/report", body);
-  assert.equal((await report({ deck: String(d._id), i: 0, reason: "" })).s, 400);
-  assert.equal((await report({ deck: String(d._id), i: 7, reason: "no such question" })).s, 404);
-  assert.deepEqual((await report({ deck: String(d._id), i: 0, reason: "two right options" })).d, { reported: true, hidden: false });
-  assert.deepEqual((await report({ deck: String(d._id), i: 0, reason: "unclear" })).d, { reported: true, hidden: true });
+  for (const reason of ["", "two right options", "x".repeat(400), { $ne: 1 }, null]) assert.equal((await report({ deck: String(d._id), i: 0, reason })).s, 400);
+  assert.equal((await report({ deck: String(d._id), i: 7, reason: "wrong" })).s, 404);
+  const first = (await report({ deck: String(d._id), i: 0, reason: "wrong" })).d; assert.equal(first.reported, true);
+  assert.deepEqual((await report({ deck: String(d._id), i: 0, reason: "unclear" })).d, first, "a second report is the same one, with the newer reason"); assert.equal((await app.Report.findOne({ user: who.u._id }).lean()).reason, "unclear");
   assert.equal((await app.Deck.findById(d._id)).mcqs[0].hidden, true);
   const other = await person();
-  assert.equal((await call(other, "POST", "/report", { deck: String(d._id), i: 0, reason: "not mine" })).s, 404);
+  assert.equal((await call(other, "POST", "/report", { deck: String(d._id), i: 0, reason: "wrong" })).s, 404);
 });
 
 
@@ -368,9 +368,11 @@ test("a retry reads again only the pages that failed, and keeps the rest", { ski
   await mkdir(join(uploads, String(p.u._id)), { recursive: true }); await writeFile(join(uploads, key), "%PDF-1.7 stand-in");
   const d = await app.Deck.create({ user: p.u._id, title: "retry.pdf", status: "failed", ext: "pdf", fileKey: key, fileHash: "h" });
   await app.Material.create({ user: p.u._id, deck: String(d._id), unit: "page", pages: [1, 2, 3].map(n => n === 2 ? { n, text: "", route: "failed", why: "took longer than 30 seconds" } : { n, text: `Kept page ${n}. ` + NOTES, route: "local" }) });
+  await app.Report.create({ user: p.u._id, deck: String(d._id), qIndex: 4, question: "which?", reason: "unclear" }); // reported in the earlier reading
   extracts = [];
   assert.equal((await call(p, "POST", `/decks/${d._id}/retry`, {})).s, 202);
   const done2 = await done(d._id); assert.equal(done2.status, "ready", JSON.stringify(done2.coverage));
+  assert.ok(done2.mcqs.length && done2.mcqs[0].hidden === true, "a reported question stays out when the file is read again"); assert.ok(done2.mcqs.slice(1).every(m => !m.hidden));
   assert.deepEqual(extracts, ["2"]); assert.equal(done2.coverage.covered, 3); assert.equal(done2.coverage.routes.failed, 0);
   const m = await app.Material.findOne({ deck: String(d._id) }).lean(); assert.match(m.pages[0].text, /^Kept page 1/); assert.match(m.pages[1].text, /^Page 2/);
 });
@@ -385,11 +387,11 @@ test("a video link is studied from its captions, and a link that cannot be read 
     YoutubeTranscript.fetchTranscript = async url => { asked.push(url); return NOTES.split(". ").map((text, i) => ({ text, offset: i * 1000, duration: 1000 })); };
     const good = await add("https://www.youtube.com/shorts/abcdefghijk");
     assert.equal(good.status, "ready"); assert.equal(good.cards.length, 1); assert.deepEqual(asked, ["https://www.youtube.com/watch?v=abcdefghijk"]);
-    const kept = await app.Material.findOne({ deck: String(good._id) }).lean(); assert.match(kept.pages.map(x => x.text).join(" "), /Entropy of an isolated system/);
+    const kept = await app.Material.findOne({ deck: String(good._id) }).lean(); assert.match(kept.pages.map(x => x.text).join(" "), /Entropy of an isolated system/); assert.equal(good.video, "abcdefghijk"); assert.ok(kept.pages[0].times.length > 1);
     YoutubeTranscript.fetchTranscript = async () => { throw new YoutubeTranscriptDisabledError("abcdefghijk"); };
-    assert.equal((await add("https://youtu.be/abcdefghijk")).status, "failed");
+    const silent = await add("https://youtu.be/abcdefghijk"); assert.equal(silent.status, "failed"); assert.equal(silent.failure.cause, "no_captions");
     YoutubeTranscript.fetchTranscript = async () => { throw new TypeError("fetch failed"); };
-    assert.equal((await add("https://youtu.be/abcdefghijl")).status, "failed");
+    const other = await add("https://youtu.be/abcdefghijl"); assert.equal(other.status, "failed"); assert.equal(other.failure.cause, "unknown");
     await new Promise(r => setTimeout(r, 100)); assert.equal(failures.length, 2);
     assert.match(failures[0], /no captions that can be read.*paste the notes as text/); assert.match(failures[1], /could not be read.*paste the notes as text/); assert.doesNotMatch(failures[1], /fetch failed|TypeError/);
   } finally { YoutubeTranscript.fetchTranscript = fetchTranscript; s.close(); }

@@ -23,8 +23,8 @@ beforeEach(async () => { if (skip) return; sent = []; mode = "ok"; await mongoos
 
 let n = 0; const PASSWORD = "a long enough phrase 7";
 const call = async (method, path, { json, token } = {}) => { const r = await real(base + path, { method, headers: { "x-want-token": "1", ...(json && { "content-type": "application/json" }), ...(token && { authorization: "Bearer " + token }) }, body: json && JSON.stringify(json) }); return { s: r.status, d: await r.json().catch(() => null) }; };
-const register = async (email = `qa-allow-${++n}@example.com`) => { const r = await call("POST", "/auth/register", { json: { email, password: PASSWORD } }); assert.equal(r.s, 200, JSON.stringify(r.d)); const u = await app.User.findOne({ email: email.trim().toLowerCase() }).lean(); return { email, token: r.d.token, uid: String(u._id) }; };
-const ask = (p, text) => app.agents("/explain", { text }, { uid: p.uid }).then(() => "ok", e => e);
+const register = async (email = `qa-allow-${++n}@example.com`) => { const r = await call("POST", "/auth/register", { json: { email, password: PASSWORD, accept: true } }); assert.equal(r.s, 200, JSON.stringify(r.d)); const u = await app.User.findOne({ email: email.trim().toLowerCase() }).lean(); return { email, token: r.d.token, uid: String(u._id) }; };
+const ask = (p, text) => app.agents("/answer", { text }, { uid: p.uid }).then(() => "ok", e => e);
 const left = async p => (await call("GET", "/allowance", { token: p.token })).d.left;
 
 // ---- (a) one call is reserved before it is sent
@@ -32,6 +32,11 @@ test("ten parallel requests with an allowance of one let exactly one through", {
   const p = await register(), out = await Promise.all(Array.from({ length: 10 }, (_, i) => ask(p, `question ${i}`)));
   assert.equal(out.filter(x => x === "ok").length, 1); assert.equal(sent.length, 1, "one call reached the agents");
   assert.ok(out.filter(x => x !== "ok").every(e => e.by === "ours" && e.resetAt > new Date())); assert.equal(await left(p), 0);
+});
+test("an upload's two calls are reserved together, so a day with one left does not start them", { skip }, async () => {
+  const p = await register(), { reserve, settle } = await import("../core/allowance.js"), day = new Date(Date.now() + 36e5), limit = { used: 3, tried: 9 }, take = n => reserve(app.Allowance, "two-calls", limit, day, n);
+  const first = await take(2); assert.equal(first.used, 2); assert.equal(await take(2), null, "one is left, two are needed"); assert.equal((await take(1)).used, 3);
+  await settle(app.Allowance, first, -1, 0); assert.equal((await app.Allowance.findById("two-calls").lean()).used, 2); void p;
 });
 test("a call that fails gives its place back, and the cap on attempts still holds", { skip }, async () => {
   const p = await register(); mode = "fail"; assert.match((await ask(p, "one")).message, /It failed/); assert.equal(await left(p), 1);

@@ -38,7 +38,7 @@ issues = []
 for w in (320, 390, 1440):
     for ev in ("off", "on"):
         tag = f"{w}-{'evening' if ev == 'on' else 'day'}"
-        issues += run("2026-12-13T18:30:00Z", f"paused-{tag}", ["AI actions left today: 0 of 60", "Paused: today's allowance for the study agents is used up. This file will be retried after it resets.", "Resets at 00:00 on 14 December", "under an earlier limit"],
+        issues += run("2026-12-13T18:30:00Z", f"paused-{tag}", ["AI allowance left today: 0 of 60", "Paused: today's allowance for the study agents is used up. This file will be retried after it resets.", "Resets at 00:00 on 14 December", "under an earlier limit"],
                       ["Try again", "Remove it and try a smaller", "Split the file"], w, ev)
 issues += run("2026-12-13T09:00:00Z", "paused-after-reset", ["Try again", "The reset has passed"], ["Remove it and try a smaller"], 1440, "off")
 print("\n".join(issues) or "allowance: all checks passed"); sys.exit(1 if issues else 0)

@@ -16,16 +16,16 @@ Built and covered by automated tests with stand-in models:
 - Sign-in by email and password, or Google when configured; an exam and its date; data export and account deletion.
 - Upload of PDF, Word, PowerPoint, text, Markdown, PNG or JPEG files, or a YouTube link; summaries, a topic tree, flashcards, and single-answer, multiple-select and numerical questions.
 - Spaced review scheduled by FSRS, with a stated certainty for each answer; a daily plan and a timetable back from the exam date, rebuilt after a mock test.
-- Marking by exam rule (JEE Main, GATE, NEET; the NEET figures are UNVERIFIED for 2027), mock tests that can be resumed, mistake tags and reporting of faulty questions.
+- Marking by exam rule (JEE Main, GATE, NEET; the NEET figures are UNVERIFIED for 2027), mock tests timed by the server at the pace of the exam (no timer where its duration is not known) that can be resumed, mistake tags and reporting of faulty questions.
 - Progress by topic, including how well stated certainty matches results.
 - Study rooms with presence, progress counts, a shared timer and short messages that are not stored.
-- A quotation of the day, an evening colour scheme, reduced-motion support, and an interface in English, Hindi and Telugu.
+- An evening colour scheme, reduced-motion support, and an interface in English, Hindi and Telugu.
 
 Unverified or not finished:
 - The live journey has passed once on 2026-12-13, through the fallback model after the main model refused requests with code 429.
 - The quality of generated questions and of Hindi and Telugu text has not been reviewed by a person.
 - Google sign-in, cloud file storage and hosting have not been checked against the live services in this work.
-- The privacy notice is a draft. There is no password reset.
+- There is no password reset. What the public pages say is listed with its proof in `docs/CLAIMS.md`.
 - No mobile application (deferred).
 
 ## Architecture
@@ -77,12 +77,11 @@ See `docs/CONNECTIONS.md` for how to set up each connection.
 
 ```
 npm run verify                    # linters, all tests, stand-in journey, bundle budget, accessibility; writes docs/TEST_REPORT.md
-node scripts/smoke_live.mjs       # one short text file through the real model, about three calls; see docs/SMOKE.md
+node scripts/smoke_live.mjs       # one short text file through the real model, about four calls; see docs/SMOKE.md
 node scripts/e2e_live.mjs         # one learner journey against the running app and the real model
 node scripts/stub_e2e.mjs         # the same journey with a temporary database and a stand-in for the agents
 node scripts/agent_report.mjs     # model calls, cache hits, retries, failures and latency by agent
 node scripts/backup.mjs           # database backup; see docs/OPERATIONS.md
-node scripts/add_portrait.mjs     # add an author's portrait that you hold the right to use
 node scripts/reports.mjs          # questions that learners have reported
 ```
 
@@ -93,7 +92,7 @@ Browser checks use Python Playwright: see `tests/browser/`. Deployment is descri
 - `client/src/`: React interface. `main.jsx`, `App.jsx`, `Shell.jsx` (signed-in frame) and `style.css` are at the top.
   - `landing/`: the signed-out page. `screens/`: one file for each signed-in screen. `ui/`: shared components.
   - `lib/`: logic without a screen, such as API calls, dates and session rules. `theme/`: colours, evening sky and motion.
-  - `lang/`: English, Hindi and Telugu text. `data/`: quotations.
+  - `lang/`: English, Hindi and Telugu text.
 - `client/tests/`: client unit tests.
 - `server/`: Express API. `index.js` holds the routes.
   - `study/`: scheduling, marking, plans and syllabuses. `intake/`: upload checks and the upload steps. `core/`: security, rate limits and room codes.
@@ -107,7 +106,7 @@ Browser checks use Python Playwright: see `tests/browser/`. Deployment is descri
 
 - There is no password reset. A learner who forgets a password cannot recover the account; signing in with Google, where it is set up, is the only way round it.
 - Uploaded files are kept on the server's own disk (`UPLOAD_DIR`) until the R2 or S3 keys are set (`S3_BUCKET` and the rest). On a host that clears its disk at each restart or deployment those files are lost. Files already on disk are not moved to the bucket when the keys are added.
-- A YouTube link is studied from its captions, read with the `youtube-transcript` package. A video without captions cannot be used, and YouTube may refuse requests from a hosted server.
+- A YouTube link is studied from its captions, read with the `youtube-transcript` package. A card from a video opens the second its words begin at. A video without captions says so and takes pasted notes in its place, and YouTube may refuse requests from a hosted server.
 - The free Gemini tier allows few requests a day, so an upload can be paused until the allowance resets.
 - The Hindi and Telugu wording has not been reviewed by a native speaker. Syllabus chapter names stay in English.
 - Several items are unverified; see `docs/STATUS.md`. For a short live check, see `docs/SMOKE.md`.

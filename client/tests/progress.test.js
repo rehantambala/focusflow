@@ -30,8 +30,8 @@ test("each exam has its own header and marking rule, and only the blocks its pro
   for (const [name, [key, , rule]] of Object.entries(EXAMS)) { const html = show(name), words = text(html), paper = !!PROFILES[key]?.totalMarks;
     assert.match(html, new RegExp(`data-exam="${key}"`)); assert.match(html, new RegExp(`pg-exam">${name}<`)); assert.ok(words.includes(rule.line), name);
     for (const s of ["Latest mock test", "Paper total", "practice marks, not a prediction", "Where marks are lost", "The paper, section by section"]) assert.equal(words.includes(s), paper, `${name}: ${s}`);
-    for (const s of ["Weakest first", "How sure you were, and how right", "Practise the weakest chapters", "View as a table"]) assert.ok(words.includes(s), `${name}: ${s}`);
-    if (paper) { assert.match(html, new RegExp(`pg-big">${PROFILES[key].totalMarks}<`)); assert.match(words, /21\.33 .*of 41 marks/); assert.match(html, /pg-big">37<.*pg-big">19</); } }
+    for (const s of ["Weakest first", "When you say you are sure", "Practise the weakest chapters", "View as a table"]) assert.ok(words.includes(s), `${name}: ${s}`);
+    if (paper) { assert.match(html, new RegExp(`Paper total: <b>${PROFILES[key].totalMarks}<`)); assert.match(words, /21\.33 .*of 41 marks/); assert.match(html, /pg-big">37<.*pg-big">19</); } }
 });
 test("the provisional text shows only when the account data flags it", () => {
   for (const [name, [, , rule]] of Object.entries(EXAMS)) assert.equal(text(show(name)).includes("provisional pattern"), !!rule.provisional, name);
@@ -83,7 +83,7 @@ test("the Telugu name of General Aptitude, and the two new strings in all three 
   for (const k of ["Show all {n} chapters", "Show fewer"]) { assert.ok(en[k] && hi[k] && te[k], k); assert.notEqual(hi[k], k); assert.notEqual(te[k], k); }
 });
 test("the empty state says what will appear and invents nothing", () => {
-  for (const name of Object.keys(EXAMS)) { const html = show(name, { mock: null, rows: [] }), words = text(html); assert.match(words, /No practice evidence yet\..*Your chapters, the weakest first.*How sure you were, and how right.*Go to Practice/); assert.match(html, /ff-rise/);
+  for (const name of Object.keys(EXAMS)) { const html = show(name, { mock: null, rows: [] }), words = text(html); assert.match(words, /Nothing to show yet.*your results appear here, by topic\..*Go to Practice/); assert.match(html, /ff-rise/);
     assert.doesNotMatch(html, /progressbar|pg-pc|pg-big/); assert.doesNotMatch(words.replace(EXAMS[name][2].line, ""), /\d/); }
 });
 test("reduced motion shows the same content at once", () => {

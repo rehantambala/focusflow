@@ -1,18 +1,17 @@
 # Third-party software
 
-Written by `node scripts/licences.mjs` from the packages installed on 2026-12-17. Licences are as each package declares them; where a licence was read from the LICENSE file itself before adding a package, the note says so.
+Written by `node scripts/licences.mjs` from the packages installed on 2026-12-30. Licences are as each package declares them; where a licence was read from the LICENSE file itself before adding a package, the note says so.
 Accepted: MIT, Apache-2.0, BSD, ISC (and public-domain equivalents). GPL and AGPL are refused. Never added: PyMuPDF, PyMuPDF4LLM, MinerU.
 
 ## Client (`client/`)
 
 | Package | Version | Licence | Use |
 |---|---|---|---|
-| @fontsource-variable/archivo | 5.3.1 | OFL-1.1 | Display type |
-| @fontsource/barlow-condensed | 5.3.1 | OFL-1.1 | Condensed labels |
+| @fontsource/instrument-serif | 5.3.1 | OFL-1.1 | Lines under titles |
+| @fontsource/kalam | 5.3.1 | OFL-1.1 | Words on the board |
 | @fontsource/noto-sans-devanagari | 5.3.2 | OFL-1.1 | Hindi text |
 | @fontsource/noto-sans-telugu | 5.3.1 | OFL-1.1 | Telugu text |
-| @fontsource/source-sans-3 | 5.3.2 | OFL-1.1 | Body text |
-| gsap | 3.15.1 | Standard 'no charge' license: https://gsap.com/standard-license. | Landing page motion: ScrollTrigger and SplitText |
+| @fontsource/poppins | 5.3.1 | OFL-1.1 | Display and body type |
 | katex | 0.19.1 | MIT | Formulas |
 | react | 18.3.1 | MIT | Interface |
 | react-dom | 18.3.1 | MIT | Interface |
@@ -31,9 +30,9 @@ Accepted: MIT, Apache-2.0, BSD, ISC (and public-domain equivalents). GPL and AGP
 | sharp (dev) | 0.35.6 | Apache-2.0 | Portrait processing (development) |
 | vite (dev) | 6.4.6 | MIT | Build (development) |
 
-All 393 installed packages by licence: MIT 343, Apache-2.0 17, ISC 13, BSD-2-Clause 7, OFL-1.1 5, BSD-3-Clause 2, LGPL-3.0-or-later 1, Apache-2.0 AND LGPL-3.0-or-later AND MIT 1, Python-2.0 1, MPL-2.0 1, CC-BY-4.0 1, Standard 'no charge' license: https://gsap.com/standard-license. 1.
+All 394 installed packages by licence: MIT 344, Apache-2.0 17, ISC 13, BSD-2-Clause 7, OFL-1.1 5, BSD-3-Clause 2, LGPL-3.0-or-later 1, Apache-2.0 AND LGPL-3.0-or-later AND MIT 1, Python-2.0 1, MPL-2.0 1, CC-BY-4.0 1, 0BSD 1.
 
-Not on the accepted list, to review: @img/sharp-libvips-darwin-arm64 1.3.5 (LGPL-3.0-or-later); axe-core 4.14.1 (MPL-2.0); gsap 3.15.1 (Standard 'no charge' license: https://gsap.com/standard-license.).
+Not on the accepted list, to review: @img/sharp-libvips-darwin-arm64 1.3.5 (LGPL-3.0-or-later); axe-core 4.14.1 (MPL-2.0).
 
 ## API (`server/`)
 
@@ -52,7 +51,7 @@ Not on the accepted list, to review: @img/sharp-libvips-darwin-arm64 1.3.5 (LGPL
 | google-auth-library | 10.9.1 | Apache-2.0 | Google sign-in |
 | helmet | 8.3.1 | MIT | Security headers |
 | jsonwebtoken | 9.0.3 | MIT | Sign-in tokens |
-| mongoose | 9.13.4 | MIT | MongoDB |
+| mongoose | 9.13.5 | MIT | MongoDB |
 | multer | 2.5.0 | MIT | Uploads |
 | socket.io | 4.8.4 | MIT | Study rooms, upload progress |
 | ts-fsrs | 5.4.2 | MIT | Review scheduling |

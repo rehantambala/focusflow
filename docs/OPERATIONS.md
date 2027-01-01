@@ -48,6 +48,7 @@ Every setting that the API (`server/`) and the agents service (`agents/`) read. 
 | `GOOGLE_CLIENT_ID` | API | Only for Google sign-in | The OAuth client that sign-in tokens must name |
 | `PWNED_CHECK` | API | No | `true` refuses passwords found in published breaches |
 | `SESSION_MAX_DAYS` | API | No | Longest time a sign-in can be renewed before the password is asked again (default 30) |
+| `OPEN_EXAMS` | API | No | Exams a new account may choose, separated by commas, from `University semester`, `GATE`, `JEE`, `NEET` and `Other` (default `University semester,GATE,Other`). An account that already has another exam keeps it |
 | `UPLOAD_DIR` | API | No | Folder for uploaded files when no bucket is set (default `./uploads`) |
 | `S3_BUCKET` | API | Only for file storage in a bucket | Name of the private bucket |
 | `S3_ENDPOINT` | API | No | Address of an S3-compatible store that is not Amazon's |
@@ -70,10 +71,10 @@ Every setting that the API (`server/`) and the agents service (`agents/`) read. 
 | `MAX_UPLOAD_MB` | both | No | Largest file, in MB (default 50) |
 | `MAX_PAGES` | both | No | Most pages in one file (default 300) |
 | `MAX_CHARS` | API | No | Most characters of text kept from one file (default 1500000) |
-| `MAX_UPLOAD_CALLS` | API | No | Model calls one upload may make (default 12) |
+| `MAX_UPLOAD_CALLS` | API | No | Model calls one upload may make (default 22: ten groups at two calls, the second check and the tags) |
 | `MAX_UPLOAD_JOBS` | API | No | Uploads worked on at once (default 8) |
 | `MAX_UPLOADS_IN_FLIGHT` | API | No | Files being received at once (default 4) |
-| `GROUP_CHARS` | API | No | Characters of text sent in one writing call (default 40000) |
+| `GROUP_CHARS` | API | No | Characters of text in one group, which is two model calls (default 40000) |
 | `CARDS_PER_CALL` | API | No | Cards asked for in one writing call, at most 20 (default 8) |
 | `EXTRACT_SECONDS` | both | No | Seconds allowed for reading a whole file (default 300; 60 in the agents service's plain text route) |
 | `PAGE_SECONDS` | agents | No | Seconds allowed for reading one page (default 30) |
@@ -131,7 +132,5 @@ The page you are leaving fades out in 180 ms and the new one fades in over 280 m
 - Study rooms share only how many items each member has finished, listed alphabetically.
 
 ## Design
-Colours and type follow the Topas Print system: cream `#FBFAF4`, oxblood `#7C1820`, crimson `#B21236`, teal `#1D5F61`, amber `#FEB914`; Archivo (expanded), Barlow Condensed and Source Sans 3.
-Each screen sits on one ground (Today amber, Plan, Materials and Rooms teal, Progress crimson, the rest cream), and an evening palette replaces all of them after 9 pm unless switched off.
-`client/tests/tokens.test.js` checks the contrast of every text pair on every ground. Buttons are tickets, links are wavy, lists are ruled; there is no sidebar and no 3D.
-The landing page shows one quotation a day (`client/src/landing/quotes.js`, each with a note on how it was checked).
+Colours and type follow `design/highlighter`: paper, a dark brown and one orange, the highlighter, which marks what is done, chosen, known or read; Poppins, Instrument Serif and Kalam.
+An evening palette replaces the day colours after 9 pm unless switched off. `client/tests/tokens.test.js` checks the contrast of every text pair on every ground.

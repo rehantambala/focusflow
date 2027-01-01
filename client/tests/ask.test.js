@@ -9,5 +9,5 @@ test("an answer without a quotation is not shown as found", () => {
 test("a limit is told apart from a failure, with the reason given", () => {
   assert.deepEqual(askState(null, Object.assign(new Error("Wait a moment."), { status: 429 })), { state: "limit", message: "Wait a moment." }); assert.equal(askState(null, new Error("offline")).state, "error"); assert.equal(askState(null, Object.assign(new Error("x"), { status: 503 })).state, "error"); });
 test("a passage is named by its upload and page", () => assert.equal(passageLine("Optics.pdf", 3), "Optics.pdf, page 3"));
-test("the screen is reached from Learn, and is not a tab or a line of the menu", () => {
-  assert.match(read("../src/screens/Learn.jsx"), /href="#app\/ask"/); const shell = read("../src/Shell.jsx"), list = n => new RegExp(`const ${n} = (.*);`).exec(shell)[1]; for (const n of ["NAV", "MENU"]) assert.ok(!list(n).includes('"ask"'), n); });
+test("the screen is reached from Learn, and is a small line of the menu, not one of its main pages", () => {
+  assert.match(read("../src/screens/Learn.jsx"), /href="#app\/ask"/); const shell = read("../src/Shell.jsx"), list = n => new RegExp(`const ${n} = (.*);`).exec(shell)[1]; assert.ok(!list("MAIN").includes('"ask"')); assert.ok(list("MORE").includes('"ask"')); });

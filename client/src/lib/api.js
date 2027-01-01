@@ -27,7 +27,7 @@ export async function api(path, opts = {}) {
   }
   if (!r) throw new Error(t("The server could not be reached. Check that it is running, then try again."));
   const d = await r.json().catch(() => null);
-  if (r.status === 401 && before && !OWN_SIGN_IN.test(path) && session.user()) { session.clear(); location.hash = ""; location.reload(); throw new Error(t("Your sign-in has ended. Sign in again to continue.")); }
-  if (!r.ok) throw Object.assign(new Error(said(d?.error) || t("The server returned status {status}.", { status: r.status })), { status: r.status, code: d?.code });
+  if (r.status === 401 && before && !OWN_SIGN_IN.test(path) && session.user()) { session.clear(); try { sessionStorage.setItem("ff.ended", "1"); } catch { /* the sign-in form is shown */ } location.hash = ""; location.reload(); throw new Error(t("Your sign-in has ended. Sign in again to continue.")); }
+  if (!r.ok) throw Object.assign(new Error(said(d?.error) || t("The server returned status {status}.", { status: r.status })), { status: r.status, code: d?.code, retryAfter: Number(r.headers.get("retry-after")) || undefined });
   return d;
 }

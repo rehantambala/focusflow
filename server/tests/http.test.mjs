@@ -1,7 +1,7 @@
 // The server's routes, run in production mode against stand-in models, so no database is needed. These tests show what the server accepts and refuses and what it
 // asks the database to do. They do not show that MongoDB behaves as the stand-ins do: scripts/e2e_live.mjs does that, run through scripts/stub_e2e.mjs against a real mongod.
 process.env.FOCUSFLOW_TEST = "1"; process.env.SOCKETS_PER_ADDRESS = "100"; /* one test fills a room from this machine */ process.env.GROUP_CHARS = "120000"; /* the group size these figures were worked out with */ process.env.NODE_ENV = "production"; process.env.JWT_SECRET = "test-secret-".repeat(4); process.env.AGENTS_TOKEN = "test-agents-token-12345"; process.env.AGENTS_URL = "http://127.0.0.1:9"; // port 9 (discard) never answers, so a real agents service on this machine cannot change the result
-process.env.GOOGLE_CLIENT_ID = "test-client.apps.googleusercontent.com"; delete process.env.CORS_ORIGIN; delete process.env.S3_BUCKET; delete process.env.PWNED_CHECK;
+process.env.OPEN_EXAMS = "University semester,GATE,JEE,NEET,Other"; /* every exam is open here; signup.test.mjs covers the setting */ process.env.GOOGLE_CLIENT_ID = "test-client.apps.googleusercontent.com"; delete process.env.CORS_ORIGIN; delete process.env.S3_BUCKET; delete process.env.PWNED_CHECK;
 process.env.UPLOAD_DIR = new URL("../.test-uploads", import.meta.url).pathname;
 import test, { before, after } from "node:test"; import assert from "node:assert/strict"; import jwt from "jsonwebtoken"; import mongoose from "mongoose"; import { existsSync } from "node:fs";
 import { OAuth2Client } from "google-auth-library"; import { io as connect } from "socket.io-client"; import fs from "node:fs/promises";
@@ -41,7 +41,7 @@ Result.exists = async f => { rec("Result.exists", f); if (slow) await new Promis
 Result.insertMany = async l => { rec("Result.insertMany", l); if (insertFails) throw insertFails; l.forEach(x => storedAttempts.add(x.attempt)); }; Attempt.insertMany = async l => rec("Attempt.insertMany", l);
 Result.createIndexes = async () => rec("Result.createIndexes"); let planned = new Set(); Score.updateOne = async (...a) => { rec("Score.updateOne", ...a); if (a[1]?.$set?.planned) planned.add(a[0].attempt); }; Score.exists = async f => (planned.has(f.attempt) ? { _id: 1 } : null);
 Attempt.find = () => q([]); standInAnswers(Attempt, Result);
-const { Report, Mistake, Study } = await import("../index.js"); Study.updateOne = async () => ({}); Study.countDocuments = Mistake.countDocuments = async () => 0; Study.find = () => q([]); Study.deleteMany = async f => rec("Study.deleteMany", f); Mistake.find = () => q([]); Mistake.deleteMany = async f => rec("Mistake.deleteMany", f);
+const { Report, Mistake, Study, Paper, CardCheck } = await import("../index.js"); CardCheck.findOne = () => q(null); CardCheck.exists = async () => null; CardCheck.distinct = async () => []; CardCheck.find = () => q([]); CardCheck.deleteMany = async f => rec("CardCheck.deleteMany", f); Paper.findOne = () => q(null); Paper.exists = async () => null; Paper.distinct = async () => []; Paper.updateMany = async () => ({}); Paper.deleteMany = async f => rec("Paper.deleteMany", f); Paper.find = () => q([]); Study.updateOne = async () => ({}); Study.countDocuments = Mistake.countDocuments = async () => 0; Study.find = () => q([]); Study.deleteMany = async f => rec("Study.deleteMany", f); Mistake.find = () => q([]); Mistake.deleteMany = async f => rec("Mistake.deleteMany", f);
 for (const M of [Material, ChunkNote, Report]) { M.updateOne = async () => ({}); M.deleteMany = async () => ({}); M.find = () => ({ lean: async () => [] }); M.findOne = () => ({ lean: async () => null }); }
 Result.find = () => q([]); Score.find = () => q([]); Result.updateOne = async () => ({}); AgentCall.create = async d => rec("AgentCall.create", d); AgentCall.findOne = () => ({ sort: () => ({ lean: async () => null }) }); AgentCall.find = () => ({ select: () => ({ lean: async () => [] }) }); AgentCall.updateMany = async () => ({}); AgentCall.deleteMany = async f => rec("AgentCall.deleteMany", f); Score.deleteMany = async f => rec("Score.deleteMany", f);
 for (const M of [Attempt, Study]) M.exists = async () => null; for (const M of [Attempt, Result, Score, Study]) M.distinct = async () => []; // no session was begun today
@@ -99,20 +99,21 @@ test("security headers, no CORS for other origins, and no framework banner", asy
 
 test("the built client is served with the same headers", { skip: !existsSync(new URL("../../client/dist/index.html", import.meta.url)) && "client is not built" }, async () => {
   const r = await fetch(base + "/"); assert.equal(r.status, 200); assert.match(r.headers.get("content-type"), /html/); assert.match(r.headers.get("content-security-policy"), /default-src 'self'/); assert.equal(r.headers.get("cache-control"), "no-cache");
+  const s = await fetch(base + "/.well-known/security.txt"); assert.equal(s.status, 200); assert.match(s.headers.get("content-type"), /text\/plain/); assert.match(await s.text(), /^Contact: mailto:/); assert.equal(s.headers.get("cache-control"), "no-cache");
 });
 
 test("registration normalises the address and checks the password", async () => {
   reset();
-  const ok = await call("POST", "/api/auth/register", { json: { email: "  New.Student@Example.COM ", password: "river-lantern-47", name: " Asha \u0007 Reddy " } });
+  const ok = await call("POST", "/api/auth/register", { json: { accept: true, email: "  New.Student@Example.COM ", password: "river-lantern-47", name: " Asha \u0007 Reddy " } });
   assert.equal(ok.status, 200); assert.equal(ok.body.token, undefined); assert.equal(ok.body.user.email, "new.student@example.com");
   assert.equal(seen("User.create")[0].args[0].email, "new.student@example.com"); assert.equal(seen("User.create")[0].args[0].name, "Asha Reddy"); assert.match(seen("User.create")[0].args[0].hash, /^\$2[aby]\$12\$/);
   assert.ok(!("emailVerified" in seen("User.create")[0].args[0]), "a password account is not marked verified");
-  const dup = await call("POST", "/api/auth/register", { json: { email: "NEW.student@example.com", password: "another-long-one-9" } });
+  const dup = await call("POST", "/api/auth/register", { json: { accept: true, email: "NEW.student@example.com", password: "another-long-one-9" } });
   assert.equal(dup.status, 409); assert.doesNotMatch(dup.body.error, /already (registered|exists|in use)/i);
   reset();
   for (const [name, b] of Object.entries({ "object email": { email: { $ne: null }, password: "river-lantern-47" }, "bad email": { email: "nobody", password: "river-lantern-47" }, "short": { email: "a1@example.com", password: "abc" },
     "common": { email: "a2@example.com", password: "password123" }, "over 72 bytes": { email: "a3@example.com", password: "k".repeat(73) }, "object password": { email: "a4@example.com", password: { a: 1 } }, "array password": { email: "a5@example.com", password: ["x"] } })) {
-    const r = await call("POST", "/api/auth/register", { json: b }); assert.equal(r.status, 400, name);
+    const r = await call("POST", "/api/auth/register", { json: { accept: true, ...b } }); assert.equal(r.status, 400, name);
   }
   assert.equal(seen("User.create").length, 0);
 });
@@ -266,7 +267,7 @@ test("Google sign-in", async () => {
   googleReply = { ...sub, email: undefined }; assert.equal((await call("POST", "/api/auth/google", { json: { credential: "x" } })).status, 401);
   assert.equal((await call("POST", "/api/auth/google", { json: { credential: { $ne: 1 } } })).status, 401);
   // a new account
-  googleReply = sub; let r = await call("POST", "/api/auth/google", { json: { credential: "x" } }); assert.equal(r.status, 200); assert.equal(r.body.user.email, "student@example.com");
+  googleReply = sub; let r = await call("POST", "/api/auth/google", { json: { credential: "x", accept: true } }); assert.equal(r.status, 200); assert.equal(r.body.user.email, "student@example.com");
   const created = [...users.values()].find(x => x.email === "student@example.com"); assert.equal(created.emailVerified, true); assert.ok(!created.hash);
   // an account made with a password, whose address nobody has proved, is neither joined to the Google account nor changed
   const mine = makeUser({ email: "owner@example.com", hash: "$2a$12$somehash", emailVerified: false, tokenVersion: 3 }), held = sign(mine);
@@ -530,17 +531,22 @@ test("a paper saved after a reload is submitted once; a second submit is refused
   } finally { globalThis.fetch = real; }
 });
 
-test("after a mock test the plan is made in code; the model adds at most 60 words and cannot change a day", async () => {
-  const real = globalThis.fetch, find = Attempt.find; let sent;
+test("after a mock test the plan is made and saved in code without a model; the Analyst and the Planner then explain it and change nothing", async () => {
+  const real = globalThis.fetch, find = Attempt.find, sent = []; let status = 200;
   Attempt.find = () => q([3, 3, 1].map(certainty => ({ topic: "Kinetics", right: false, certainty, at: new Date() })));
-  globalThis.fetch = async (url, opt) => { if (!String(url).includes("/explain")) return real(url, opt); sent = JSON.parse(opt.body);
-    return new Response(JSON.stringify({ note: Array(90).fill("word").join(" "), days: [{ date: "2000-01-01", minutes: 999, tasks: [] }] }), { status: 200, headers: { "content-type": "application/json" } }); };
+  globalThis.fetch = async (url, opt) => { if (!String(url).endsWith("/explain-plan")) return real(url, opt); sent.push([new URL(url).pathname, JSON.parse(opt.body)]);
+    return new Response(JSON.stringify({ turns: [{ who: "Analyst", text: Array(90).fill("word").join(" ") }, { who: "Planner", text: "The days are set." }], score: { net: 99 }, weakTopics: [], days: [{ date: "2000-01-01", minutes: 999, tasks: [] }] }), { status, headers: { "content-type": "application/json" } }); };
   try {
-    const { t } = sessionFor({ exam: "JEE", examDate: new Date(Date.now() + 40 * 864e5) });
+    const { t, u } = sessionFor({ exam: "JEE", examDate: new Date(Date.now() + 40 * 864e5) });
     const r = await call("POST", "/api/test/submit", { token: t, json: { attempt: "note-1", topics: [], answers: [] } });
-    assert.equal(r.status, 200); assert.equal(r.body.source, "planner"); assert.equal(r.body.note.split(" ").length, 60);
+    assert.equal(r.status, 200); assert.equal(r.body.source, "planner"); assert.equal(r.body.weakTopics[0].topic, "Kinetics"); assert.equal(sent.length, 0, "the result does not wait for a model");
     assert.ok(r.body.days.length > 30 && r.body.days.every(d => d.date > "2000-01-01" && d.minutes <= 180), "the days are the planner's");
-    assert.deepEqual(sent.topics[0], { topic: "Kinetics", attempts: 3, correct: 0, accuracy: 0, confidentErrors: 2 });
+    const before = JSON.stringify(u.plan), scores = seen("Score.updateOne").length;
+    const e = await call("POST", "/api/plan/explain", { token: t, json: {} }); assert.equal(e.status, 200); assert.deepEqual(Object.keys(e.body), ["turns"]);
+    assert.deepEqual(e.body.turns.map(x => [x.who, x.text.split(" ").length]), [["Analyst", 60], ["Planner", 4]]);
+    assert.equal(sent[0][0], "/explain-plan"); assert.deepEqual(sent[0][1].weakTopics[0], { topic: "Kinetics", attempts: 3, correct: 0, accuracy: 0, confidentErrors: 2 });
+    status = 500; assert.ok((await call("POST", "/api/plan/explain", { token: t, json: {} })).status >= 500);
+    assert.equal(JSON.stringify(u.plan), before, "neither an answer nor a failure touches the plan"); assert.equal(seen("Score.updateOne").length, scores, "nor a mark");
   } finally { globalThis.fetch = real; Attempt.find = find; }
 });
 
@@ -627,9 +633,9 @@ test("a duplicate registration, and a fault that carries an email address, log n
   const email = "private.person@example.com", seenLog = [], was = { error: console.error, warn: console.warn, log: console.log }, create = User.create, find = User.findOne;
   for (const k of Object.keys(was)) console[k] = (...a) => seenLog.push(a.map(x => (typeof x === "string" ? x : JSON.stringify(x, Object.getOwnPropertyNames(Object(x))))).join(" "));
   try {
-    const made = await call("POST", "/api/auth/register", { json: { email, password: "river-lantern-47", name: "Private" } }); assert.equal(made.status, 200);
+    const made = await call("POST", "/api/auth/register", { json: { accept: true, email, password: "river-lantern-47", name: "Private" } }); assert.equal(made.status, 200);
     User.findOne = () => q(null); User.create = async () => { throw Object.assign(new Error(`E11000 duplicate key error collection: focusflow.users index: email_1 dup key: { email: "${email}" }`), { name: "MongoServerError", code: 11000, keyValue: { email } }); };
-    assert.equal((await call("POST", "/api/auth/register", { json: { email, password: "river-lantern-47" } })).status, 409, "the repeat is told it cannot be used");
+    assert.equal((await call("POST", "/api/auth/register", { json: { accept: true, email, password: "river-lantern-47" } })).status, 409, "the repeat is told it cannot be used");
     User.findOne = () => { throw Object.assign(new Error(`E11000 dup key { email: "${email}" } for ${email}`), { name: "MongoServerError", code: 11000, keyValue: { email } }); };
     assert.equal((await call("POST", "/api/auth/login", { json: { email, password: "river-lantern-47" } })).status, 500);
   } finally { Object.assign(console, was); User.create = create; User.findOne = find; }

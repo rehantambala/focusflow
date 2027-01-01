@@ -158,6 +158,7 @@ class Job:
         self.limit = None                        # "gemini-day" or "gemini-rate" once a limit has stopped this job
         self.spent = []                          # the models whose per-day quota is gone, when that stopped it
         self.over = None                         # the error that ended it
+        self.kept = None                         # what the Summariser wrote, once it has finished
 
     def begin(self, model: str):
         if self.stopped or (self.deadline is not None and time.monotonic() >= self.deadline):

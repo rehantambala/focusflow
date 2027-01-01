@@ -33,7 +33,7 @@ md += `## Starting values chosen from this measurement
 - Input per call: \`GROUP_CHARS\` = 40,000 characters (about 10,000 tokens, estimated). The earlier 120,000 gave 3 groups of about 110,000 characters (about 27,000 tokens) for the dissertation, so each answer had to cover far more text and a timeout lost a third of the file.
 - Cards per call: \`CARDS_PER_CALL\` = 8 cards and half as many questions, so one answer stays short.
 - A timeout cuts the group in half, at most twice, never below 4,000 characters. The agents service scales each call's time limit to the input size (45 s plus 0.9 s for every 1,000 characters, at most 150 s).
-- With these values the calls for a file are the groups, one second check and one tagging call; the limit for one file (\`MAX_UPLOAD_CALLS\`) is ${LIMITS.calls}.
+- With these values the calls for a file are two for each group, one second check and the tagging calls; the limit for one file (\`MAX_UPLOAD_CALLS\`) is ${LIMITS.calls}.
 - Not measured here: how long the model takes on a group of this size. That needs the live run (\`scripts/smoke_live.mjs --file\`).
 `;
 writeFileSync(".claude/plan/DOC_MEASURE.md", md); console.log(md);

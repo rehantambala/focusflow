@@ -24,7 +24,7 @@ before(async () => {
   app.Material.findOne = f => q(materials.find(m => m.deck === f.deck) || null);
   app.ChunkNote.find = f => q(f.hash.$in.filter(h => notes.has(h)).map(h => ({ hash: h, notes: notes.get(h) })));
   app.ChunkNote.updateOne = async (f, u) => { notes.set(f.hash, u.$set.notes); };
-  app.ChunkNote.findOne = f => q(notes.has(f.hash) ? { hash: f.hash, notes: notes.get(f.hash) } : null);
+  app.ChunkNote.findOne = f => q(notes.has(f.hash) ? { hash: f.hash, notes: notes.get(f.hash) } : null); app.Report.find = () => q([]);
   app.AgentCall.findOne = () => ({ sort: () => q(null) }); app.AgentCall.find = () => q([]); app.AgentCall.create = async () => ({});
   token = app.issue({ cookie() {} }, { id: UID, tokenVersion: 0 }).token;
   real = globalThis.fetch;
@@ -87,20 +87,20 @@ test("very long plain text is held in parts, so there is something to choose fro
 });
 
 test("filing under topics is counted as one call for each batch of cards", () => {
-  for (const [cards, batches] of [[79, 1], [80, 1], [81, 2], [200, 3]]) assert.equal(estimateCalls(textPages(20), { tagBatch: 80, cards }).total, 2 + batches, String(cards));
-  assert.equal(estimateCalls(textPages(20), { tagBatch: 80, cards: 200, tagging: false }).total, 2);
+  for (const [cards, batches] of [[79, 1], [80, 1], [81, 2], [200, 3]]) assert.equal(estimateCalls(textPages(20), { tagBatch: 80, cards }).total, 3 + batches, String(cards));
+  assert.equal(estimateCalls(textPages(20), { tagBatch: 80, cards: 200, tagging: false }).total, 3);
 });
 
-test("model calls with stand-in agents: 20 text pages take three, 100 take five, and summary and questions are one call per group", async () => {
-  // one call per group of up to 120,000 characters writes summary, cards and questions; one second check for every question; one call for tags
-  assert.deepEqual(estimateCalls(textPages(20)), { reading: 0, groups: 1, total: 3 });
-  assert.deepEqual(estimateCalls(textPages(100)), { reading: 0, groups: 3, total: 5 });
+test("model calls with stand-in agents: 20 text pages take four, 100 take eight, and each group is two calls, the Summariser and the Quiz agent", async () => {
+  // two calls for each group of up to 120,000 characters, in one request to the agents service; one second check for every question; one call for tags
+  assert.deepEqual(estimateCalls(textPages(20)), { reading: 0, groups: 1, total: 4 });
+  assert.deepEqual(estimateCalls(textPages(100)), { reading: 0, groups: 3, total: 8 });
   summarised = []; let deck = await run("twenty.pdf", textPages(20));
   assert.equal(deck.status, "ready"); assert.equal(of("/summarise"), 1); assert.equal(of("/check"), 1); assert.equal(of("/digest"), 0);
   assert.equal(summarised[0].check, false, "the check is shared, not made inside /summarise"); assert.equal(summarised[0].cards, LIMITS.cardsPerCall);
   summarised = []; deck = await run("hundred.pdf", textPages(100));
   assert.equal(deck.status, "ready"); assert.equal(of("/read-pages"), 0); assert.equal(of("/summarise"), 3); assert.equal(of("/check"), 1); assert.equal(of("/digest"), 0);
-  assert.equal(calls.length - of("/jobs") - of("/extract"), 4, "three groups and one check; a syllabus adds one call for tags (five in all)");
+  assert.equal(calls.length - of("/jobs") - of("/extract"), 4, "three requests of two calls and one check; a syllabus adds one call for tags (eight calls in all)");
   assert.deepEqual(deck.cards.map(c => c.q), ["a1?", "a2?", "a3?"]); assert.equal(deck.mcqs.length, 3); assert.deepEqual(deck.progress, { done: 3, of: 3 });
   assert.deepEqual(deck.coverage.routes, { local: 100, layout: 0, ocr: 0, model: 0, failed: 0 });
   assert.equal(materials.at(-1).pages[0].route, "local");
@@ -171,6 +171,12 @@ test("above the call limit the learner chooses chapters, and only those are read
   assert.equal(deck.status, "ready"); assert.equal(of("/read-pages"), 3); assert.equal(deck.coverage.total, 200); assert.equal(deck.coverage.covered, 39);
 });
 
+test("ten groups, the check and the tags are the most one upload may use", () => {
+  assert.equal(LIMITS.calls, 22); const was = LIMITS.groupChars; LIMITS.groupChars = DEFAULT_GROUP;
+  try { const of = n => estimateCalls(Array.from({ length: n * 3 }, (_, i) => ({ n: i + 1, text: "x".repeat(11_900), route: "local" }))); assert.deepEqual([of(10).groups, of(10).total], [10, 22]); assert.ok(of(11).total > LIMITS.calls); }
+  finally { LIMITS.groupChars = was; }
+});
+
 test("a file over the size limit is refused before any job exists", async () => {
   const n = decks.length, r = await send("big.pdf", Buffer.alloc(60 * 1024 * 1024, 37));
   assert.equal(r.s, 413); assert.match(r.d.error, /larger than 50 MB/); assert.equal(decks.length, n);
@@ -186,7 +192,7 @@ test("group size and cards per call are settings, and the starting values keep a
 
 test("reading only the pages that were not read costs the reading calls, the groups holding them and one check", () => {
   const pages = textPages(40).map(p => ([4, 8, 30].includes(p.n) ? { n: p.n, text: "", route: "failed", why: "x" } : p));
-  const cost = gapCost(pages); assert.deepEqual(cost.pages, [4, 8, 30]); assert.equal(cost.reading, 1); assert.ok(cost.groups >= 1 && cost.groups <= 3); assert.equal(cost.total, 1 + cost.groups + 1);
+  const cost = gapCost(pages); assert.deepEqual(cost.pages, [4, 8, 30]); assert.equal(cost.reading, 1); assert.ok(cost.groups >= 1 && cost.groups <= 3); assert.equal(cost.total, 1 + 2 * cost.groups + 1);
   assert.deepEqual(gapCost(textPages(5)), { pages: [], reading: 0, groups: 0, total: 0 });
 });
 test("the pages by method and the unreadable pages must add up to the file's total, or the code stops", () => {

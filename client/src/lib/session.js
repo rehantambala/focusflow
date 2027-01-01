@@ -29,7 +29,6 @@ export function summarise(log) {
   return { score: log.reduce((s, r) => s + mark(r.level, r.right), 0), right: log.filter(r => r.right).length, total: log.length, skipped: log.filter(r => !r.level).length,
     confidentWrong: log.filter(r => r.level >= 2 && !r.right).length, by };
 }
-export const calibrationLines = by => by.filter(b => b.n).map(b => t("{label}: {right} of {n} right", { label: t(b.label), right: b.right, n: b.n }));
 export function byTopic(log) {
   const by = new Map(); // a topic is the learner's own text, so never the key of a plain object
   log.forEach(x => { const o = by.get(x.topic) || { topic: x.topic, correct: 0, total: 0, confidentWrong: 0 }; by.set(x.topic, o);
@@ -44,20 +43,11 @@ export const hasReadyMaterial = decks => Array.isArray(decks) && decks.some(d =>
 export const planKey = p => (p && Array.isArray(p.days) && p.days.length ? [p.source || "", p.days.length, p.days[0].date, (p.weakTopics || []).map(w => w.topic).join(",")].join("|") : "");
 
 // Topics to work on first: at least three answers (fewer is too little to judge), and below the 80% band the heatmap calls strong. Weakest first, at most three.
-export const workFirst = rows => rows.filter(r => r.total >= 3 && r.correct / r.total < .8).sort((a, b) => a.correct / a.total - b.correct / b.total).slice(0, 3);
 
 // How much a session can hold: the same sums the server uses (recall cards take 0.8 minutes, mixed questions 2).
 export const SHARE = { both: [.4, .6], recall: [1, 0], mixed: [0, 1] };
 export const sessionShape = (minutes, mode = "both") => { const [a, b] = SHARE[mode] || SHARE.both; return { cards: Math.floor(minutes * a / .8), questions: Math.floor(minutes * b / 2) }; };
 export const LENGTHS = [10, 15, 25, 40];
-
-// One reason for today's session, from the learner's own data (technique T12). Plain code, not a model.
-export function whyToday({ returning = 0, dueCount = 0, mixed = 0, mode = "both" }) {
-  if (returning > 0) return tn(returning, "{n} answer you were sure about was incorrect. It returns today.", "{n} answers you were sure about were incorrect. They return today.");
-  if (dueCount > 0) return `${tn(dueCount, "{n} card is due for review today.", "{n} cards are due for review today.")}${mode !== "recall" && mixed ? t(" The questions mix topics so that you choose the method yourself.") : ""}`;
-  if (mixed > 0) return t("No cards are due. Today is mixed practice, which trains choosing the right method.");
-  return t("Nothing is due today.");
-}
 
 // A suggested label for a wrong answer, from certainty alone. The learner can change it, and the choice is stored with the answer.
 // The learner's own tag on a wrong answer. It is never filled in for them.
@@ -68,7 +58,6 @@ export const ERROR_TYPES = [
   { id: "guess", label: "Guessed", note: "You were guessing, so this says little about what you know." },
 ];
 export const mistakeLine = m => Object.entries(m).map(([id, n]) => `${t(ERROR_TYPES.find(e => e.id === id)?.label || (id === "formula" ? "Formula" : "Other"))}: ${n}`).join(" · ");
-export const verdictFlag = (level, right) => (right ? t("{certainty}, and correct", { certainty: CERTAINTY[level - 1] ? t(CERTAINTY[level - 1].label) : t("No certainty stated") }) : t("{certainty}, and incorrect", { certainty: CERTAINTY[level - 1] ? t(CERTAINTY[level - 1].label) : t("No certainty stated") }));
 export const letter = n => String.fromCharCode(65 + n);
 
 // One sentence from the server's confidence figures (answers of the last seven days). Nothing is estimated here.
@@ -87,6 +76,7 @@ export const retryLine = e => (e.queued != null ? (e.queued > 0 ? t("Queued, {n}
 export function failureLine(f) {
   if (f?.cause === "not_configured") return t("Study agents are not set up correctly. This is not a problem with your file. Your file is kept.");
   if (f?.cause === "busy") return t("The study agents did not answer in time. Your file is kept. Try again in a few minutes.");
+  if (f?.cause === "no_captions") return t("This video has no captions, so there is nothing to read. Paste your own notes on it, and cards are made from them.");
   if (f?.cause === "file_problem") return t("This file could not be processed. Remove it and try a smaller or clearer file.");
   return f?.error ? said(f.error) : t("This upload did not finish.");
 }
@@ -104,17 +94,18 @@ export const elapsedSince = (began, now = Date.now()) => Math.max(0, (now - bega
 /* ---------- Uploads ---------- */
 export const UPLOAD = { mb: 50, pages: 300, accept: ".pdf,.docx,.pptx,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg" };
 export const tooBig = file => (file && file.size > UPLOAD.mb * 1048576 ? t("That file is larger than {mb} MB. Split it, or export it with smaller images, then choose it again.", { mb: UPLOAD.mb }) : "");
-// The one state of a file: working, choose, paused, attention (it failed, or nothing could be read), gaps (made, but some pages were not read) or ready.
+// The one state of a file: working, choose (chapters, or whether the model reads every page), check (the learner compares the pages with their text), paused, attention (it failed, or nothing could be read), gaps (made, but some pages were not read) or ready.
 export function deckState(d) {
   const c = d.coverage, gaps = (c?.routes?.failed || 0) > 0 || (d.progress && d.progress.done < d.progress.of);
   if (d.status === "paused") return "paused";
   if (d.status === "failed") return "attention";
   if (d.status === "choose" || d.status === "confirm") return "choose";
+  if (d.status === "check") return "check";
   if (d.status !== "ready") return "working";
   if ((c && c.total > 0 && c.covered === 0) || (!d.cards?.length && !d.mcqs?.length)) return "attention";
   return gaps ? "gaps" : "ready";
 }
-export const STATE_FLAG = { ready: "Ready", gaps: "Ready with gaps", attention: "Needs attention", paused: "Paused", choose: "Choose chapters", working: "Processing" };
+export const STATE_FLAG = { ready: "Ready", gaps: "Ready with gaps", attention: "Needs attention", paused: "Paused", choose: "Choose chapters", confirm: "Your answer is needed", check: "Waiting for your check", working: "Processing" };
 export const NOTHING_READ = "No page could be read, so nothing was made from this file. Check that it is not damaged or protected, then add it again.";
 const spell = s => (s >= 60 ? t("{m} min {s} s", { m: Math.floor(s / 60), s: s % 60 }) : t("{s} s", { s }));
 // The line of a file that is being worked on. It changes every ten seconds, so a long wait does not look like a stop.
@@ -139,7 +130,7 @@ export function resetLine(at, zone, now = Date.now()) {
   const sameDay = day({ year: "numeric", month: "2-digit", day: "2-digit" }) === new Intl.DateTimeFormat("en-GB", { timeZone: z, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now));
   return t(sameDay ? "Resets at {time} today." : "Resets at {time} on {date}.", { time: day({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), date: day({ day: "numeric", month: "long" }) });
 }
-export const allowanceLine = a => (a && Number.isFinite(a.left) ? t("AI actions left today: {left} of {total}", { left: a.left, total: a.total }) : "");
+export const allowanceLine = a => (a && Number.isFinite(a.left) ? t("AI allowance left today: {left} of {total}", { left: a.left, total: a.total }) : "");
 export function coverageLine(c) {
   if (!c) return "";
   const n = v => Number(v).toLocaleString("en-GB");
@@ -158,11 +149,19 @@ export const groupLines = (p, unit) => (p && p.done < p.of ? p.failed || [] : []
 // How the pages of one upload were read: from the file's text, its layout, local OCR, or by the model.
 export function routesLine(c) {
   const r = c?.routes; if (!r || !c.unit) return "";
-  const words = [["local", t("from the text")], ["layout", t("with their layout")], ["ocr", t("by local text recognition")], ["model", t("by the model")]].filter(([k]) => r[k] > 0);
-  return words.length > 1 || r.ocr || r.layout ? `${words.map(([k, w]) => `${Number(r[k]).toLocaleString("en-GB")} ${w}`).join(", ")}.` : "";
+  const words = [["local", t("from the text")], ["layout", t("with their layout")], ["ocr", t("by local text recognition")], ["model", t("by the model")], ["typed", t("typed by you")]].filter(([k]) => r[k] > 0);
+  return words.length > 1 || r.ocr || r.layout || r.typed ? `${words.map(([k, w]) => `${Number(r[k]).toLocaleString("en-GB")} ${w}`).join(", ")}.` : "";
 }
 
 export const sourceLine = src => (!src ? "" : src.page ? t("From {v1} {page}", { v1: t(src.unit || "page"), page: src.page }) : t("Source not confirmed in your notes."));
+
+// The moment of a video a card or question came from: its address, made only from a checked id and a whole second. Null for older uploads, which have no times.
+const VIDEO = "https://www.youtube.com/watch?v=";
+export function videoMoment(src) {
+  if (!/^[\w-]{11}$/.test(src?.video || "") || !Number.isInteger(src.at) || src.at < 0) return null;
+  const s = src.at, two = n => String(n).padStart(2, "0"), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+  return { href: `${VIDEO}${src.video}&t=${s}s`, time: h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}` };
+}
 
 /* ---------- Kinds of question: one option (mcq), several (msq) or a number (nat) ---------- */
 export const kindOf = q => (q?.type === "msq" || q?.type === "nat" ? q.type : "mcq");

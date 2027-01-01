@@ -20,6 +20,8 @@ def fixtures(route, req):
     if u == "/session": return j({"recall": [{"deck": "d", "id": "c", "q": "What is a deadlock?", "topic": "Deadlocks"}], "mixed": [], "minutes": 25, "dueCount": 1, "returning": 1})
     if u == "/plan": return j({"source": "planner", "days": [DAY]})
     if u == "/me/week": return j({"days": [{"date": f"2026-12-{7 + i:02d}", "state": "today" if i == 6 else "none", "isToday": i == 6, "minutes": 0, "tasks": 0} for i in range(7)], "studyDays": 0, "restDays": 0, "restDay": "none", "goalMinutes": 55, "lastQuiz": None})
+    if u == "/mistakes": return j({"counts": {"total": 0, "open": 0, "due": 0, "clearedThisWeek": 0, "byCause": {}}, "items": []})
+    if u == "/progress": return j([])
     return j({})
 
 issues = []
@@ -49,9 +51,9 @@ with sync_playwright() as pw:
             tag = f"{w}-{'evening' if ev == 'on' else 'day'}"
             for exam in ("2026-12-13", "2026-12-14"):
                 c, p = page(w, exam, at(1, 45), ev)
-                check(p, f"late-{exam[-2:]}-{tag}", ["It is late. Stop and sleep.", "Exam today" if exam.endswith("13") else "Exam tomorrow", "Open Settings"], ["Tonight is for calm"]); c.close()
-            c, p = page(w, "2026-12-14", at(19, 0), ev); check(p, f"eve-{tag}", ["Exam tomorrow", "Tonight is for calm", "18:00", "Now", "21:00"]); c.close()
-            c, p = page(w, "2026-12-20", at(9, 0), ev); check(p, f"normal-{tag}", ["Today", "Deadlocks"], ["It is late"]); c.close()
+                check(p, f"late-{exam[-2:]}-{tag}", ["It is late", "between 21:00 and 04:00", "Open Settings"], ["One book", "Deadlocks"]); c.close()
+            c, p = page(w, "2026-12-14", at(19, 0), ev); check(p, f"eve-{tag}", ["One book tonight", "Your mistake book has nothing open", "Then set these out"], ["Deadlocks", "It is late"]); c.close()
+            c, p = page(w, "2026-12-20", at(9, 0), ev); check(p, f"normal-{tag}", ["7 days remain", "Deadlocks"], ["It is late"]); c.close()
     # The screen changes by itself at rollover, and on returning to the tab.
     c, p = page(1440, "2026-12-20", at(3, 58))
     if "it is late" not in p.inner_text("main").lower(): issues.append("rollover: 03:58 should be late")

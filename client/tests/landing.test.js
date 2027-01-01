@@ -1,8 +1,8 @@
-// The landing page: when the opening plays, where everything is on the road, how long the opening lasts and the contrast of each pair of colours.
+// The landing page: when the opening plays and how long it lasts, what the scroll does to the first screen, and the promises of the markup.
 import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs";
-import { CAPS, KEY, LIMIT, STICKERS, WORDS, capShown, daysLeft, firstTime, follow, mayPlay, stickerShown, tilt, wordShown, wordSize, wordWidth } from "../src/landing/landing-motion.js"; import { PALETTE as P, contrast, mix } from "../src/theme/tokens.js";
+import { COVER, KEY, LEAVE, crossed, firstTime, follow, mayPlay, stage } from "../src/landing/landing-motion.js"; import { STEPS } from "../src/landing/story.js"; import { PALETTE as P, contrast } from "../src/theme/tokens.js";
 const read = f => fs.readFileSync(new URL(f, import.meta.url), "utf8"), css = read("../src/style.css"), page = read("../src/landing/Landing.jsx"), motion = read("../src/landing/landing-motion.js");
-const from = css.indexOf("/* ---------- The road to exam day"), block = css.slice(from, css.indexOf("/* ----------", from + 9));
+const from = css.indexOf("/* ---------- Landing (landing/Landing.jsx)"), block = css.slice(from, css.indexOf(".rm{", from));
 const yes = { first: true, top: true, user: null, fx: true };
 test("the opening plays for a signed-out visitor at the top of the page, with motion allowed, and only from the first paint", () => {
   assert.equal(mayPlay(yes), true); for (const no of [{ user: { name: "A" } }, { fx: false }, { top: false }, { first: undefined }]) assert.equal(mayPlay({ ...yes, ...no }), false, JSON.stringify(no));
@@ -14,37 +14,24 @@ test("the session is noted under ff-intro as 1, and a second look says no; it is
 test("storage that throws, on reading it, getting or setting, means no opening and no error", () => {
   const bad = () => { throw new Error("refused"); }; for (const store of [bad, () => ({ getItem: bad }), () => ({ getItem: () => null, setItem: bad })]) assert.equal(firstTime(store), false);
 });
-test("the road tilts from 0 to 79 degrees and narrows from 1 to 0.46 over the first 0.14", () => {
-  assert.deepEqual([tilt(0).deg, tilt(0).narrow], [0, 1]); for (const at of [.14, .5, 1]) assert.ok(tilt(at).deg === 79 && Math.abs(tilt(at).narrow - .46) < 1e-9); assert.ok(Math.abs(tilt(.07).deg - 79 * .875) < 1e-9);
+test("the opening is over in two seconds, and the style sheet uses the same times", () => {
+  assert.ok(COVER + LEAVE < 2000); assert.ok(block.includes(`[data-intro="cover"] .intro path{animation:wipe-on ${COVER}ms`)); assert.ok(block.includes(`[data-intro="leave"] .intro path{animation:wipe-off ${LEAVE}ms`));
 });
-test("each word and its caption are in full view at its step, and nothing stands on the road before 0.07", () => {
-  assert.deepEqual(WORDS.map(w => w[0]), [.26, .44, .62, .82]); WORDS.forEach(([p], i) => { assert.equal(wordShown(p, p), 1); assert.equal(capShown(CAPS[i], p), 1); CAPS.forEach((c, k) => k === i || assert.equal(capShown(c, p), 0)); });
-  for (const [p] of WORDS) assert.equal(wordShown(p, .07), 0); for (const [p] of STICKERS) assert.equal(stickerShown(p, .09), 0); assert.equal(wordShown(.26, .4), 0);
+test("the stroke covers the first screen, the days fall from 120 to none under it and never rise, and the stroke leaves", () => {
+  assert.deepEqual(stage(0), { cover: 0, leave: 0, days: 120, number: 0 }); assert.equal(stage(.36).cover, 1); assert.equal(stage(.35).number, 0); assert.deepEqual([stage(.4).days, stage(.76).days, stage(.79).days], [120, 0, 0]); assert.deepEqual([stage(.8).leave, stage(1).leave, stage(1).number], [0, 1, 0]);
+  for (let p = 0; p < 1; p += .01) { assert.ok(stage(p + .01).days <= stage(p).days); assert.ok(stage(p).number === 0 || stage(p).cover === 1, "the number stands only on the finished stroke"); }
 });
-test("the days fall from 120 to 0 between 0.10 and 0.88, and never rise", () => {
-  assert.deepEqual([0, .1, .88, 1].map(daysLeft), [120, 120, 0, 0]); for (let at = 0; at < 1; at += .01) assert.ok(daysLeft(at + .01) <= daysLeft(at));
+test("the pursuit takes 0.16 of the way in a frame, at the same speed on any screen, and arrives exactly", () => {
+  assert.ok(Math.abs(follow(0, 1) - .16) < 1e-9); assert.ok(Math.abs(follow(follow(0, 1, 1000 / 120), 1, 1000 / 120) - .16) < 1e-9); assert.equal(follow(.5, .5005), .5005); let at = 0, n = 0; while (at !== 1 && n < 200) { at = follow(at, 1); n++; } assert.ok(n < 60, n);
 });
-test("the pursuit takes 0.14 of the way in a frame, at the same speed on any screen, and arrives exactly", () => {
-  assert.ok(Math.abs(follow(0, 1) - .14) < 1e-9); assert.ok(Math.abs(follow(follow(0, 1, 1000 / 120), 1, 1000 / 120) - .14) < 1e-9); assert.equal(follow(.5, .50005), .50005); let at = 0, n = 0; while (at !== 1 && n < 200) { at = follow(at, 1); n++; } assert.ok(n < 80, n);
-});
-test("words are laid out 1.3 screens wide, 1.2 on a phone, and never larger than 520 px", () => {
-  assert.deepEqual([390, 1000].map(wordWidth), [468, 1300]); assert.equal(wordSize(1000, 650), 520); assert.equal(wordSize(390, 936), 150); assert.equal(wordSize(1413, 500), 520);
-});
-test("a word and a sticker that have been passed are gone", () => { for (const [p] of WORDS) for (let at = p + .05; at <= 1; at += .01) assert.equal(wordShown(p, at), 0); for (const [p] of STICKERS) assert.equal(stickerShown(p, p + .05), 0); });
-test("the opening is over in 2.6 seconds and changes transform and opacity only", () => {
-  const ms = { max: 700, slow: 480, base: 280 }, rows = [...block.matchAll(/\[data-intro\][^{}]*\{animation:[\w-]+ var\(--d-(\w+)\) var\(--e-\w+\) (?:calc\()?([\d.]+)s([^;}]*)/g)]; assert.equal(rows.length, 8);
-  for (const [line, d, wait, rest] of rows) assert.ok(ms[d] + wait * 1000 + (rest.includes("--i") ? 8 * 60 : 0) < 2600, line); assert.equal(LIMIT, 2600);
-  for (const [, body] of block.matchAll(/@keyframes [\w-]+\{((?:[^{}]*\{[^{}]*\})*)\}/g)) for (const [, prop] of body.matchAll(/[{;]([\w-]+):/g)) assert.ok(["transform", "opacity"].includes(prop), prop); assert.doesNotMatch(block, /clip-path|filter:/);
-});
+test("a step is crossed out as the next one rises over it", () => { assert.equal(crossed(900, 800), 0); assert.equal(crossed(320, 800), 1); assert.ok(crossed(500, 800) > 0 && crossed(500, 800) < 1); });
+test("there are ten steps, each with a drawing that exists", () => { const art = read("../src/ui/Art.jsx"); assert.equal(STEPS.length, 10); for (const [k, head, text] of STEPS) { assert.ok(art.includes(`\n  ${k}: `), k); assert.ok(head && text, k); } });
 test("every pair of text and ground on the page keeps 4.5:1", () => {
-  const pairs = [["oxblood", "cream"], ["crimson", "cream"], ["cream", "crimson"], ["cream", "teal"], ["cream", "oxblood"], ["oxblood", "amber"], ["oxblood", "light"]]; for (const [a, b] of pairs) assert.ok(contrast(P[a], P[b]) >= 4.5, `${a} on ${b}`);
-  assert.ok(contrast(P.oxblood, mix(P.cream, P.oxblood, .1)) >= 4.5, "a choice under the pointer"); assert.ok(contrast(P.cream, mix(P.oxblood, P.oxblood, .18)) >= 4.5);
-  for (const ground of ["teal", "crimson"]) assert.ok(contrast(P.cream, mix(P[ground], P.cream, .1)) >= 4.5, `Try again under the pointer, on ${ground}`);
-  assert.doesNotMatch(block, /[;{]color:var\(--amber\)/); // amber text needs an oxblood ground, and there is none here
+  for (const [a, b] of [["brown", "paper"], ["brown", "white"], ["slate", "mark"], ["paper", "slate"], ["mark", "slate"], ["white", "slate"]]) assert.ok(contrast(P[a], P[b]) >= 4.5, `${a} on ${b}`);
+  for (const line of block.split("\n").filter(l => /[;{]color:var\(--mark\)/.test(l))) assert.match(line, /^\.foot\{/, "orange text stands on the dark ground only");
 });
-test("the giant words have an edge of at least 3:1 on every ground they cross, which cream alone does not have", () => {
-  for (const ground of ["amber", "amberDeep", "cream"]) assert.ok(contrast(P.oxblood, P[ground]) >= 3, ground); assert.ok(contrast(P.cream, P.oxblood) >= 3); assert.ok(contrast(P.cream, P.amber) < 3); assert.match(block, /\.ext\{[^}]*-webkit-text-stroke:\.025em var\(--oxblood\);paint-order:stroke fill/);
-});
-test("the page keeps its promises in the markup: one h1, no raw HTML, hover only where there is hover", () => {
-  const landing = page.slice(0, page.indexOf("export function Setup")); assert.equal(landing.match(/<h1/g).length, 1); for (const s of [page, motion]) assert.doesNotMatch(s, /innerHTML|dangerouslySetInnerHTML/); assert.doesNotMatch(block.replace(/@media \(hover:hover\)\{[^{}]*\{[^{}]*\}\}/g, ""), /:hover/); assert.equal((motion.match(/"scroll"/g) || []).length, 1); assert.match(motion, /passive: true/);
+test("the page keeps its promises in the markup: one h1, no raw HTML, and nothing moves without the motion file or html.fx", () => {
+  const landing = page.slice(0, page.indexOf("export function Setup")); assert.equal(landing.match(/<h1/g).length, 1); for (const s of [page, motion]) assert.doesNotMatch(s, /innerHTML|dangerouslySetInnerHTML/);
+  for (const [, sel, body] of block.replace(/\/\*[^]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (/(^|;)(animation|transition):/.test(body)) assert.match(sel.trim(), /^(html\.fx|\[data-intro)/, sel);
+  assert.doesNotMatch(block, /linear/); assert.match(motion, /removeEventListener\("scroll", look\)/); assert.match(motion, /passive: true/);
 });

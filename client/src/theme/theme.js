@@ -6,7 +6,7 @@ import { isEvening } from "./tokens.js";
 const eveningNow = () => isEvening(localStorage.getItem("ff.evening") || "auto", new Date().getHours());
 export const ANNOUNCE = { true: "Evening theme on", false: "Daytime theme on" };
 
-export function useEveningState() {
+function useEveningState() {
   const [on, set] = useState(eveningNow);
   useEffect(() => { const f = () => set(eveningNow()), id = setInterval(f, 15000); addEventListener("ff-prefs", f); document.addEventListener("visibilitychange", f);
     return () => { clearInterval(id); removeEventListener("ff-prefs", f); document.removeEventListener("visibilitychange", f); }; }, []);

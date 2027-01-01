@@ -74,7 +74,7 @@ before(async () => {
   Object.assign(process.env, { FOCUSFLOW_TEST: "1", JWT_SECRET: "test-secret-".repeat(4) });
   const app = await import("../index.js"); let User, Deck, issue; ({ server, User, Deck, issue } = app);
   const mongoose = (await import("mongoose")).default; Object.defineProperty(mongoose.connection, "readyState", { get: () => 1 });
-  User.findById = () => q(me); Deck.find = () => q([]);
+  User.findById = () => q(me); Deck.find = () => q([]); app.Mistake.countDocuments = async () => 0;
   token = issue({ cookie() {} }, { id: UID, tokenVersion: 0 }).token;
   await new Promise(r => server.listen(0, "127.0.0.1", r)); base = `http://127.0.0.1:${server.address().port}/api`;
 });

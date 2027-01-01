@@ -3,6 +3,7 @@
 The service runs this in a child process, so that a file that hangs or swells cannot take the service with it:
     python extract.py read  <ext> <file> <out.json>            pages of text; progress lines on stdout
     python extract.py split <ext> <file> <out.pdf> <1,2,3>     a PDF holding only those pages
+    python extract.py picture <ext> <file> <out.jpg> <n>    one page, or the picture itself, as a JPEG to be shown beside its text
     python extract.py pages <ext> <file> - <from> <only> <language> <every>
                                                                one JSON line per page as it is read: {"start": n}, then {"page": n, "result": {...}};
                                                                the supervisor in service.py skips a page that hangs or crashes and starts again after it
@@ -310,12 +311,40 @@ def read(ext: str, path: str, report=lambda i, n: None, language: str = "English
         return read_sheets(path, ext, report)
     picture = open_picture(path)
     import cascade
+    look = cascade.looks(picture) if every else None      # before it is read: the reader makes the picture smaller in place
     try:
         r = cascade.ocr_picture(picture, language)
     except Exception:
         r = None
     page = {"n": 1, "text": r["text"], "route": "ocr", "confidence": r["confidence"]} if r else {"n": 1, "text": "", "route": "weak", "why": "a picture that local OCR could not read"}
+    if every and r:      # read here first, as a page of a PDF is
+        page.update(held="ocr", route="weak", why="to be read by the model, as asked")
+    if look:
+        page["look"] = look
     return {"unit": "page", "pages": [page], "of": 1}
+
+
+SHOWN = 1600      # pixels: the longest side of a page shown on the screen
+
+
+def picture(path: str, ext: str, out: str, n: int) -> None:
+    """One page of a PDF, or an uploaded picture turned upright, as a JPEG with nothing the camera recorded."""
+    from PIL import ImageOps
+    if ext == "pdf":
+        import cascade
+        pdf, of = open_pdf(path)
+        if not 1 <= n <= of:
+            raise Refused("That page is not in the file.")
+        page = pdf[n - 1]
+        import pypdfium2.raw as raw
+        if any(w * h > cascade.max_pixels() for w, h in (o.get_px_size() for o in page.get_objects(max_depth=cascade.NESTED) if o.type == raw.FPDF_PAGEOBJ_IMAGE)):
+            raise Refused("That page holds a picture that is too large to show.")
+        image = page.render(scale=min(3, SHOWN / max(*page.get_size(), 1))).to_pil()
+    else:
+        image = ImageOps.exif_transpose(open_picture(path))
+    image = image.convert("RGB")
+    image.thumbnail((SHOWN, SHOWN))
+    image.save(out, "JPEG", quality=82)
 
 
 def split(path: str, out: str, wanted: list[int]) -> None:
@@ -367,6 +396,9 @@ def main(argv: list[str]) -> int:
     try:
         if mode == "split":
             split(path, out, [int(x) for x in argv[4].split(",")])
+            return 0
+        if mode == "picture":
+            picture(path, ext, out, int(argv[4]))
             return 0
         if mode == "upright":
             upright(path, ext, out)

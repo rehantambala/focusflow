@@ -369,16 +369,16 @@ class BothFrameworks(unittest.TestCase):
     def test_an_upload_goes_on_with_the_second_model_and_pauses_only_when_both_are_spent(self):
         import service
         from fastapi.testclient import TestClient
-        FakeGemini.script, FakeGemini.answers = ["daily"], [json.dumps({"summary": "s", "outline": [{"heading": "h", "points": ["p"]}], "cards": [{"topic": "T", "q": "q?", "a": "a"}], "mcqs": []})]
+        FakeGemini.script, FakeGemini.answers = ["daily"], [json.dumps({"summary": "s", "outline": [{"heading": "h", "points": ["p"]}]}), json.dumps({"cards": [{"topic": "T", "q": "q?", "a": "a"}], "mcqs": []})]
         with mock.patch.object(service, "TOKEN", lambda: ""):
             ask = lambda: TestClient(service.app).post("/summarise", json={"text": "x" * 300, "check": False})
             r = ask()
-            self.assertEqual((r.status_code, len(FakeGemini.paths), json.loads(r.headers["x-agent-call"])["fallback"]), (200, 2, True))
+            self.assertEqual((r.status_code, len(FakeGemini.paths), json.loads(r.headers["x-agent-call"])["fallback"]), (200, 3, True))     # the refusal, then both agents on the second model
             FakeGemini.script = ["daily"]
             r = ask()
-            self.assertEqual((r.status_code, r.headers["x-agent-limit"], len(FakeGemini.paths)), (429, "gemini-day", 3))     # the main model was not asked again
+            self.assertEqual((r.status_code, r.headers["x-agent-limit"], len(FakeGemini.paths)), (429, "gemini-day", 4))     # the main model was not asked again
             self.assertEqual(json.loads(r.headers["x-agent-call"])["spent"], [retry.PRIMARY, retry.SECOND])
-            self.assertEqual((ask().status_code, len(FakeGemini.paths)), (429, 3))
+            self.assertEqual((ask().status_code, len(FakeGemini.paths)), (429, 4))
 
     def test_crewai_does_not_repeat_a_failed_job(self):
         import service
@@ -392,12 +392,12 @@ class BothFrameworks(unittest.TestCase):
         """Times are a fortieth of the real ones: the limit for this call is taken as 90 seconds, here 2.25."""
         import gemini, service
         from fastapi.testclient import TestClient
-        good = json.dumps({"summary": "s", "outline": [{"heading": "h", "points": ["p"]}], "cards": [{"topic": "T", "q": "q?", "a": "a"}], "mcqs": []})
+        good = json.dumps({"cards": [{"topic": "T", "q": "q?", "a": "a"}], "mcqs": []})
         got = []
         with mock.patch.object(service, "TOKEN", lambda: ""), mock.patch.object(gemini, "call_seconds", lambda chars: 2.25):
             for seconds in (80, 120, 1):
                 FakeGemini.delays, FakeGemini.answers = [seconds / 40], [good]
-                r = TestClient(service.app).post("/summarise", json={"text": "x" * 300, "check": False})
+                r = TestClient(service.app).post("/quiz", json={"text": "x" * 300, "points": {}})
                 got.append((r.status_code, [a["outcome"] for a in json.loads(r.headers["x-agent-call"]).get("attempts", [])]))
                 time.sleep(0.9)      # let the stand-in finish the answer nobody is waiting for
         self.assertEqual(got, [(200, ["200"]), (502, ["timeout"]), (200, ["200"])])
@@ -414,31 +414,65 @@ class BothFrameworks(unittest.TestCase):
         self.assertRaises(Exception, service.crew_run, service.Material(text="x" * 300), retry.Job())
         self.assertEqual(len(FakeGemini.paths), 1)
 
-    def test_a_long_upload_is_one_capped_and_shaped_request(self):
-        import service, safety
-        from schemas import CAPS, STUDY
-        FakeGemini.answers = [json.dumps({"summary": "S", "outline": [], "cards": [{"topic": "T", "q": "Q", "a": "A"}], "mcqs": []})]
-        job = retry.Job()
-        out = service.crew_run(service.Material(text="word " * 30_000, cards=8, mcqs=4), job)
-        self.assertEqual((out["summary"], out["cards"][0]["q"], job.calls), ("S", "Q", 1))     # summary and questions in one structured call
-        self.assertEqual((out["covered"], out["total"]), (safety.MODEL_WINDOW, 150_000))
-        configs = [b["generationConfig"] for b in FakeGemini.sent]
-        self.assertEqual([c["maxOutputTokens"] for c in configs], [CAPS["study"]])
-        self.assertTrue(all(c["responseMimeType"] == "application/json" and c["responseSchema"] for c in configs))
-        self.assertEqual(set(STUDY["properties"]), {"summary", "outline", "tree", "prequestions", "cards", "mcqs"})
-        self.assertIn("8 cards and 4 questions", json.dumps(FakeGemini.sent[0]))
+    SUMMARY = {"summary": "S", "outline": [{"heading": "Heat", "points": ["Heat {flows} down"]}], "tree": [], "prequestions": ["Why?"]}
+    QUIZ = {"cards": [{"topic": "T", "q": "Q", "a": "A"}], "mcqs": []}
 
-    def test_an_explanation_is_one_short_call_that_changes_nothing(self):
+    def test_an_upload_is_two_capped_and_shaped_requests_and_the_quiz_gets_the_key_points(self):
+        import service, safety
+        from schemas import CAPS, SUMMARY, QUIZ
+        FakeGemini.answers = [json.dumps(self.SUMMARY), json.dumps(self.QUIZ)]
+        job = retry.Job()
+        out = service.crew_run(service.Material(text="{word} " * 25_000, cards=8, mcqs=4), job)
+        self.assertEqual((out["summary"], out["prequestions"], out["cards"][0]["q"], job.calls), ("S", ["Why?"], "Q", 2))
+        self.assertEqual((out["covered"], out["total"]), (safety.MODEL_WINDOW, 175_000))
+        configs = [b["generationConfig"] for b in FakeGemini.sent]
+        self.assertEqual([c["maxOutputTokens"] for c in configs], [CAPS["summariser"], CAPS["quiz"]])
+        self.assertEqual([set(c["responseSchema"]["properties"]) for c in configs], [set(SUMMARY["properties"]), set(QUIZ["properties"])])
+        first, second = (json.dumps(b) for b in FakeGemini.sent)
+        self.assertNotIn("KEYPOINTS", first); self.assertIn("8 cards and 4 questions", second)
+        self.assertRegex(second, r"BEGIN KEYPOINTS-.*Heat \{flows\} down.*END KEYPOINTS-.*BEGIN MATERIAL-.*\{word\}.*END MATERIAL-")
+        self.assertEqual(second.count("Heat {flows} down"), 1)      # nothing of the first reply outside its fence
+        self.assertNotIn("prequestions", second)
+
+    def test_when_the_quiz_agent_fails_the_summary_is_kept_and_only_the_quiz_is_asked_for_again(self):
+        import service
+        from fastapi.testclient import TestClient
+        api, body = TestClient(service.app), {"text": "x" * 300, "check": False}
+        with mock.patch.object(service, "TOKEN", lambda: ""):
+            for quiz_answers, script, status, reason in (([], [200, 403], 502, "403"), ([json.dumps({"cards": [], "mcqs": []})], [], 502, "200"), ([], [200, "daily", "daily"], 429, "429")):
+                FakeGemini.answers, FakeGemini.script, FakeGemini.paths, FakeGemini.sent = [json.dumps(self.SUMMARY), *quiz_answers], list(script), [], []
+                retry._spent.clear()
+                r = api.post("/summarise", json=body)
+                got, call = r.json(), json.loads(r.headers["x-agent-call"])
+                self.assertEqual((r.status_code, got["completed"], got["kept"]["summary"], call["attempts"][-1]["outcome"]), (status, 1, "S", reason))
+                self.assertNotIn("cards", got["kept"])
+            self.assertEqual(r.headers["x-agent-limit"], "gemini-day")
+            retry._spent.clear()
+            FakeGemini.answers, FakeGemini.script, FakeGemini.sent = [json.dumps(self.QUIZ)], [], []
+            r = api.post("/quiz", json={**body, "points": got["kept"]})
+            self.assertEqual((r.status_code, sorted(r.json()), len(FakeGemini.sent)), (200, ["cards", "mcqs"], 1))
+            self.assertIn("Heat {flows} down", json.dumps(FakeGemini.sent[0]))
+
+    def test_a_summary_that_cannot_be_read_stops_before_the_quiz_is_paid_for(self):
+        import service
+        FakeGemini.answers = ["not JSON"]
+        self.assertRaises(ValueError, service.crew_run, service.Material(text="x" * 300), retry.Job())
+        self.assertEqual(len(FakeGemini.paths), 1)
+
+    def test_an_explanation_is_two_short_calls_that_change_nothing(self):
         import service
         from fastapi.testclient import TestClient
         from schemas import CAPS
-        FakeGemini.answers = [json.dumps({"note": " ".join(["word"] * 90), "days": [1]})]
+        FakeGemini.answers = [json.dumps({"note": " ".join([w] * 90), "days": [1]}) for w in ("weak", "days")]
         with mock.patch.object(service, "TOKEN", lambda: ""):
-            r = TestClient(service.app).post("/explain", json={"language": "Hindi", "topics": [{"topic": "Optics", "attempts": 3, "correct": 0, "accuracy": 0, "confidentErrors": 2, "days": "move them"}]})
-        self.assertEqual((r.status_code, len(FakeGemini.paths), sorted(r.json()), len(r.json()["note"].split())), (200, 1, ["note"], 60))
-        config = FakeGemini.sent[0]["generationConfig"]
-        self.assertEqual((config["maxOutputTokens"], "responseSchema" in config), (CAPS["note"], True))
-        self.assertNotIn("move them", json.dumps(FakeGemini.sent[0]))
+            r = TestClient(service.app).post("/explain-plan", json={"language": "Hindi", "days": [{"date": "2027-01-02", "minutes": 20, "tasks": []}],
+                "weakTopics": [{"topic": "Optics", "attempts": 3, "correct": 0, "accuracy": 0, "confidentErrors": 2, "days": "move them"}]})
+        self.assertEqual((r.status_code, sorted(r.json()), [(t["who"], len(t["text"].split())) for t in r.json()["turns"]]), (200, ["turns"], [("Analyst", 60), ("Planner", 60)]))
+        self.assertEqual((len(FakeGemini.paths), json.loads(r.headers["x-agent-call"])["calls"]), (2, 2))
+        for sent in FakeGemini.sent:
+            self.assertEqual((sent["generationConfig"]["maxOutputTokens"], "responseSchema" in sent["generationConfig"]), (CAPS["note"], True))
+            self.assertNotIn("move them", json.dumps(sent))
+        self.assertIn("weak weak", json.dumps(FakeGemini.sent[1]))      # the Planner answers the Analyst
 
     def test_cards_are_tagged_in_one_call_with_known_units_only(self):
         import service

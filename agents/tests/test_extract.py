@@ -152,6 +152,18 @@ print(json.dumps([out.status_code, out.json()["pages"], seen, gone, many.status_
         self.assertEqual(r[3], ["files/1"])
         self.assertEqual(r[4], 422)
 
+    def test_the_picture_of_a_page_is_given_only_to_the_api(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "scan.pdf"), "wb") as f:
+                f.write(fixtures.image_pdf([["one"], ["two"]]))
+            r = run(PROD, SETUP + f"""
+data, h = open({d!r} + "/scan.pdf", "rb").read(), {{"x-agents-token": "test-agents-token-12345"}}
+ask = lambda q, headers=h: c.post("/page-picture?" + q, content=data, headers=headers)
+good = ask("ext=pdf&page=2")
+print(json.dumps([good.status_code, good.headers["content-type"], good.content[:3].hex(), ask("ext=pdf&page=0").status_code, ask("ext=docx&page=1").status_code, ask("ext=pdf&page=9").status_code, ask("ext=pdf&page=1", {{}}).status_code]))
+""")
+        self.assertEqual(r, [200, "image/jpeg", "ffd8ff", 422, 422, 422, 401])
+
     def test_one_call_notes_several_parts(self):
         r = run(PROD, SETUP + """
 import gemini

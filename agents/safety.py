@@ -229,8 +229,8 @@ def clean_tree(v) -> list[dict]:
     return out
 
 
-def clean_material(d, types=TYPES) -> dict:
-    """Cards, questions, summary and outline rebuilt from known keys within limits. Fails if nothing usable remains."""
+def clean_quiz(d, types=TYPES) -> dict:
+    """The Quiz agent's cards and questions rebuilt from known keys within limits. Fails if nothing usable remains."""
     d = d if isinstance(d, dict) else {}
     cards = []
     for c in (d.get("cards") if isinstance(d.get("cards"), list) else [])[:80]:
@@ -256,6 +256,14 @@ def clean_material(d, types=TYPES) -> dict:
         ap = ap[:3]
         q["approaches"] = ap if any(a["correct"] for a in ap) and any(not a["correct"] for a in ap) else []
         mcqs.append({**q, **pointer(m)})
+    if not cards and not mcqs:
+        raise ValueError("The agents returned no usable cards or questions.")
+    return {"cards": cards, "mcqs": spread_answers(mcqs)}
+
+
+def clean_summary(d) -> dict:
+    """The Summariser's summary, outline, tree and prequestions rebuilt from known keys within limits."""
+    d = d if isinstance(d, dict) else {}
     outline = []
     for o in (d.get("outline") if isinstance(d.get("outline"), list) else [])[:60]:
         if isinstance(o, dict):
@@ -263,12 +271,14 @@ def clean_material(d, types=TYPES) -> dict:
             h = {"heading": text(o.get("heading"), 200), "points": [p for p in pts if p]}
             if h["heading"] or h["points"]:
                 outline.append(h)
-    if not cards and not mcqs:
-        raise ValueError("The agents returned no usable cards or questions.")
-    mcqs = spread_answers(mcqs)
     return {"summary": text(d.get("summary"), 6000, multiline=True), "outline": outline, "tree": clean_tree(d.get("tree")),
-            "prequestions": [t for t in (text(p, 300) for p in (d.get("prequestions") if isinstance(d.get("prequestions"), list) else [])[:3]) if t], "cards": cards, "mcqs": mcqs,
-            "covered": count(d.get("covered"), 0, MAX_MATERIAL), "total": count(d.get("total"), 0, MAX_MATERIAL)}
+            "prequestions": [t for t in (text(p, 300) for p in (d.get("prequestions") if isinstance(d.get("prequestions"), list) else [])[:3]) if t]}
+
+
+def clean_material(d, types=TYPES) -> dict:
+    """Both parts together, with how much of the text was covered."""
+    d = d if isinstance(d, dict) else {}
+    return {**clean_summary(d), **clean_quiz(d, types), "covered": count(d.get("covered"), 0, MAX_MATERIAL), "total": count(d.get("total"), 0, MAX_MATERIAL)}
 
 
 NOTE_WORDS = 60

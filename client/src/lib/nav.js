@@ -1,34 +1,26 @@
-// Movement between pages, drawn by the browser's View Transitions API. The old page fades out and the new one fades in. Going into something
-// started from a main page (a length choice, a test, a session) also moves them 16 px to the left, and coming out moves them to the right.
-// The header and the phone's tab bar are named in style.css, so they stay where they are. Where the API is missing the new page fades in on its own.
-import { flushSync } from "react-dom"; import { EASE } from "../theme/motion.js";
-
-// How deep a page is. The main pages are all at 0, so moving among them has no direction, whatever their order in the navigation.
-const DEPTH = { length: 1, test: 1, session: 2 };
-const level = r => DEPTH[r] ?? 0;
-export function direction(from, to) { const d = level(to) - level(from); return d > 0 ? "forward" : d < 0 ? "back" : "swap"; }
+// Movement between pages: one stroke of the highlighter covers the page, the page changes under it, and the stroke leaves by the other end.
+import { flushSync } from "react-dom";
 
 // True when motion should be removed: the system asks for it, or the learner chose it in Settings (Motion on overrides the system).
 export function isStill() {
   try { const c = localStorage.getItem("ff.motion"); return c === "reduce" || (c !== "on" && matchMedia("(prefers-reduced-motion: reduce)").matches); } catch { return false; }
 }
 
-let latest = 0;
-// Each page has its own ground. The new one is put behind both pictures (--nav-ground), so that nothing pale shows through while they fade.
-function showGround(root) { const page = document.querySelector(".app,.land"); if (page) root.style.setProperty("--nav-ground", getComputedStyle(page).backgroundColor); }
-// Runs `update` (a state change) with the movement for `dir`: forward, back or swap. `update` is applied synchronously inside the transition,
-// so the new picture is the finished page. `settled` marks the new page (html[data-settled] in style.css) as one that arrives without its own
-// entrance; the mark stays until the next change, because a page may still be loading its content. The result is the transition, or undefined where there is none.
-export function transition(update, dir = "swap", settled = false) {
-  const root = document.documentElement, still = isStill(), apply = () => { if (settled) root.dataset.settled = "1"; else delete root.dataset.settled; flushSync(update); };
-  if (typeof document.startViewTransition !== "function" || document.visibilityState === "hidden") { apply(); if (!still) fadeIn(); return undefined; }
-  const id = ++latest; root.dataset.nav = still ? "still" : dir;
-  const t = document.startViewTransition(() => { apply(); showGround(root); }), clear = () => { if (latest === id) { delete root.dataset.nav; root.style.removeProperty("--nav-ground"); } };
-  t.ready.catch(() => {}); t.updateCallbackDone.catch(() => {}); t.finished.then(clear, clear);
-  return t;
+export const HALF = 560; // ms to cover the page, and again to leave it: the time in style.css (nav.test.js keeps the two in step)
+let phase = "", waiting = [];
+// Applies `update` (a state change) under the stroke. What is asked for while the page is being covered joins the same change; what is asked for while the stroke
+// leaves is applied at once. With motion reduced, or in a hidden tab, there is no stroke.
+export function transition(update) {
+  if (phase === "cover") { waiting.push(update); return; }
+  const w = document.querySelector(".wipe");
+  if (phase || !w || isStill() || document.visibilityState === "hidden") { flushSync(update); return; }
+  phase = "cover"; waiting = [update]; w.dataset.run = phase;
+  setTimeout(() => {
+    const all = waiting; waiting = []; phase = "leave"; w.dataset.run = phase;
+    setTimeout(() => { phase = ""; delete w.dataset.run; }, HALF);
+    for (const f of all) flushSync(f);
+  }, HALF);
 }
-// The fallback for browsers without View Transitions: the main area fades in. The time is --d-base (nav.test.js keeps the two in step).
-function fadeIn() { document.querySelector("main")?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 280, easing: EASE.out }); }
 
 // ---- Where each history entry was scrolled to, so Back returns to the same place ----
 let cur = Number.isInteger(history.state?.ff) ? history.state.ff : 0; const seen = new Map();
@@ -46,13 +38,17 @@ function scrollTo_(y) {
   requestAnimationFrame(tick);
 }
 
+// A link to a part of the same page: the browser has scrolled there before the address changes, so the place is noted when the link is pressed.
+export const leaving = () => { seen.set(cur, scrollY); };
 // Called by the shell when the address changes from one page to another. `apply` switches the page.
-export function pageChanged(from, to, apply) {
+// own: the page moves between its own sections too (the public pages). section: gives the part that the address names, for a page opened at it.
+export function pageChanged(from, to, apply, { own, section } = {}) {
   const state = history.state?.ff, traversal = Number.isInteger(state);
-  seen.set(cur, scrollY);
+  if (phase !== "cover" && !(own && from === to && !traversal)) seen.set(cur, scrollY); // while the stroke covers the page, the page under it is still the one before last
   if (traversal) cur = state; else { cur += 1; history.replaceState({ ...(history.state || {}), ff: cur }, ""); }
   const y = traversal ? seen.get(cur) ?? 0 : 0;
-  if (from === to) { apply(); return; }
-  const dir = direction(from, to);
-  transition(() => { apply(); scrollTo_(y); document.getElementById("main")?.focus({ preventScroll: true }); }, dir, dir === "swap" && level(to) === 0);
+  if (from === to) { apply(); if (own && traversal) jumpTo(y); return; }
+  transition(() => { apply(); const at = traversal ? null : section?.();
+    if (at) { at.scrollIntoView({ block: "start", behavior: "instant" }); at.focus({ preventScroll: true }); return; }
+    scrollTo_(y); document.getElementById("main")?.focus({ preventScroll: true }); });
 }

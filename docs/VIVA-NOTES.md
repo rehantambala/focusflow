@@ -1,6 +1,6 @@
 # Viva notes
 
-Written on 25 December 2026 from the code at commit `830b6e5` (main). Line numbers refer to that commit. "Not found" means that a search of the repository did not show it.
+Written on 25 December 2026 from the code at commit `830b6e5` (main). Line numbers refer to that commit. The rows about the four agents were brought up to date on 1 January 2027 and name functions instead of lines. "Not found" means that a search of the repository did not show it.
 
 Model names are left out on purpose, by project rule. "Main model" is the one in `FOCUSFLOW_MODEL` and "fallback model" the one in `FOCUSFLOW_FALLBACK_MODEL`; the defaults used when they are unset are at `agents/retry.py:34`. The value in `.env` was not read.
 
@@ -20,7 +20,7 @@ The browser sends the file to `POST /api/upload` (`server/index.js:779`). The AP
 | 2c. Read text, Markdown or pasted notes | Code | Plain text | Parts of about 3,000 characters | None | `server/index.js:772`, `partsOf` in `server/intake/ingest.js` |
 | 3. Read weak pages | One direct model call; no agent framework | At most 15 pages of a PDF, or one picture | Text of each page | Main, then fallback | `POST /read-pages`, `agents/service.py:413`; asked from `server/index.js:540` |
 | 4. Group | Code | The pages | Groups of at most 40,000 characters by default | None | `chunkPages` and `groupChunks` in `server/intake/ingest.js` |
-| 5. Write | CrewAI: a crew of one agent, "Study writer", with one task | One group, the language, the exam, 8 cards and 4 questions by default | JSON: summary, outline, tree, prequestions, cards and questions | Main, then fallback | `POST /summarise`, `crew_run` in `agents/service.py:185` |
+| 5. Write | CrewAI: one sequential crew of two agents, the Summariser and then the Quiz agent; one call each | One group, the language, the exam, 8 cards and 4 questions by default; the Quiz agent also gets the Summariser's key points | JSON: summary, outline, tree and prequestions; then cards and questions | Main, then fallback | `POST /summarise`, `crew_run` in `agents/service.py`; `POST /quiz` for the quiz alone |
 | 6. Check the keys | One call through `GeminiClient`, the AutoGen-style client; no agent | All the new questions without their answers | The questions whose key was reached again, and the counts in `solver` | Main, then fallback | `POST /check`, `second_check` in `agents/service.py:208` |
 | 7. File under topics | A local sentence-vector model, then one call through `GeminiClient` for the unsure cards | Cards, and the units of the syllabus | A `topicId` for each card, or none | Local first; main, then fallback | `POST /tag`, `agents/service.py:549`; `agents/tagger.py` |
 | 8. Save | Code | All of the above | The `Deck` with status `ready` | None | `settle` and `save` in `server/index.js:621`, `:685` |
@@ -28,10 +28,10 @@ The browser sends the file to `POST /api/upload` (`server/index.js:779`). The AP
 
 Points worth knowing:
 
-- The "Summariser" and "Quiz" agents of the brief are now one CrewAI agent and one call (`agents/service.py:186`). `docs/BACKEND.md` steps 4 and 5 still describe two.
-- Every model reply is rebuilt field by field in `agents/safety.py` (`clean_material`, `:216`) before the API sees it.
+- The Summariser and the Quiz agent are two CrewAI agents and two calls. If the quiz fails, the summary is kept and only the quiz is asked for again.
+- Every model reply is rebuilt field by field in `agents/safety.py` (`clean_summary` and `clean_quiz`) before the API sees it.
 - `withSources` (`server/study/evidence.js`) checks each quotation against the page. Items with a confirmed quotation are kept and the others dropped; if none can be confirmed, all are kept and marked `unverified`.
-- If the estimate is more than 12 model calls, the job stops and asks for a choice of chapters (`server/index.js:644`, `server/intake/ingest.js:7`).
+- If the estimate is more than 22 model calls, the job stops and asks for a choice of chapters (`server/index.js:644`, `server/intake/ingest.js:7`).
 - `POST /digest` (`agents/service.py:468`) exists, but no caller was found in `server/`.
 
 ## 3. Where a model is called, and what code decides
@@ -41,11 +41,11 @@ Points worth knowing:
 | Agents route | Purpose | Framework | Called from | Output cap (tokens) |
 |---|---|---|---|---|
 | `/read-pages` | Transcribe pages that could not be read locally | Google SDK directly | `server/index.js:552` | 32,768 |
-| `/summarise` | Notes, cards and questions | CrewAI, one agent | `server/index.js:666` | 20,480 |
+| `/summarise` | Notes, then cards and questions: two calls | CrewAI, two agents in sequence | `studyFile` in `server/index.js` | 8,192 and 12,288 |
+| `/quiz` | Cards and questions alone, when the summary is already kept | CrewAI, one agent | `studyFile` in `server/index.js` | 12,288 |
 | `/check` | Answer the new questions without seeing the keys | `GeminiClient` | `server/index.js:681` | 8,192 |
 | `/tag` | File the cards the local tagger is unsure of | `GeminiClient` | `server/index.js:313`, `:899` | 6,144 |
-| `/explain` | A note of at most 60 words after a mock test | `GeminiClient` | `server/index.js:360` | 2,048 |
-| `/explain-plan` | Two turns about the plan, by request | AutoGen `RoundRobinGroupChat`, agents "Analyst" and "Planner" | `server/index.js:1179` | 2,048 a turn |
+| `/explain-plan` | Two turns about the plan, after a mock test with a weak topic and by request: two calls | AutoGen `RoundRobinGroupChat`, agents "Analyst" and "Planner" | `server/index.js:1179` | 2,048 a turn |
 | `/digest` | Notes on parts of a long file | `GeminiClient` | Not found | 16,384 |
 
 The caps are in `agents/schemas.py:4`. All of these pass through `agents/retry.py`: at most four attempts on the main model, then one on the fallback (`:29`). At start-up the service also asks Gemini once whether the key and model are accepted; that request writes no text (`agents/gemini.py:53`).
@@ -112,7 +112,7 @@ Limits: the checker is the same configured model as the writer, so both can make
 - **Enforcement:** in the API, inside `agents()` at `:255`, the one function that sends work to the agents service. The browser only shows the number, from `GET /api/allowance` (`:932`).
 - **When it is spent:** the call is refused. An upload pauses and starts again after the reset (`:706`, `:730`).
 - **Not counted:** reading a file locally (`/extract`), and tagging that uses only the local model.
-- **Other limits:** about 12 calls for one upload (`server/intake/ingest.js:7`), 15 uploads an hour (`:56`), two files at once (`:60`), and two model jobs at once for everyone (`agents/service.py:42`).
+- **Other limits:** 22 calls for one upload (`server/intake/ingest.js:7`), 15 uploads an hour (`:56`), two files at once (`:60`), and two model jobs at once for everyone (`agents/service.py:42`).
 - **Known weaknesses:** calls are counted when they finish, so parallel requests can pass the limit; and deleting the account removes the records, so registering again gives a new allowance. Both were confirmed in `docs/security-audit.md` (S-02). No daily limit for all users together is set by default.
 
 ## 7. Routes
@@ -223,9 +223,9 @@ The original brief was not found in the repository. `docs/GOALS.md` calls itself
 | Flutter app: offline flashcards and daily nudges (F10) | **Not built.** No Dart file and no Flutter folder. `docs/GOALS.md:28` says deferred by the owner; `docs/STATUS.md` says "Not built" |
 | Offline use in the browser | **Not found.** No service worker or web app manifest |
 | Email reminders | **Not built.** A switch and a time are saved (`server/index.js:81`), and Settings says "Reminders are not sent yet." (`client/src/screens/Settings.jsx:38`). No mail library or sending code was found. Email reminders are not a row in `docs/GOALS.md`; the nearest is "daily nudges" |
-| AutoGen | **Built, but much smaller than the brief.** It is not absent: `/explain-plan` runs a real AutoGen conversation of two agents, one turn each (`agents/service.py:527`), and `GeminiClient` implements its client class (`agents/gemini.py:102`) |
+| AutoGen | **Built, to explain only.** `/explain-plan` runs a real AutoGen conversation of two agents, one turn each (`agents/service.py:527`), and `GeminiClient` implements its client class (`agents/gemini.py:102`) |
 | Analyst and Planner as AutoGen agents that decide | **Replaced by code**: `server/study/analyst.js` and `server/study/planner.js`. The two AutoGen agents that share these names only explain. The table in `docs/STATUS.md` that says "Analyst (AutoGen)" and "Planner (AutoGen)" is out of date |
-| Separate Summariser and Quiz agents | **Merged** into one CrewAI agent (`agents/service.py:186`) |
+| Separate Summariser and Quiz agents | **Built**: two CrewAI agents in one sequential crew (`crew_run` in `agents/service.py`) |
 | Password reset | **Not built**, as `README.md` says. It is not a row in `docs/GOALS.md` |
 
 `docs/GOALS.md` also marks some items "built but unconfirmed", among them real Google sign-in, a hosted S3 service and the quality of Hindi and Telugu text.
@@ -233,13 +233,13 @@ The original brief was not found in the repository. `docs/GOALS.md` calls itself
 ## 11. Twenty likely questions
 
 **1. Why is this an agent system and not one prompt?**
-The work is split into services with one task each: writing, checking and tagging, all in `agents/service.py`. The CrewAI agent writes, a separate call checks its keys, and AutoGen explains the plan on request. The order of the steps is fixed by the graph in `server/intake/pipeline.js`, so no agent decides what happens next.
+The work is split into services with one task each: writing, checking and tagging, all in `agents/service.py`. The two CrewAI agents write, a separate call checks its keys, and AutoGen explains the plan after a mock test or on request. The order of the steps is fixed by the graph in `server/intake/pipeline.js`, so no agent decides what happens next.
 
-**2. Why does a crew have only one agent?**
-Summariser and quiz were once two agents and two calls, as the comment in `crew_run` in `agents/service.py` says. One structured call now returns both parts, which halves the calls for each group. The honest consequence is that CrewAI adds little here beyond the role, the task and the prompt.
+**2. Why does the crew have two agents?**
+The Summariser finds the key points, and the Quiz agent writes cards and questions from the same material with those key points beside it. `crew_run` in `agents/service.py` runs them one after the other, so a failed quiz does not lose the summary. The cost is two calls for each group instead of one; no measurement shows that the questions are better for it.
 
 **3. Where is AutoGen used?**
-`/explain-plan` in `agents/service.py` runs a `RoundRobinGroupChat` of two agents, Analyst and Planner, with one turn each. `agents/gemini.py` supplies the client that lets AutoGen talk to Gemini. They return words only, and `server/index.js` writes nothing back to the plan.
+`/explain-plan` in `agents/service.py` runs a `RoundRobinGroupChat` of two agents, Analyst and Planner, with one turn each, after a mock test and when the student asks. `agents/gemini.py` supplies the client that lets AutoGen talk to Gemini. They return words only, and `server/index.js` writes nothing back to the plan.
 
 **4. Why is planning done in code and not by a model?**
 The same input always gives the same timetable, so `server/study/planner.js` can be tested and explained. It costs no model call, and it works when the model is unavailable. A model could invent hours or dates, which matters when a student relies on them.
@@ -278,7 +278,7 @@ Each step ends in a checkpoint in MongoDB, set up in `server/intake/pipeline.js`
 `agents/retry.py` retries codes 429, 500, 503 and 504 with growing waits, then tries the fallback model once. A call that times out is not repeated at the same size; `server/index.js` cuts the group in half and asks again. If all fails, the file is kept, the reason is shown and the student can try again.
 
 **16. How do you control cost?**
-`agents()` in `server/index.js` refuses work after 60 completed calls a day for each account, and `server/intake/ingest.js` limits one upload to about 12. Repeated requests are answered from stored results. The limit can be passed by parallel requests or a new account, and there is no daily limit for all users together.
+`agents()` in `server/index.js` refuses work after 60 completed calls a day for each account, and `server/intake/ingest.js` limits one upload to 22. Repeated requests are answered from stored results. The limit can be passed by parallel requests or a new account, and there is no daily limit for all users together.
 
 **17. How is one student's data kept from another?**
 `auth` in `server/index.js` takes the user id from the signed session, never from the request. Every query for a deck, card or mistake includes that id, so another person's id gives 404. `server/tests/access.test.mjs` fails if a route lacks its guard or accepts another user's id.

@@ -11,7 +11,7 @@ touch targets under 44 px, console errors, and axe-core violations (WCAG 2.0 to 
 Settings (environment): BASE (default http://127.0.0.1:4173/), CHROME (default: the browser Playwright installed), ENGINE (chromium, firefox or webkit),
 AXE_JS (path to axe.min.js, from the axe-core package; skipped if missing), OUT (screenshot folder, default tests/browser/shots).
 """
-import os
+import re, os
 import json, sys, datetime as dt
 from playwright.sync_api import sync_playwright
 BASE = os.getenv("BASE", "http://127.0.0.1:4173/")
@@ -19,6 +19,8 @@ CHROME = os.getenv("CHROME", "")  # empty: use the browser that Playwright insta
 ENGINE = os.getenv("ENGINE", "chromium")  # chromium, firefox or webkit
 
 
+# Chooses an option of a dropdown by its words.
+def pick(p, label, words): p.get_by_role("combobox", name=label, exact=True).click(); p.get_by_role("option", name=re.compile("^" + re.escape(words))).click()
 def launch(pw):
     kw = {"args": ["--no-sandbox"]} if ENGINE == "chromium" else {}
     if CHROME and ENGINE == "chromium":
@@ -51,7 +53,11 @@ SESSION = {"recall": [{"deck": "d1", "id": f"c{i}", "q": q, "a": a, "topic": t} 
 # A practice session waiting on its first question, and the steps to its result: the second option, then "Fairly sure", which marks it.
 PRACTICE = "localStorage.setItem('ff.session',%s);" % json.dumps(json.dumps({"attempt": "a", "queue": [m | {"kind": "mixed"} for m in SESSION["mixed"]], "n": 0, "log": []}))
 def check_answer(p, option=1):
-    p.locator(".qo .op").nth(option).click(); p.locator(".qs .op").nth(1).click(); p.locator(".vq-b").wait_for()
+    p.locator(".ops .op").nth(option).click(); p.locator(".sure").nth(1).click(); p.locator(".sd [aria-live] h2").wait_for()
+# Answers every question of the mock test and submits the paper.
+def mock_paper(p):
+    for n in range(p.locator(".pal button").count()): p.locator(".pal button").nth(n).click(); p.locator(".ops .op").nth(0).click(); p.get_by_role("button", name="Certain").first.click()
+    p.get_by_role("button", name="Submit the paper").click(); p.locator(".rv").first.wait_for()
 PROGRESS = [{"topic": t, "correct": c, "total": n, "confidentWrong": w, "last": iso(T), "weeks": [{"correct": c if k == 0 else (c // 2 if k < 4 else 0), "total": n if k == 0 else (n // 2 if k < 4 else 0)} for k in range(8)]} for t, c, n, w in [("Deadlocks", 4, 12, 3), ("Memory management", 7, 10, 1), ("Process scheduling", 9, 12, 0), ("Networking layers", 5, 6, 0)]]
 CAL = [{"level": 1, "n": 6, "right": 2}, {"level": 2, "n": 9, "right": 6}, {"level": 3, "n": 11, "right": 8}]
 
@@ -81,12 +87,26 @@ SHORT = {**SESSION, "mistakes": [SESSION["mixed"][0] | {"mistake": f"{1:024x}"}]
 def notebook(items=MISTAKES): return {"items": items, "counts": {"total": len(items), "open": sum(not x["clearedAt"] for x in items), "due": sum(x["due"] for x in items), "clearedThisWeek": sum(bool(x["clearedAt"]) for x in items), "byCause": {c: sum(x["cause"] == c for x in items) for c in ("concept", "formula", "careless", "misread")}}}
 REDO = {**SESSION, "recall": [], "dueCount": 0, "returning": 0, "mixed": [m | {"mistake": f"{i + 1:024x}"} for i, m in enumerate(SESSION["mixed"])]}
 
+# One page of handwriting, for "Check what we read".
+PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1100"><rect width="800" height="1100" fill="#fff"/><g font-family="Bradley Hand,cursive" font-size="40" fill="#123"><text x="60" y="120">The four conditions</text><text x="60" y="220">Mutual exclusion</text><text x="60" y="300">Hold and wait</text><text x="60" y="380">No pre-emption</text></g></svg>'
+# GET /exams, as server/study/exams.js gives it.
+EXAM_LINES = [{"exam": "University semester", "known": False}, {"exam": "GATE", "known": True, "kinds": ["mcq", "msq", "nat"], "right": [1, 2], "part": "1/3"}, {"exam": "JEE", "known": True, "kinds": ["mcq", "nat"], "right": [4], "wrong": -1}, {"exam": "NEET", "known": True, "kinds": ["mcq"], "right": [4], "wrong": -1, "provisional": True}, {"exam": "Other", "known": False}]
+for _k, _q in enumerate(SESSION["recall"] + SESSION["mixed"]): _q["why"] = "due" if "a" in _q else ["mistake", "sure", "weak", "unseen", "oldest"][_k % 5]  # as /session gives it
+# POST /test/start without questions: the paper the server chose.
+PAPER = [m | {"deck": d["_id"], "i": i, "why": ["weak", "unseen", "oldest"][i % 3]} for d in DECKS if d["status"] == "ready" for i, m in enumerate(d.get("mcqs", []))][:10]
+# GET /results/{attempt}: one session as it was stored, and GET /progress/marks.
+OUTCOME = {"items": [{"kind": "mixed", "deck": "d1", "i": 0, "topic": "Process scheduling", "verdict": "wrong", "level": 3, "by": "app", "returnsAt": (NOW + dt.timedelta(days=1)).isoformat(), "chosen": 1, **{k: v for k, v in SESSION["mixed"][0].items() if k in ("q", "options", "answer")}, "type": "mcq"},
+        {"kind": "recall", "deck": "d1", "card": "c0", "topic": "Deadlocks", "verdict": "partly", "level": 2, "by": "model", "returnsAt": (NOW + dt.timedelta(days=1)).isoformat(), "q": SESSION["recall"][0]["q"], "typed": "Mutual exclusion and hold and wait", "answer": SESSION["recall"][0]["a"], "missing": "No pre-emption, and circular wait.", "grade": 1, "suggested": 1},
+        {"kind": "recall", "deck": "d1", "card": "c2", "topic": "Process scheduling", "verdict": "right", "level": 1, "by": "you", "returnsAt": (NOW + dt.timedelta(days=9)).isoformat(), "q": SESSION["recall"][2]["q"], "typed": "", "answer": SESSION["recall"][2]["a"], "missing": "", "grade": 2}],
+    "well": [{"topic": "Memory management", "attempts": 5, "correct": 5, "accuracy": 1}], "work": [{"topic": "Deadlocks", "attempts": 6, "correct": 2, "accuracy": .33}], "early": [], "next": {"do": "cards", "n": 9}}
+MARKED = {"questions": {"n": 28, "right": 18}, "cards": {"n": 12, "right": 7}, "app": {"n": 33, "right": 21}, "you": {"n": 7, "right": 4}}
+
 # POST /ask: an answer with two quotations. The second holds markup, which must be shown and not read.
 ASKED = {"found": True, "answer": "Deadlock needs **no pre-emption**, so allowing pre-emption prevents it.", "searched": {"decks": 2, "passages": 41},
     "citations": [{"deckId": "d1", "page": 4, "quote": "Mutual exclusion, hold and wait, no pre-emption, circular wait."}, {"deckId": "d2", "page": 2, "quote": "A lock <img src=x> can be taken back."}],
     "passages": [{"deckId": "d1", "page": 4, "text": "The four conditions. Mutual exclusion, hold and wait, no pre-emption, circular wait."}, {"deckId": "d2", "page": 2, "text": "A lock <img src=x> can be taken back."}]}
 
-def user(exam_in=40, lang="English"): return {"name": "Rehan", "email": "student@example.com", "exam": "GATE", "language": lang, "timezone": NOON, "examDate": iso(T + dt.timedelta(days=exam_in)), "planStart": iso(T - dt.timedelta(days=30))}
+def user(exam_in=40, lang="English"): return {"name": "Rehan", "email": "student@example.com", "accepted": True, "exam": "GATE", "language": lang, "timezone": NOON, "examDate": iso(T + dt.timedelta(days=exam_in)), "planStart": iso(T - dt.timedelta(days=30))}
 
 # The same answers with today's plan day complete.
 def finished(route, req):
@@ -94,34 +114,49 @@ def finished(route, req):
     if u == "/today": return route.fulfill(json={"day": PLAN["days"][0] | {"status": "done"}, "due": [], "source": "starter", "feasibility": None})
     if u == "/me/week": return route.fulfill(json=week(True))
     return fixtures(route, req)
+# What shared/choose.js gives for a morning with more than a month to go.
+CHOSEN = {"stop": False, "ids": ["predict", "explain"], "kind": "mcq", "minutes": 40, "reason": "long-morning"}
 def fixtures(route, req):
     u = req.url.split("/api", 1)[1].split("?")[0]; m = req.method
     j = lambda d, s=200: route.fulfill(status=s, content_type="application/json", body=json.dumps(d))
     if u == "/decks" and m == "GET": return j(DECKS)
     if u.startswith("/decks/") and m == "DELETE": return route.fulfill(status=204)
     if u == "/ask": return j(ASKED)
+    if u.endswith("/picture"): return route.fulfill(status=200, content_type="image/svg+xml", body=PICTURE)
+    if u.startswith("/decks/") and u.endswith("/check") and m == "GET": return j({"title": "Databases.pdf", "unit": "page", "pages": [{"n": 1, "checked": False, "problem": "faint"}, {"n": 2, "checked": False, "problem": None}]})
+    if u.endswith("/picture"): return route.fulfill(status=200, content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1100"><rect width="800" height="1100" fill="#fff"/></svg>')
     if u.startswith("/decks/") and "/pages/" in u: return j({"n": int(u.rsplit("/", 1)[1]), "text": ASKED["passages"][0]["text"]})
     if u == "/session": return j({**REDO, "mixed": REDO["mixed"][:1]} if "mistake=" in req.url else REDO if "only=mistakes" in req.url else SHORT if "only=short" in req.url else SESSION)
     if u == "/me/week": return j(week())
     if u == "/progress/sessions": return j(RUNS)
     if u == "/mistakes" and m == "GET": return j(notebook())
     if u == "/mistakes" or u.startswith("/mistakes/") and u.endswith("/attempt"): return j({"mistake": MISTAKES[1], "right": False})
+    if u == "/reports": return j([])
+    if u == "/report": return j({"reported": True, "id": "r1"})
     if u == "/answers": return j({"right": False})
     if u == "/plan": return j(PLAN)
-    if u == "/today": return j({"day": PLAN["days"][0], "due": [], "source": "starter", "feasibility": None})
+    if u == "/today": return j({"day": PLAN["days"][0], "due": [], "source": "starter", "feasibility": None, "chosen": CHOSEN})
     if u == "/plan/settings": return j({"syllabus": "none", "within": None, "at": None, "hoursPerDay": 3, "hoursPerTopic": 3, "defaults": {"hoursPerDay": 3, "hoursPerTopic": 3}, "ratings": {}, "syllabuses": [{"id": "gate_cs.2027", "label": "GATE CS 2027"}]})
-    if u == "/analysis": return j({"syllabus": "gate_cs.2027", "subjects": [{"id": "cs", "name": "Computer Science and Information Technology"}], "weak": [], "other": [],
+    if u == "/analysis": return j({"syllabus": "gate_cs.2027", "subjects": [{"id": "cs", "name": "Computer Science and Information Technology"}], "weak": [{"id": "u0", "topic": "Operating System", "attempts": 6, "correct": 1, "accuracy": .167, "confidentErrors": 1}], "other": [],
         "units": [{"id": f"u{i}", "subject": "cs", "title": t, "attempts": n, "correct": c, "confidentErrors": 1 if c < n else 0, "accuracy": c / n if n else None} for i, (t, n, c) in enumerate([("Operating System", 6, 1), ("Computer Networks", 4, 2), ("Databases", 6, 4), ("Theory of Computation", 5, 5), ("Compiler Design", 0, 0)])]})
+    if u == "/test/start": return j({"attempt": "qa", "minutes": 28, "left": 1500, **({} if "questions" in json.loads(req.post_data or "{}") else {"questions": PAPER})})
+    if u == "/test/answers": return j({"left": 1500})
     if u in ("/plan/rebuild", "/plan/day", "/test/submit"): return j(PLAN)
     if u == "/progress": return j(PROGRESS)
+    if u.startswith("/results/"): return j(OUTCOME)
+    if u == "/progress/marks": return j(MARKED)
     if u == "/progress/exam": return j(EXAM_SUMMARY[os.getenv("EXAM", "GATE")])
     if u == "/calibration": return j(CAL)
     if u == "/confidence": return j({"days": 7, "stated": 12, "answers": 14, "certainMisses": 1, "sureMisses": 2})
     if u == "/mistakes/topics": return j([{"topic": "Operating System", "mistakes": {"misread": 2, "slip": 1}}])
+    if u == "/allowance": return j({"left": 40, "total": 60, "used": 20, "checks": 10})
+    if u.startswith("/cards/") and u.endswith("/check"): return j({"verdict": "partly", "missing": "Hold and wait, and circular wait.", "by": "model", "suggested": 1, "left": 9, "book": {"retryAt": (NOW + dt.timedelta(days=1)).isoformat(), "streak": 0, "cleared": False}})
+    if u == "/exams": return j(EXAM_LINES)
+    if u == "/auth/exams": return j([x for x in EXAM_LINES if x["exam"] not in ("JEE", "NEET")])
     if u == "/review": g = json.loads(req.post_data or "{}").get("grade", 0); return j({"due": (NOW + dt.timedelta(days=(1, 2, 9, 20)[g])).isoformat(), "confidentError": False})
     if u in ("/results", "/reflections"): return j({"ok": True})
     if u == "/me": return j({"user": user()})
-    if u == "/auth/login" or u == "/auth/register": return j({"user": {"name": "Rehan", "email": "student@example.com", "language": "English"}})
+    if u == "/auth/login" or u == "/auth/register": return j({"user": {"name": "Rehan", "email": "student@example.com", "accepted": True, "language": "English"}})
     return j({"error": "no fixture for " + u}, 404)
 
 AXE = open(os.getenv("AXE_JS")).read() if os.getenv("AXE_JS") and os.path.exists(os.getenv("AXE_JS")) else ""
@@ -140,7 +175,7 @@ def main(mode):
             p.wait_for_timeout(700)
             over = p.evaluate("document.documentElement.scrollWidth - innerWidth")
             clipped = p.evaluate("""() => [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > innerWidth + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('[aria-hidden=true],svg,.sr,dialog:not([open])'); }).slice(0, 3).map(e => e.tagName + '.' + (e.className.baseVal ?? e.className) + ' right=' + Math.round(e.getBoundingClientRect().right))""")
-            broken = p.evaluate("""() => [...document.querySelectorAll('h1,h2,.N,.tn,.qtext')].filter(e => { const r = e.getBoundingClientRect(); if (!r.width || e.closest('dialog:not([open])')) return false; const o = e.style.overflowWrap; e.style.overflowWrap = 'normal'; e.style.wordBreak = 'normal'; const bad = e.scrollWidth > e.clientWidth + 1; e.style.overflowWrap = o; return bad; }).slice(0, 4).map(e => e.tagName + ':' + e.textContent.trim().slice(0, 30))""")
+            broken = p.evaluate("""() => { const past = (e, by) => { const g = document.createRange(), r = e.getBoundingClientRect(); g.selectNodeContents(e); return r.width > 1 && [...g.getClientRects()].some(x => x.width && (x.right > r.right + by || x.left < r.left - by)); }; return [...document.querySelectorAll('h1,h2,.N,.tn,.qtext')].filter(e => { const r = e.getBoundingClientRect(); if (!r.width || e.closest('dialog:not([open])')) return false; const o = e.style.overflowWrap; e.style.overflowWrap = 'normal'; e.style.wordBreak = 'normal'; const bad = past(e, 1); e.style.overflowWrap = o; return bad; }).slice(0, 4).map(e => e.tagName + ':' + e.textContent.trim().slice(0, 30)); }""")
             if broken: issues.append(f"[{mode}] {name}: word wider than its box {broken}")
             if over > 1 or clipped: issues.append(f"[{mode}] {name}: overflow {over}px {clipped}")
             res = [] if not AXE else p.evaluate("async src => { (0, eval)(src); const a = await axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa','best-practice'] }); return a.violations.map(v => v.id + ' (' + v.nodes.length + '): ' + v.nodes[0].target.join(' ') + ' :: ' + v.help); }", AXE)
@@ -178,10 +213,7 @@ def main(mode):
         p.wait_for_timeout(600); shot(p, "21-session-complete")
         # test
         go(p, "#app/test"); p.wait_for_timeout(500); shot(p, "22-test-ask")
-        for _ in range(14):
-            if p.get_by_text("Update my plan").count(): break
-            if not p.locator(".op").count(): break
-            p.locator(".op").nth(0).click(); p.get_by_role("button", name="Certain").first.click(); p.wait_for_timeout(150); p.locator("button.tk").last.click(); p.wait_for_timeout(250)
+        mock_paper(p)
         shot(p, "23-test-result"); c.close()
         # evening theme
         c, p = ctx(evening="on"); p.goto(BASE + "#app/today"); shot(p, "24-today-evening"); go(p, "#app/plan"); shot(p, "25-plan-evening"); go(p, "#app/progress"); shot(p, "26-progress-evening"); c.close()

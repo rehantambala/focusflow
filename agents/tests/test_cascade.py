@@ -109,11 +109,11 @@ class Isolation(unittest.TestCase):
             return read(TEXT, **env), log.getvalue()
 
     def test_how_a_reader_ended_is_in_the_log_and_the_reason(self):
-        r, log = self.ended("sys.stderr.write('first\\nImportError: libGL.so.1: cannot open shared object file ' + 'x' * 500 + '\\n'); sys.stderr.flush()\nos.kill(os.getpid(), signal.SIGSEGV)")
+        r, log = self.ended("sys.stderr.write('first\\nImportError: libGL.so.1: cannot open shared object file ' + 'x' * 500 + '\\n'); sys.stderr.flush()\nos.kill(os.getpid(), signal.SIGTERM)")
         why = r["pages"][0]["why"]
         self.assertEqual(r["routes"], {"failed": 1, "local": 1})
         for said in (why, log):
-            self.assertIn("exit -11, signal SIGSEGV", said); self.assertIn("ImportError: libGL.so.1: cannot open shared object file", said); self.assertNotIn("first", said)
+            self.assertIn("exit -15, signal SIGTERM", said); self.assertIn("ImportError: libGL.so.1: cannot open shared object file", said); self.assertNotIn("first", said)
         self.assertTrue(why.startswith("stopped the reader [reader: "), why); self.assertLessEqual(len(why.split("last line: ")[1]), 201)
 
     def test_no_word_of_the_file_reaches_the_log_or_the_reason(self):

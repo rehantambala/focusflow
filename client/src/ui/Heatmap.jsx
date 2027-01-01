@@ -1,5 +1,5 @@
 import { t, tn } from "../lib/i18n.js";
-import { STEPS, groups, hasAnswers, level, percent } from "../lib/heat.js";
+import { ENOUGH, STEPS, groups, hasAnswers, level, percent } from "../lib/heat.js";
 
 const answers = c => (c.attempts ? t("{correct} of {answers} correct", { correct: c.correct, answers: tn(c.attempts, "{n} answer", "{n} answers") }) : t("no answers yet"));
 
@@ -10,7 +10,7 @@ export default function Heatmap({ analysis }) {
     <p className="small">{t("No answers yet. Each answer in a study session or a mock test adds to this map.")}</p></div>);
   return (<div className="hm heat" style={{ marginTop: 18 }}>{head}
     {all.map(g => <section key={g.id} aria-label={t(g.name)}><h3 className="lab heat-subject">{t(g.name)}</h3>
-      <ul className="heat-grid">{g.cells.map((c, i) => <li key={c.id} className={"cell l" + level(c.accuracy)} style={{ "--r": Math.floor(i / 3) }}><b className="N">{percent(c.accuracy)}</b><span>{c.title}</span><span className="sr">: {answers(c)}</span></li>)}</ul></section>)}
+      <ul className="heat-grid">{g.cells.map((c, i) => <li key={c.id} className={"cell l" + (c.attempts >= ENOUGH ? level(c.accuracy) : 0)} style={{ "--r": Math.floor(i / 3) }}><b className="N">{c.attempts && c.attempts < ENOUGH ? "–" : percent(c.accuracy)}</b><span>{c.title}</span>{c.attempts > 0 && c.attempts < ENOUGH && <span>{t("Too early to judge")}</span>}<span className="sr">: {answers(c)}</span></li>)}</ul></section>)}
     <ul className="heat-key" aria-label={t("Key")}>{STEPS.map(([n, l]) => <li key={n}><i className={"l" + n} />{t(l)}</li>)}</ul>
     <p className="tiny">{t("A recent answer counts for more than an old one: half as much after each fortnight. That is our own choice, not a measured figure.")}</p>
     <details><summary className="lk">{t("View as a table")}</summary>

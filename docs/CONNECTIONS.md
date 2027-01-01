@@ -47,7 +47,7 @@ Both must hold the **same** client ID. The server checks every Google credential
 
 ---
 
-## 2. File storage in the cloud (Cloudflare R2 or Amazon S3)
+## 2. File storage in the cloud (Amazon S3, or Cloudflare R2)
 
 By default, uploaded files are kept on disk in `UPLOAD_DIR` (default `./uploads`). Setting `S3_BUCKET` moves new uploads to a bucket. `GET /api/health` then reports `storage: "s3"` instead of `"disk"` (confirmed in the code).
 
@@ -56,38 +56,57 @@ By default, uploaded files are kept on disk in `UPLOAD_DIR` (default `./uploads`
 | Variable | Purpose |
 |---|---|
 | `S3_BUCKET` | the bucket name. Setting it switches storage on. |
-| `AWS_REGION` | region. Defaults to `ap-south-1` if unset. For R2 use `auto` (**UNVERIFIED**). |
+| `AWS_REGION` | the region of the bucket. Defaults to `ap-south-1` if unset. For R2 use `auto` (**UNVERIFIED**). |
 | `AWS_ACCESS_KEY_ID` | access key ID, read by the AWS library |
 | `AWS_SECRET_ACCESS_KEY` | secret access key, read by the AWS library |
-| `S3_ENDPOINT` | only for R2 or another S3-compatible service. Leave unset for Amazon S3. When set, path-style addressing is used (confirmed in the code). |
+| `S3_ENDPOINT` | leave unset for Amazon S3. Only for R2 or another S3-compatible service. When set, path-style addressing is used (confirmed in the code). |
 
 The two `AWS_` key variables are read by the AWS software library rather than by this repository's own code, so their use here is **UNVERIFIED** until tried.
 
-### 2a. Cloudflare R2 (all steps UNVERIFIED)
+### 2a. Amazon S3, the main route (all steps UNVERIFIED)
+
+The result is one private bucket with public access blocked, encryption on, and one user whose key opens that bucket and nothing else.
+
+1. Sign in to the AWS console, choose a region (for India, **Asia Pacific (Mumbai) ap-south-1**), and open **S3**.
+2. **Create bucket**, of the general purpose type, with a name of its own (for example `focusflow-uploads-` and a few random letters: names are shared by all AWS customers).
+3. **Object Ownership**: leave **ACLs disabled (bucket owner enforced)**. No file can then be made public by itself.
+4. **Block Public Access**: leave **Block all public access** on, all four settings. Turn the same setting on for the whole account under **Block Public Access settings for this account**, if nothing else in the account needs public files.
+5. **Default encryption**: keep it on, with **Amazon S3 managed keys (SSE-S3)**. The app sends no encryption header, so the bucket's own setting is what encrypts each file. A key of yours in KMS also works, but the user in step 7 then needs rights to that key as well.
+6. **Bucket Versioning**: leave it off. With it on, a file deleted in the app stays in the bucket as an older version, which breaks the promise made when an account is deleted.
+7. Open **IAM**, then **Policies**, then **Create policy**, then **JSON**, and paste this with the bucket's name in both places:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       { "Sid": "Files", "Effect": "Allow", "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"], "Resource": "arn:aws:s3:::YOUR-BUCKET/*" },
+       { "Sid": "ListForAccountDeletion", "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::YOUR-BUCKET" }
+     ]
+   }
+   ```
+
+   The list right is needed: deleting an account lists the files under that person's prefix and removes them (`removeUnderPrefix` in `server/index.js`; confirmed in the code). Without it, account deletion cannot remove the files.
+8. **Users**, then **Create user**, for this app only. Do not give it access to the console. Attach the policy from step 7 and no other.
+9. Open the user, then **Security credentials**, then **Create access key**, and choose **Application running outside AWS**. Copy the two values straight into `.env`, or into the host's secret store for production. The secret is shown only once.
+10. Set `S3_BUCKET`, `AWS_REGION`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. Leave `S3_ENDPOINT` unset.
+11. Restart, then open `/api/health` (signed in as a local developer) and check that `storage` reads `s3`. This shows that a bucket is set, not that the key works: step 12 shows that.
+12. Upload a small note. Check that the object appears in the bucket, then delete the file in the app and check that the object disappears (confirmed in the code). Do the same once by deleting a `qa-` account that holds a file.
+13. From outside, open `https://YOUR-BUCKET.s3.ap-south-1.amazonaws.com/` followed by a known object key, without signing in. The answer must be 403.
+
+### 2b. Cloudflare R2, the alternative (all steps UNVERIFIED)
 
 1. Sign in to the Cloudflare dashboard and open **R2 Object Storage**. R2 may ask for a payment method even for the free allowance.
-2. Click **Create bucket**. Give it a name (for example `focusflow-uploads`). Keep it **private**. Do not enable public access.
+2. Click **Create bucket** and give it a name (for example `focusflow-uploads`). Keep it **private**: leave the public development address (`r2.dev`) off and connect no custom domain. R2 encrypts stored files itself; there is no setting to turn on.
 3. Note your **Account ID** (shown on the R2 overview page).
-4. Open **Manage R2 API Tokens**, then **Create API token**.
+4. Open **Manage R2 API Tokens**, then **Create API token**, for this app only.
 5. Give it **Object Read & Write** permission, and restrict it to the one bucket.
-6. Create it, and copy the **Access Key ID** and **Secret Access Key** straight into `.env`. The secret is shown only once.
-7. Set in `.env`:
+6. Create it, and copy the **Access Key ID** and **Secret Access Key** straight into `.env`, or into the host's secret store for production. The secret is shown only once.
+7. Set:
    - `S3_BUCKET=` the bucket name
    - `S3_ENDPOINT=https://<ACCOUNT_ID>.r2.cloudflarestorage.com`
    - `AWS_REGION=auto`
    - `AWS_ACCESS_KEY_ID=` and `AWS_SECRET_ACCESS_KEY=` from step 6
-8. Restart, then open `/api/health` (signed in as a local developer) and check `storage` reads `s3`.
-9. Upload a small note. Check that the object appears in the bucket, then delete the file in the app and check that it disappears from the bucket (the server deletes the object when a file is deleted; confirmed in the code).
-
-### 2b. Amazon S3 (all steps UNVERIFIED)
-
-1. Sign in to the AWS console, choose a region (for India, **Asia Pacific (Mumbai) ap-south-1**), and open **S3**.
-2. **Create bucket**. Keep **Block all public access** switched on.
-3. Open **IAM**, then **Users**, then **Create user**. Do not give it console access.
-4. Attach a policy that allows only `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on `arn:aws:s3:::YOUR-BUCKET/*`. Nothing else.
-5. Open the user, then **Security credentials**, then **Create access key**, choose **Application running outside AWS**, and copy the two values straight into `.env`.
-6. Set `S3_BUCKET`, `AWS_REGION`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. Leave `S3_ENDPOINT` unset.
-7. Restart and test as in 2a, steps 8 and 9.
+8. Restart and test as in 2a, steps 11 and 12.
 
 **Not covered by this code (flag for later):** files already stored on disk are not moved to the bucket automatically.
 

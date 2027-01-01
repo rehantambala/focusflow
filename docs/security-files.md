@@ -23,7 +23,7 @@ Date: 27 December 2026. Covers upload, extraction, local OCR and page reading. L
 | Pages in one model call | 15 | none (fixed) | API `server/intake/ingest.js:8`; agents `agents/service.py:295` (was 20) |
 | Characters kept from one page the model read | 12,000 | none (fixed) | Agents `agents/service.py:474` |
 | Characters of text in one file | 1,500,000 | `MAX_CHARS` | API `server/index.js:749`, `:870` |
-| Model calls for one file | 12 | `MAX_UPLOAD_CALLS` | API `server/index.js:742`, `:949` |
+| Model calls for one file | 22 | `MAX_UPLOAD_CALLS` | API `server/index.js:742`, `:949` |
 | Files read at the same time | 2, and 1 for each account | none (fixed) | Agents `agents/service.py:274` |
 | Model calls at the same time, and waiting | 2, 50 | `AGENTS_CONCURRENCY`, `AGENTS_MAX_WAITING` | Agents `agents/service.py:48`, `:58` |
 | Upload jobs at the same time | 8, and 2 for each account | `MAX_UPLOAD_JOBS` for the total | API `server/index.js:607`, `:67` |
