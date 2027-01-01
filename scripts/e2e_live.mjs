@@ -207,15 +207,16 @@ async function notebook(paper, id) {
   await due(); const a = await right("qa-1"); await due(); const b = await right("qa-2"), done = await read("?status=cleared");
   row("a cause is saved, and right twice in a row clears an entry", named.d?.mistake?.cause === "concept" && a.d?.mistake?.correctStreak === 1 && !!b.d?.mistake?.clearedAt && done.items.length === 1, `streak ${a.d?.mistake?.correctStreak}, then cleared ${!!b.d?.mistake?.clearedAt}`);
 }
-// The weak topics and the days are worked out in code; the Analyst and the Planner only put them into words afterwards.
+// The weak topics and the days are worked out in code; the Analyst and the Planner then propose an order, which code checks.
 async function planAfterTest(res, before) {
   const weak = res.d.weakTopics || [];
   row("weak topics returned with evidence numbers", weak.length > 0 && weak.every(w => w.attempts >= 3 && w.correct <= w.attempts && w.accuracy >= 0 && w.accuracy < 0.6), weak.map(w => `${w.topic} ${w.correct}/${w.attempts}`).join(", ") || "none");
   const after = must(await api("/plan"), "plan");
   row("the plan was rebuilt in code", after?.source === "planner" && after.days.length > 0 && JSON.stringify(after.days) !== JSON.stringify(before?.days), `${before?.source} to ${after?.source}, ${after?.days?.length} days`);
-  const told = await api("/plan/explain", { method: "POST", json: {} }), turns = told.d?.turns || [], length = x => x.text.split(/\s+/).filter(Boolean).length;
-  row("the Analyst and the Planner explain the plan in at most 60 words each", told.s === 200 && turns.map(x => x.who).join() === "Analyst,Planner" && turns.every(x => length(x) <= 60), told.s === 200 ? turns.map(x => `${x.who} ${length(x)} words`).join(", ") : `${told.s} ${told.d?.error || ""}`);
-  row("the explanation changed no day", JSON.stringify(must(await api("/plan"), "plan").days) === JSON.stringify(after?.days));
+  const told = await api("/plan/explain", { method: "POST", json: {} }), { found = [], order = [] } = told.d || {}, short = x => x.reason && x.reason.split(/\s+/).length <= 25;
+  row("the Analyst names weak topics and the Planner orders them, each with a short reason", told.s === 200 && found.length > 0 && found.length <= 5 && order.length > 0 && [...found, ...order].every(short) && order.every(x => found.some(y => y.topic === x.topic)), told.s === 200 ? `${found.length} topics, ${order.length} places` : `${told.s} ${told.d?.error || ""}`);
+  const then = must(await api("/plan"), "plan"), size = p => JSON.stringify(p.days.map(d => [d.date, d.minutes, !!d.rest])), at = x => then.days.find(d => d.date === x.date)?.tasks.some(t => t.by === "planner" && t.topic === x.topic);
+  row("the accepted order is in the plan, and every day keeps its minutes", told.s === 200 && order.every(at) && size(then) === size(after), `${order.filter(at).length} of ${order.length} places`);
   const analysis = must(await api("/analysis"), "analysis"), seen = analysis.units.filter(u => u.attempts);
   row("the analysis covers the syllabus", analysis.units.length === 14, `${seen.length} units with answers, ${analysis.other.length} topics under no unit`);
 }

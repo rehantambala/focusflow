@@ -2,10 +2,10 @@ import dotenv from "dotenv"; import { fileURLToPath } from "url"; dotenv.config(
 import express from "express"; import "express-async-errors"; import http from "http"; import cors from "cors"; import multer from "multer";
 import { Server } from "socket.io"; import mongoose from "mongoose"; import jwt from "jsonwebtoken"; import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript } from "youtube-transcript";
-import { S3Client, GetObjectCommand, HeadObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./study/planday.js"; import { ALL_TOPICS, afterMissed, missedDays, missedOn, ownDays, pastDays, starterPlan } from "./study/starter.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./study/fsrs.js"; import { examLine, paperMinutes, PROFILES, RULES, isCorrect, ruleFor, ruleIdFor, scoreTest } from "./study/exams.js"; import { answersToDrop } from "./study/answers.js"; import { CAUSES, CAUSE_OF_TAG, NOTE_MAX, afterAnswer, isDue, questionAt, questionIdOf, readNote, readQuestionId, retryAt, weekStart } from "./study/mistakes.js"; import { roomCodes } from "./core/roomcodes.js"; import { confidenceSummary } from "./study/confidence.js";
+import { S3Client, GetObjectCommand, HeadObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./study/planday.js"; import { ALL_TOPICS, afterMissed, missedDays, missedOn, ownDays, pastDays, starterPlan } from "./study/starter.js"; import { applyOrder, openDays, placesOn, readProposal } from "./study/agreed.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./study/fsrs.js"; import { examLine, paperMinutes, PROFILES, RULES, isCorrect, ruleFor, ruleIdFor, scoreTest } from "./study/exams.js"; import { answersToDrop } from "./study/answers.js"; import { CAUSES, CAUSE_OF_TAG, NOTE_MAX, afterAnswer, isDue, questionAt, questionIdOf, readNote, readQuestionId, retryAt, weekStart } from "./study/mistakes.js"; import { roomCodes } from "./core/roomcodes.js"; import { confidenceSummary } from "./study/confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, reserved, sameSecret, str, table, validEmail, whole, youtubeUrl } from "./core/security.js";
-import { youtubeFetch } from "./core/safefetch.js"; import { MongoStore } from "./core/ratestore.js"; import { headingTree } from "./study/headings.js"; import { places, rate } from "./core/limits.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { NOTICE } from "../shared/notice.js"; import { withSources } from "./study/evidence.js"; import { MIN_SCORE, allowedFrom, answerFrom, notFound, readQuestion } from "./study/ask.js"; import { notesIndex } from "./intake/notes.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { KINDS, choose } from "./study/choose.js"; import { randomUUID } from "node:crypto"; import { Readable } from "node:stream"; import { pipeline as sendAll } from "node:stream/promises"; import { createRequire } from "node:module";
+import { isDeepStrictEqual } from "node:util"; import { youtubeFetch } from "./core/safefetch.js"; import { MongoStore } from "./core/ratestore.js"; import { headingTree } from "./study/headings.js"; import { places, rate } from "./core/limits.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { NOTICE } from "../shared/notice.js"; import { withSources } from "./study/evidence.js"; import { MIN_SCORE, allowedFrom, answerFrom, notFound, readQuestion } from "./study/ask.js"; import { notesIndex } from "./intake/notes.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { KINDS, choose } from "./study/choose.js"; import { randomUUID } from "node:crypto"; import { Readable } from "node:stream"; import { pipeline as sendAll } from "node:stream/promises"; import { createRequire } from "node:module";
 const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, plainWhy, PICTURED, PAGE_CHARS, problemOf, correctedPage, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, VIDEO_ID, noCaptions, videoParts, videoLink, transcriptProblem, unreadReason } from "./intake/ingest.js"; import { DEFAULTS, MAX_DAYS_AHEAD, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { CHECKS, SUGGESTED, TYPED_MAX, VERDICTS, cardAt, cardIdOf, cardIn, readShowing, readTyped, readVerdict, sameAnswer } from "./study/cards.js"; import { choosePaper, onPage, optionOrder, toPage, toStored } from "./study/paper.js"; import { nextStep, resultItems, resultLines } from "./study/result.js"; import { answerTotals, certaintyTotals, markedTotals, openTotals, topicTotals } from "./study/tallies.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
@@ -63,7 +63,7 @@ const refileLimit = limiter(60 * 60e3, whole(process.env.AGENTS_REFILE_PER_HOUR,
 const uploadLimit = limiter(60 * 60e3, 15, "You have added many files in the last hour. Try again later.", byUser);
 const checkLimit = limiter(60e3, 120, "Too many changes were sent in the last minute. Wait a moment, then try again.", byUser), pictureLimit = limiter(15 * 60e3, 400, "Too many requests. Wait a moment, then try again.", byUser);
 const planLimit = limiter(60 * 60e3, 12, "The plan was rebuilt many times in the last hour. Try again later.", byUser);
-const explainLimit = limiter(60 * 60e3, 10, "The plan was explained many times in the last hour. Try again later.", byUser);
+const explainLimit = limiter(60 * 60e3, 10, "The Analyst and the Planner were asked many times in the last hour. Try again later.", byUser);
 const askLimit = limiter(60e3, 30, "Many questions were asked in the last minute. Wait a moment, then try again.", byUser);
 const deleteLimit = limiter(60 * 60e3, 8, "Too many attempts to delete the account. Try again later.", byUser, { skipSuccessfulRequests: true });
 // The same figures as a sign-in from one address, and as the password asked for when an account is deleted.
@@ -144,7 +144,7 @@ cardCheckSchema.index({ at: 1 }, { expireAfterSeconds: 90 * 86400 }); // kept fo
 const CardCheck = mongoose.model("CardCheck", cardCheckSchema);
 // The marks of one paper under the learner's exam rule. One document per attempt; written with an upsert, so a repeat changes nothing.
 const scoreSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, rule: String, exam: String, marks: Number, penalty: Number, net: Number, maxMarks: Number,
-  correct: Number, wrong: Number, unattempted: Number, seconds: Number, planned: { type: Boolean, default: false }, at: { type: Date, default: Date.now } });
+  correct: Number, wrong: Number, unattempted: Number, seconds: Number, planned: { type: Boolean, default: false }, /* the agents' order for this test is in the plan */ agreed: { type: Boolean, default: false }, at: { type: Date, default: Date.now } });
 scoreSchema.index({ user: 1, at: 1 }); scoreSchema.index({ user: 1, attempt: 1 });
 const Score = mongoose.model("Score", scoreSchema);
 // A mock test under way: when the server saw it begin, when it ends (null: the exam has no known duration), the questions it holds, and the answers as they were given.
@@ -438,7 +438,6 @@ async function replan(me, input) {
 const chosen = me => { const s = me.planSettings || {}, deadline = s.deadline && new Date(s.deadline.at) > new Date() ? s.deadline : null;
   return { syllabus: s.syllabus, hoursPerDay: s.hoursPerDay, hoursPerTopic: s.hoursPerTopic, deadline }; };
 const planInput = me => (me.plan?.source === "planner" ? { ...me.plan.input, deadline: chosen(me).deadline } : chosen(me));
-const NOTE_WORDS = 60; // the most words one turn of the explanation may have
 async function currentPlan(me) {
   const today = localDate(me); if (!me?.plan || (me.plan.source !== "planner" && me.plan.source !== "starter") || me.plan.builtOn >= today) return;
   if (me.plan.source === "starter") { // worked out again only when a day was missed
@@ -447,7 +446,9 @@ async function currentPlan(me) {
     me.planStart ||= firstDay(me); me.plan = plan; await me.save(); return;
   }
   const next = await replan(me, me.plan.input || {}); if (!next) return;
-  Object.assign(next, { note: me.plan.note, weakTopics: me.plan.weakTopics || [] }); // no deadline left to plan towards: the stored plan stays
+  Object.assign(next, { note: me.plan.note, weakTopics: me.plan.weakTopics || [], ...(me.plan.madeAfter && { madeAfter: me.plan.madeAfter }) }); // no deadline left to plan towards: the stored plan stays
+  const order = (me.plan.agents?.order || []).filter(x => x.date >= today); // what the Planner ordered holds until its days are over
+  if (order.length) Object.assign(next, { days: applyOrder(next.days, order, today), agents: { ...me.plan.agents, order } });
   me.plan = next; await me.save();
 }
 // force: the exam date changed, so a plan built for the old date (an agent's, or one the learner edited) no longer fits and is replaced by a new starter plan.
@@ -1519,21 +1520,37 @@ app.get("/api/syllabus/:id", guard, async (q, r) => { if (!SYLLABUS_IDS.includes
 app.get("/api/plan/feasibility", guard, async (q, r) => { const me = await User.findById(q.uid);
   const out = await draft(me, me.plan?.source === "planner" ? me.plan.input : {}); if (!out) return r.status(400).json(NO_DEADLINE); r.json(out.feasibility); });
 // Complete, defer, shorten or skip one day. The change is made by planday.js, in code, never by an agent.
-// A short exchange between two agents, the Analyst and the Planner, about the computed plan: on request, and from the result page after a mock test, when the marks
-// and the plan are already saved. It reads the plan and the figures and writes nothing back.
+// A short exchange between two agents: the Analyst names the weakest topics and the Planner puts them in an order for seven days. It runs when the learner asks, and from the result page
+// after a mock test, when the marks and the code-made plan are already saved. The proposal is judged and applied in code (study/agreed.js): if any part of it is not allowed, the plan stays as it was.
+const CHANGED = { error: "Your plan has been changed since it was sent to the Analyst and the Planner, so their order was not used." };
+const agreedView = plan => ({ found: plan?.agents?.found || [], order: plan?.agents?.order || [] });
 app.post("/api/plan/explain", modelByIp, guard, explainLimit, async (q, r) => {
-  const me = await User.findById(q.uid); await currentPlan(me);
-  const today = localDate(me), days = me.plan?.source === "planner" ? me.plan.days.filter(d => d.date >= today).slice(0, 7) : [];
-  if (!days.length) return r.status(400).json({ error: "Build your plan first, then ask for it to be explained." });
+  const attempt = q.body.attempt === undefined ? null : attemptId(q.body.attempt); if (attempt === "") return r.status(400).json(BAD_ATTEMPT);
+  const release = claim("agents", q.uid, "plan"); if (!release) return r.status(409).json({ error: "The Analyst and the Planner are already at work on your plan." });
   try {
-    const found = await analysisFor(me, syllabusOf(me));
-    const body = { language: me.language || "English", weakTopics: found.weak.slice(0, 8).map(t => evidence(t, found.units)),
-      days: days.map(d => ({ date: d.date, minutes: d.minutes || 0, tasks: (d.tasks || []).slice(0, 6).map(t => ({ topic: t.topic, kind: t.kind, minutes: t.minutes })) })) };
-    const out = await agents("/explain-plan", body, { uid: String(me._id) });
-    const turns = (Array.isArray(out?.turns) ? out.turns : []).slice(0, 2).map(t => ({ who: str(t?.who, 20), text: String(t?.text || "").split(/\s+/).filter(Boolean).slice(0, NOTE_WORDS).join(" ") })).filter(t => t.text);
-    if (!turns.length) throw new UserError("No explanation was written. Try again.");
-    r.json({ turns });
-  } catch (e) { r.status(e?.by === "service" ? 429 : e instanceof UserError ? 502 : 500).json({ error: shown(e, "The plan could not be explained. Try again.") }); }
+    await currentPlan(await User.findById(q.uid)); const me = await User.findById(q.uid); // read again, so that it can be compared with what is stored when the agents have answered
+    if (attempt) { // one test changes the plan once, and only while the plan is the one made from it
+      const paper = await Score.findOne({ user: me._id, attempt, planned: true }).select("agreed").lean(); if (!paper) return r.sendStatus(404);
+      if (me.plan?.agents && me.plan.agents.attempt === attempt) return r.json({ ...agreedView(me.plan), repeat: true });
+      if (paper.agreed || me.plan?.madeAfter !== attempt) return r.status(409).json(CHANGED);
+    }
+    if (me.plan?.source !== "planner") return r.status(400).json({ error: "Build your plan first, then ask the Analyst and the Planner." });
+    const today = localDate(me), found = await analysisFor(me, syllabusOf(me)), weak = found.weak.slice(0, 8).map((t, i) => ({ ref: `t${i + 1}`, id: t.id, ...evidence(t, found.units) }));
+    if (!weak.length) return r.status(400).json({ error: "No weak topic has been found in your answers yet." });
+    const base = await replan(me, me.plan.input || {}), open = base ? openDays(base.days, today) : []; if (!open.length) return r.status(400).json({ error: "No day of the next seven can be changed." });
+    // The topics go by a number of ours, so that neither a name nor the learner's own words can pass for an id.
+    const body = { language: me.language || "English", weakTopics: weak.map(({ ref, id: _id, ...t }) => ({ id: ref, ...t })),
+      days: open.map(d => ({ date: d.date, minutes: d.minutes || 0, places: placesOn(d), tasks: d.tasks.slice(0, 6).map(t => ({ topic: t.topic, kind: t.kind, minutes: t.minutes })) })) };
+    const said = readProposal(await agents("/explain-plan", body, { uid: String(me._id) }), weak, open); if (!said) { await AgentCall.updateMany({ user: me._id, route: "/explain-plan" }, { $unset: { output: 1 } }); throw new UserError("The Analyst and the Planner gave an answer that could not be used."); } // not kept, so that asking again is a new request
+    // The agents may have taken a minute. What the learner did meanwhile stays: the order is applied to the plan as it is now, and only if that is still the plan they were asked about.
+    const now = await User.findById(q.uid); if (!now) return r.sendStatus(401);
+    if (!isDeepStrictEqual(now.plan?.days, me.plan.days)) return r.status(409).json(CHANGED);
+    const next = { ...now.plan, ...base, weakTopics: now.plan.weakTopics, days: applyOrder(base.days, said.order, today), agents: { on: today, ...(attempt && { attempt }), ...said } };
+    const saved = await User.updateOne({ _id: q.uid, "plan.days": now.plan.days }, { $set: { plan: next } }); if (!saved.matchedCount) return r.status(409).json(CHANGED);
+    if (attempt) await Score.updateOne({ user: me._id, attempt }, { $set: { agreed: true } });
+    r.json(agreedView(next));
+  } catch (e) { r.status(e?.by === "service" ? 429 : e instanceof UserError ? 502 : 500).json({ error: shown(e, "The Analyst and the Planner could not finish.") }); }
+  finally { release(); }
 });
 app.patch("/api/plan/day", guard, async (q, r) => { const me = await User.findById(q.uid);
   try { me.plan = changeDay(me.plan, { date: str(q.body.date, 10), action: str(q.body.action, 12), today: localDate(me), examDate: me.examDate?.toISOString().slice(0, 10) }); }
@@ -1603,9 +1620,9 @@ app.post("/api/test/submit", modelByIp, guard, planLimit, async (q, r) => { cons
     const { questions: _perQuestion, ...total } = marked.score;
     if (stored === "stored") await Score.updateOne({ user: me._id, attempt }, { $setOnInsert: { ...total, exam: me.exam, user: me._id, attempt, seconds: spent, at: new Date() } }, { upsert: true });
     const found = await analysisFor(me, syllabusOf(me)), weak = found.weak.map(t => evidence(t, found.units));
-    // The timetable is rebuilt in code (planner.js) and saved here. No model is asked: the result page asks for the explanation afterwards (/api/plan/explain).
+    // The timetable is rebuilt in code (planner.js) and saved here. No model is asked: the result page asks the Analyst and the Planner afterwards (/api/plan/explain).
     const next = await replan(me, planInput(me));
-    next.weakTopics = weak;
+    next.weakTopics = weak; next.madeAfter = attempt; // the agents may change this plan once, for this test
     me.plan = next; await me.save(); if (attempt) await Score.updateOne({ user: me._id, attempt }, { $set: { planned: true } }); if (paper) await Paper.updateOne({ user: me._id, attempt }, { $set: { closed: true, answers: [] } });
     const shownMarks = Object.fromEntries(["marks", "penalty", "net"].map(k => [k, Math.round(total[k] * 1e4) / 1e4])); // thirds are kept exact in storage and shortened only for the screen
     r.json({ ...me.plan, score: stored === "stored" ? { ...total, ...shownMarks, line: marked.rule.line } : null, ...(late && { late }) });

@@ -281,30 +281,41 @@ def clean_material(d, types=TYPES) -> dict:
     return {**clean_summary(d), **clean_quiz(d, types), "covered": count(d.get("covered"), 0, MAX_MATERIAL), "total": count(d.get("total"), 0, MAX_MATERIAL)}
 
 
-NOTE_WORDS = 60
+WHY_WORDS, FOUND_MAX, ORDER_MAX = 25, 5, 7   # the same as in server/study/agreed.js, which refuses anything beyond them
 
 
 def safe_figures(topics) -> list[dict]:
-    """The computed figures sent to be explained, rebuilt from known keys."""
+    """The computed figures of the weak topics, rebuilt from known keys."""
     out = []
     for t in (topics if isinstance(topics, list) else [])[:8]:
-        if isinstance(t, dict) and text(t.get("topic"), 120):
+        if isinstance(t, dict) and text(t.get("id"), 8) and text(t.get("topic"), 120):
             total = count(t.get("attempts"), 0, 100000)
-            out.append({"topic": text(t.get("topic"), 120), "attempts": total, "correct": count(t.get("correct"), 0, total),
+            out.append({"id": text(t.get("id"), 8), "topic": text(t.get("topic"), 120), "attempts": total, "correct": count(t.get("correct"), 0, total),
                         "accuracy": ratio(t.get("accuracy")), "confidentErrors": count(t.get("confidentErrors"), 0, total)})
     return out
 
 
 def safe_days(days) -> list[dict]:
-    """The first days of the computed timetable, rebuilt from known keys."""
+    """The days of the computed timetable that may change, rebuilt from known keys."""
     rows = lambda v, n: [x for x in (v if isinstance(v, list) else [])[:n] if isinstance(x, dict)]
-    return [{"date": text(d.get("date"), 10), "minutes": count(d.get("minutes"), 0, 1440),
+    return [{"date": text(d.get("date"), 10), "minutes": count(d.get("minutes"), 0, 1440), "places": count(d.get("places"), 0, 50),
              "tasks": [{"topic": text(t.get("topic"), 120), "kind": text(t.get("kind"), 8), "minutes": count(t.get("minutes"), 0, 1440)}
                        for t in rows(d.get("tasks"), 6)]} for d in rows(days, 7)]
 
 
-def short_note(v) -> str:
-    return " ".join(text(v, 600).split()[:NOTE_WORDS])
+def _reasoned(v, name: str, keys: tuple) -> list[dict]:
+    """Rows with known keys and a short reason. A row that is not one is kept as an empty one, so that the API refuses the whole answer."""
+    rows = v.get(name) if isinstance(v, dict) and isinstance(v.get(name), list) else []
+    return [{**{k: text(r.get(k) if isinstance(r, dict) else None, 10) for k in keys},
+             "reason": " ".join(text(r.get("reason") if isinstance(r, dict) else None, 400).split()[:WHY_WORDS])} for r in rows[:20]]
+
+
+def clean_found(v) -> list[dict]:
+    return _reasoned(v, "topics", ("id",))
+
+
+def clean_order(v) -> list[dict]:
+    return _reasoned(v, "order", ("id", "date"))
 
 
 UNMAPPED = "unmapped"

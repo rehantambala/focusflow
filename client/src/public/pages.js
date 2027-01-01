@@ -24,7 +24,7 @@ export const PAGES = {
       "To slow down attacks: your network address, and the email address typed at sign-in, beside a count of recent attempts."]],
     ["who", "Who receives it", [
       "Google’s Gemini receives the text or the page images of your notes, and writes the summaries, cards and questions from them.",
-      "Gemini also receives a question you ask your notes, with the passages found; a typed answer you ask to have checked, with its card; and your weak topics and next seven days, when you ask for your plan to be explained.",
+      "Gemini also receives a question you ask your notes, with the passages found; a typed answer you ask to have checked, with its card; and your weak topics and next seven days, after a mock test or when you ask the Analyst and the Planner.",
       "YouTube is asked by our server for the captions when you add a video address.",
       "Google sign-in, where it is offered, loads a button from Google on the first page. Google then sees your network address. If you use the button, Google learns that you signed in.",
       "{server} holds the app and your files. {database} holds the rest."],
@@ -88,24 +88,29 @@ export const PAGES = {
     ["ending", "Ending an account", "You can delete your account in Settings at any time."],
     ["changes", "Changes to these terms", "The date at the top changes whenever these terms do. If you do not accept a change, stop using FocusFlow and delete your account."],
     ["contact", "Contact", "FocusFlow is run by {name}. Write to {email} about anything in these terms."]] },
-  about: { title: "About", note: "A study coach that works from your own notes.", updated: "2027-01-01", sections: [
+  about: { title: "About", note: "A study coach that works from your own notes.", updated: "2027-01-02", sections: [
     ["problem", "The problem", { show: "problem" }],
     ["who", "Who made it", "FocusFlow was made by {name}, who also runs it."],
     ["how", "What it does", "From a page of notes to a plan for each day, in ten steps.", { show: "steps" }],
     ["not", "What FocusFlow does not do", [
       "It does not replace your teachers or your textbooks.",
       "It does not promise you marks.",
-      "It does not let a model decide your plan or your next question. Fixed rules in the app do that.",
+      "It does not let a model choose your next question. Fixed rules in the app do that.",
+      "It does not let a model change your plan unchecked. A model may put your weak topics in an order for seven days. The app checks that order, and keeps your daily minutes, your free days and your exam date.",
       "It does not rank you against other people.",
       "It does not send you email.",
       "It does not show you advertising."]],
     ["contact", "Contact", "Write to {email}."]] },
-  help: { title: "Help", note: "Answers to common questions.", updated: "2027-01-01", sections: [
+  help: { title: "Help", note: "Answers to common questions.", updated: "2027-01-02", sections: [
     ["made", "How questions are made and chosen", { show: "made" }],
+    ["plan", "Who decides your plan", "The app makes your plan by fixed rules, from your exam date, your topics and your answers. If a day is missed, the plan is made again from today.",
+      "After a mock test that shows a weak topic, or when you ask on the Plan page, a model is asked twice. As the Analyst it names up to five weak topics. As the Planner it puts them in an order for the next seven days.",
+      "The app checks that order before it is used. Your daily minutes, free days, finished days, own changes and exam date stay as they are. If the order cannot be used, the plan made by the app stands.",
+      "Plan, and the result of a mock test, show who decided what."],
     ["exams", "The exams", "The exam you choose sets the marking, the kinds of question, and the time of a mock test.", { show: "exams" }],
     ["marks", "How marks work", "In practice you say how sure you are before you see the answer. Being sure earns more when you are right, and costs more when you are wrong.", { show: "marks" },
       "A mock test is marked by the rules of your exam. Where your exam has no fixed pattern, the marks above are used."],
-    ["limit", "The daily limit", "Each account has a number of requests to the model for each day. Reading some pages, writing questions, checking a typed answer and asking your notes all use them.",
+    ["limit", "The daily limit", "Each account has a number of requests to the model for each day. Reading some pages, writing questions, checking a typed answer, asking your notes, and the Analyst and the Planner all use them.",
       "Materials shows how many are left. When none is left, a new file waits, and is read after the limit resets. You can go on practising with the cards and questions you have."],
     ["wrong", "A question is wrong", "Report a question from its result or from your mistake book. It is then left out of your sessions, mock tests and mistake book. You can undo this at the foot of the mistake book."],
     ["file", "A file fails", "Materials shows the reason beside the file. Where “Try again” is shown, it reads the file again.",

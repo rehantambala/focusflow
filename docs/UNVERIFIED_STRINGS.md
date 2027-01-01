@@ -156,7 +156,6 @@ Added on `feat/public-pages`. UNVERIFIED in Hindi and Telugu, in the same way.
 - To slow down attacks: your network address, and the email address typed at sign-in, beside a count of recent attempts.
 - Who receives it
 - Google’s Gemini receives the text or the page images of your notes, and writes the summaries, cards and questions from them.
-- Gemini also receives a question you ask your notes, with the passages found; a typed answer you ask to have checked, with its card; and your weak topics and next seven days, when you ask for your plan to be explained.
 - YouTube is asked by our server for the captions when you add a video address.
 - Google sign-in, where it is offered, loads a button from Google on the first page. Google then sees your network address. If you use the button, Google learns that you signed in.
 - {server} holds the app and your files. {database} holds the rest.
@@ -246,7 +245,6 @@ Added on `feat/public-pages`. UNVERIFIED in Hindi and Telugu, in the same way.
 - What FocusFlow does not do
 - It does not replace your teachers or your textbooks.
 - It does not promise you marks.
-- It does not let a model decide your plan or your next question. Fixed rules in the app do that.
 - It does not rank you against other people.
 - It does not send you email.
 - It does not show you advertising.
@@ -259,7 +257,6 @@ Added on `feat/public-pages`. UNVERIFIED in Hindi and Telugu, in the same way.
 - {level}: {right} if right, {wrong} if wrong.
 - A mock test is marked by the rules of your exam. Where your exam has no fixed pattern, the marks above are used.
 - The daily limit
-- Each account has a number of requests to the model for each day. Reading some pages, writing questions, checking a typed answer and asking your notes all use them.
 - Materials shows how many are left. When none is left, a new file waits, and is read after the limit resets. You can go on practising with the cards and questions you have.
 - A question is wrong
 - A file fails
@@ -307,3 +304,31 @@ Added on `feat/public-pages`. UNVERIFIED in Hindi and Telugu, in the same way.
 Added on `feat/brief-complete`. UNVERIFIED in Hindi and Telugu, in the same way.
 
 - A day was missed or not marked complete, so the plan was made again from today.
+- Found by the Analyst
+- Rescheduled by the Planner
+- Worked out by the app
+- Who decided your plan
+- The plan made by the app stands. The Analyst and the Planner changed nothing.
+- The Analyst and the Planner are looking at your plan. The plan made by the app is already saved.
+- No weak topic was found, so the order of your topics is the app’s own.
+- The order of your topics follows fixed rules in the app.
+- The Analyst and the Planner are looking at your plan…
+- Ask the Analyst and the Planner
+- Gemini also receives a question you ask your notes, with the passages found; a typed answer you ask to have checked, with its card; and your weak topics and next seven days, after a mock test or when you ask the Analyst and the Planner.
+- It does not let a model choose your next question. Fixed rules in the app do that.
+- It does not let a model change your plan unchecked. A model may put your weak topics in an order for seven days. The app checks that order, and keeps your daily minutes, your free days and your exam date.
+- Who decides your plan
+- The app makes your plan by fixed rules, from your exam date, your topics and your answers. If a day is missed, the plan is made again from today.
+- After a mock test that shows a weak topic, or when you ask on the Plan page, a model is asked twice. As the Analyst it names up to five weak topics. As the Planner it puts them in an order for the next seven days.
+- The app checks that order before it is used. Your daily minutes, free days, finished days, own changes and exam date stay as they are. If the order cannot be used, the plan made by the app stands.
+- Plan, and the result of a mock test, show who decided what.
+- Each account has a number of requests to the model for each day. Reading some pages, writing questions, checking a typed answer, asking your notes, and the Analyst and the Planner all use them.
+- The Analyst and the Planner were asked many times in the last hour. Try again later.
+- Your plan has been changed since it was sent to the Analyst and the Planner, so their order was not used.
+- The Analyst and the Planner are already at work on your plan.
+- Build your plan first, then ask the Analyst and the Planner.
+- No weak topic has been found in your answers yet.
+- No day of the next seven can be changed.
+- The Analyst and the Planner gave an answer that could not be used.
+- The Analyst and the Planner could not finish.
+- A model never changes the minutes, the free days or the exam date.

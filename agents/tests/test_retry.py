@@ -459,20 +459,30 @@ class BothFrameworks(unittest.TestCase):
         self.assertRaises(ValueError, service.crew_run, service.Material(text="x" * 300), retry.Job())
         self.assertEqual(len(FakeGemini.paths), 1)
 
-    def test_an_explanation_is_two_short_calls_that_change_nothing(self):
+    EXCHANGE = {"language": "Hindi", "days": [{"date": "2027-01-02", "minutes": 20, "places": 1, "tasks": []}],
+                "weakTopics": [{"id": "t1", "topic": "Optics", "attempts": 3, "correct": 0, "accuracy": 0, "confidentErrors": 2, "days": "move them"}]}
+
+    def test_the_exchange_is_two_short_calls_with_a_shape_for_each_answer(self):
         import service
         from fastapi.testclient import TestClient
         from schemas import CAPS
-        FakeGemini.answers = [json.dumps({"note": " ".join([w] * 90), "days": [1]}) for w in ("weak", "days")]
+        FakeGemini.answers = [json.dumps({"topics": [{"id": "t1", "reason": "weak " * 30}]}), json.dumps({"order": [{"id": "t1", "date": "2027-01-02", "reason": "First."}]})]
         with mock.patch.object(service, "TOKEN", lambda: ""):
-            r = TestClient(service.app).post("/explain-plan", json={"language": "Hindi", "days": [{"date": "2027-01-02", "minutes": 20, "tasks": []}],
-                "weakTopics": [{"topic": "Optics", "attempts": 3, "correct": 0, "accuracy": 0, "confidentErrors": 2, "days": "move them"}]})
-        self.assertEqual((r.status_code, sorted(r.json()), [(t["who"], len(t["text"].split())) for t in r.json()["turns"]]), (200, ["turns"], [("Analyst", 60), ("Planner", 60)]))
+            r = TestClient(service.app).post("/explain-plan", json=self.EXCHANGE)
+        self.assertEqual((r.status_code, r.json()), (200, {"found": [{"id": "t1", "reason": " ".join(["weak"] * 25)}], "order": [{"id": "t1", "date": "2027-01-02", "reason": "First."}]}))
         self.assertEqual((len(FakeGemini.paths), json.loads(r.headers["x-agent-call"])["calls"]), (2, 2))
-        for sent in FakeGemini.sent:
-            self.assertEqual((sent["generationConfig"]["maxOutputTokens"], "responseSchema" in sent["generationConfig"]), (CAPS["note"], True))
+        for sent, field in zip(FakeGemini.sent, ("topics", "order")):
+            self.assertEqual((sent["generationConfig"]["maxOutputTokens"], list(sent["generationConfig"]["responseSchema"]["properties"])), (CAPS["note"], [field]))
             self.assertNotIn("move them", json.dumps(sent))
         self.assertIn("weak weak", json.dumps(FakeGemini.sent[1]))      # the Planner answers the Analyst
+
+    def test_an_exchange_without_topics_or_without_an_order_is_a_failure(self):
+        import service
+        from fastapi.testclient import TestClient
+        for answers in ([{"topics": []}, {"order": [{"id": "t1", "date": "2027-01-02", "reason": "First."}]}], [{"topics": [{"id": "t1", "reason": "Weak."}]}, {"order": "none"}]):
+            FakeGemini.answers, FakeGemini.sent, FakeGemini.paths = [json.dumps(a) for a in answers], [], []
+            with mock.patch.object(service, "TOKEN", lambda: ""):
+                self.assertEqual(TestClient(service.app).post("/explain-plan", json=self.EXCHANGE).status_code, 502)
 
     def test_cards_are_tagged_in_one_call_with_known_units_only(self):
         import service

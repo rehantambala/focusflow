@@ -18,7 +18,7 @@ OWNER means `client/src/lib/owner.js`: a fact the owner gave, which code cannot 
 | kept | Answers, certainty, scores, study times, mistake book, reports, the look back on a day | `server/index.js`: `Attempt`, `Result`, `Score`, `Study`, `Mistake`, `Report` |
 | kept | A record of each request, and a count under a code made from the email address | `server/index.js`: `AgentCall`, `Allowance`, `accountKey` |
 | kept | Network address and typed email beside a count of attempts | `server/index.js`: the limiters; `server/core/ratestore.js` |
-| who | What Gemini receives | `agents/service.py`, `agents/gemini.py`; the callers in `server/index.js` and `server/intake/pipeline.js` |
+| who | What Gemini receives, and that the weak topics go after a mock test or when asked | `agents/service.py`, `agents/gemini.py`; `client/src/ui/Explain.jsx`; the callers in `server/index.js` and `server/intake/pipeline.js` |
 | who | YouTube is asked by the server | `agents/extract.py` |
 | who | The Google button loads from Google on the first page | `client/src/landing/Landing.jsx` |
 | who | No name or email address is added to what Gemini receives | the bodies sent by `agent()` in `server/index.js` |
@@ -81,7 +81,8 @@ Terms are rules that the owner sets. Only what they say about the product needs 
 | problem | What FocusFlow does about each part | `agents/service.py`; `client/src/screens/`; `server/study/tallies.js`, `server/study/paper.js` |
 | who, contact | Who made and runs it; the address | OWNER |
 | how | The ten steps | `client/src/landing/story.js`, the same list as the landing page |
-| not | Rules, not a model, choose the plan and the questions | `server/study/` holds no call to a model |
+| not | Rules, not a model, choose the questions | `server/study/` holds no call to a model |
+| not | A model may order weak topics for seven days; the app checks it and keeps the minutes, the free days and the exam date | `server/study/agreed.js`; `server/index.js`: `POST /api/plan/explain`; `server/tests/agreed.test.mjs` |
 | not | No ranking | `server/index.js`: room members are in alphabetical order |
 | not | No email, no advertising | `server/package.json`, `client/index.html` |
 
@@ -89,6 +90,8 @@ Terms are rules that the owner sets. Only what they say about the product needs 
 
 | Section | Statement | Proof |
 |---|---|---|
+| plan | Fixed rules; made again when a day is missed | `server/study/planner.js`, `starter.js`; `server/tests/missed.test.mjs` |
+| plan | Two requests, up to five topics, seven days, checked before use, and who decided what | `agents/service.py`: `POST /explain-plan`; `server/study/agreed.js`; `client/src/ui/Explain.jsx` |
 | exams | The list | `server/index.js`: `OPEN_EXAMS`, `GET /api/auth/exams` |
 | made | How questions are made and chosen | `client/src/lib/made.js`; `server/study/order.js`, `paper.js`, `cards.js` |
 | exams | The exam sets marking, kinds and time | `server/study/exams.js` |

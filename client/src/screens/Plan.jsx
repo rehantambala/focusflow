@@ -1,6 +1,6 @@
 import { refileAll } from "../lib/refile.js";
 import { useEffect, useState } from "react";
-import { api, session } from "../lib/api.js"; import { askWhy, Turns } from "../ui/Explain.jsx";
+import { api, session } from "../lib/api.js"; import { Agreed, askAgents, ByApp } from "../ui/Explain.jsx";
 import { said, t, tn } from "../lib/i18n.js";
 import { useAsync, useGround } from "../lib/hooks.js";
 import { Bar, Fail } from "../ui/parts.jsx";
@@ -13,16 +13,12 @@ import { Chip, Go, Screen } from "../ui/screen.jsx";
 import { Failed, Load, KIND } from "../ui/shellkit.jsx"; import StateCard from "../ui/StateCard.jsx"; import { useNow, viewNow } from "../lib/now.js";
 
 /* ---------- Plan ---------- */
-// Shown only on request. The words come from the model; the days above are unaffected by them.
-function ExplainPlan() {
-  const [state, setState] = useState({});
-  async function ask() { setState({ busy: true }); try { setState(await askWhy()); } catch (e) { setState({ error: e.message }); } }
-  return <div style={{ marginTop: 22, maxWidth: 640 }}>
-    {!state.turns && <button type="button" className="lk" disabled={state.busy} onClick={ask}>{state.busy ? t("Writing the explanation…") : t("Explain my plan")}</button>}
-    {state.error && <Fail m={state.error} />}
-    {state.turns && <section aria-label={t("Explanation of the plan")}><span className="lab acc" style={{ display: "block" }}>{t("Your plan, explained by the AI")}</span>
-      <Turns turns={state.turns} /></section>}
-  </div>;
+// Who decided the order of the topics, and the way to ask the two agents. What they ordered is read from the days themselves, so a day the learner has changed since is told as it is now.
+function Decided({ p, today, onPlan }) {
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), order = p.days.filter(d => d.date >= today).flatMap(d => (d.tasks || []).filter(x => x.by === "planner").map(x => ({ date: d.date, topic: x.topic, reason: x.reason })));
+  async function ask() { setBusy(true); setErr(""); try { await askAgents(); onPlan(await api("/plan")); } catch (e) { setErr(e.message); } setBusy(false); }
+  return <section className="box"><h2 className="ser">{t("Who decided your plan")}</h2>{order.length > 0 ? <Agreed found={p.agents?.found || []} order={order} /> : <ByApp>{t("The order of your topics follows fixed rules in the app.")}</ByApp>}<p>{t("A model never changes the minutes, the free days or the exam date.")}</p>
+    {p.source === "planner" && <div className="row"><button type="button" className="lk" disabled={busy} onClick={ask}>{busy ? t("The Analyst and the Planner are looking at your plan…") : t("Ask the Analyst and the Planner")}</button></div>}{err && <><p>{t("The plan made by the app stands. The Analyst and the Planner changed nothing.")}</p><Fail m={err} /></>}</section>;
 }
 
 function Plan() {
@@ -59,13 +55,14 @@ function Plan() {
     <ul className="days" aria-label={t("The next 14 days")}>{strip.map(d => { const x = by[d], done = x?.status === "done"; return (<li key={d}><button type="button" className="day" data-state={d === today ? "today" : done ? "done" : !x || x.rest ? "rest" : undefined} data-over={done || undefined} aria-pressed={d === chosen} onClick={() => { setSel(d); setMsg(""); }}>
       {done && <Scratch />}<small>{dayName(d)}</small><b className="cap">{+d.slice(8)}</b><span className="ser">{about(d)}</span><span className="sr">{[d === today && t("Today"), done && t("Complete"), !x && t("Not in the plan."), was(d)].filter(Boolean).join(" ")}</span></button></li>); })}</ul>
     <section className="box day-x"><div aria-live="polite"><h2 className="ser">{chosen === today ? t("{date}, today", { date: longDay(chosen) }) : longDay(chosen)}</h2>
-      {!cur ? <p>{t("Not in the plan.")}</p> : cur.rest ? <p>{said(cur.note) || t("Every seventh day is free.")}</p> : <>{cur.status === "done" && <p><b>{t("Complete")}.</b></p>}{cur.tasks.map((x, k) => <p key={k}><b>{said(x.topic)}, {t("{n} min · {kind}", { n: x.minutes, kind: t(KIND[x.kind] || x.kind) })}</b>{x.reason && <> {said(x.reason)}</>}</p>)}{open && cur.note && <p>{said(cur.note)}</p>}</>}{was(chosen) && <p className="small">{was(chosen)}</p>}</div>
+      {!cur ? <p>{t("Not in the plan.")}</p> : cur.rest ? <p>{said(cur.note) || t("Every seventh day is free.")}</p> : <>{cur.status === "done" && <p><b>{t("Complete")}.</b></p>}{cur.tasks.map((x, k) => <p key={k}><b>{said(x.topic)}, {t("{n} min · {kind}", { n: x.minutes, kind: t(KIND[x.kind] || x.kind) })}</b>{x.by === "planner" && <> {t("Rescheduled by the Planner")}.</>}{x.reason && <> {x.by === "planner" ? <Md inline>{x.reason}</Md> : said(x.reason)}</>}</p>)}{open && cur.note && <p>{said(cur.note)}</p>}</>}{was(chosen) && <p className="small">{was(chosen)}</p>}</div>
       {open && <div className="row" role="group" aria-label={t("Actions for {v1}", { v1: longDay(chosen) })}>{chosen === today && <Go href="#app/session">{t("Begin")}</Go>}{can.defer && <Go tone="out" onClick={() => act("defer")}>{t("Move to the next day")}</Go>}{can.shorten && <Go tone="out" onClick={() => act("shorten")}>{t("Shorten")}</Go>}{can.complete && <Go tone="out" onClick={() => act("complete")}>{t("Mark as complete")}</Go>}{can.skip && <button type="button" className="lk" onClick={() => act("skip")}>{t("Skip")}</button>}</div>}
       <p role="status" className="day-m">{msg}</p>{err && <Fail m={err} />}</section>
     {more > 0 && <p>{tn(more, "{n} more day is planned up to your exam date.", "{n} more days are planned up to your exam date.")}</p>}
     <div className="two">{p.weakTopics?.length > 0 && <section className="box"><h2 className="ser">{t("Topics to work on first")}</h2>{p.weakTopics.map(w => <div key={w.topic} className="wt"><span>{t("{topic}: accuracy {v1}%", { topic: w.topic, v1: Math.round(w.accuracy * 100) })}</span><Bar v={w.accuracy * 100} label={t("{topic} accuracy", { topic: w.topic })} /></div>)}</section>}
       <section className="box"><h2 className="ser">{t("Mock test")}</h2><p>{t("Its results change what comes next.")}</p><div className="row"><Go href="#app/test">{t("Take a mock test")}</Go></div>
-        {p.note && <p><b>{t("A note from the AI")}.</b> <Md inline>{p.note}</Md></p>}{p.source === "planner" && <ExplainPlan key={keyNow} />}</section></div>
+        {p.note && <p><b>{t("A note from the AI")}.</b> <Md inline>{p.note}</Md></p>}</section></div>
+    <Decided p={p} today={today} onPlan={setLocal} />
     {p.feasibility && <div className="box"><Feasibility report={p.feasibility} /></div>}</Screen>);
 }
 

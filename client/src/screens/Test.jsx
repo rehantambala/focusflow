@@ -47,7 +47,7 @@ function Paper({ init, resumed, time }) {
     finally { setBusy(false); }
   }
   run.current = submit;
-  if (res) return <Marked {...res} qs={qs} log={log} headRef={head} />;
+  if (res) return <Marked {...res} attempt={attempt} qs={qs} log={log} headRef={head} />;
   if (ended) return (<StateCard on="few" title={t("The time has ended")} line={busy || !err ? t("Your paper is being submitted with what you have answered.") : t("Your paper is not submitted yet.")} text={t("The answers given in time are kept.")} action={err ? <Go busy={busy} onClick={submit}>{t("Submit the paper")}</Go> : null}>{err && <Fail m={err} />}</StateCard>);
   const state = k => (log[k] ? t("answered") : later.includes(k) ? t("to return to") : t("not answered"));
   return (<section className="q mk"><div className="q-m"><Asked headRef={head} why={q.why} words={q.q} kicker={`${t("Mock test")}. ${t("Question {v1} of {length}", { v1: i + 1, length: qs.length })}. ${t(KIND_WORDS[kindOf(q)])}`} /><AnswerBox key={i} item={q} pick={pick} onPick={v => put(v)} />
@@ -60,14 +60,14 @@ function Paper({ init, resumed, time }) {
       {rule && <p className="small">{said(rule.line)}</p>}<div className="row"><Go busy={busy} onClick={submit}>{busy ? t("Updating your plan…") : ask ? t("Submit with {n} unanswered", { n: blank }) : t("Submit the paper")}</Go></div>{err && <Fail m={err} retry={submit} />}</aside></section>);
 }
 // After the paper: its marks as the server worked them out, then every question with its answer and the reason.
-function Marked({ score, given, weak, ended, late, qs, log, headRef }) {
+function Marked({ attempt, score, given, weak, ended, late, qs, log, headRef }) {
   const sm = summarise(given), [cause, setCause] = useState({}), [err, setErr] = useState(""); useMainAction({ label: t("Plan"), href: "#app/plan" });
   const name = async (k, id) => { setErr(""); setCause(c => ({ ...c, [k]: id })); try { await api("/mistakes", { method: "POST", json: { questionId: `${qs[k].deck}:${qs[k].i}`, cause: id } }); } catch (e) { setCause(c => ({ ...c, [k]: null })); setErr(e.message); } }, num = v => fmt(Math.round(v * 100) / 100);
   return (<Screen headRef={headRef} title={score ? t("{n} of {total}", { n: num(score.net), total: fmt(score.maxMarks) }) : t("{right} of {total} right", { right: sm.right, total: qs.length })} note={t("This is practice, not a prediction. Your plan has been made again from your results.")}>
     {ended && <p>{late ? t("The time ended before your paper arrived. Only the answers that reached us in time are marked.") : t("The time ended, and the paper was submitted with what you had answered.")}</p>}
     {score && <ul className="cards">{[["a", score.marks, t("Earned"), tn(score.correct, "{n} question right.", "{n} questions right.")], ["b", score.penalty, t("Deducted"), tn(score.wrong, "{n} question wrong.", "{n} questions wrong.")], ["c", score.unattempted, t("Not attempted"), t("A blank answer costs nothing.")]].map(([k, n, head, text]) => <li key={k} className="card"><b className="card-n cap">{num(n)}</b><h3 className="ser">{head}</h3><p>{text}</p></li>)}</ul>}
     <div className="row"><Go tone="big" href="#app/plan">{t("Open my plan")}</Go><a className="lk" href="#app/notebook">{t("Open the mistake book")}</a></div>
-    {weak && <Explained />}
+    <Explained attempt={attempt} weak={weak} />
     <Box title={t("When you said you were sure, were you right?")}><Calibration by={sm.by} />{sm.confidentWrong > 0 && <p>{tn(sm.confidentWrong, "{n} answer you were sure about was incorrect.", "{n} answers you were sure about were incorrect.")} {t("These are the answers worth studying first, and they return in your plan.")}</p>}</Box>
     <section><h2 className="ser">{t("Every question, with its answer")}</h2>{err && <Fail m={err} />}{qs.map((q, k) => { const a = log[k], right = a && judge(q, a.chosen); return (<details key={k} className="rv"><summary><b>{k + 1}</b><span><Md inline>{q.q}</Md></span><b>{!a ? t("Not attempted") : right ? t("Correct") : t("Wrong")}</b></summary>
       <AnswerBox item={q} pick={a?.chosen ?? null} done level={a?.level} onPick={() => {}} />{(!a || !right) && <p><b><Rich text={t("The answer is {answer}.")} parts={{ answer: rightWords(q) }} /></b></p>}<Md>{q.explanation}</Md><Source src={q.src} />

@@ -116,7 +116,7 @@ The API also serves Socket.io study rooms (`room:join`, `room:leave`, `room:prog
 7. A starting timetable is built in code and saved on the user; `GET /api/plan` and `GET /api/today` show it.
 8. `GET /api/session` and `POST /api/review` drive study (FSRS); `POST /api/test/submit` marks a paper in code.
 9. The Analyst (`server/study/analyst.js`) works out weak topics from the stored answers and the planner rebuilds the timetable; both are code, and no model chooses a day. `GET /api/analysis` returns the figures.
-10. When there is a weak topic, the result page then asks `POST /api/plan/explain`, which runs the AutoGen exchange `POST /explain-plan`: one turn from the Analyst and one from the Planner, at most 60 words each. The marks and the plan are already saved and shown; the exchange writes nothing, and if it fails the page says so and offers another try.
+10. When there is a weak topic, the result page then asks `POST /api/plan/explain`, which runs the AutoGen exchange `POST /explain-plan`: two calls. The Analyst names up to 5 weak topics and the Planner orders them over the next 7 days, as JSON, each with a reason of at most 25 words. `server/study/agreed.js` refuses an unknown id or date, and keeps the minutes, free days, finished days, the learner's changes and the exam date; the accepted order is then saved in the plan, once for each test. The marks and the code-made plan are already saved and shown, and if the exchange fails that plan stands and the page says so.
 
 ## Model calls
 

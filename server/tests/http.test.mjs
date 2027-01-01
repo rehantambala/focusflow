@@ -531,7 +531,7 @@ test("a paper saved after a reload is submitted once; a second submit is refused
   } finally { globalThis.fetch = real; }
 });
 
-test("after a mock test the plan is made and saved in code without a model; the Analyst and the Planner then explain it and change nothing", async () => {
+test("after a mock test the plan is made and saved in code without a model; an answer of the agents that is not a proposal changes nothing", async () => {
   const real = globalThis.fetch, find = Attempt.find, sent = []; let status = 200;
   Attempt.find = () => q([3, 3, 1].map(certainty => ({ topic: "Kinetics", right: false, certainty, at: new Date() })));
   globalThis.fetch = async (url, opt) => { if (!String(url).endsWith("/explain-plan")) return real(url, opt); sent.push([new URL(url).pathname, JSON.parse(opt.body)]);
@@ -542,9 +542,8 @@ test("after a mock test the plan is made and saved in code without a model; the 
     assert.equal(r.status, 200); assert.equal(r.body.source, "planner"); assert.equal(r.body.weakTopics[0].topic, "Kinetics"); assert.equal(sent.length, 0, "the result does not wait for a model");
     assert.ok(r.body.days.length > 30 && r.body.days.every(d => d.date > "2000-01-01" && d.minutes <= 180), "the days are the planner's");
     const before = JSON.stringify(u.plan), scores = seen("Score.updateOne").length;
-    const e = await call("POST", "/api/plan/explain", { token: t, json: {} }); assert.equal(e.status, 200); assert.deepEqual(Object.keys(e.body), ["turns"]);
-    assert.deepEqual(e.body.turns.map(x => [x.who, x.text.split(" ").length]), [["Analyst", 60], ["Planner", 4]]);
-    assert.equal(sent[0][0], "/explain-plan"); assert.deepEqual(sent[0][1].weakTopics[0], { topic: "Kinetics", attempts: 3, correct: 0, accuracy: 0, confidentErrors: 2 });
+    const e = await call("POST", "/api/plan/explain", { token: t, json: {} }); assert.equal(e.status, 502); assert.deepEqual(Object.keys(e.body), ["error"]);
+    assert.equal(sent[0][0], "/explain-plan"); assert.deepEqual(sent[0][1].weakTopics[0], { id: "t1", topic: "Kinetics", attempts: 3, correct: 0, accuracy: 0, confidentErrors: 2 });
     status = 500; assert.ok((await call("POST", "/api/plan/explain", { token: t, json: {} })).status >= 500);
     assert.equal(JSON.stringify(u.plan), before, "neither an answer nor a failure touches the plan"); assert.equal(seen("Score.updateOne").length, scores, "nor a mark");
   } finally { globalThis.fetch = real; Attempt.find = find; }

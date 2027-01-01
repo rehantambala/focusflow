@@ -2,7 +2,7 @@
 import test, { before, after, beforeEach } from "node:test"; import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process"; import { mkdtemp, rm } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path";
 
-const skip = spawnSync("mongod", ["--version"]).status === 0 ? false : "mongod is not installed", PORT = 27900 + (process.pid % 90), SERVICE_LIMIT = 5;
+const skip = spawnSync("mongod", ["--version"]).status === 0 ? false : "mongod is not installed", PORT = 26000 + (process.pid % 90), SERVICE_LIMIT = 5;
 let app, mongoose, mongod, dir, base, real, sent = [], mode = "ok";
 before(async () => {
   if (skip) return;
@@ -76,6 +76,7 @@ test("the service-wide ceiling holds across accounts that ask at once, and a ref
 test("a route that needs the model answers 429 with a plain message once the ceiling is reached", { skip }, async () => {
   const p = await register(); await call("PATCH", "/me", { token: p.token, json: { exam: "GATE", examDate: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) } });
   const d = await app.Deck.create({ user: p.uid, title: "Old", status: "ready", cards: [{ topic: "T", q: "Q?", a: "A" }] }); assert.equal((await call("POST", "/plan/rebuild", { token: p.token, json: {} })).s, 200);
+  await app.Attempt.insertMany([1, 2, 3].map(() => ({ user: p.uid, attempt: "a", topic: "T", kind: "mixed", right: false, certainty: 3 }))); // a weak topic, without which the agents are not asked
   await mongoose.connection.collection("allowances").insertOne({ _id: "service", used: SERVICE_LIMIT, tried: SERVICE_LIMIT, resetAt: new Date(Date.now() + 36e5), startedAt: new Date() });
   for (const path of ["/plan/explain", `/decks/${d._id}/refile`]) { const r = await call("POST", path, { token: p.token, json: {} }); assert.equal(r.s, 429, path); assert.match(r.d.error, /^FocusFlow has reached its limit of model calls for today\./); }
   assert.equal(sent.length, 0);

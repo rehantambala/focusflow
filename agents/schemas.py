@@ -3,7 +3,7 @@ The output caps include the model's own thinking, so they are set well above the
 
 CAPS = {"summariser": 8192, "quiz": 12288, "note": 2048, "tagger": 6144, "reading": 32768, "digest": 16384, "solver": 8192, "answer": 4096, "checker": 1024}
 # How much the model may think at each stage (thinking_level; MINIMAL is the lowest the SDK offers, and it has no "off" for this model family).
-THINKING = {"summariser": "MINIMAL", "quiz": "MINIMAL", "solver": "MINIMAL", "tagger": "MINIMAL", "reading": "MINIMAL", "answer": "MINIMAL", "checker": "MINIMAL"}
+THINKING = {"summariser": "MINIMAL", "quiz": "MINIMAL", "solver": "MINIMAL", "tagger": "MINIMAL", "reading": "MINIMAL", "answer": "MINIMAL", "checker": "MINIMAL", "note": "MINIMAL"}
 TEXT, WHOLE, NUMBER, TRUTH = {"type": "STRING"}, {"type": "INTEGER"}, {"type": "NUMBER"}, {"type": "BOOLEAN"}
 
 
@@ -23,7 +23,8 @@ QUIZ = _object(
     mcqs=_list(_object(type={"type": "STRING", "enum": ["mcq", "msq", "nat"]}, topic=TEXT, q=TEXT, options=_list(TEXT), answer=WHOLE, answers=_list(WHOLE), min=NUMBER, max=NUMBER, unit=TEXT,
                         explanation=TEXT, approaches=_list(_object(label=TEXT, summary=TEXT, correct=TRUTH)), page=WHOLE, quote=TEXT)))
 SOLVE = _object(answers=_list(_object(id=WHOLE, options=_list(WHOLE), value=NUMBER)))   # a second model call that answers the new questions without their keys
-NOTE = _object(note=TEXT)
+WEAK = _object(topics=_list(_object(id=TEXT, reason=TEXT)))               # the Analyst: weak topics, by the ids it was given
+ORDER = _object(order=_list(_object(id=TEXT, date=TEXT, reason=TEXT)))   # the Planner: those topics over the days it was given
 PAGES = _object(pages=_list(_object(page=WHOLE, text=TEXT)))        # pages transcribed by the model
 DIGEST = _object(chunks=_list(_object(id=WHOLE, notes=TEXT)))        # notes on each part of a long file
 TAGS = _object(tags=_list(_object(card=WHOLE, topicId=TEXT)))
