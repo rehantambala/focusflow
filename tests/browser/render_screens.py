@@ -11,7 +11,7 @@ touch targets under 44 px, console errors, and axe-core violations (WCAG 2.0 to 
 Settings (environment): BASE (default http://127.0.0.1:4173/), CHROME (default: the browser Playwright installed), ENGINE (chromium, firefox or webkit),
 AXE_JS (path to axe.min.js, from the axe-core package; skipped if missing), OUT (screenshot folder, default tests/browser/shots).
 """
-import os
+import re, os
 import json, sys, datetime as dt
 from playwright.sync_api import sync_playwright
 BASE = os.getenv("BASE", "http://127.0.0.1:4173/")
@@ -20,7 +20,7 @@ ENGINE = os.getenv("ENGINE", "chromium")  # chromium, firefox or webkit
 
 
 # Chooses an option of a dropdown by its words.
-def pick(p, label, words): p.get_by_label(label, exact=True).select_option(label=words)
+def pick(p, label, words): p.get_by_role("combobox", name=label, exact=True).click(); p.get_by_role("option", name=re.compile("^" + re.escape(words))).click()
 def launch(pw):
     kw = {"args": ["--no-sandbox"]} if ENGINE == "chromium" else {}
     if CHROME and ENGINE == "chromium":
@@ -89,6 +89,8 @@ REDO = {**SESSION, "recall": [], "dueCount": 0, "returning": 0, "mixed": [m | {"
 
 # One page of handwriting, for "Check what we read".
 PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1100"><rect width="800" height="1100" fill="#fff"/><g font-family="Bradley Hand,cursive" font-size="40" fill="#123"><text x="60" y="120">The four conditions</text><text x="60" y="220">Mutual exclusion</text><text x="60" y="300">Hold and wait</text><text x="60" y="380">No pre-emption</text></g></svg>'
+# GET /exams, as server/study/exams.js gives it.
+EXAM_LINES = [{"exam": "University semester", "known": False}, {"exam": "GATE", "known": True, "kinds": ["mcq", "msq", "nat"], "right": [1, 2], "part": "1/3"}, {"exam": "JEE", "known": True, "kinds": ["mcq", "nat"], "right": [4], "wrong": -1}, {"exam": "NEET", "known": True, "kinds": ["mcq"], "right": [4], "wrong": -1, "provisional": True}, {"exam": "Other", "known": False}]
 # POST /test/start without questions: the paper the server chose.
 PAPER = [m | {"deck": d["_id"], "i": i, "why": ["weak", "unseen", "oldest"][i % 3]} for d in DECKS if d["status"] == "ready" for i, m in enumerate(d.get("mcqs", []))][:10]
 # GET /results/{attempt}: one session as it was stored, and GET /progress/marks.
@@ -148,6 +150,7 @@ def fixtures(route, req):
     if u == "/mistakes/topics": return j([{"topic": "Operating System", "mistakes": {"misread": 2, "slip": 1}}])
     if u == "/allowance": return j({"left": 40, "total": 60, "used": 20, "checks": 10})
     if u.startswith("/cards/") and u.endswith("/check"): return j({"verdict": "partly", "missing": "Hold and wait, and circular wait.", "by": "model", "suggested": 1, "left": 9, "book": {"retryAt": (NOW + dt.timedelta(days=1)).isoformat(), "streak": 0, "cleared": False}})
+    if u == "/exams": return j(EXAM_LINES)
     if u == "/review": g = json.loads(req.post_data or "{}").get("grade", 0); return j({"due": (NOW + dt.timedelta(days=(1, 2, 9, 20)[g])).isoformat(), "confidentError": False})
     if u in ("/results", "/reflections"): return j({"ok": True})
     if u == "/me": return j({"user": user()})

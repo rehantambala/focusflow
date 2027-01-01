@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, session } from "../lib/api.js"; import { t, tn } from "../lib/i18n.js"; import { addDays, todayStr } from "../lib/dates.js"; import { usePageHead } from "../lib/hooks.js"; import { STEPS } from "./story.js";
-import DatePicker from "../ui/DatePicker.jsx"; import { keepButtonDrawn } from "../lib/gsi.js"; import Art from "../ui/Art.jsx"; import Board from "../ui/Board.jsx"; import { MotionToggle, RUN, Scratch, Ticket, useTier } from "../ui/ui.jsx"; import { landing, motionTier } from "../theme/fx.js"; import { Fail } from "../ui/parts.jsx";
+import DatePicker from "../ui/DatePicker.jsx"; import Select from "../ui/Select.jsx"; import { useExamLines } from "../lib/examrules.js"; import { keepButtonDrawn } from "../lib/gsi.js"; import Art from "../ui/Art.jsx"; import Board from "../ui/Board.jsx"; import { MotionToggle, RUN, Scratch, Ticket, useTier } from "../ui/ui.jsx"; import { landing, motionTier } from "../theme/fx.js"; import { Fail } from "../ui/parts.jsx";
 
 export const EXAMS = ["University semester", "GATE", "JEE", "NEET", "Other"], LANGS = ["English", "Hindi", "Telugu"];
 export const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
@@ -121,13 +121,13 @@ export function Setup({ onDone }) {
     try { const d = await api("/me", { method: "PATCH", json: { ...f, timezone: tz() } }); session.set(d.user); try { localStorage.setItem("ff.when", when.trim().slice(0, 80)); } catch { /* optional */ } if (next) history.replaceState(null, "", next); onDone(); }
     catch (x) { setErr(x.message); setBusy(false); }
   }
-  const pick = (k, id, list) => (<select id={id} className="in" value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })}>{list.map(o => <option key={o} value={o}>{t(o)}</option>)}</select>);
+  const line = useExamLines(), pick = (k, id, list, more) => <Select id={id} labelledby={`${id}-l`} value={f[k]} options={list.map(o => [o, t(o), more?.(o)])} onChange={v => setF(x => ({ ...x, [k]: v }))} />;
   return (<div className="app" data-ground="paper"><header className="nbar"><button type="button" className="tk out" onClick={() => { session.end(); onDone(); }}>{t("Sign out")}</button><span className="brand">FocusFlow</span></header>
     <main className="page"><header className="pgh" data-size="small"><h1 className="cap" ref={usePageHead()} tabIndex={-1}>{t("When is your exam?")}</h1><p className="ser">{t("Step 2 of 2. The date decides the plan, and nothing else is needed today.")}</p></header>
       <div className="hb cols setup"><form className="box stack" onSubmit={save}>
-        <div className="field"><label className="fd" htmlFor="ex">{t("Exam")}</label>{pick("exam", "ex", EXAMS)}</div>
+        <div className="field"><label className="fd" id="ex-l" htmlFor="ex">{t("Exam")}</label>{pick("exam", "ex", EXAMS, line)}</div>
         <div className="field"><label className="fd" htmlFor="d">{t("Exam date")}</label><DatePicker id="d" value={f.examDate} onChange={v => setF(x => ({ ...x, examDate: v }))} lang={f.language} required /></div>
-        <div className="field"><label className="fd" htmlFor="la">{t("Explanations in")}</label>{pick("language", "la", LANGS)}</div>
+        <div className="field"><label className="fd" id="la-l" htmlFor="la">{t("Explanations in")}</label>{pick("language", "la", LANGS)}</div>
         <div className="field"><label className="fd" htmlFor="when">{t("When do you usually study? (optional)")}</label><input id="when" className="in" value={when} onChange={e => setWhen(e.target.value)} placeholder={t("For example, weekdays after dinner")} maxLength={80} />
           <span className="help">{t("Kept on this device only. Today shows it back to you, because a planned time is easier to keep.")}</span></div>
         {err && <Fail m={err} />}

@@ -37,7 +37,7 @@ def road(p, w):
 
 def theme(p, w):
     pick = p.get_by_label("Evening colours")
-    for v, want in (("on", "evening"), ("off", None)): pick.select_option(v); p.wait_for_timeout(1900); check(p.evaluate("document.documentElement.dataset.theme || null") in ((want,) if want else (None, "day", "")), f"theme {w}: {v} did not change the colours")
+    for v, want in (("on", "evening"), ("off", None)): pick.click(); p.get_by_role("option", name={"on": "Always on", "off": "Off"}[v], exact=True).click(); p.wait_for_timeout(1900); check(p.evaluate("document.documentElement.dataset.theme || null") in ((want,) if want else (None, "day", "")), f"theme {w}: {v} did not change the colours")
 
 
 def cards(p, w):
@@ -87,7 +87,7 @@ with sync_playwright() as pw:
                     if engine == "chromium" and not film: c.new_cdp_session(p).send("Emulation.setCPUThrottlingRate", {"rate": 4})
                     try:
                         p.goto(BASE + at)
-                        if name != "1-hero": p.wait_for_selector({"2-road": ".lp[data-live]", "3-day-and-evening": "select[aria-label='Evening colours']"}.get(name, ".sheet")); p.wait_for_timeout(1800); load = p.evaluate("({ lcp: m.lcp, cls: m.cls })"); p.evaluate("m.long.length = m.gaps.length = 0")
+                        if name != "1-hero": p.wait_for_selector({"2-road": ".lp[data-live]", "3-day-and-evening": ".setg .sel"}.get(name, ".sheet")); p.wait_for_timeout(1800); load = p.evaluate("({ lcp: m.lcp, cls: m.cls })"); p.evaluate("m.long.length = m.gaps.length = 0")
                         play(p, w); got = p.evaluate("m"); check(not p.errors, f"{engine} {name} {w}: {p.errors}")
                         if not film: rows.append([engine, w, name, got["long"], got["gaps"], got["lcp"] if name == "1-hero" else "", round(got["cls"], 4) if not signed else ""])
                     except Exception as e: failed.append(f"{engine} {name} {w}: {str(e)[:300]}")

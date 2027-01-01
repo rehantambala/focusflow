@@ -10,7 +10,7 @@ failures = []
 def check(ok, what):
     if not ok: failures.append(what)
 # where the page's main parts are, to show that a change of theme moves nothing
-BOXES = "[...document.querySelectorAll('h1, h2, .nbar, .in, select, form, nav')].map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); }).join('|')"
+BOXES = "[...document.querySelectorAll('h1, h2, .nbar, .in, .sel, form, nav')].map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); }).join('|')"
 ANIMS = """document.getAnimations().filter(a => a.effect?.target?.closest?.('.sky')).map(a => ({ end: a.effect.getComputedTiming().endTime, times: a.effect.getComputedTiming().iterations,
   props: [...new Set(a.effect.getKeyframes().flatMap(k => Object.keys(k)))].filter(k => !['offset','easing','composite','computedOffset'].includes(k)) }))"""
 narrow = "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
@@ -39,7 +39,7 @@ with sync_playwright() as pw:
             check(p.locator(".sky").count() == 0 and said(p) == "", f"{tag}: something ran on first load")
             toggle = choice(p); toggle.focus(); p.wait_for_timeout(900); before = p.evaluate(BOXES)
             for key, kind, name, words in (("on", "sky-dusk", "evening", "Evening theme on"), ("off", "sky-dawn", "day", "Daytime theme on")):
-                toggle.focus(); toggle.select_option(key); p.locator(f".sky.{kind}").wait_for(state="attached", timeout=2000)
+                toggle.focus(); toggle.click(); p.get_by_role("option", name={"on": "Always on", "off": "Off"}[key], exact=True).click(); p.locator(f".sky.{kind}").wait_for(state="attached", timeout=2000)
                 check(p.locator(".sky-star").count() == 40 and p.locator(".sky-cloud").count() == 3 and p.locator(".sky").get_attribute("aria-hidden") == "true", f"{tag} {name}: stars or aria-hidden")
                 anims = p.evaluate(ANIMS)
                 check(anims and all(a["end"] <= 1800 and a["times"] == 1 for a in anims), f"{tag} {name}: an animation runs long or repeats")
@@ -49,8 +49,8 @@ with sync_playwright() as pw:
                 p.wait_for_timeout(350); p.screenshot(path=f"{OUT}/theme-{ENGINE}-{width}-{place}-{name}-mid.png")
                 p.wait_for_timeout(1800)
                 check(p.locator(".sky").count() == 0, f"{tag} {name}: the sky stayed")
-                check(theme(p) == name and said(p) == words and toggle.input_value() == key, f"{tag} {name}: {theme(p)}, {said(p)!r}")
-                check(p.evaluate("document.activeElement.getAttribute('aria-label') === 'Evening colours'"), f"{tag} {name}: focus left the control")
+                check(theme(p) == name and said(p) == words and toggle.get_attribute("data-value") == key, f"{tag} {name}: {theme(p)}, {said(p)!r}")
+                check(p.evaluate("document.getElementById(document.activeElement.getAttribute('aria-labelledby'))?.textContent === 'Evening colours'"), f"{tag} {name}: focus left the control")
                 check(p.evaluate(narrow), f"{tag} {name}: sideways scroll")
                 after = p.evaluate(BOXES)
                 check(after == before, f"{tag} {name}: something moved")
@@ -58,7 +58,7 @@ with sync_playwright() as pw:
             check(not errors, f"{tag}: {errors[:1]}"); c.close()
 
             c, p, errors = page(width, place, reduced=True)
-            choice(p).focus(); choice(p).select_option("on"); p.wait_for_timeout(40)
+            choice(p).click(); p.get_by_role("option", name="Always on").click(); p.wait_for_timeout(40)
             fade = p.evaluate("document.body.getAnimations().map(a => a.effect.getComputedTiming().duration)")
             check(theme(p) == "evening" and p.locator(".sky").count() == 0 and said(p) == "Evening theme on" and all(d == 150 for d in fade), f"{tag} reduced: {theme(p)} {fade}")
             c.close()

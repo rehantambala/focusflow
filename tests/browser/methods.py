@@ -2,7 +2,7 @@
     BASE=http://localhost:4173/ tests/browser/.venv/bin/python tests/browser/methods.py"""
 import json, sys
 from playwright.sync_api import sync_playwright
-from render_screens import BASE, finished, fixtures, launch, user, week
+from render_screens import BASE, finished, fixtures, launch, pick, user, week
 START = {"redSheet": True, "notebook": True, "lookBack": True, "smallStep": True, "studyMeeting": False, "spacedReview": True, "answerFirst": True, "mixedPractice": True, "focusTimer": False}
 failures, ran = [], 0
 def check(ok, what):
@@ -37,9 +37,9 @@ with sync_playwright() as pw:
     c, p, sent, _ = page("today", base=finished); p.locator(".kz").wait_for(); p.get_by_role("button", name="Review cards on each study day").click(); p.get_by_text("Kept on 2 of 3 study days so far.").wait_for(); check(sent[-1] == ("/me/step", {"step": "cards"}), "the small step is one short word")
     p.get_by_role("button", name="Save look back").click(); check(p.get_by_role("alert").count() == 1 and sent[-1][0] == "/me/step", "both questions are asked for"); p.get_by_role("button", name="Starting on time").click(); p.get_by_role("button", name="Start earlier").click(); p.get_by_role("button", name="Save look back").click(); p.get_by_text("Look back saved.").wait_for(); check(sent[-1] == ("/me/look-back", {"worked": "start", "change": "earlier"}), "the look back is two short words"); check(p.locator(".mth").count() == 1, "the method note is shown"); c.close()
     c, p, *_ = page("today", base=finished, lookBack=False, smallStep=False); p.locator(".wkx").wait_for(); check(p.locator(".kz").count() == 0 and p.get_by_text("Look back in two minutes").count() == 0 and p.locator(".mth").count() == 0, "both are gone when their methods are off"); c.close()
-    c, p, sent, _ = page("settings"); p.get_by_label("Daily goal").select_option(label="30 minutes"); p.locator("[role=status]", has_text="Saved.").first.wait_for(); p.get_by_label("Rest day").select_option(label="Sunday"); p.wait_for_timeout(150);
+    c, p, sent, _ = page("settings"); pick(p, "Daily goal", "30 minutes"); p.locator("[role=status]", has_text="Saved.").first.wait_for(); pick(p, "Rest day", "Sunday"); p.wait_for_timeout(150);
     check([x[1] for x in sent] == [{"dailyGoalMinutes": 30}, {"restDay": "sunday"}], f"each choice is sent by itself: {sent}"); check("emind" not in p.locator("main").inner_text(), "no switch for reminders that cannot be sent"); check(p.get_by_label("Focus timer").count() == 0, "no timer lengths while the timer is off")
-    p.get_by_label("Exam", exact=True).select_option(label="NEET"); p.wait_for_timeout(150); check(sent[-1][1] == {"restDay": "sunday"}, "the exam waits for its own button"); c.close()
+    pick(p, "Exam", "NEET"); p.wait_for_timeout(150); check(sent[-1][1] == {"restDay": "sunday"}, "the exam waits for its own button"); c.close()
     c, p, *_ = page("settings", focusTimer=True); check(p.get_by_label("Focus timer").is_visible(), "the lengths are there when it is on"); c.close()
     for width in (390, 1280):
         for theme in ("off", "on"):

@@ -1615,4 +1615,12 @@ export default {
 "Nothing to practise yet": "ఇంకా సాధన చేయడానికి ఏమీ లేదు",
 "Practice is made from your own notes.": "సాధన మీ సొంత నోట్స్ నుండి తయారవుతుంది.",
 "Due cards, mixed questions, a mock test and your mistakes appear here once a file has been read.": "ఒక ఫైల్ చదివిన తర్వాత సమయం వచ్చిన కార్డులు, మిశ్రమ ప్రశ్నలు, మాక్ టెస్ట్, మీ తప్పులు ఇక్కడ కనిపిస్తాయి.",
+"No fixed pattern": "స్థిరమైన నమూనా లేదు",
+"one answer": "ఒక సమాధానం",
+"several answers": "అనేక సమాధానాలు",
+"a number": "ఒక సంఖ్య",
+"{right} marks; a wrong “one answer” loses {part} of them.": "{right} మార్కులు; “ఒక సమాధానం” తప్పైతే వాటిలో {part} పోతుంది.",
+"{right} right, {wrong} wrong.": "సరైనదానికి {right}, తప్పుకు {wrong}.",
+"Provisional.": "తాత్కాలికం.",
+"{a} or {b}": "{a} లేదా {b}",
 };

@@ -1,11 +1,11 @@
 import { refileAll } from "../lib/refile.js";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { setPref } from "../theme/theme.js";
 import { api, session } from "../lib/api.js";
 import { loadLanguage, t } from "../lib/i18n.js";
 import { Dialog, Fail } from "../ui/parts.jsx";
 import { close as closeRooms } from "../lib/rooms.js";
-import DatePicker from "../ui/DatePicker.jsx";
+import DatePicker from "../ui/DatePicker.jsx"; import Select from "../ui/Select.jsx"; import { useExamLines } from "../lib/examrules.js";
 import PlanSetup from "../ui/PlanSetup.jsx";
 import { EXAMS, LANGS, tz } from "../landing/Landing.jsx";
 import { todayStr } from "../lib/dates.js";
@@ -14,10 +14,10 @@ import { methodsOf } from "../lib/methods.js"; import { Go, Screen } from "../ui
 /* ---------- Settings ---------- */
 // One line of a card: what it is, a word on it, and the control.
 const Opt = ({ name, about, children }) => <div className="opt"><span>{name}{about && <small>{about}</small>}</span>{children}</div>;
-// options: [value, words]. The value goes back as it was given, a number or a word.
-const Pick = ({ name, about, value, options, onChange }) => <Opt name={name} about={about}><select aria-label={name} value={String(value)} onChange={e => onChange(options.find(([v]) => String(v) === e.target.value)[0], e)}>{options.map(([v, words]) => <option key={v} value={String(v)}>{words}</option>)}</select></Opt>;
+// options: [value, words, second line if any]. The value goes back as it was given, a number or a word.
+function Pick({ name, about, wide, ...rest }) { const id = useId(); return <div className={wide ? "opt opt-d" : "opt"}><span><span id={id}>{name}</span>{about && <small id={`${id}a`}>{about}</small>}</span><Select labelledby={id} describedby={about && `${id}a`} {...rest} /></div>; }
 function Settings({ onGone }) {
-  const u = session.user(), [lang, setLang] = useState(u?.language || LANGS[0]), [exam, setExam] = useState(u?.exam || EXAMS[1]), [date, setDate] = useState(String(u?.examDate || "").slice(0, 10)), [msg, setMsg] = useState(""), [err, setErr] = useState(""), [ask, setAsk] = useState(false), [busy, setBusy] = useState(false), [pw, setPw] = useState(""), [pwErr, setPwErr] = useState("");
+  const u = session.user(), line = useExamLines(), [lang, setLang] = useState(u?.language || LANGS[0]), [exam, setExam] = useState(u?.exam || EXAMS[1]), [date, setDate] = useState(String(u?.examDate || "").slice(0, 10)), [msg, setMsg] = useState(""), [err, setErr] = useState(""), [ask, setAsk] = useState(false), [busy, setBusy] = useState(false), [pw, setPw] = useState(""), [pwErr, setPwErr] = useState("");
   const [p, setP] = useState(u?.preferences || {});
   useEffect(() => { api("/me").then(d => { const now = d?.user?.preferences; if (now) { session.set({ ...session.user(), preferences: now }); setP(now); } }, () => { /* the saved choices are shown */ }); }, []);
   const [text, setText] = useState(localStorage.getItem("ff.text") || ""), [motion, setMotion] = useState(localStorage.getItem("ff.motion") || ""), [evening, setEvening] = useState(localStorage.getItem("ff.evening") || "auto");
@@ -34,7 +34,7 @@ function Settings({ onGone }) {
   const two = n => String(n).padStart(2, "0"), save = () => { if (!date) return setErr(t("Choose your exam date.")); if (date < todayStr()) return setErr(t("The exam date is in the past. Choose a date from today onwards.")); patch({ exam, examDate: date, timezone: tz() }, d => (d.planReset ? t("Exam saved. Your timetable has been rebuilt for the new date.") : t("Exam saved."))); };
   return (<><Screen title={t("Settings")} note={t("Each change is saved as you make it.")}>
     <div className="set-say"><p role="status">{msg}</p>{err && <Fail m={err} />}</div>
-    <div className="setg"><section className="box"><h2 className="ser">{t("Your exam")}</h2><Pick name={t("Exam")} about={t("It sets the marking, and the kinds of question and the time of a mock test.")} value={exam} options={EXAMS.map(l => [l, t(l)])} onChange={setExam} />{exam === "NEET" && <p className="small">{t("NEET marking is provisional: +4 correct, -1 incorrect, 0 unanswered, 180 questions. 2026 pattern; the 2027 bulletin has not been published.")}</p>}
+    <div className="setg"><section className="box"><h2 className="ser">{t("Your exam")}</h2><Pick name={t("Exam")} about={t("It sets the marking, and the kinds of question and the time of a mock test.")} wide value={exam} options={EXAMS.map(l => [l, t(l), line(l)])} onChange={setExam} />{exam === "NEET" && <p className="small">{t("NEET marking is provisional: +4 correct, -1 incorrect, 0 unanswered, 180 questions. 2026 pattern; the 2027 bulletin has not been published.")}</p>}
         <div className="opt opt-d"><label htmlFor="ed">{t("Exam date")}<small>{t("The exam and its date are saved together, with the button.")}</small></label><DatePicker id="ed" value={date} onChange={setDate} lang={lang} /></div><div className="row"><Go onClick={save}>{t("Save exam")}</Go></div>
         <Pick name={t("Explanations in")} about={t("The language of the app, and of what is written for you from now on.")} value={lang} options={LANGS.map(l => [l, t(l)])} onChange={v => { setLang(v); loadLanguage(v).then(() => patch({ language: v }, () => t("Saved.")).then(ok => ok && dispatchEvent(new Event("ff-language")))); }} /></section>
       <section className="box"><h2 className="ser">{t("Your day")}</h2><Pick name={t("Daily goal")} about={t("The line your study minutes are compared with in Progress and at the end of the day.")} value={p.dailyGoalMinutes ?? 55} options={[30, 55, 90].map(n => [n, t("{n} minutes", { n })])} onChange={v => prefer({ dailyGoalMinutes: v })} />

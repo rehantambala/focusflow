@@ -1615,4 +1615,12 @@ export default {
 "Nothing to practise yet": "अभी अभ्यास के लिए कुछ नहीं है",
 "Practice is made from your own notes.": "अभ्यास आपके अपने नोट्स से बनता है।",
 "Due cards, mixed questions, a mock test and your mistakes appear here once a file has been read.": "कोई फ़ाइल पढ़ी जाने के बाद देय कार्ड, मिले-जुले प्रश्न, मॉक टेस्ट और आपकी ग़लतियाँ यहाँ दिखेंगी।",
+"No fixed pattern": "कोई निश्चित पैटर्न नहीं",
+"one answer": "एक उत्तर",
+"several answers": "कई उत्तर",
+"a number": "एक संख्या",
+"{right} marks; a wrong “one answer” loses {part} of them.": "{right} अंक; “एक उत्तर” ग़लत होने पर उनका {part} कटता है।",
+"{right} right, {wrong} wrong.": "सही पर {right}, ग़लत पर {wrong}।",
+"Provisional.": "अस्थायी।",
+"{a} or {b}": "{a} या {b}",
 };

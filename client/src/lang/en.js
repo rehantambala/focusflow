@@ -1615,4 +1615,12 @@ export default {
 "Nothing to practise yet": "Nothing to practise yet",
 "Practice is made from your own notes.": "Practice is made from your own notes.",
 "Due cards, mixed questions, a mock test and your mistakes appear here once a file has been read.": "Due cards, mixed questions, a mock test and your mistakes appear here once a file has been read.",
+"No fixed pattern": "No fixed pattern",
+"one answer": "one answer",
+"several answers": "several answers",
+"a number": "a number",
+"{right} marks; a wrong “one answer” loses {part} of them.": "{right} marks; a wrong “one answer” loses {part} of them.",
+"{right} right, {wrong} wrong.": "{right} right, {wrong} wrong.",
+"Provisional.": "Provisional.",
+"{a} or {b}": "{a} or {b}",
 };

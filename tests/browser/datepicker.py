@@ -63,7 +63,7 @@ with sync_playwright() as pw:
                 field.fill("31/02/2027"); field.blur(); check("day, month and year" in p.locator(".dp-error").inner_text(), f"{tag}: impossible date")
                 field.fill("01/01/2020"); field.blur(); check("Choose a date from" in p.locator(".dp-error").inner_text(), f"{tag}: past date")
                 if place == "setup":
-                    p.locator("select").filter(has_text="Hindi").select_option(label="Hindi"); field.fill(""); button.click()
+                    p.locator("#la").click(); p.get_by_role("option", name="Hindi").click(); field.fill(""); button.click()
                     check(any("ऀ" <= ch <= "ॿ" for ch in p.locator(".dp-title").inner_text()), f"{tag}: Hindi month name"); p.keyboard.press("Escape")
                 check(not errors, f"{tag}: {errors[:1]}")
                 c.close()

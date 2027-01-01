@@ -81,6 +81,13 @@ export function kindsOf(exam) {
   return { kinds: TYPES.filter(k => counts[k]), counts, known: true };
 }
 
+// One exam in a few figures, for the list it is chosen from: its kinds, what a right answer earns, and what a wrong one loses, as marks or as a part of the question's own.
+export function examLine(exam) {
+  const { kinds, known } = kindsOf(exam), rule = ruleFor(exam); if (!known || !rule.marks) return { exam, known: false };
+  const lost = rule.penalty.mcq, part = lost.fractionOfMarks;
+  return { exam, known: true, kinds, right: rule.marks.fromQuestion || [rule.marks.flat], ...(part ? { part: `1/${Math.round(1 / part)}` } : { wrong: -lost.flat }), ...(rule.provisional && { provisional: true }) };
+}
+
 // How long a paper of n questions lasts, in minutes: the exam's own time for its full length, and the same time for each question, rounded up to a minute, for a shorter one.
 // Null when the profile of the exam gives no time or no number of questions.
 export function paperMinutes(exam, n) {
