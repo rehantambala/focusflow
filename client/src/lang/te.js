@@ -1784,4 +1784,5 @@ export default {
 "See how you answer first": "ముందు ఎలా సమాధానం ఇస్తారో చూడండి",
 "See how weak topics are found": "బలహీన అంశాలు ఎలా కనుగొనబడతాయో చూడండి",
 "Where your notes go": "మీ నోట్సు ఎక్కడికి వెళ్తాయి",
+"A day was missed or not marked complete, so the plan was made again from today.": "ఒక రోజు తప్పిపోయింది లేదా పూర్తయినట్లు గుర్తించలేదు, కాబట్టి ప్రణాళికను ఈ రోజు నుండి మళ్లీ రూపొందించారు.",
 };

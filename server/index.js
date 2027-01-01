@@ -2,7 +2,7 @@ import dotenv from "dotenv"; import { fileURLToPath } from "url"; dotenv.config(
 import express from "express"; import "express-async-errors"; import http from "http"; import cors from "cors"; import multer from "multer";
 import { Server } from "socket.io"; import mongoose from "mongoose"; import jwt from "jsonwebtoken"; import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library"; import { YoutubeTranscript } from "youtube-transcript";
-import { S3Client, GetObjectCommand, HeadObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./study/planday.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./study/fsrs.js"; import { examLine, paperMinutes, PROFILES, RULES, isCorrect, ruleFor, ruleIdFor, scoreTest } from "./study/exams.js"; import { answersToDrop } from "./study/answers.js"; import { CAUSES, CAUSE_OF_TAG, NOTE_MAX, afterAnswer, isDue, questionAt, questionIdOf, readNote, readQuestionId, retryAt, weekStart } from "./study/mistakes.js"; import { roomCodes } from "./core/roomcodes.js"; import { confidenceSummary } from "./study/confidence.js";
+import { S3Client, GetObjectCommand, HeadObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from "@aws-sdk/client-s3"; import { createEmptyCard } from "ts-fsrs"; import { changeDay, PlanError } from "./study/planday.js"; import { ALL_TOPICS, afterMissed, missedDays, missedOn, ownDays, pastDays, starterPlan } from "./study/starter.js"; import { RATING_OF, retentionFor, schedulerFor, validGrade } from "./study/fsrs.js"; import { examLine, paperMinutes, PROFILES, RULES, isCorrect, ruleFor, ruleIdFor, scoreTest } from "./study/exams.js"; import { answersToDrop } from "./study/answers.js"; import { CAUSES, CAUSE_OF_TAG, NOTE_MAX, afterAnswer, isDue, questionAt, questionIdOf, readNote, readQuestionId, retryAt, weekStart } from "./study/mistakes.js"; import { roomCodes } from "./core/roomcodes.js"; import { confidenceSummary } from "./study/confidence.js";
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, reserved, sameSecret, str, table, validEmail, whole, youtubeUrl } from "./core/security.js";
 import { youtubeFetch } from "./core/safefetch.js"; import { MongoStore } from "./core/ratestore.js"; import { headingTree } from "./study/headings.js"; import { places, rate } from "./core/limits.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { NOTICE } from "../shared/notice.js"; import { withSources } from "./study/evidence.js"; import { MIN_SCORE, allowedFrom, answerFrom, notFound, readQuestion } from "./study/ask.js"; import { notesIndex } from "./intake/notes.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { KINDS, choose } from "./study/choose.js"; import { randomUUID } from "node:crypto"; import { Readable } from "node:stream"; import { pipeline as sendAll } from "node:stream/promises"; import { createRequire } from "node:module";
@@ -373,19 +373,9 @@ const INDEXED = !!process.env.NOTES_INDEX || !TEST, INDEXING = INDEXED && proces
 
 // The starter timetable is built without a model, so a plan exists as soon as material and an exam date do.
 // The Planner agent replaces it after the first mock test, when there are scores to plan from.
-const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const ALL_TOPICS = "All topics"; // the task of a mixed test, which belongs to no one topic
-const starterPlan = (me, decks) => {
-  const count = new Map(); decks.forEach(k => k.cards.forEach(c => count.set(c.topic, (count.get(c.topic) || 0) + 1)));
-  const topics = [...count.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]); if (!topics.length || !me.examDate) return null;
-  const today = localDate(me), last = me.examDate.toISOString().slice(0, 10), days = []; let t = 0;
-  for (let i = 0; i < 60 && addDays(today, i) <= last; i++) { const date = addDays(today, i), left = Math.round((new Date(last) - new Date(date)) / 864e5);
-    if (i % 7 === 6 && left > 2) { days.push({ date, minutes: 0, rest: true, tasks: [] }); continue; }
-    const tasks = left <= 2 ? [{ topic: topics[0], kind: "read", minutes: 20, reason: "The last days are for reading, not new questions." }, { topic: topics[topics.length - 1], kind: "read", minutes: 20, reason: "A last read of your other main topic." }]
-      : [{ topic: topics[t % topics.length], kind: "cards", minutes: 20, reason: "Your material has the most cards here." }, { topic: topics[(t + 1) % topics.length], kind: "cards", minutes: 20, reason: "Alternated with the topic before it." }, ...(i % 4 === 3 ? [{ topic: ALL_TOPICS, kind: "test", minutes: 20, reason: "A mixed test every fourth day shows what to move forward." }] : [])];
-    t += 2; days.push({ date, minutes: tasks.reduce((n, x) => n + x.minutes, 0), tasks }); }
-  return { source: "starter", weakTopics: [], days };
-};
+// Its topics are the learner's own, the most cards first.
+const starterTopics = decks => { const count = new Map(); decks.forEach(k => k.cards.forEach(c => count.set(c.topic, (count.get(c.topic) || 0) + 1))); return [...count.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]); };
+const starterFor = (me, decks) => { const topics = starterTopics(decks); return topics.length && me.examDate ? starterPlan({ topics, today: localDate(me), last: me.examDate.toISOString().slice(0, 10) }) : null; };
 // The planner (planner.js) works from a syllabus where there is one for the exam, else from the topics of the learner's own material.
 // Files each new card under a unit of the learner's syllabus, in batches of what the tagger takes, each saved before the next. The agents service files
 // what it can on this machine and asks the model only about the cards it is not sure of, in one call a batch at most. An id the file does not have is
@@ -437,11 +427,12 @@ async function draft(me, input = {}) {
 // an earlier day that was not completed is simply planned again, so nothing is ever shown as overdue.
 async function replan(me, input) {
   me.planStart ||= firstDay(me); // kept before the plan that holds it is replaced
-  const today = localDate(me), old = me.plan?.source === "planner" ? me.plan : null, studied = new Map(input.studied || []);
-  for (const d of old?.days || []) if (d.status === "done" && d.date < today) for (const t of d.tasks || []) if (t.topicId) studied.set(t.topicId, (studied.get(t.topicId) || 0) + t.minutes);
+  const today = localDate(me), old = me.plan, studied = new Map(input.studied || []);
+  // A completed day stays in the plan. It is counted once: on the first rebuild after it.
+  for (const d of old?.days || []) if (d.status === "done" && d.date < today && !(old.source === "planner" && d.date < old.builtOn)) for (const t of d.tasks || []) if (t.topicId) studied.set(t.topicId, (studied.get(t.topicId) || 0) + t.minutes);
   const next = { ...input, studied: [...studied] }, out = await draft(me, next); if (!out) return null;
-  const changed = new Map((old?.days || []).filter(d => d.status && d.date >= today).map(d => [d.date, d]));
-  return { source: "planner", builtOn: today, weakTopics: [], days: out.days.map(d => changed.get(d.date) || d), feasibility: out.feasibility, input: next };
+  const changed = ownDays(old, today);
+  return { source: "planner", builtOn: today, ...missedOn(old, today), weakTopics: [], days: [...pastDays(old, today).filter(d => d.status), ...out.days.map(d => changed.get(d.date) || d)], feasibility: out.feasibility, input: next };
 }
 // What the learner chose in Settings. A date-time or goal that has passed is dropped, and the plan is worked back from the exam date again.
 const chosen = me => { const s = me.planSettings || {}, deadline = s.deadline && new Date(s.deadline.at) > new Date() ? s.deadline : null;
@@ -449,7 +440,12 @@ const chosen = me => { const s = me.planSettings || {}, deadline = s.deadline &&
 const planInput = me => (me.plan?.source === "planner" ? { ...me.plan.input, deadline: chosen(me).deadline } : chosen(me));
 const NOTE_WORDS = 60; // the most words one turn of the explanation may have
 async function currentPlan(me) {
-  if (me?.plan?.source !== "planner" || me.plan.builtOn >= localDate(me)) return;
+  const today = localDate(me); if (!me?.plan || (me.plan.source !== "planner" && me.plan.source !== "starter") || me.plan.builtOn >= today) return;
+  if (me.plan.source === "starter") { // worked out again only when a day was missed
+    if (!me.examDate || !missedDays(me.plan, today).length) return;
+    const plan = afterMissed(me.plan, { topics: starterTopics(await Deck.find({ user: me._id, status: "ready" })), today, last: me.examDate.toISOString().slice(0, 10) }); if (!plan) return;
+    me.planStart ||= firstDay(me); me.plan = plan; await me.save(); return;
+  }
   const next = await replan(me, me.plan.input || {}); if (!next) return;
   Object.assign(next, { note: me.plan.note, weakTopics: me.plan.weakTopics || [] }); // no deadline left to plan towards: the stored plan stays
   me.plan = next; await me.save();
@@ -458,7 +454,7 @@ async function currentPlan(me) {
 const refreshStarter = async (uid, { force = false } = {}) => { const me = await User.findById(uid);
   if (me?.plan?.source === "planner") { if (!force || !me.examDate) return false; me.plan = await replan(me, { ...me.plan.input, deadline: null }); await me.save(); return true; }
   if (!me?.examDate || (!force && me.plan && (me.plan.source !== "starter" || me.plan.edited))) return false;
-  me.planStart ||= firstDay(me); const plan = starterPlan(me, await Deck.find({ user: uid, status: "ready" })); if (!plan && !(force && me.plan)) return false; me.plan = plan || undefined; await me.save(); return true; };
+  me.planStart ||= firstDay(me); const plan = starterFor(me, await Deck.find({ user: uid, status: "ready" })); if (!plan && !(force && me.plan)) return false; me.plan = plan || undefined; await me.save(); return true; };
 
 // 1. Sign in and set exam date
 const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null, DUMMY = bcrypt.hashSync(crypto.randomBytes(12).toString("hex"), COST);
@@ -1159,7 +1155,7 @@ app.get("/api/today", guard, async (q, r) => { const me = await User.findById(q.
   const key = s => String(s ?? "").trim().toLowerCase(), held = new Set(decks.flatMap(k => [...k.cards.flatMap(c => [key(c.topic), c.topicId]), ...(k.mcqs || []).filter(m => !m.hidden).map(m => key(m.topic))]).filter(Boolean));
   const day = view.newTasks ? me.plan?.days?.find(x => x.date === d) || null : null, without = [...new Set((day?.tasks || []).filter(x => x.topic !== ALL_TOPICS && !held.has(x.topicId) && !held.has(key(x.topic))).map(x => x.topic))];
   // After the stop time no new tasks are offered: the plan day is withheld, and the screen says to stop.
-  r.json({ day, without, decks: decks.map(k => k.id), due, source: me.plan?.source || null, feasibility: me.plan?.feasibility || null, view, chosen }); });
+  r.json({ day, without, ...(me.plan?.missedOn === d && { missed: true }), decks: decks.map(k => k.id), due, source: me.plan?.source || null, feasibility: me.plan?.feasibility || null, view, chosen }); });
 app.post("/api/review", guard, async (q, r) => { const { deck, card, grade, certainty = 0 } = q.body; // grade 0 again, 1 hard, 2 good, 3 easy
   if (!oid(deck) || !oid(card) || !validGrade(grade) || ![0, 1, 2, 3].includes(certainty)) return r.status(400).json({ error: "That review could not be read." });
   const id = str(q.body.id, 80), release = claim("review", q.uid, id && `${card}:${id}`); // a double click, or a queued repeat, is one review

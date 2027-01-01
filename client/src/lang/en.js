@@ -1784,4 +1784,5 @@ export default {
 "See how you answer first": "See how you answer first",
 "See how weak topics are found": "See how weak topics are found",
 "Where your notes go": "Where your notes go",
+"A day was missed or not marked complete, so the plan was made again from today.": "A day was missed or not marked complete, so the plan was made again from today.",
 };

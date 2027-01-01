@@ -1784,4 +1784,5 @@ export default {
 "See how you answer first": "देखें कि पहले उत्तर कैसे देते हैं",
 "See how weak topics are found": "देखें कि कमज़ोर विषय कैसे मिलते हैं",
 "Where your notes go": "आपके नोट्स कहाँ जाते हैं",
+"A day was missed or not marked complete, so the plan was made again from today.": "एक दिन छूट गया या पूरा अंकित नहीं हुआ, इसलिए योजना आज से फिर बनाई गई।",
 };

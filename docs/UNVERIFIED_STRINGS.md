@@ -303,3 +303,7 @@ Added on `feat/public-pages`. UNVERIFIED in Hindi and Telugu, in the same way.
 - See how you answer first
 - See how weak topics are found
 - Where your notes go
+
+Added on `feat/brief-complete`. UNVERIFIED in Hindi and Telugu, in the same way.
+
+- A day was missed or not marked complete, so the plan was made again from today.
