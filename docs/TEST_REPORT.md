@@ -1,6 +1,6 @@
 # Test report
 
-Written by `npm run verify` on 2027-01-01 (UTC), at commit `c8353c8` with uncommitted changes. No model was called.
+Written by `npm run verify` on 2027-01-01 (UTC), at commit `79991cc` with uncommitted changes. No model was called.
 
 | Check | Result | Detail |
 |---|---|---|
@@ -12,6 +12,6 @@ Written by `npm run verify` on 2027-01-01 (UTC), at commit `c8353c8` with uncomm
 | journey (stand-in agents) | pass | 56 steps passed, 0 failed |
 | client build | pass | vite |
 | bundle budget | pass | first script 116/125 kB, style sheet 19/24 kB, formatted text 127/140 kB, landing motion 1/100 kB, ask your notes 2/4 kB |
-| accessibility (axe, 2 themes) | pass | 44 of 44 screens without serious or critical findings |
+| accessibility (axe, 2 themes) | pass | 46 of 46 screens without serious or critical findings |
 
 9 of 9 passed. What these checks do not cover is listed in `docs/STATUS.md`.

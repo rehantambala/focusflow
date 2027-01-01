@@ -19,6 +19,7 @@ const shown = (s, o) => new Date(utc(s)).toLocaleDateString(locale(), { ...o, ti
 export const dayName = s => shown(s, { weekday: "short" }).toUpperCase();
 export const dayLetter = s => shown(s, { weekday: "narrow" });
 export const longDay = s => shown(s, { weekday: "long", day: "numeric", month: "long" });
+export const fullDate = s => shown(s, { day: "numeric", month: "long", year: "numeric" });
 export const weekdayWord = s => shown(s, { weekday: "long" });
 export const shortDate = s => shown(s, { day: "numeric", month: "short" });
 export const shortDay = s => shown(s, { weekday: "short", day: "numeric", month: "short" });

@@ -39,11 +39,16 @@ function scrollTo_(y) {
 }
 
 // Called by the shell when the address changes from one page to another. `apply` switches the page.
-export function pageChanged(from, to, apply) {
+// A link to a part of the same page: the browser has scrolled there before the address changes, so the place is noted when the link is pressed.
+export const leaving = () => { seen.set(cur, scrollY); };
+// own: the page moves between its own sections too (the public pages). section: gives the part that the address names, for a page opened at it.
+export function pageChanged(from, to, apply, { own, section } = {}) {
   const state = history.state?.ff, traversal = Number.isInteger(state);
-  if (phase !== "cover") seen.set(cur, scrollY); // while the stroke covers the page, the page under it is still the one before last
+  if (phase !== "cover" && !(own && from === to && !traversal)) seen.set(cur, scrollY); // while the stroke covers the page, the page under it is still the one before last
   if (traversal) cur = state; else { cur += 1; history.replaceState({ ...(history.state || {}), ff: cur }, ""); }
   const y = traversal ? seen.get(cur) ?? 0 : 0;
-  if (from === to) { apply(); return; }
-  transition(() => { apply(); scrollTo_(y); document.getElementById("main")?.focus({ preventScroll: true }); });
+  if (from === to) { apply(); if (own && traversal) jumpTo(y); return; }
+  transition(() => { apply(); const at = traversal ? null : section?.();
+    if (at) { at.scrollIntoView({ block: "start", behavior: "instant" }); at.focus({ preventScroll: true }); return; }
+    scrollTo_(y); document.getElementById("main")?.focus({ preventScroll: true }); });
 }

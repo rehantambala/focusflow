@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, session } from "../lib/api.js"; import { t, tn } from "../lib/i18n.js"; import { addDays, todayStr } from "../lib/dates.js"; import { usePageHead } from "../lib/hooks.js"; import { STEPS } from "./story.js";
-import DatePicker from "../ui/DatePicker.jsx"; import Select from "../ui/Select.jsx"; import { useExamLines } from "../lib/examrules.js"; import { keepButtonDrawn } from "../lib/gsi.js"; import Art from "../ui/Art.jsx"; import Board from "../ui/Board.jsx"; import { MotionToggle, RUN, Scratch, Ticket, useTier } from "../ui/ui.jsx"; import { landing, motionTier } from "../theme/fx.js"; import { Fail } from "../ui/parts.jsx";
+import DatePicker from "../ui/DatePicker.jsx"; import Select from "../ui/Select.jsx"; import { useExamLines } from "../lib/examrules.js"; import { keepButtonDrawn } from "../lib/gsi.js"; import Art from "../ui/Art.jsx"; import Board from "../ui/Board.jsx"; import Foot from "../ui/Foot.jsx"; import { RUN, Scratch, Ticket, useTier } from "../ui/ui.jsx"; import { landing, motionTier } from "../theme/fx.js"; import { Fail } from "../ui/parts.jsx";
 
 export const EXAMS = ["University semester", "GATE", "JEE", "NEET", "Other"], LANGS = ["English", "Hindi", "Telugu"];
 export const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
@@ -75,7 +75,8 @@ export default function Landing({ onDone, signIn }) {
   const ask = () => { dlg.current.showModal(); dlg.current.querySelector("[role=radio]").focus(); }; // the first choice, not the Close button before it
   const reg = mode === "register", set = k => e => setF({ ...f, [k]: e.target.value });
   const to = m => { setMode(m); setErr(""); const el = document.getElementById("em"); el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); };
-  useEffect(() => { if (signIn) to("login"); }, []); // after a sign-in that ended
+  // After a sign-in that ended, and from "Sign in" on a public page, the form is ready. Any other part named in the address is brought into view.
+  useEffect(() => { if (signIn || location.hash === "#signin") to("login"); else if (location.hash.length > 1) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start", behavior: "instant" }); }, []);
   return (<div ref={landRef} className="lp land"><a className="skip" href="#signin" onClick={e => { e.preventDefault(); to("login"); }}>{t("Skip to sign in")}</a>
     <header className="nbar"><button type="button" className="tk" aria-haspopup="dialog" onClick={ask}>{t("Try one")}</button><span className="brand">FocusFlow</span>
       <span className="nbar-r"><button type="button" className="tk out" onClick={() => to("login")}>{t("Sign in")}</button><button type="button" className="tk nbar-a" onClick={() => to("register")}>{t("Create account")}</button></span></header>
@@ -86,7 +87,7 @@ export default function Landing({ onDone, signIn }) {
         <div className="scr" aria-hidden="true"><svg viewBox="0 0 26 120"><path pathLength="1" d="M13 6C2 26 24 44 13 62S4 98 13 114" /></svg><b>{t("Scroll")}</b></div></div>
       <div className="under" aria-hidden="true"><b className="cap">{t("From a lecture page to a daily plan")}</b></div><Run className="mk0" />
       <div className="trav" aria-hidden="true" data-n="many"><b className="big-n cap">120</b><span className="ser">{t("days to your exam")}</span><span className="ser">{t("day to your exam")}</span><span className="ser">{t("Today is the day")}</span><small>{t("Example")}</small></div></div></section>
-      <section className="deck"><h2 className="cap">{t("From a lecture page to a daily plan")}</h2><ol className="stp">{STEPS.map(([k, head, text], i) => <li key={k} style={{ "--i": i }}><div><b className="cap" aria-hidden="true">{i + 1}</b><h3 className="ser">{t(head)}</h3><p>{t(text)}</p></div><Art k={k} />{i < STEPS.length - 1 && <Scratch />}</li>)}</ol></section>
+      <section className="deck" id="how"><h2 className="cap">{t("From a lecture page to a daily plan")}</h2><ol className="stp">{STEPS.map(([k, head, text], i) => <li key={k} style={{ "--i": i }}><div><b className="cap" aria-hidden="true">{i + 1}</b><h3 className="ser">{t(head)}</h3><p>{t(text)}</p></div><Art k={k} />{i < STEPS.length - 1 && <Scratch />}</li>)}</ol></section>
       <When />
       <section className="gate dk" id="signin" aria-labelledby="mode"><div className="gate-t"><h2 className="cap" id="mode">{reg ? t("Begin") : t("Welcome back")}</h2>
         <p className="ser">{reg ? t("Add your own notes and your exam date. FocusFlow plans each day from there.") : t("Your plan, your cards and your mistake book are where you left them.")}</p>
@@ -103,7 +104,7 @@ export default function Landing({ onDone, signIn }) {
         <button type="button" className="lk" onClick={() => { setMode(reg ? "login" : "register"); setErr(""); }}>{reg ? t("Already have an account? Sign in") : t("Create account")}</button>
       </form></div>
         <div className="gate-f"><Board fig /></div></section></main>
-    <footer className="foot dk"><b className="brand">FocusFlow</b><p>{t("FocusFlow supports your study. It does not replace your teachers or your textbooks.")}</p><div className="row"><MotionToggle /><a className="lk" href="#privacy">{t("Privacy notice (draft)")}</a></div></footer>
+    <Foot />
     <div className="intro dk" aria-hidden="true"><Run /><b className="brand">FocusFlow</b></div>
     <Question dlg={dlg} onAccount={() => to("register")} /></div>);
 }

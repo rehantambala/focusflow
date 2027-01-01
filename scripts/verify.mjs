@@ -34,7 +34,7 @@ if (!existsSync(join(root, python))) rows.push({ name: "accessibility", ok: fals
 else {
   const port = 4300 + (process.pid % 200), preview = spawn("npx", ["vite", "preview", "--port", String(port), "--strictPort"], { cwd: join(root, "client"), stdio: "ignore", detached: true });
   await new Promise(r => setTimeout(r, 4000));
-  await step("accessibility (axe, 2 themes)", async () => { const both = await Promise.all(["off", "on"].map(theme => run(python, ["tests/browser/a11y.py", theme], ".", { BASE: `http://localhost:${port}/` }))), out = both.map(r => r.out).join("\n"), due = both.map(r => Number(last(r.out, /^screens to check: (\d+)/gm)));
+  await step("accessibility (axe, 2 themes)", async () => { const both = await Promise.all(["off", "on"].flatMap(theme => ["1/2", "2/2"].map(share => run(python, ["tests/browser/a11y.py", theme, share], ".", { BASE: `http://localhost:${port}/` })))), out = both.map(r => r.out).join("\n"), due = both.map(r => Number(last(r.out, /^screens to check: (\d+)/gm)));
     return { ok: both.every(r => r.ok) && due.every(n => n > 0), note: `${(out.match(/serious or critical: none/g) || []).length} of ${due.reduce((a, b) => a + b, 0) || "unknown"} screens without serious or critical findings` }; });
   try { process.kill(-preview.pid); } catch { preview.kill(); }
 }

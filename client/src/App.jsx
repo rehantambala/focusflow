@@ -1,20 +1,27 @@
-import { useEffect, useReducer, useState } from "react"; import { Ended } from "./ui/StateCard.jsx";
-import Privacy from "./screens/Privacy.jsx";
-import { session } from "./lib/api.js"; import { t } from "./lib/i18n.js"; import { transition } from "./lib/nav.js"; import { setBook } from "./lib/book.js"; import { close as closeRooms, leave as leaveRoom } from "./lib/rooms.js";
+import { useEffect, useReducer, useRef, useState } from "react"; import { Ended, Failed } from "./ui/StateCard.jsx"; import { Load } from "./ui/shellkit.jsx"; import { pages, publicAt } from "./lib/pages.js";
+import { session } from "./lib/api.js"; import { t } from "./lib/i18n.js"; import { pageChanged, stamp, transition } from "./lib/nav.js"; import { setBook } from "./lib/book.js"; import { close as closeRooms, leave as leaveRoom } from "./lib/rooms.js";
 import Landing, { Setup } from "./landing/Landing.jsx"; import Shell from "./Shell.jsx"; import { useEveningPage } from "./theme/theme.js";
 
 const ENDED = "ff.ended";
+// A public page: open to everyone, signed in or not, at an address of its own (#privacy, or #privacy/long for a part of it). Its code is fetched when it is first asked for.
+function PublicPage({ page }) {
+  const [, redraw] = useReducer(n => n + 1, 0), [failed, setFailed] = useState(false), get = () => { setFailed(false); pages.load().then(redraw, () => setFailed(true)); }; useEffect(() => { if (!pages.now) get(); }, []);
+  return pages.now ? <pages.now key={page} page={page} /> : <div className="app" data-ground="paper"><main id="main" className="page" tabIndex={-1}>{failed ? <Failed s={{ retry: get }} /> : <Load>{t("Loading…")}</Load>}</main></div>;
+}
 // Three states, with no route of their own: signed out, signed in without an exam date, and the app itself.
 export default function App() {
   const [, bump] = useReducer(n => n + 1, 0), u = session.user();
-  const [ended, setEnded] = useState(() => { try { return !!sessionStorage.getItem(ENDED); } catch { return false; } }), [back, setBack] = useState(false);
+  const [ended, setEnded] = useState(() => { try { return !!sessionStorage.getItem(ENDED); } catch { return false; } }), [back, setBack] = useState(false), at = useRef(publicAt(location.hash)), [open, setOpen] = useState(at.current);
   useEveningPage();
-  useEffect(() => { const on = ["hashchange", "ff-language"]; on.forEach(e => addEventListener(e, bump)); return () => on.forEach(e => removeEventListener(e, bump)); }, []);
-  useEffect(() => { if (!u) document.title = t("FocusFlow: a study coach for Indian exams"); }); // signed in, each page names itself
+  // Between two pages of the app the shell moves by itself. To, from and inside a public page the change is made here.
+  useEffect(() => { stamp(); const on = ["hashchange", "ff-language"], moved = e => { const from = at.current, to = publicAt(location.hash); at.current = to; if (e.type !== "hashchange" || !(from || to)) return bump();
+      pageChanged(from, to, () => setOpen(to), { own: true, section: () => document.getElementById(location.hash.slice(1)) }); };
+    on.forEach(e => addEventListener(e, moved)); const id = setTimeout(() => pages.load().catch(() => { /* asked for again when a page is opened */ }), 2500); return () => { clearTimeout(id); on.forEach(e => removeEventListener(e, moved)); }; }, []);
+  useEffect(() => { if (!u && !open) document.title = t("FocusFlow: a study coach for Indian exams"); }); // signed in, each page names itself
   // Signing in, finishing set-up and signing out move under the stroke as pages do. The address is cleared without adding a history entry.
   const done = () => transition(bump);
   const signOut = () => { leaveRoom(); closeRooms(); session.end(); history.replaceState(null, "", location.pathname + location.search); setBook(null); transition(bump); };
-  if (location.hash === "#privacy") return <Privacy />;
+  if (open) return <PublicPage page={open} />;
   if (!u && ended) return <Ended onGo={() => { try { sessionStorage.removeItem(ENDED); } catch { /* nothing was kept */ } setEnded(false); setBack(true); }} />;
   if (!u) return <Landing onDone={done} signIn={back} />;
   if (!u.examDate) return <Setup onDone={done} />;
