@@ -15,7 +15,7 @@ WIDTHS, THEMES, AMOUNTS = {1440: 900, 1180: 820, 390: 844}, ["off", "on"], ["non
 PAGES = ["today", "length", "practice", "plan", "materials", "learn", "progress", "rooms", "settings", "help", "notebook", "red-sheet", "methods", "ask", "check?deck=d1", "test"]
 EMPTY = {"/progress/marks": {k: {"n": 0, "right": 0} for k in ("questions", "cards", "app", "you")}, "/decks": [], "/session": {"recall": [], "mixed": [], "dueCount": 0, "returning": 0, "minutes": 1}, "/progress": [], "/mistakes": R.notebook([]), "/plan": None, "/mistakes/topics": [],
          "/confidence": {"days": 7, "stated": 0, "answers": 0, "certainMisses": 0, "sureMisses": 0}, "/calibration": [{"level": n, "n": 0, "right": 0} for n in (1, 2, 3)], "/progress/sessions": {"sessions": [], "week": {"questions": 0, "marks": 0}},
-         "/today": {"day": None, "due": [], "source": None, "feasibility": None, "chosen": {"stop": False, "ids": [], "kind": None, "minutes": 40, "reason": "nothing"}}}
+         "/today": {"without": [], "decks": [], "day": None, "due": [], "source": None, "feasibility": None, "chosen": {"stop": False, "ids": [], "kind": None, "minutes": 40, "reason": "nothing"}}}
 
 
 def answers(amount):

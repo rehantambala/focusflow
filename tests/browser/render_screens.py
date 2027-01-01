@@ -91,6 +91,7 @@ REDO = {**SESSION, "recall": [], "dueCount": 0, "returning": 0, "mixed": [m | {"
 PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1100"><rect width="800" height="1100" fill="#fff"/><g font-family="Bradley Hand,cursive" font-size="40" fill="#123"><text x="60" y="120">The four conditions</text><text x="60" y="220">Mutual exclusion</text><text x="60" y="300">Hold and wait</text><text x="60" y="380">No pre-emption</text></g></svg>'
 # GET /exams, as server/study/exams.js gives it.
 EXAM_LINES = [{"exam": "University semester", "known": False}, {"exam": "GATE", "known": True, "kinds": ["mcq", "msq", "nat"], "right": [1, 2], "part": "1/3"}, {"exam": "JEE", "known": True, "kinds": ["mcq", "nat"], "right": [4], "wrong": -1}, {"exam": "NEET", "known": True, "kinds": ["mcq"], "right": [4], "wrong": -1, "provisional": True}, {"exam": "Other", "known": False}]
+for _k, _q in enumerate(SESSION["recall"] + SESSION["mixed"]): _q["why"] = "due" if "a" in _q else ["mistake", "sure", "weak", "unseen", "oldest"][_k % 5]  # as /session gives it
 # POST /test/start without questions: the paper the server chose.
 PAPER = [m | {"deck": d["_id"], "i": i, "why": ["weak", "unseen", "oldest"][i % 3]} for d in DECKS if d["status"] == "ready" for i, m in enumerate(d.get("mcqs", []))][:10]
 # GET /results/{attempt}: one session as it was stored, and GET /progress/marks.

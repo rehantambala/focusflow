@@ -64,6 +64,7 @@ Password reset is not built, and addresses are not verified: both need an email 
 | S3 or R2 | Upload, reading back and deletion against MinIO on one computer (`server/tests/e2e_s3.mjs`; `docs/GOALS.md`, S6) | UNVERIFIED: no hosted bucket has been used. Amazon S3 is the main route in `docs/CONNECTIONS.md`, R2 the alternative |
 | Hindi and Telugu | One live call each on 13 December wrote in the right script (`docs/GOALS.md`, X9) | UNVERIFIED: no native speaker has reviewed the interface text or the model's text |
 | Gemini | Whole journey on 13 December, answered by the fallback model (`5396cf5`). On 1 January 2027 a one-page PDF went through the Summariser, the Quiz agent, the second check and the topic tags: four completed calls (`scripts/smoke_live.mjs`) | UNVERIFIED: the Analyst and Planner exchange, the retry of the quiz alone, a file of several groups, and handwritten pages read one by one |
+| Checking a typed card answer (`/check-answer`) | The verdict, the limit of ten a session, a refused allowance and a failed call, with a stand-in model (`server/tests`, `agents/tests`, `tests/browser/cardanswers.py`) | UNVERIFIED: not tested live. No real model has judged an answer |
 | A hosting service | Production start-up on one computer (`server/tests/startup.test.mjs`) | UNVERIFIED: nothing has been deployed (`docs/DEPLOY.md`) |
 
 Also UNVERIFIED: Firefox, Safari itself, a real phone and a screen reader. The browser checks in `tests/browser/` use Chromium, and WebKit for some.

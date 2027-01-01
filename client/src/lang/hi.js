@@ -1623,4 +1623,5 @@ export default {
 "{right} right, {wrong} wrong.": "सही पर {right}, ग़लत पर {wrong}।",
 "Provisional.": "अस्थायी।",
 "{a} or {b}": "{a} या {b}",
+"When you type an answer to a card and ask for it to be checked, the card and your answer are sent to the same language model, unless the words already match. The answer and the verdict are kept with your other answers.": "जब आप किसी कार्ड का उत्तर लिखकर उसकी जाँच माँगते हैं, तो कार्ड और आपका उत्तर उसी भाषा मॉडल को भेजे जाते हैं, जब तक कि शब्द पहले से मेल न खाते हों। उत्तर और निर्णय आपके अन्य उत्तरों के साथ रखे जाते हैं।",
 };

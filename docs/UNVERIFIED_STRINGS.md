@@ -1,0 +1,126 @@
+# Hindi and Telugu strings to be reviewed
+
+Added on `feat/answer-analysis`, in `client/src/lang/hi.js` and `te.js`. UNVERIFIED: no native speaker has read them. Each line is the English text, which is also the key.
+
+- Type my answer and check it
+- {n} check by the model is left in this session. The same words or the same number need none.
+- {n} checks by the model are left in this session. The same words or the same number need none.
+- No checks by the model are left. Unless your words are the same as the answer, you mark it yourself.
+- Checking your answer…
+- Partly right
+- What was missing: {words}
+- Marked by the app: your words are the same as the answer.
+- Marked by the model. It can be mistaken, so compare the two answers.
+- You mark this yourself.
+- The ten checks of this session are used, so you mark this yourself.
+- Today’s allowance for the study agents is used up, so you mark this yourself.
+- Your answer could not be checked just now, so you mark this yourself.
+- Suggested
+- The grade decides when the card returns. Choose another if it fits better.
+- It is in your mistake book.
+- Answer this card in a session
+- This card is due. Answer it from memory in a session; the answer stays hidden here until then.
+- You did not type an answer.
+- You marked this yourself
+- That answer is already being checked.
+- Type an answer of up to {s1} characters.
+- Marked by the app.
+- Marked by the model.
+- You marked this yourself.
+- {n} mistake is due again.
+- {n} mistakes are due again.
+- Try them again
+- {n} card is due.
+- {n} cards are due.
+- {n} question is not seen yet.
+- {n} questions are not seen yet.
+- Practise new questions
+- What you missed is in your mistake book, until its day comes.
+- Nothing more is due. You can stop here.
+- What this session shows
+- Went well
+- To work on
+- Next step
+- Too early to judge: fewer than three answers to a topic.
+- No topic is at four in five yet.
+- No topic is below four in five.
+- Not typed
+- Correct answer
+- What was missing
+- Your grade: {grade}.
+- Suggested: {grade}.
+- No date is set for it.
+- The list of your answers could not be loaded.
+- Every answer, wrong and sure first
+- It is too early to judge: there are fewer than three answers.
+- Too early to judge
+- What was counted
+- answers to questions, {right} right
+- answers to cards, {right} right
+- marked by the app or the model, {right} right
+- marked by you, {right} right
+- Your own marks are kept apart, because only you can know how strict they were.
+- Chosen because you got it wrong before.
+- Chosen because you were sure of it and it was wrong.
+- Chosen because this card is due.
+- Chosen because its topic is one of your weakest.
+- Chosen because you have not seen it yet.
+- Chosen because it is among those you saw longest ago.
+- How questions are made and chosen
+- A model writes the cards and questions from your own file, and reads the questions a second time.
+- Which question comes next is worked out by fixed rules in the app, never by a model.
+- Cards come when they are due. One you were sure of and got wrong comes back sooner.
+- Practice takes the questions you have not seen, then those seen longest ago, with topics mixed.
+- A mock test takes up to half from your weakest topics, then questions not seen, then those seen longest ago.
+- It uses the kinds of question your exam sets, and the options stand in a new order in each paper.
+- A wrong answer goes to your mistake book. It leaves after two right answers in a row, each on its day.
+- A typed card answer with the same words is right. Otherwise a model compares it, and you can change the grade.
+- Focus timer: {n} minute left.
+- Focus timer: {n} minutes left.
+- {n} minutes are over. Rest for {rest}, then go on. Your place is kept.
+- Off: it is not in Practice, and it is not chosen for you.
+- Off: mistakes are not in Practice and are not chosen for you. Wrong answers are still kept in the book.
+- Off: the look back is not shown when your study day is complete.
+- Off: the small step is not shown when your study day is complete.
+- On: Study room is in the menu.
+- Off: a spaced review is not chosen for you on Today. Your cards keep their dates, and due cards still come in Practice and in mixed sessions.
+- Off: recall and prediction are not chosen for you. Sessions ask in the same way.
+- On: a timer runs in each session and says once when to rest. It lasts 25 minutes, or 50 if you choose that in Settings.
+- It runs in a session and says once when to rest. There is no sound.
+- It sets the marking, and the kinds of question and the time of a mock test.
+- The language of the app, and of what is written for you from now on.
+- The line your study minutes are compared with in Progress and at the end of the day.
+- Darker colours on every study page.
+- Large makes the words bigger on every page.
+- Reduce motion stops what moves. The system setting follows this device.
+- The chapters your plan is built from.
+- The day your plan is worked back from.
+- You have no material on {topics}, so it is not among today’s tasks.
+- You have no material on {topics}, so they are not among today’s tasks.
+- {n} more topics are left out.
+- The file of your last session was deleted, so that session cannot go on. A new one is ready when you are.
+- Nothing in today’s plan can be studied yet. Add notes on one of its topics, and its cards and questions appear here.
+- Each file you add appears here with its cards, its questions and how far it has been read.
+- Use the text of all remaining pages
+- Use the text without checking it?
+- Use all remaining pages
+- Go on page by page
+- {n} page is used as the model read it. Handwriting is easily misread, and the cards are written from this text.
+- {n} pages are used as the model read them. Handwriting is easily misread, and the cards are written from this text.
+- {n} of them has no text and is left out.
+- {n} of them have no text and are left out.
+- This text comes from a simple reader, so each page has to be checked.
+- {n} mistake is due now.
+- {n} mistakes are due now.
+- Nothing to practise yet
+- Practice is made from your own notes.
+- Due cards, mixed questions, a mock test and your mistakes appear here once a file has been read.
+- No fixed pattern
+- one answer
+- several answers
+- a number
+- {right} marks; a wrong “one answer” loses {part} of them.
+- {right} right, {wrong} wrong.
+- Provisional.
+- {a} or {b}
+- When you type an answer to a card and ask for it to be checked, the card and your answer are sent to the same language model, unless the words already match. The answer and the verdict are kept with your other answers.

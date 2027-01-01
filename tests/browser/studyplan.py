@@ -52,7 +52,7 @@ with sync_playwright() as p:
 
             page.goto(f"{BASE}/#app/today"); page.locator(".hero").wait_for()
             check(page.locator(".hero").count() == 1 and page.locator(".hero .tk.big").count() == 1, f"{name}: Today does not show exactly one session")
-            check(page.locator(".card").count() > 0, f"{name}: Today does not show the tasks of the plan")
+            check(page.get_by_text("You have no material on").count() == 1 and page.locator(".hero .tk.big").inner_text().lower() == "add study material", f"{name}: Today does not say that the topics of the plan have no material, and what to do")  # this account has no file
             check(page.get_by_text("hours short").count() > 0, f"{name}: Today hides the shortfall")
             check("missed" not in page.locator("main").inner_text().lower(), f"{name}: Today speaks of missed days")
             fits(page, f"{name} today")

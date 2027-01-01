@@ -1623,4 +1623,5 @@ export default {
 "{right} right, {wrong} wrong.": "సరైనదానికి {right}, తప్పుకు {wrong}.",
 "Provisional.": "తాత్కాలికం.",
 "{a} or {b}": "{a} లేదా {b}",
+"When you type an answer to a card and ask for it to be checked, the card and your answer are sent to the same language model, unless the words already match. The answer and the verdict are kept with your other answers.": "మీరు ఒక కార్డుకు సమాధానం టైప్ చేసి దాన్ని తనిఖీ చేయమని కోరినప్పుడు, పదాలు ముందే సరిపోలితే తప్ప, కార్డు మరియు మీ సమాధానం అదే భాషా నమూనాకు పంపబడతాయి. సమాధానం మరియు నిర్ణయం మీ ఇతర సమాధానాలతో పాటు ఉంచబడతాయి.",
 };

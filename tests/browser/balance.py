@@ -31,6 +31,8 @@ with sync_playwright() as pw:
     c, p, _ = page("today", answers={"/today": today([])}, session=saved("d1", "gone", "gone")); text = p.locator("main").inner_text(); check("continue session" not in text.lower() and "The file of your last session was deleted" in text and p.evaluate("localStorage.getItem('ff.session')") is None, "a session whose file is gone is not offered, and it says why"); c.close()
     c, p, _ = page("today", answers={"/today": today([])}, session=saved("d1", "gone", "d1")); check(p.locator(".tk.big").first.inner_text().lower() == "continue session" and p.evaluate("JSON.parse(localStorage.getItem('ff.session')).queue.length") == 2, "what is left of a session goes on"); c.close()
 
+    c, p, _ = page("today", answers={"/today": today(topics, []) | {"chosen": none, "feasibility": {"hoursNeeded": 32, "hoursAvailable": 20, "shortfallHours": 12, "feasible": False, "topics": 9, "daysLeft": 40, "deferred": []}}, "/session": EMPTY}); check("hours short" in p.locator("main").inner_text(), "the hours short are said also when no task is left to show"); c.close()
+
     # Materials: even rows with few files, one state and at most one main button for each.
     for width in (390, 1180, 1440):
         for theme in ("off", "on"):
@@ -56,6 +58,7 @@ with sync_playwright() as pw:
     for width in (390, 1440):
         c, p, _ = page("progress", width, ready=".pg"); check(p.locator("main .tk:not(.out)").count() == 1 and p.get_by_role("link", name="Practise the weakest chapters").count() == 1, f"progress {width}: the weakest chapters are the main action"); fits(p, "progress"); c.close()
         c, p, _ = page("notebook", width, ready=".bk"); check(p.locator("main .tk:not(.out)").count() == 1 and p.locator("main .tk").first.inner_text().lower() == "answer them as a session", f"mistake book {width}: the session is the one main action"); c.close()
-    c, p, _ = page("practice", answers={"/session": EMPTY, "/mistakes": {"items": [], "counts": {"total": 0, "open": 0, "due": 0, "clearedThisWeek": 0, "byCause": {}}}}); check("Nothing to practise yet" .upper() in p.locator("h1").inner_text().upper() and p.locator("main .tk").count() == 1, "an empty Practice gives one button"); c.close()
+    c, p, _ = page("practice", answers={"/today": today([], []), "/session": EMPTY, "/mistakes": {"items": [], "counts": {"total": 0, "open": 0, "due": 0, "clearedThisWeek": 0, "byCause": {}}}}); check("Nothing to practise yet" .upper() in p.locator("h1").inner_text().upper() and p.locator("main .tk").count() == 1, "an empty Practice gives one button"); c.close()
+    c, p, _ = page("practice", answers={"/today": today([]), "/session": EMPTY, "/mistakes": {"items": [], "counts": {"total": 0, "open": 0, "due": 0, "clearedThisWeek": 0, "byCause": {}}}}); check(p.locator("a.rw[href='#app/test']").count() == 1, "with a file and nothing due, the mock test is still offered"); c.close()
     b.close()
 print(f"{ran - len(failures)} of {ran} checks passed"); sys.exit(1 if failures else 0)

@@ -1623,4 +1623,5 @@ export default {
 "{right} right, {wrong} wrong.": "{right} right, {wrong} wrong.",
 "Provisional.": "Provisional.",
 "{a} or {b}": "{a} or {b}",
+"When you type an answer to a card and ask for it to be checked, the card and your answer are sent to the same language model, unless the words already match. The answer and the verdict are kept with your other answers.": "When you type an answer to a card and ask for it to be checked, the card and your answer are sent to the same language model, unless the words already match. The answer and the verdict are kept with your other answers.",
 };

@@ -8,6 +8,7 @@ export default function Privacy() {
     <h2 className="ser">{t("Who else receives it")}</h2>
     <p>{t("To make summaries, cards and questions, and to read pages that are pictures, the text or page images of your material are sent to Google’s Gemini service. YouTube is asked for a transcript when you add a video address. If you sign in with Google, Google learns that you did. No advertising or analytics service is used by the app.")}</p>
     <p>{t("When you ask your notes a question, the question and the passages found are sent to the same language model. The question is not stored.")}</p>
+    <p>{t("When you type an answer to a card and ask for it to be checked, the card and your answer are sent to the same language model, unless the words already match. The answer and the verdict are kept with your other answers.")}</p>
     <h2 className="ser">{t("Study rooms")}</h2>
     <p>{t("Others in a room see your name, how many items you have finished and any message you send there. Messages are not stored.")}</p>
     <h2 className="ser">{t("Cookies and device storage")}</h2>

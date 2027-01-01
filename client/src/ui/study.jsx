@@ -1,5 +1,5 @@
 // The parts of a question, shared by a session, the mock test, the mistake book and the red sheet.
-import { useEffect, useRef } from "react"; import { t } from "../lib/i18n.js"; import { CERTAINTY, answerText, judge, kindOf, letter, mark, signed } from "../lib/session.js"; import Md from "./Md.jsx";
+import { useEffect, useRef } from "react"; import { t } from "../lib/i18n.js"; import { belowBar } from "../lib/hooks.js"; import { CERTAINTY, answerText, judge, kindOf, letter, mark, signed } from "../lib/session.js"; import Md from "./Md.jsx";
 // How sure, as the thickness of the mark, in pixels: guessing, fairly sure, certain.
 export const THICK = [undefined, 9, 20, 50], px = n => (n ? { "--h": `${n}px` } : undefined);
 const typing = e => e.target.closest?.("input,select,textarea,button,a,dialog") || e.target.isContentEditable;
@@ -23,10 +23,11 @@ export function Sure({ value, onChange, disabled, scored, keys, by, describedBy 
 }
 // A sheet over an answer. What is under it is not on the page until the sheet is lifted, so that no eye, reader, search or selection can find it before. A press, a drag upwards or the space bar lifts it.
 export function Sheet({ open, onLift, label, children }) {
+  const all = useRef(); useEffect(() => { if (open) belowBar(all.current); }, [open]); // the answer is never opened under the menu bar
   const from = useRef(null), el = useRef(), lift = useRef(); lift.current = () => { if (!open) onLift(); };
   useEffect(() => { const k = e => { if (e.key !== " " || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || typing(e)) return; e.preventDefault(); lift.current(); }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
   const move = e => { if (from.current == null || open) return; const d = Math.min(0, e.clientY - from.current); el.current.style.transform = `translateY(${d}px)`; if (d < -90) { end(); onLift(); } }, end = () => { from.current = null; if (el.current) el.current.style.transform = ""; };
-  return (<div className="sheet" data-open={open || undefined}><div className="sheet-a">{open && children}</div><button type="button" ref={el} className="sheet-c" tabIndex={open ? -1 : 0} aria-hidden={open || undefined} onClick={() => lift.current()} onPointerDown={e => { from.current = e.clientY; e.currentTarget.setPointerCapture?.(e.pointerId); }} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>{label}</button></div>);
+  return (<div className="sheet" ref={all} data-open={open || undefined}><div className="sheet-a">{open && children}</div><button type="button" ref={el} className="sheet-c" tabIndex={open ? -1 : 0} aria-hidden={open || undefined} onClick={() => lift.current()} onPointerDown={e => { from.current = e.clientY; e.currentTarget.setPointerCapture?.(e.pointerId); }} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>{label}</button></div>);
 }
 // The question itself: long ones are set smaller, so that the answers stay on the screen.
 // Why this one was chosen, from the rule on the server that chose it.
