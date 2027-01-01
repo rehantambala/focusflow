@@ -6,7 +6,7 @@ import { useAsync, useGround } from "../lib/hooks.js";
 import { Fail } from "../ui/parts.jsx";
 import { examFlag } from "../lib/dates.js"; import { useNow, viewNow } from "../lib/now.js"; import { Spark, WeekBars } from "../ui/charts.jsx"; import { Box, Chip, Go, Known, Screen, Stats } from "../ui/screen.jsx"; import { THICK, px } from "../ui/study.jsx";
 import { mistakeLine, confidenceLine, fmt, signed } from "../lib/session.js";
-import { percent, sectionCells, share, tally, weakestFirst } from "../lib/heat.js";
+import { ENOUGH, percent, sectionCells, share, tally, weakestFirst } from "../lib/heat.js";
 import Heatmap from "../ui/Heatmap.jsx"; import StateCard from "../ui/StateCard.jsx"; import { Ticket } from "../ui/ui.jsx";
 import { Failed, Load, CountUp, GrowBar, Stagger } from "../ui/shellkit.jsx";
 
@@ -39,8 +39,8 @@ const WEAKEST_SHOWN = 8;
 export function Weakest({ list, style }) {
   const [open, setOpen] = useState(false), id = useId(), shown = open ? list : list.slice(0, WEAKEST_SHOWN);
   return (<section className="pg-wide box" style={style}><h2 className="lab acc">{t("Weakest first")}</h2>
-    <ol className="pg-list rule" id={id}>{shown.map((c, i) => (<li key={c.id} className={i < WEAKEST_SHOWN ? undefined : "pg-new"} style={i < WEAKEST_SHOWN ? undefined : { "--n": i - WEAKEST_SHOWN }}><div className="pg-line"><span className="pg-what"><b className="pg-name">{c.title}</b>{i < 3 && <span className="fl">{t("Revise first")}</span>}</span><span className="N pg-pc">{percent(c.accuracy)}</span></div>
-      <GrowBar v={share(c.accuracy, 1)} label={c.title} />
+    <ol className="pg-list rule" id={id}>{shown.map((c, i) => (<li key={c.id} className={i < WEAKEST_SHOWN ? undefined : "pg-new"} style={i < WEAKEST_SHOWN ? undefined : { "--n": i - WEAKEST_SHOWN }}><div className="pg-line"><span className="pg-what"><b className="pg-name">{c.title}</b>{i < 3 && c.attempts >= ENOUGH && <span className="fl">{t("Revise first")}</span>}</span>{c.attempts >= ENOUGH ? <span className="N pg-pc">{percent(c.accuracy)}</span> : <span className="small">{t("Too early to judge")}</span>}</div>
+      {c.attempts >= ENOUGH && <GrowBar v={share(c.accuracy, 1)} label={c.title} />}
       <span className="small">{t("{correct} of {answers} correct", { correct: c.correct, answers: answers(c.attempts) })}{c.confidentErrors ? `; ${tn(c.confidentErrors, "{n} confident error", "{n} confident errors")}` : ""}</span></li>))}</ol>
     {list.length > WEAKEST_SHOWN && <button type="button" className="lk" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{t(open ? "Show fewer" : "Show all {n} chapters", { n: list.length })}</button>}
     <Ticket href="#app/practice">{t("Practise the weakest chapters")}</Ticket>
@@ -58,26 +58,29 @@ const trend = runs => (<Box key="trend" title={t("Marks per session, as a share 
 const time = week => (<Box key="time" title={t("Time studied this week")}><p>{t("Minutes a day. The dashed line is your goal of {goal}.", { goal: week.goalMinutes })}{week.restDay !== "none" && ` ${week.restDay === "sunday" ? t("Sunday is your rest day.") : t("Saturday is your rest day.")}`}</p><WeekBars days={week.days} goal={week.goalMinutes} /></Box>);
 const notebook = book => (<Box key="book" className="pg-wide" title={t("Mistake book")}><p>{tn(book.open, "{n} mistake is open.", "{n} mistakes are open.")} {t("{n} cleared this week.", { n: book.clearedThisWeek })} {t("A mistake is cleared when you get it right twice in a row.")}</p><div className="row"><Go href="#app/notebook">{t("Open the mistake book")}</Go></div></Box>);
 
+// How much was counted, and who marked it.
+const marksOf = c => (<Box key="marks" className="pg-wide" title={t("What was counted")}><Stats items={[{ value: c.questions.n, label: t("answers to questions, {right} right", { right: c.questions.right }) }, { value: c.cards.n, label: t("answers to cards, {right} right", { right: c.cards.right }) }, { value: c.app.n, label: t("marked by the app or the model, {right} right", { right: c.app.right }) }, { value: c.you.n, label: t("marked by you, {right} right", { right: c.you.right }) }]} />
+  {c.you.n > 0 && <p className="small">{t("Your own marks are kept apart, because only you can know how strict they were.")}</p>}</Box>);
 // The screen for one set of answers from the API. The one entrance is the Stagger; a refresh keeps the screen in place, so it is not played again.
-export function View({ data: [rows, cal, conf, analysis, mistakes, summary, week, runs, book], retry }) {
+export function View({ data: [rows, cal, conf, analysis, mistakes, summary, week, runs, book, counted], retry }) {
   const now = useNow(), { exam, latestMock: mock, failed } = summary, flag = examFlag(viewNow(session.user(), now).daysToExam), rule = session.user()?.scoring, all = rows.reduce((a, r) => ({ c: a.c + r.correct, t: a.t + r.total, e: a.e + r.confidentWrong }), { c: 0, t: 0, e: 0 });
   const paper = exam && (exam.totalMarks != null || exam.sections.length > 0), none = !rows.length && !mock, weak = weakestFirst(analysis), name = exam?.name || rule?.label;
   const top = (<header className="pg-wide" key="top">{name && <h2 className="H pg-exam">{t(name)}</h2>}
     {rule && <p className="small pg-rule">{said(rule.line)}{rule.provisional && <> <span className="fl">{t("provisional pattern")}</span></>}</p>}
-    {!none && rows.length > 0 && <p className="N pg-sum">{[answers(all.t), t("{share} correct", { share: pc(all.c, all.t) }), tn(all.e, "{n} confident error", "{n} confident errors")].join(" · ")}</p>}
+    {!none && rows.length > 0 && <p className="N pg-sum">{all.t < ENOUGH ? t("It is too early to judge: there are fewer than three answers.") : [answers(all.t), t("{share} correct", { share: pc(all.c, all.t) }), tn(all.e, "{n} confident error", "{n} confident errors")].join(" · ")}</p>}
     {failed && <Fail m={failed} retry={retry} />}</header>);
   const map = (<section className="pg-wide box" key="map"><Heatmap analysis={analysis} />{analysis.syllabus && <Refile onFiled={retry} />}
     {mistakes.length > 0 && <><h2 className="lab acc">{t("Your mistake tags")}</h2><ul className="rule">{mistakes.map(m => <li key={m.topic}><strong>{m.topic}</strong>: {mistakeLine(m.mistakes)}</li>)}</ul></>}</section>);
   const framed = body => <><Screen title={t("Progress")} method="progress" note={t("Counted only from your own answers.")} chips={flag && <Chip>{flag}</Chip>}>{body}</Screen><Known topics={rows} title={t("What you know")} note={t("Each topic is marked by the share of your answers that were right. The bare letters are still to learn.")} /></>;
   if (none) return (<><StateCard key="none" on="progress" title={t("Nothing to show yet")} line={t("Progress is counted from your answers.")} text={t("Finish a session or a mock test and your results appear here, by topic.")} action={<Go className="big" href="#app/practice">{t("Go to Practice")}</Go>} />
     <div className="part"><Stagger className="pg" data-exam={exam?.key}>{top}{map}</Stagger></div></>);
-  return framed(<Stagger className="pg" data-exam={exam?.key}>{top}{certainty(cal || [], conf, !paper)}{paper && hero(exam, mock)}{(runs || cal?.[2]?.n > 0) && <div className="pg-wide" key="figures">{figures(runs, cal || [])}</div>}{exam?.sections.length > 0 && strip(exam, analysis)}{weak.length > 0 && <Weakest key="chapters" list={weak} />}
+  return framed(<Stagger className="pg" data-exam={exam?.key}>{top}{counted && counted.questions.n + counted.cards.n > 0 && marksOf(counted)}{certainty(cal || [], conf, !paper)}{paper && hero(exam, mock)}{(runs || cal?.[2]?.n > 0) && <div className="pg-wide" key="figures">{figures(runs, cal || [])}</div>}{exam?.sections.length > 0 && strip(exam, analysis)}{weak.length > 0 && <Weakest key="chapters" list={weak} />}
     {runs?.sessions.length > 0 && trend(runs)}{week && time(week)}{book && notebook(book)}{map}</Stagger>);
 }
 
 function Progress() {
   const s = useAsync(() => Promise.all([api("/progress"), api("/calibration"), api("/confidence"), api("/analysis"), api("/mistakes/topics").catch(() => []), api("/progress/exam").catch(e => ({ failed: e.message })),
-    api("/me/week").catch(() => null), api("/progress/sessions").catch(() => null), api("/mistakes?status=open").then(d => d.counts, () => null)]), []);
+    api("/me/week").catch(() => null), api("/progress/sessions").catch(() => null), api("/mistakes?status=open").then(d => d.counts, () => null), api("/progress/marks").catch(() => null)]), []);
   const kept = useRef(null), data = s.data || (s.error ? null : kept.current); useEffect(() => { if (s.data) kept.current = s.data; }, [s.data]);
   useGround("paper");
   if (s.error) return <Failed s={s} />;

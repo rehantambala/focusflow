@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react"; import { api } from "../lib/api.js"; import { useAsync } from "../lib/hooks.js"; import { isStill } from "../lib/nav.js";
-import { t, tn, said } from "../lib/i18n.js"; import { Fail } from "../ui/parts.jsx"; import { ReportQuestion } from "../ui/Report.jsx"; import { AnswerBox, Asked, KIND_WORDS, Sure, THICK, px, rightWords } from "../ui/study.jsx"; import { Rich } from "../ui/ui.jsx"; import { Box, Chips, Go, Screen } from "../ui/screen.jsx";
-import { answered, breakEven, certainCost, fmt, judge, kindOf, mark, mostMarks, signed, summarise, CERTAINTY } from "../lib/session.js"; import { CAUSES, returnLine } from "../lib/notebook.js"; import { daysBetween, todayStr } from "../lib/dates.js";
+import { useEffect, useRef, useState } from "react"; import { Items, Lines, useOutcome } from "../ui/Outcome.jsx"; import { isStill } from "../lib/nav.js";
+import { t, tn } from "../lib/i18n.js"; import { Fail } from "../ui/parts.jsx"; import { ReportQuestion } from "../ui/Report.jsx"; import { AnswerBox, Asked, KIND_WORDS, Sure, THICK, px, rightWords } from "../ui/study.jsx"; import { Rich } from "../ui/ui.jsx"; import { Box, Chips, Go, Screen } from "../ui/screen.jsx";
+import { answered, breakEven, certainCost, fmt, judge, kindOf, mark, mostMarks, signed, summarise, CERTAINTY } from "../lib/session.js"; import { CAUSES, returnLine } from "../lib/notebook.js";
 import Md from "../ui/Md.jsx"; import Source from "../ui/Source.jsx";
 
 const NOTE = 200, SAID = ["", "You were guessing.", "You were fairly sure.", "You were certain."];
@@ -40,24 +40,19 @@ export function Calibration({ by }) {
     return (<div key={b.level}><h3>{t(b.label)}</h3><div className="cb-b" aria-hidden="true"><i data-low={(b.n > 0 && at !== null && p < at) || undefined} style={{ width: `${p * 100}%` }} />{at !== null && <u style={{ left: `${at * 100}%` }} />}</div>
       <p className="small">{b.n ? t("Right {right} of {n} ({p}%).", { right: b.right, n: b.n, p: pc(p) }) : t("No answers at this level.")} {at !== null ? `${t("It pays only if you are right more than {p}% of the time.", { p: pc(at) })}${b.n && p < at ? ` ${t("You were below that.")}` : ""}` : mark(b.level, false) === 0 ? t("A wrong answer at this level costs nothing.") : ""}</p></div>); })}</div>);
 }
-// The next steps come from the plan as it stands: the topics the last mock test showed to be weak or, when there are none, the next planned day.
-function NextSteps() {
-  const p = useAsync(() => api("/plan"), []).data, weak = (p?.weakTopics || []).slice(0, 3), today = todayStr(), day = (p?.days || []).find(d => d.date > today && !d.rest && d.tasks?.length); if (!weak.length && !day) return null;
-  return (<section className="box nx"><h2 className="lab acc">{t("What to do next")}</h2>{weak.length > 0 ? <ol>{weak.map(w => <li key={w.topic}><b>{w.topic}.</b> {t("{v1}% right so far.", { v1: Math.round(w.accuracy * 100) })}</li>)}</ol>
-    : <><p>{daysBetween(today, day.date) === 1 ? t("Planned for tomorrow:") : t("Planned for the next study day:")}</p><ul>{day.tasks.map((x, i) => <li key={i}><b>{said(x.topic)}</b> {t("{n} min", { n: x.minutes })}</li>)}</ul></>}<div className="row"><Go href="#app/plan">{t("Open the plan")}</Go></div></section>);
-}
 // The end of a session. cards: the log of recall cards; log: the log of questions. kept: whether the answers are stored, so what is said of the notebook is true.
-export function Result({ log, cards, headRef, stored, onRetry, back, children }) {
-  const sm = summarise(log), most = mostMarks(log.length), cost = certainCost(log), wrong = new Set(log.filter(x => !x.right).map(x => `${x.deck}:${x.i}`)).size, remembered = cards.filter(x => x.right).length, sureCards = cards.filter(x => !x.right && x.level >= 2).length;
+export function Result({ log, cards, attempt, headRef, stored, onRetry, back = { href: "#app/today", words: t("Return to Today") }, children }) {
+  const s = useOutcome(attempt, stored === "ok");
+  const sm = summarise(log), most = mostMarks(log.length), cost = certainCost(log), wrong = new Set([...log, ...cards].filter(x => !x.right).map(x => `${x.deck}:${x.card || x.i}`)).size, remembered = cards.filter(x => x.right).length;
   const marks = log.length > 0 && t("{marks} of {most} marks.", { marks: fmt(sm.score), most });
   return (<Screen headRef={headRef} title={log.length ? t("{right} of {total} right", { right: sm.right, total: sm.total }) : t("{right} of {total} remembered", { right: remembered, total: cards.length })} method={log.length ? "result" : undefined}
     note={[marks, log.length > 0 && cards.length > 0 && t("{right} of {total} cards remembered.", { right: remembered, total: cards.length })].filter(Boolean).join(" ") || t("Each card returns on its own date.")}>
     {stored === "failed" && <Fail m={t("Your results could not be saved, so they will not shape your plan.")} retry={onRetry} />}
-    <div className="two"><section className="box nl"><h2 className="lab acc">{t("What changes next")}</h2><p>{wrong > 0 && stored === "ok" ? tn(wrong, "{n} wrong answer is now in your mistake book.", "{n} wrong answers are now in your mistake book.") : !wrong ? t("Nothing went into your mistake book.") : ""}</p>
+    <div className="two"><section className="box nl"><h2 className="lab acc">{t("What this session shows")}</h2><p>{wrong > 0 && stored === "ok" ? tn(wrong, "{n} wrong answer is now in your mistake book.", "{n} wrong answers are now in your mistake book.") : !wrong ? t("Nothing went into your mistake book.") : ""}</p>
         {cost && <p className="sc-i">{cost.n === 1 ? t("One answer you were certain about was wrong. It cost {cost} marks. Without it you would have {without}.", { cost: cost.cost, without: fmt(cost.without) }) : t("{n} answers you were certain about were wrong. They cost {cost} marks.", { n: cost.n, cost: cost.cost })}</p>}
-        <div className="row">{back}{wrong > 0 && stored === "ok" && <a className="lk" href="#app/notebook">{t("Open the mistake book")}</a>}</div></section>{children}</div>
+        {s.data ? <Lines d={s.data} back={back} /> : <div className="row"><Go href={back.href}>{back.words}</Go></div>}</section>{children}</div>
+    <Items s={s} />
     {log.length > 0 && <><Box title={tn(log.length, "Your answer, with its marks", "Your {n} answers, with their marks")}><ol className="lg">{log.map((x, i) => { const k = tile(x); return <li key={i} data-tone={k.tone} style={px(THICK[x.level])}><span>{t("Q{n}", { n: i + 1 })}</span><b>{signed(k.m)}</b><span>{k.words}</span></li>; })}</ol></Box>
       <Box title={t("When you said you were sure, were you right?")}><Calibration by={sm.by} /><p className="small">{t("The upright mark is the break-even point worked out from the marks.")}</p></Box></>}
-    {sureCards > 0 && <Box title={t("Cards you were sure about")}><p>{tn(sureCards, "{n} card you were sure about was not remembered.", "{n} cards you were sure about were not remembered.")} {t("Cards return tomorrow and in a week.")}</p></Box>}
-    <NextSteps /></Screen>);
+  </Screen>);
 }

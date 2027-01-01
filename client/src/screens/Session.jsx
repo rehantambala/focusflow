@@ -94,7 +94,7 @@ function Run({ init, resumed }) {
 
   if (finished) {
     const last = localStorage.getItem("ff.note");
-    return (<Result log={log.filter(x => x.kind === "mixed")} cards={log.filter(x => x.kind === "recall")} headRef={head} stored={stored} onRetry={() => { setErr(""); setStored("pending"); post(); }} back={<Go href={toBook ? "#app/notebook" : "#app/today"}>{toBook ? t("Return to the mistake book") : t("Return to Today")}</Go>}>
+    return (<Result log={log.filter(x => x.kind === "mixed")} cards={log.filter(x => x.kind === "recall")} attempt={attempt} headRef={head} stored={stored} onRetry={() => { setErr(""); setStored("pending"); post(); }} back={toBook ? { href: "#app/notebook", words: t("Return to the mistake book") } : { href: "#app/today", words: t("Return to Today") }}>
       <section className="box"><label className="lab acc" htmlFor="note">{t("What was hardest today, and what will you change next?")}</label><textarea id="note" className="in" value={note} onChange={e => { setNote(e.target.value); setSaved(false); }} />
         <div className="row"><Go tone="out" onClick={saveNote} disabled={!note.trim()}>{t("Save reflection")}</Go>{saved && <span role="status" className="small"> {t("Saved.")}</span>}</div>
         {last && <p className="small">{t("Last time you wrote: {note}", { note: last })}</p>}{err && <Fail m={err} />}</section></Result>);

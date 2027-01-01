@@ -15,3 +15,10 @@ export const topicTotals = (user, now, weeks = 8) => [{ $match: { user } },
   { $set: { week: { $floor: { $divide: [{ $subtract: [now, "$at"] }, 7 * DAY] } } } },
   { $group: { _id: { topic: "$topic", week: { $cond: [{ $and: [{ $gte: ["$week", 0] }, { $lt: ["$week", weeks] }] }, "$week", -1] } }, correct: { $sum: "$correct" }, total: { $sum: "$total" }, confidentWrong: { $sum: "$confidentWrong" }, last: { $max: "$at" } } },
   { $project: { _id: 0, correct: 1, total: 1, confidentWrong: 1, last: 1, ...flat("topic", "week") } }];
+// The answers of sessions that were not finished, in the shape of topicTotals. attempts: the ids of those sessions.
+export const openTotals = (user, now, attempts, weeks = 8) => [{ $match: { user, attempt: { $in: attempts }, outcome: { $ne: "unattempted" } } },
+  { $set: { week: { $floor: { $divide: [{ $subtract: [now, "$at"] }, 7 * DAY] } } } },
+  { $group: { _id: { topic: "$topic", week: { $cond: [{ $and: [{ $gte: ["$week", 0] }, { $lt: ["$week", weeks] }] }, "$week", -1] } }, correct: { $sum: { $cond: ["$right", 1, 0] } }, total: { $sum: 1 }, confidentWrong: { $sum: { $cond: [{ $and: [{ $not: ["$right"] }, { $gte: ["$certainty", 2] }] }, 1, 0] } }, last: { $max: "$at" } } },
+  { $project: { _id: 0, correct: 1, total: 1, confidentWrong: 1, last: 1, ...flat("topic", "week") } }];
+// Every answer by its kind, by who marked it and by whether it was right.
+export const markedTotals = user => [{ $match: { user, outcome: { $ne: "unattempted" } } }, { $group: { _id: { kind: "$kind", by: "$by", right: "$right" }, n: { $sum: 1 } } }, { $project: { _id: 0, n: 1, ...flat("kind", "by", "right") } }];

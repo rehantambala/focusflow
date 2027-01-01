@@ -26,5 +26,7 @@ export function sectionCells(sections = [], { subjects = [], units = [] } = {}) 
 export const tally = cells => cells.reduce((a, c) => ({ correct: a.correct + c.correct, attempts: a.attempts + c.attempts }), { correct: 0, attempts: 0 });
 // A share as a figure for a bar; 0 where nothing has been answered.
 export const share = (right, of) => (of ? right / of * 100 : 0);
-// Every chapter or topic with an answer, the weakest first; of two equals, the one with more answers behind it.
-export const weakestFirst = ({ units = [], other = [] } = {}) => [...units, ...other].filter(c => c.attempts > 0).sort((a, b) => a.accuracy - b.accuracy || b.attempts - a.attempts);
+// Fewer answers than this say too little to judge a topic by (the analyst's own rule, server/study/analyst.js).
+export const ENOUGH = 3;
+// Every chapter or topic with an answer, the weakest first; of two equals, the one with more answers behind it. Those with too few answers come last.
+export const weakestFirst = ({ units = [], other = [] } = {}) => [...units, ...other].filter(c => c.attempts > 0).sort((a, b) => (b.attempts >= ENOUGH) - (a.attempts >= ENOUGH) || a.accuracy - b.accuracy || b.attempts - a.attempts);

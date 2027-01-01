@@ -85,6 +85,13 @@ SHORT = {**SESSION, "mistakes": [SESSION["mixed"][0] | {"mistake": f"{1:024x}"}]
 def notebook(items=MISTAKES): return {"items": items, "counts": {"total": len(items), "open": sum(not x["clearedAt"] for x in items), "due": sum(x["due"] for x in items), "clearedThisWeek": sum(bool(x["clearedAt"]) for x in items), "byCause": {c: sum(x["cause"] == c for x in items) for c in ("concept", "formula", "careless", "misread")}}}
 REDO = {**SESSION, "recall": [], "dueCount": 0, "returning": 0, "mixed": [m | {"mistake": f"{i + 1:024x}"} for i, m in enumerate(SESSION["mixed"])]}
 
+# GET /results/{attempt}: one session as it was stored, and GET /progress/marks.
+OUTCOME = {"items": [{"kind": "mixed", "deck": "d1", "i": 0, "topic": "Process scheduling", "verdict": "wrong", "level": 3, "by": "app", "returnsAt": (NOW + dt.timedelta(days=1)).isoformat(), "chosen": 1, **{k: v for k, v in SESSION["mixed"][0].items() if k in ("q", "options", "answer")}, "type": "mcq"},
+        {"kind": "recall", "deck": "d1", "card": "c0", "topic": "Deadlocks", "verdict": "partly", "level": 2, "by": "model", "returnsAt": (NOW + dt.timedelta(days=1)).isoformat(), "q": SESSION["recall"][0]["q"], "typed": "Mutual exclusion and hold and wait", "answer": SESSION["recall"][0]["a"], "missing": "No pre-emption, and circular wait.", "grade": 1, "suggested": 1},
+        {"kind": "recall", "deck": "d1", "card": "c2", "topic": "Process scheduling", "verdict": "right", "level": 1, "by": "you", "returnsAt": (NOW + dt.timedelta(days=9)).isoformat(), "q": SESSION["recall"][2]["q"], "typed": "", "answer": SESSION["recall"][2]["a"], "missing": "", "grade": 2}],
+    "well": [{"topic": "Memory management", "attempts": 5, "correct": 5, "accuracy": 1}], "work": [{"topic": "Deadlocks", "attempts": 6, "correct": 2, "accuracy": .33}], "early": [], "next": {"do": "cards", "n": 9}}
+MARKED = {"questions": {"n": 28, "right": 18}, "cards": {"n": 12, "right": 7}, "app": {"n": 33, "right": 21}, "you": {"n": 7, "right": 4}}
+
 # POST /ask: an answer with two quotations. The second holds markup, which must be shown and not read.
 ASKED = {"found": True, "answer": "Deadlock needs **no pre-emption**, so allowing pre-emption prevents it.", "searched": {"decks": 2, "passages": 41},
     "citations": [{"deckId": "d1", "page": 4, "quote": "Mutual exclusion, hold and wait, no pre-emption, circular wait."}, {"deckId": "d2", "page": 2, "quote": "A lock <img src=x> can be taken back."}],
@@ -126,6 +133,8 @@ def fixtures(route, req):
     if u == "/test/answers": return j({"left": 1500})
     if u in ("/plan/rebuild", "/plan/day", "/test/submit"): return j(PLAN)
     if u == "/progress": return j(PROGRESS)
+    if u.startswith("/results/"): return j(OUTCOME)
+    if u == "/progress/marks": return j(MARKED)
     if u == "/progress/exam": return j(EXAM_SUMMARY[os.getenv("EXAM", "GATE")])
     if u == "/calibration": return j(CAL)
     if u == "/confidence": return j({"days": 7, "stated": 12, "answers": 14, "certainMisses": 1, "sureMisses": 2})
