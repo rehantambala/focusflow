@@ -59,3 +59,15 @@ test("another account gets 404 on every new route, and what is sent is checked",
   for (const body of [{ page: 1 }, { page: "1", text: "a" }, { page: 1, text: { $gt: "" } }, { page: 1, text: "a".repeat(20001) }]) assert.equal((await t.call(who, "PUT", url + "/check", body)).s, 400); assert.equal((await t.call(who, "PUT", url + "/check", { page: 9, text: "a" })).s, 404);
   assert.equal((await t.call(who, "PUT", url + "/check", { page: 1, text: "too short" })).s, 200); assert.equal((await t.call(who, "POST", url + "/check")).s, 400);
   const r = await fetch(t.base + url + "/pages/1/picture", { headers: { authorization: "Bearer " + who.token } }); assert.equal(r.status, 200); assert.match(r.headers.get("content-type"), /image\/jpeg/); assert.equal(r.headers.get("cache-control"), "no-store"); assert.equal((await t.call(who, "GET", url + "/pages/7/picture")).s, 404); });
+
+test("handwriting cannot go on with the local reading, and a file already waiting with one can be given to the model", { skip }, async () => {
+  const who = await t.person(), other = await t.person(); let d = await upload(who, "page.png"); const url = `/decks/${d._id}`;
+  assert.equal((await t.call(who, "POST", url + "/every", { every: false })).s, 400); assert.equal((await t.app.Deck.findById(d._id)).status, "confirm", "it still waits for the answer");
+  // As it was left before this rule: the local text, checked by the learner.
+  await t.app.Deck.updateOne({ _id: d._id }, { $set: { status: "check", everyPage: false, agreed: false }, $unset: { ask: 1 } });
+  await t.app.Material.updateOne({ deck: String(d._id) }, { $set: { pages: [{ n: 1, text: "Olloy n", route: "ocr", checked: true }, { n: 2, text: "us bumorpor", route: "ocr" }] } });
+  assert.equal((await t.call(who, "GET", url + "/check")).d.rereadCalls, 1); assert.equal((await t.call(other, "POST", url + "/every", { every: true })).s, 404);
+  reading = { 1: LONG, 2: "Second page. " + LONG }; calls = []; assert.equal((await t.call(who, "POST", url + "/every", { every: true })).s, 202); d = await ended(d._id);
+  assert.equal(d.status, "check"); assert.deepEqual(made("/read-pages").map(c => c.q.get("pages")), ["1,2"]); assert.equal(made("/summarise").length, 0);
+  const now = (await t.app.Material.findOne({ deck: String(d._id) }).lean()).pages; assert.deepEqual(now.map(p => [p.route, !!p.checked, p.text]), [["model", false, LONG.trim()], ["model", false, ("Second page. " + LONG).trim()]]);
+  assert.equal((await t.call(who, "GET", url + "/check")).d.rereadCalls, undefined); assert.equal((await t.call(who, "POST", url + "/every", { every: true })).s, 409, "once the model has read it, there is nothing to ask for"); });

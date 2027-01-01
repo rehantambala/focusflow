@@ -615,3 +615,4 @@ html.fx :is(a.op,button.op,label.op,.sec-h button):not([disabled],[aria-disabled
 .rq{margin-top:18px;flex-basis:100%}.rq p{margin:8px 0}.rq-t{max-width:760px;margin:0 0 18px;font-weight:600}
 .rq-l{margin-top:44px;border-top:3px solid var(--line,var(--ink));padding-top:20px}.rq-l ul{list-style:none;margin:16px 0 0;padding:0}.rq-l li{display:flex;flex-wrap:wrap;gap:6px 24px;justify-content:space-between;align-items:center;padding:12px 0;border-top:1px solid var(--line,var(--ink))}.rq-l li>div{flex:1 1 260px;min-width:0}.rq-l li p{margin:4px 0 0}
 .page:has(>.hero)>.rq-t{max-width:none;margin:0;padding:100px var(--pad) 0}.page:has(>.hero)>.rq-t+.hero{padding-top:30px}.page:has(>.hero)>.rq-l{margin:0;padding:28px var(--pad) 70px}
+.reread{margin:18px 0 26px;max-width:62em}.reread .row{margin-top:16px}

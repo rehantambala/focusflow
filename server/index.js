@@ -959,14 +959,22 @@ app.post("/api/decks/:id/process", uploadByIp, guard, uploadLimit, async (q, r) 
   const me = await User.findById(q.uid), pages = inChapters(material.pages, deck.chapters, chosen), need = await callsFor(me, pages, material.unit);
   if (need.total > LIMITS.calls) return r.status(400).json({ error: `Those chapters need about ${need.total} model calls; the limit for one file is ${LIMITS.calls}. Choose fewer chapters.` });
   await goOn(q, r, deck, me, { unit: material.unit, pages, total: material.total || material.pages.length }); });
-// The learner's answer once the cost of reading every page with the model is known: yes, or the text already read here.
+// The learner's answer once the cost of reading every page with the model is known: yes, or the text already read here. Handwriting has no second answer, because
+// the local reader is sure of handwriting that it misreads. A handwritten file that already waits for its check with such a text can still be given to the model: every
+// page is then read again, and what was corrected so far is replaced.
+const readHere = p => ["local", "layout", "ocr"].includes(p.route) && !!p.text?.trim();
 app.post("/api/decks/:id/every", uploadByIp, guard, uploadLimit, async (q, r) => {
   if (!oid(q.params.id)) return r.sendStatus(404);
   const deck = await Deck.findOne({ _id: q.params.id, user: q.uid }); if (!deck) return r.sendStatus(404);
-  if (deck.status !== "confirm" || typeof q.body.every !== "boolean") return r.status(409).json({ error: "That file is not waiting for an answer." });
+  const again = deck.status === "check" && q.body.every === true;
+  if (!(deck.status === "confirm" || again) || typeof q.body.every !== "boolean") return r.status(409).json({ error: "That file is not waiting for an answer." });
+  if (deck.handwritten && !q.body.every) return r.status(400).json({ error: "Handwriting is read by the model only." });
   const material = await Material.findOne({ user: q.uid, deck: deck.id }).lean(); if (!material) return r.status(410).json({ error: "The text of that file is no longer held. Delete it and upload it again." });
+  if (again && !material.pages.some(readHere)) return r.status(409).json({ error: "That file is not waiting for an answer." });
+  const toModel = ({ checked: _checked, blank: _blank, ...p }) => ({ ...p, held: p.held || p.route, route: "weak", why: "to be read by the model, as asked" });
+  const release = claim("every", q.uid, deck.id); if (!release) return r.status(409).json({ error: "That file is not waiting for an answer." });
   Object.assign(deck, { agreed: q.body.every, everyPage: q.body.every, ask: undefined });
-  await goOn(q, r, deck, await User.findById(q.uid), { unit: material.unit, pages: q.body.every ? material.pages : localFirst(material.pages), total: material.total || material.pages.length }); });
+  try { await goOn(q, r, deck, await User.findById(q.uid), { unit: material.unit, pages: again ? material.pages.map(toModel) : q.body.every ? material.pages : localFirst(material.pages), total: material.total || material.pages.length }); } finally { release(); } });
 // "Check what we read": the pages of a handwritten file, compared with their text by the learner before any card is written. Each page is kept as it is
 // checked, so the work can be left and taken up again. The page as it looks is drawn by the agents service from the stored file; no model is asked.
 const toCheck = async (q, r) => { const deck = oid(q.params.id) && await Deck.findOne({ _id: q.params.id, user: q.uid }); if (!deck) { r.sendStatus(404); return null; }
@@ -974,7 +982,8 @@ const toCheck = async (q, r) => { const deck = oid(q.params.id) && await Deck.fi
   const material = await Material.findOne({ user: q.uid, deck: deck.id }).lean(); if (!material) { r.status(410).json({ error: "The text of that file is no longer held. Delete it and upload it again." }); return null; }
   return { deck, material }; };
 app.get("/api/decks/:id/check", guard, async (q, r) => { const held = await toCheck(q, r); if (!held) return;
-  r.json({ title: held.deck.title, unit: held.material.unit, pages: held.material.pages.map(p => ({ n: p.n, checked: !!p.checked, problem: problemOf(p) })) }); });
+  const here = held.material.pages.some(readHere);
+  r.json({ title: held.deck.title, unit: held.material.unit, ...(here && { rereadCalls: Math.ceil(held.material.pages.length / LIMITS.readBatch) }), pages: held.material.pages.map(p => ({ n: p.n, checked: !!p.checked, problem: problemOf(p) })) }); });
 app.put("/api/decks/:id/check", guard, checkLimit, async (q, r) => { const { page, text } = q.body;
   if (!oid(q.params.id)) return r.sendStatus(404);
   if (!Number.isInteger(page) || typeof text !== "string" || text.length > PAGE_CHARS) return r.status(400).json({ error: `The text of one page can have up to ${PAGE_CHARS.toLocaleString("en-GB")} characters.` });

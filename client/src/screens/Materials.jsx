@@ -38,8 +38,8 @@ function Paste({ d, onSent }) {
 // What reading every page with the model would cost, and the learner's answer.
 function Cost({ d, onSent, onError }) {
   const [busy, setBusy] = useState(false), n = d.ask || {}, send = async every => { setBusy(true); try { await api(`/decks/${d._id}/every`, { method: "POST", json: { every } }); onSent(); } catch (e) { onError(e.message); } setBusy(false); };
-  return (<div className="cost"><p className="small">{t("Reading every page with the model needs about {calls} model calls for this file. With the reading already made here it needs about {without}.", { calls: n.calls, without: n.without })}{d.handwritten && ` ${t("That reading is often wrong for handwriting.")}`}</p>
-    <div className="row"><Go busy={busy} onClick={() => send(true)}>{t("Read with the model")}</Go><button type="button" className="lk" disabled={busy} onClick={() => send(false)}>{t("Use the reading made here")}</button></div></div>);
+  return (<div className="cost"><p className="small">{d.handwritten ? t("Handwriting is read by the model, page by page. This file needs about {calls} model calls.", { calls: n.calls }) : t("Reading every page with the model needs about {calls} model calls for this file. With the reading already made here it needs about {without}.", { calls: n.calls, without: n.without })}</p>
+    <div className="row"><Go busy={busy} onClick={() => send(true)}>{t("Read with the model")}</Go>{!d.handwritten && <button type="button" className="lk" disabled={busy} onClick={() => send(false)}>{t("Use the reading made here")}</button>}</div></div>);
 }
 function Deck({ d, e, clock, zone, act, onDelete }) {
   const [gaps, setGaps] = useState(false), [err, setErr] = useState(""), state = deckState(d), made = state === "ready" || state === "gaps", failed = d.status === "failed", paused = d.status === "paused", due = paused && (!d.pausedUntil || new Date(d.pausedUntil) <= new Date()), missed = d.coverage?.routes?.failed > 0;

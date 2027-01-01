@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"; import { api } from "../lib/api.js"; import { t } from "../lib/i18n.js"; import { useAsync, useStepFocus } from "../lib/hooks.js"; import { dropPlace, keepPlace, placeIn, problemLines } from "../lib/checking.js";
+import { useEffect, useMemo, useState } from "react"; import { api } from "../lib/api.js"; import { t, tn } from "../lib/i18n.js"; import { useAsync, useStepFocus } from "../lib/hooks.js"; import { dropPlace, keepPlace, placeIn, problemLines } from "../lib/checking.js";
 import { Fail } from "../ui/parts.jsx"; import { Load } from "../ui/shellkit.jsx"; import StateCard, { Failed } from "../ui/StateCard.jsx"; import { Go, Screen } from "../ui/screen.jsx";
 
 /* ---------- Check what we read: each page of a handwritten file beside its text, before any card is written. ---------- */
@@ -7,14 +7,21 @@ export default function Check() {
   const id = useMemo(() => new URLSearchParams(location.hash.split("?")[1] || "").get("deck") || "", []), s = useAsync(() => api(`/decks/${encodeURIComponent(id)}/check`), [id]);
   if (s.loading) return <Load>{t("Loading…")}</Load>;
   if (s.error) return navigator.onLine === false ? <Failed s={s} /> : (<StateCard alert on="notes" title={t("Nothing to check here")} line={t("This file is not waiting to be checked.")} text={t("It may have been checked already. Materials shows how far each file has come.")} action={<Go className="big" href="#app/materials">{t("Open Materials")}</Go>} />);
-  return <Pages id={id} title={s.data.title} pages={s.data.pages} />;
+  return <Pages id={id} title={s.data.title} pages={s.data.pages} calls={s.data.rereadCalls} />;
 }
 // One page at a time. "Use this text" keeps the page on the server and opens the next; after the last one the cards are written. What is typed but not yet kept stays on this device.
-function Pages({ id, title, pages }) {
+function Pages({ id, title, pages, calls }) {
   const [k, setK] = useState(() => placeIn(localStorage, id, pages)), [done, setDone] = useState(() => new Set(pages.filter(p => p.checked).map(p => p.n))), p = pages[k], head = useStepFocus(k), turn = to => { setK(to); scrollTo({ top: 0, behavior: "instant" }); };
   return (<Screen size="small" title={t("Check what we read")} note={t("Handwriting is easily misread. Compare each page with its text and correct the text. Cards are written only from what you leave here.")}>
     <p className="small">{title}. {t("Pages checked: {n} of {total}.", { n: done.size, total: pages.length })}</p>
+    {calls > 0 && <Reread id={id} calls={calls} />}
     <One key={p.n} id={id} p={p} k={k} of={pages.length} head={head} onBack={() => turn(k - 1)} onNext={() => turn(k + 1)} onKept={() => setDone(d => new Set([...d, p.n]))} /></Screen>);
+}
+// calls: given only when the text came from the local reader, which misreads handwriting. The model can still read the file; the whole text is then replaced.
+function Reread({ id, calls }) {
+  const [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const go = async () => { setBusy(true); setErr(""); try { await api(`/decks/${id}/every`, { method: "POST", json: { every: true } }); dropPlace(localStorage); return toMaterials(); } catch (e) { setErr(e.message); } setBusy(false); };
+  return (<section className="box reread"><p><strong>{t("This text comes from a simple reader, not from the model.")}</strong> {t("That reading is often wrong for handwriting.")} {tn(calls, "Reading it needs about {n} model call. The text of every page is replaced, with your corrections so far.", "Reading it needs about {n} model calls. The text of every page is replaced, with your corrections so far.")}</p>{err && <Fail m={err} />}<div className="row"><Go busy={busy} onClick={go}>{t("Read with the model")}</Go></div></section>);
 }
 function One({ id, p, k, of, head, onBack, onNext, onKept }) {
   const s = useAsync(() => api(`/decks/${id}/pages/${p.n}`), [p.n]), [text, setText] = useState(null), [lost, setLost] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(""), last = k + 1 === of, name = t("Page {n} of {total}", { n: k + 1, total: of }), about = problemLines(p.problem);
