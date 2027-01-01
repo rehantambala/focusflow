@@ -2,7 +2,7 @@
 import test, { before, after, beforeEach } from "node:test"; import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process"; import { mkdtemp, rm } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path";
 
-const skip = spawnSync("mongod", ["--version"]).status === 0 ? false : "mongod is not installed", PORT = 27900 + (process.pid % 500);
+const skip = spawnSync("mongod", ["--version"]).status === 0 ? false : "mongod is not installed", PORT = 27000 + (process.pid % 500);
 let held, app, mongoose, mongod, dbDir, uploads, real, base, calls = [], asked = [], fail = {}, n = 0;
 const pages = Array.from({ length: 200 }, (_, i) => ({ n: i + 1, text: `Page ${i + 1} explains one idea in thermodynamics. `.repeat(55), route: "local" })); // five groups
 const firstPage = text => +text.match(/\[Page (\d+)\]/)[1];

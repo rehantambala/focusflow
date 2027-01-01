@@ -1,7 +1,10 @@
 // A temporary MongoDB and the real routes, for the tests that need both. Settings must be in process.env before start() is called.
-import { spawn, spawnSync } from "node:child_process"; import { mkdtemp, rm } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path";
+import { spawn, spawnSync } from "node:child_process"; import { createServer } from "node:net"; import { mkdtemp, rm } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path";
 export const skip = spawnSync("mongod", ["--version"]).status === 0 ? false : "mongod is not installed";
-export async function start(name, port, settings = {}) {
+// A port that is free now, given by the system: files run side by side, and two of them must never ask for the same one.
+const freePort = () => new Promise((yes, no) => { const s = createServer().once("error", no).listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => yes(port)); }); });
+export async function start(name, _port, settings = {}) {
+  const port = await freePort();
   const dir = await mkdtemp(join(tmpdir(), `ff-${name}-`)), mongod = spawn("mongod", ["--dbpath", dir, "--port", String(port), "--bind_ip", "127.0.0.1", "--quiet"], { stdio: "ignore" });
   Object.assign(process.env, { FOCUSFLOW_TEST: "1", JWT_SECRET: "test-secret-".repeat(4), UPLOAD_DIR: join(dir, "up"), S3_BUCKET: "", AGENTS_URL: "http://127.0.0.1:9", ...settings });
   const app = await import("../index.js"), mongoose = (await import("mongoose")).default;

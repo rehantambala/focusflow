@@ -4,7 +4,7 @@ import { spawn, spawnSync } from "node:child_process"; import { mkdtemp, readdir
 import { LIMITS, chunkPages, partsOf, stripRepeated, videoLink, transcriptProblem, estimateCalls } from "../intake/ingest.js";
 import { dayBounds } from "../../shared/studyday.js"; import { plan, resolveDeadline } from "../study/planner.js"; import { loadSyllabus, SYLLABUS_IDS } from "../study/syllabus.js"; import { headingTree } from "../study/headings.js";
 
-const DAY = 864e5, HOUR = 36e5, MONGOD = spawnSync("mongod", ["--version"]).status === 0, PORT = 27300 + (process.pid % 500);
+const DAY = 864e5, HOUR = 36e5, MONGOD = spawnSync("mongod", ["--version"]).status === 0, PORT = 26400 + (process.pid % 500);
 const skip = MONGOD ? false : "mongod is not installed";
 let base, app, mongoose, mongod, dbDir, uploads, real, calls = [], extracts = [], mode = "ok", hold = null;
 

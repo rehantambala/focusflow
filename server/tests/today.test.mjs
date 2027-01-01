@@ -2,7 +2,7 @@
 import test, { before, after } from "node:test"; import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process"; import { mkdtemp, rm } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path";
 
-const skip = spawnSync("mongod", ["--version"]).status === 0 ? false : "mongod is not installed", PORT = 28100 + (process.pid % 90);
+const skip = spawnSync("mongod", ["--version"]).status === 0 ? false : "mongod is not installed", PORT = 26300 + (process.pid % 90);
 let app, mongoose, mongod, dir, base;
 before(async () => {
   if (skip) return;

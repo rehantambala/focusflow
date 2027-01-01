@@ -2,7 +2,7 @@
 import test, { before, after } from "node:test"; import assert from "node:assert/strict"; import jwt from "jsonwebtoken"; import { io as connect } from "socket.io-client";
 import { execFile, spawn, spawnSync } from "node:child_process"; import { promisify } from "node:util"; import { mkdtemp, rm } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path";
 
-const skip = spawnSync("mongod", ["--version"]).status === 0 ? false : "mongod is not installed", PORT = 26800 + (process.pid % 90), SECRET = "test-secret-".repeat(4);
+const skip = spawnSync("mongod", ["--version"]).status === 0 ? false : "mongod is not installed", PORT = 26100 + (process.pid % 90), SECRET = "test-secret-".repeat(4);
 let app, mongoose, mongod, dir, base, google = null, n = 0;
 before(async () => {
   if (skip) return;
