@@ -24,6 +24,8 @@ Tested with stand-in models and services unless the line says otherwise.
 |---|---|---|
 | Sign-in by email and password, password change, export and account deletion | `server/index.js` | `server/tests/auth.test.mjs`, `http.test.mjs`, `export.test.mjs` |
 | Google sign-in, matched by Google's fixed id | `server/index.js`, `client/src/lib/gsi.js` | `server/tests/google.test.mjs`. UNVERIFIED with Google, see below |
+| Privacy, Terms, Security, About and Help, open to everyone; each statement and its proof in `docs/CLAIMS.md` | `client/src/public/`, `client/src/lib/owner.js` | `client/tests/claims.test.js`, `owner.test.js`, `tests/browser/public.py`. The Hindi and Telugu texts are UNVERIFIED |
+| The box at sign-up (18 or over, Terms, Privacy), asked once of an older account, and the exams open to new accounts (`OPEN_EXAMS`) | `server/index.js`, `client/src/ui/Consent.jsx`, `client/src/public/Accept.jsx` | `server/tests/signup.test.mjs`, `tests/browser/signup.py`. UNVERIFIED with Google |
 | Upload of PDF, Word, PowerPoint, text, Markdown and pictures; local reading and OCR; pages the local reader cannot use go to the model | `server/intake/ingest.js`, `agents/extract.py`, `agents/cascade.py` | `server/tests/ingest.test.mjs`, `agents/tests/test_extract.py`, `test_cascade.py` |
 | Upload steps that resume after a restart, from MongoDB checkpoints | `server/intake/pipeline.js` | `server/tests/pipeline.test.mjs` |
 | YouTube links, studied from their captions | `server/core/safefetch.js` | `server/tests/ssrf.test.mjs`, `edges.test.mjs`. UNVERIFIED with YouTube, see below |

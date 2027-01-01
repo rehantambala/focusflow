@@ -297,3 +297,9 @@ Added on `feat/public-pages`. UNVERIFIED in Hindi and Telugu, in the same way.
 - A study coach for Indian exams
 - The exams could not be read.
 - That you accepted the Terms and the Privacy notice: the version and the time.
+- Where study goes wrong
+- What FocusFlow does
+- See how a page becomes questions
+- See how you answer first
+- See how weak topics are found
+- Where your notes go

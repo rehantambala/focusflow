@@ -38,9 +38,9 @@ function scrollTo_(y) {
   requestAnimationFrame(tick);
 }
 
-// Called by the shell when the address changes from one page to another. `apply` switches the page.
 // A link to a part of the same page: the browser has scrolled there before the address changes, so the place is noted when the link is pressed.
 export const leaving = () => { seen.set(cur, scrollY); };
+// Called by the shell when the address changes from one page to another. `apply` switches the page.
 // own: the page moves between its own sections too (the public pages). section: gives the part that the address names, for a page opened at it.
 export function pageChanged(from, to, apply, { own, section } = {}) {
   const state = history.state?.ff, traversal = Number.isInteger(state);

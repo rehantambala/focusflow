@@ -1778,4 +1778,10 @@ export default {
 "A study coach for Indian exams": "A study coach for Indian exams",
 "The exams could not be read.": "The exams could not be read.",
 "That you accepted the Terms and the Privacy notice: the version and the time.": "That you accepted the Terms and the Privacy notice: the version and the time.",
+"Where study goes wrong": "Where study goes wrong",
+"What FocusFlow does": "What FocusFlow does",
+"See how a page becomes questions": "See how a page becomes questions",
+"See how you answer first": "See how you answer first",
+"See how weak topics are found": "See how weak topics are found",
+"Where your notes go": "Where your notes go",
 };

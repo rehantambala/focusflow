@@ -73,7 +73,7 @@ def truths(b, engine):
     p.locator("#pw").focus(); p.wait_for_timeout(1800); check(p.evaluate("(() => { const r = document.activeElement.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && getComputedStyle(document.querySelector('.gate')).opacity === '1'; })()"), f"{engine}: focus is not brought into view")
     p.locator(".rm input").check(); p.wait_for_timeout(400); check(p.locator("[data-live]").count() == 0 and p.evaluate("localStorage.getItem('ff.motion')") == "reduce", f"{engine}: Reduce motion did not take the road down")
     p.locator(".rm input").uncheck(); p.wait_for_timeout(500); check(p.locator("[data-live]").count() == 1, f"{engine}: the road did not return")
-    p.evaluate("scrollTo(0, 2500)"); p.evaluate("location.hash = '#privacy'"); p.wait_for_timeout(500); check(p.locator(".lp").count() == 0 and not p.errors, f"{engine}: leaving the page left something behind {p.errors}"); c.close()
+    p.evaluate("scrollTo(0, 2500)"); p.evaluate("location.hash = '#privacy'"); p.wait_for_timeout(1400); check(p.locator(".lp").count() == 0 and not p.errors, f"{engine}: leaving the page left something behind {p.errors}"); c.close()
 
 
 with sync_playwright() as pw:

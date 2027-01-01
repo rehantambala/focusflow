@@ -50,6 +50,14 @@ OWNER means `client/src/lib/owner.js`: a fact the owner gave, which code cannot 
 | missing | No reset, second step, address check, virus scan or encryption of its own | absent from `server/` and `agents/` |
 | report | The address for a fault | OWNER; `client/public/.well-known/security.txt` |
 
+## The landing page
+
+| Part | Statement | Proof |
+|---|---|---|
+| Where study goes wrong | What FocusFlow does about each | as About, below; the steps of `client/src/landing/story.js` |
+| Where your notes go | Gemini, the two hosts, download and deletion | the same sentences as Privacy, above |
+| hero | The exams named | `server/index.js`: `OPEN_EXAMS`, through `client/src/lib/openexams.js` |
+
 ## Terms
 
 Terms are rules that the owner sets. Only what they say about the product needs proof.

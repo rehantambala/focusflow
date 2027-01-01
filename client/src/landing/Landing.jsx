@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api, session } from "../lib/api.js"; import { t, tn } from "../lib/i18n.js"; import { addDays, todayStr } from "../lib/dates.js"; import { usePageHead } from "../lib/hooks.js"; import { STEPS } from "./story.js";
+import { api, session } from "../lib/api.js"; import { t, tn } from "../lib/i18n.js"; import { addDays, todayStr } from "../lib/dates.js"; import { usePageHead } from "../lib/hooks.js"; import { STEPS } from "./story.js"; import { PROBLEM } from "./problem.js"; import { HOSTS } from "../lib/owner.js";
 import DatePicker from "../ui/DatePicker.jsx"; import Select from "../ui/Select.jsx"; import { useExams } from "../lib/examrules.js"; import { coachLine, useOpenExams } from "../lib/openexams.js"; import Consent from "../ui/Consent.jsx"; import { keepButtonDrawn } from "../lib/gsi.js"; import Art from "../ui/Art.jsx"; import Board from "../ui/Board.jsx"; import Foot from "../ui/Foot.jsx"; import { RUN, Scratch, Ticket, useTier } from "../ui/ui.jsx"; import { landing, motionTier } from "../theme/fx.js"; import { Fail } from "../ui/parts.jsx";
 
 export const LANGS = ["English", "Hindi", "Telugu"];
@@ -52,6 +52,9 @@ function Question({ dlg, onAccount }) {
   </dialog>);
 }
 
+// Where the notes go and how to remove them, in the words of the Privacy page, with a link to each page.
+const TRUST = ["Your notes are sent to Google’s Gemini, which writes the cards and questions.", "Your files are kept on {server}, and the rest in {database}.", "You can download your data, or delete your account, in Settings."];
+const PAGES = [["#privacy", "Privacy"], ["#terms", "Terms"], ["#security", "Security"], ["#help", "Help"], ["#about", "About"]];
 export default function Landing({ onDone, signIn }) {
   const [mode, setMode] = useState(signIn ? "login" : "register"), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [show, setShow] = useState(false), [f, setF] = useState({ email: "", password: "" }), [accept, setAccept] = useState(false), { rows } = useOpenExams(), said = useRef();
   said.current = mode === "register" && accept; // for the Google button, which is set up once
@@ -86,10 +89,14 @@ export default function Landing({ onDone, signIn }) {
         <div className="row"><Ticket className="big" aria-haspopup="dialog" onClick={ask}>{t("Try one question")}</Ticket><button type="button" className="lk" onClick={() => to("register")}>{t("Create an account")}</button></div></div>
         <div className="hero-f"><p className="cpt ser">{t("The Navier–Stokes equation. The marked term is why it is so hard.")}</p><Board fig /></div>
         <div className="scr" aria-hidden="true"><svg viewBox="0 0 26 120"><path pathLength="1" d="M13 6C2 26 24 44 13 62S4 98 13 114" /></svg><b>{t("Scroll")}</b></div></div>
-      <div className="under" aria-hidden="true"><b className="cap">{t("From a lecture page to a daily plan")}</b></div><Run className="mk0" />
+      <div className="under" aria-hidden="true"><b className="cap">{t("Where study goes wrong")}</b></div><Run className="mk0" />
       <div className="trav" aria-hidden="true" data-n="many"><b className="big-n cap">120</b><span className="ser">{t("days to your exam")}</span><span className="ser">{t("day to your exam")}</span><span className="ser">{t("Today is the day")}</span><small>{t("Example")}</small></div></div></section>
-      <section className="deck" id="how"><h2 className="cap">{t("From a lecture page to a daily plan")}</h2><ol className="stp">{STEPS.map(([k, head, text], i) => <li key={k} style={{ "--i": i }}><div><b className="cap" aria-hidden="true">{i + 1}</b><h3 className="ser">{t(head)}</h3><p>{t(text)}</p></div><Art k={k} />{i < STEPS.length - 1 && <Scratch />}</li>)}</ol></section>
+      <section className="prob" aria-labelledby="prob-h"><h2 className="cap" id="prob-h">{t("Where study goes wrong")}</h2><ul>{PROBLEM.map(([head, why, does, to, see]) => <li key={to}><div><h3 className="ser">{t(head)}</h3><p>{t(why)}</p></div>
+        <div className="box"><h4>{t("What FocusFlow does")}</h4><p>{t(does)}</p><a className="lk" href={to}>{t(see)}</a></div></li>)}</ul></section>
+      <section className="deck" id="how"><h2 className="cap">{t("From a lecture page to a daily plan")}</h2><ol className="stp">{STEPS.map(([k, head, text], i) => <li key={k} id={`step-${k}`} style={{ "--i": i }}><div><b className="cap" aria-hidden="true">{i + 1}</b><h3 className="ser">{t(head)}</h3><p>{t(text)}</p></div><Art k={k} />{i < STEPS.length - 1 && <Scratch />}</li>)}</ol></section>
       <When />
+      <section className="trust" aria-labelledby="trust-h"><h2 className="ser" id="trust-h">{t("Where your notes go")}</h2><ul className="kp">{TRUST.map(x => <li key={x}>{t(x, { server: HOSTS.server.company, database: HOSTS.database.company })}</li>)}</ul>
+        <nav className="row" aria-labelledby="trust-h">{PAGES.map(([to, words]) => <a className="lk" key={to} href={to}>{t(words)}</a>)}</nav></section>
       <section className="gate dk" id="signin" aria-labelledby="mode"><div className="gate-t"><h2 className="cap" id="mode">{reg ? t("Begin") : t("Welcome back")}</h2>
         <p className="ser">{reg ? t("Add your own notes and your exam date. FocusFlow plans each day from there.") : t("Your plan, your cards and your mistake book are where you left them.")}</p>
       <form className="signin box" onSubmit={e => { e.preventDefault(); finish("/auth/" + mode, { email: f.email.trim(), password: f.password, ...(reg && { accept }) }); }}>

@@ -1778,4 +1778,10 @@ export default {
 "A study coach for Indian exams": "భారతీయ పరీక్షల కోసం అధ్యయన సహాయకుడు",
 "The exams could not be read.": "పరీక్షల జాబితాను చదవలేకపోయాము.",
 "That you accepted the Terms and the Privacy notice: the version and the time.": "మీరు నిబంధనలను, గోప్యతా ప్రకటనను అంగీకరించారని: సంచిక, సమయం.",
+"Where study goes wrong": "చదువు ఎక్కడ తప్పుతుంది",
+"What FocusFlow does": "FocusFlow ఏమి చేస్తుంది",
+"See how a page becomes questions": "పేజీ ప్రశ్నలుగా ఎలా మారుతుందో చూడండి",
+"See how you answer first": "ముందు ఎలా సమాధానం ఇస్తారో చూడండి",
+"See how weak topics are found": "బలహీన అంశాలు ఎలా కనుగొనబడతాయో చూడండి",
+"Where your notes go": "మీ నోట్సు ఎక్కడికి వెళ్తాయి",
 };

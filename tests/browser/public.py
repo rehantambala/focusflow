@@ -61,6 +61,14 @@ def moves(b):
         p.locator(".nbar a").first.click(); p.wait_for_selector(".pub", state="detached"); check(p.locator("#main h1" if who else ".land").count() == 1, f"{kind}: the bar leads home"); check(not p.errors, f"{kind}: no script error", p.errors); p.context.close()
     p = page(b); go(p, "#privacy"); p.locator(".nbar-r a").click(); p.wait_for_selector(".land"); p.wait_for_timeout(300); check(p.evaluate("document.activeElement.id") == "em", "Sign in on a public page puts the focus in the form"); p.context.close()
     p = page(b, motion="no-preference"); go(p, ""); p.wait_for_timeout(300); p.locator(".foot a[href='#privacy']").scroll_into_view_if_needed(); p.locator(".foot a[href='#privacy']").click(); p.wait_for_selector(".pub h1"); p.wait_for_timeout(1300); check(p.evaluate("scrollY") == 0 and p.locator(".land").count() == 0 and not p.errors, "with motion, the page changes under the stroke", p.errors); p.context.close()
+    # Each part of the problem leads to the part of the page that shows the answer.
+    for motion in ("reduce", "no-preference"):
+        for width in (1440, 390):
+            p = page(b, width, motion=motion); go(p, ""); p.wait_for_timeout(300); hrefs = p.evaluate("[...document.querySelectorAll('.prob a')].map(a => a.getAttribute('href'))"); check(len(hrefs) == 3, "three parts, each with a link")
+            for to in hrefs:
+                p.locator(f".prob a[href='{to}']").scroll_into_view_if_needed(); p.wait_for_timeout(150); p.locator(f".prob a[href='{to}']").click(); p.wait_for_timeout(200); p.wait_for_function("() => { const y = scrollY, still = y === window.lastY; window.lastY = y; return still; }", polling=200)   # until the page has come to rest
+                top = p.evaluate("id => document.getElementById(id).getBoundingClientRect().top", to[1:]); check(-2 <= top < p.viewport_size["height"] * .6, f"landing {width} {motion}: {to} comes into view", top)
+            p.context.close()
     for lang in ("Hindi", "Telugu"):
         for width in (1440, 390):
             p = page(b, width, lang=lang)

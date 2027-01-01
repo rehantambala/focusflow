@@ -1778,4 +1778,10 @@ export default {
 "A study coach for Indian exams": "भारतीय परीक्षाओं के लिए अध्ययन सहायक",
 "The exams could not be read.": "परीक्षाओं की सूची नहीं पढ़ी जा सकी।",
 "That you accepted the Terms and the Privacy notice: the version and the time.": "यह कि आपने शर्तें और निजता सूचना स्वीकार कीं: संस्करण और समय।",
+"Where study goes wrong": "पढ़ाई कहाँ बिगड़ती है",
+"What FocusFlow does": "FocusFlow क्या करता है",
+"See how a page becomes questions": "देखें कि पृष्ठ से प्रश्न कैसे बनते हैं",
+"See how you answer first": "देखें कि पहले उत्तर कैसे देते हैं",
+"See how weak topics are found": "देखें कि कमज़ोर विषय कैसे मिलते हैं",
+"Where your notes go": "आपके नोट्स कहाँ जाते हैं",
 };

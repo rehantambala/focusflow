@@ -2,5 +2,5 @@
 import { t } from "../lib/i18n.js"; import { Rich } from "./ui.jsx";
 const to = (href, words) => <a href={href} target="_blank" rel="noopener">{words}</a>;
 export default function Consent({ on, set, ...rest }) {
-  return <label className="row rm csn"><input type="checkbox" required checked={on} onChange={e => set(e.target.checked)} {...rest} /><span><Rich text={t("I am 18 or over, and I accept the {terms} and the {privacy}")} parts={{ terms: to("#terms", t("Terms")), privacy: to("#privacy", t("Privacy notice")) }} /></span></label>;
+  return <label className="csn"><input type="checkbox" required checked={on} onChange={e => set(e.target.checked)} {...rest} /><span><Rich text={t("I am 18 or over, and I accept the {terms} and the {privacy}")} parts={{ terms: to("#terms", t("Terms")), privacy: to("#privacy", t("Privacy notice")) }} /></span></label>;
 }
