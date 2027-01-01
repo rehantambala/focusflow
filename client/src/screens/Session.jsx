@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { api } from "../lib/api.js"; import { useStudyClock } from "../lib/now.js"; import { t, tn } from "../lib/i18n.js"; import { share } from "../lib/rooms.js"; import { useAsync, useStepFocus } from "../lib/hooks.js";
+import { api } from "../lib/api.js"; import { useStudyClock } from "../lib/now.js"; import { t, tn } from "../lib/i18n.js"; import { share } from "../lib/rooms.js"; import { useFocusTimer } from "../lib/focustimer.js"; import { useAsync, useStepFocus } from "../lib/hooks.js";
 import { Fail } from "../ui/parts.jsx"; import { Asked, Sheet, Sure, px } from "../ui/study.jsx"; import StateCard, { Failed, Preparing } from "../ui/StateCard.jsx";
 import { answered, judge, kindOf, GRADES, byTopic, recalled } from "../lib/session.js"; import { CAUSES } from "../lib/notebook.js"; import { refreshBook } from "../lib/book.js"; import { fly } from "../theme/fly.js"; import { Question, Result } from "./Practice.jsx"; import { Go } from "../ui/screen.jsx";
 import Md from "../ui/Md.jsx"; import Source from "../ui/Source.jsx";
@@ -27,7 +27,7 @@ export default function Session() {
 }
 
 function Run({ init, resumed }) {
-  const { attempt, queue, which } = init, toBook = which && which !== "short", key = which ? REDO : KEY, clock = useStudyClock(init.spent), keep = o => localStorage.setItem(key, JSON.stringify({ attempt, queue, which, spent: clock(), ...o }));
+  const { attempt, queue, which } = init, toBook = which && which !== "short", key = which ? REDO : KEY, clock = useStudyClock(init.spent), focus = useFocusTimer(init.spent), keep = o => localStorage.setItem(key, JSON.stringify({ attempt, queue, which, spent: clock(), ...o }));
   const [n, setN] = useState(init.n), [log, setLog] = useState(init.log), [step, setStep] = useState("ask"), [mine, setMine] = useState(""), [typeFirst, setTypeFirst] = useState(() => recallFirst()), [level, setLevel] = useState(0), [got, setGot] = useState(null), typing = typeFirst && queue.some(x => x.kind === "recall");
   const checks = useAsync(() => (typing ? api(`/allowance?attempt=${attempt}`).then(a => a.checks ?? null, () => null) : Promise.resolve(null)), [typing]), callsLeft = got?.left ?? checks.data;
   const [pick, setPick] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [note, setNote] = useState("");
@@ -90,7 +90,7 @@ function Run({ init, resumed }) {
   const exitChecked = () => { if (item.mistake && n + 1 === queue.length) { post(); localStorage.removeItem(key); return out(); } // the redo is already counted, so it is not asked again
     try { if (n + 1 < queue.length) keep({ n: n + 1, log }); } catch { /* the last autosave stands */ } out(); };
   async function saveNote() { localStorage.setItem("ff.note", note); try { await api("/reflections", { method: "POST", json: { text: note } }); } catch { /* kept on this device */ } setSaved(true); }
-  const leave = go => <div><button type="button" className="lk" onClick={go}>{t("Save and exit session")}</button><p className="help" role="status">{status}</p></div>, exit = leave(out);
+  const leave = go => <div><button type="button" className="lk" onClick={go}>{t("Save and exit session")}</button><p className="help" role="status">{status}</p>{focus && <p className="help">{focus.line}</p>}{focus && <p className="focus-n" role="status">{focus.notice}</p>}</div>, exit = leave(out);
 
   if (finished) {
     const last = localStorage.getItem("ff.note");

@@ -27,4 +27,4 @@ export const Chips = ({ label, options, value, onChange, none, className = "chs"
 // The main button. tone "out" is the outlined one, for the second choice.
 export const Go = ({ tone = "", ...p }) => <Ticket className={tone} {...p} />;
 // On or off. The change is reported by the page once it is saved.
-export const Switch = ({ on, label, onChange }) => <button type="button" role="switch" className="sw" aria-checked={!!on} aria-label={label} onClick={() => onChange(!on)}><i aria-hidden="true" /></button>;
+export const Switch = ({ on, label, describedBy, onChange }) => <button type="button" role="switch" className="sw" aria-checked={!!on} aria-label={label} aria-describedby={describedBy} onClick={() => onChange(!on)}><i aria-hidden="true" /></button>;

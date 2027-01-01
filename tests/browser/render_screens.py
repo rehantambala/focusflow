@@ -19,6 +19,8 @@ CHROME = os.getenv("CHROME", "")  # empty: use the browser that Playwright insta
 ENGINE = os.getenv("ENGINE", "chromium")  # chromium, firefox or webkit
 
 
+# Chooses an option of a dropdown by its words.
+def pick(p, label, words): p.get_by_label(label, exact=True).select_option(label=words)
 def launch(pw):
     kw = {"args": ["--no-sandbox"]} if ENGINE == "chromium" else {}
     if CHROME and ENGINE == "chromium":

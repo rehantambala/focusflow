@@ -49,3 +49,7 @@ test("GET /api/session takes one kind of question from a fixed list, and gives a
   const few = await get("&kind=number"); assert.equal(few.s, 200); assert.equal(few.d.mixed.length, 5); assert.ok(types(few.d).length > 1, "one number question is too few");
   for (const bad of ["essay", "MCQ", "", "mcq&kind=number", "constructor"]) { const r = await get(`&kind=${bad}`); assert.equal(r.s, 400, bad); assert.match(r.d.error, /kind of question/); } assert.equal((await get("")).s, 200);
 });
+test("a method that is switched off is never chosen, whatever the day and the hour", () => {
+  for (const [name, ids] of Object.entries({ spacedReview: ["spaced"], redSheet: ["sheet"], mixedPractice: ["mix"], notebook: ["book"], answerFirst: ["recall", "predict"] })) { let before = 0;
+    for (const days of [null, 1, 3, 20, 60]) for (let hour = 5; hour < 24; hour++) { const ask = on => choose({ days, hour, due: 3, mistakes: 3, unseen: 3, on }); before += ids.some(id => ask({}).ids.includes(id)); assert.ok(!ids.some(id => ask({ [name]: false }).ids.includes(id)), `${name}, ${days} days, ${hour}:00`); }
+    assert.ok(before > 0, `${name} is chosen while it is on`); } });

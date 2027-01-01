@@ -45,8 +45,8 @@ function Form({ saved, onBuilt }) {
     setBusy(false); }
   const choose = (cur, opts, on, label) => <div className="ops" role="group" aria-label={label}>{opts.map(([v, l]) => <button type="button" key={v} className="op" aria-pressed={cur === v} onClick={() => on(v)}><span className="t">{l}</span></button>)}</div>;
   return (<div className="stack" style={{ "--g": "18px" }}>
-    <div><h3 className="lab">{t("Syllabus")}</h3>{choose(form.syllabus, [...saved.syllabuses.map(x => [x.id, x.label]), ["none", t("None: use the topics in my material")]], set("syllabus"), t("Syllabus"))}</div>
-    <div><h3 className="lab">{t("Work towards")}</h3>{choose(form.mode, DEADLINES.map(([v, l]) => [v, t(l)]), set("mode"), t("Deadline"))}
+    <div><h3 className="lab">{t("Syllabus")}</h3><p className="small">{t("The chapters your plan is built from.")}</p>{choose(form.syllabus, [...saved.syllabuses.map(x => [x.id, x.label]), ["none", t("None: use the topics in my material")]], set("syllabus"), t("Syllabus"))}</div>
+    <div><h3 className="lab">{t("Work towards")}</h3><p className="small">{t("The day your plan is worked back from.")}</p>{choose(form.mode, DEADLINES.map(([v, l]) => [v, t(l)]), set("mode"), t("Deadline"))}
       {form.mode === "at" && <div className="field" style={{ marginTop: 12 }}><label className="fd" htmlFor="pat">{t("Another exam date")}</label><DatePicker id="pat" value={form.at} onChange={set("at")} lang={session.user()?.language} /></div>}
       {form.mode === "within" && <div className="row" style={{ marginTop: 12, alignItems: "flex-end" }}><div className="field" style={{ width: 120 }}><label className="fd" htmlFor="pwn">{t("Within")}</label><input id="pwn" className="in" type="number" min="1" inputMode="numeric" value={form.amount} onChange={set("amount")} /></div>
         <div className="rate" role="group" aria-label={t("Hours or days")}>{["hours", "days"].map(u => <button type="button" key={u} aria-pressed={form.unit === u} onClick={() => set("unit")(u)}>{t(u)}</button>)}</div></div>}</div>
