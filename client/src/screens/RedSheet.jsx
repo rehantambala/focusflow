@@ -18,7 +18,7 @@ function Cards({ queue, due, again }) {
   useEffect(() => { if (n) { head.current?.focus({ preventScroll: true }); scrollTo({ top: 0, behavior: "instant" }); } }, [n]);
   async function rate(grade) {
     if (busy || rated) return; setBusy(true); setErr(null);
-    try { const out = await api("/review", { method: "POST", json: { deck: item.deck, card: item.id, grade, certainty: 0, id: `${run.current}:${n}` } }); setRated({ grade, due: out.due }); setDone(d => [...d, { topic: item.topic, level: 0, right: recalled(grade), kind: "recall", deck: item.deck, grade }]); }
+    try { const out = await api("/review", { method: "POST", json: { deck: item.deck, card: item.id, grade, certainty: 0, id: `${run.current}:${n}` } }); setRated({ grade, due: out.due }); setDone(d => [...d, { topic: item.topic, level: 0, right: recalled(grade), kind: "recall", deck: item.deck, card: item.id, grade }]); }
     catch (e) { setErr({ m: e.message, grade }); } setBusy(false);
   }
   // A finished round is stored as the cards of a session are, so that it counts in Progress and in the week.

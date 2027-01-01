@@ -15,6 +15,7 @@ const notes = { "/passages": b => ({ made: "stand-in", passages: b.pages.map(p =
   "/index": b => { files.set(`${b.account} ${b.deck}`, b.passages); return { passages: b.passages.length }; }, "/index/remove": b => { for (const k of files.keys()) if (k.startsWith(b.deck ? `${b.account} ${b.deck}` : b.account)) files.delete(k); return { removed: true }; },
   "/search": b => { const inside = b.allowed.filter(d => files.has(`${b.account} ${d}`)), rows = inside.flatMap(d => files.get(`${b.account} ${d}`).map(p => ({ deck: d, page: p.page, text: p.text })));
     const hits = rows.filter(h => wordsOf(b.question).some(w => wordsOf(h.text).includes(w))).slice(0, b.top).map((h, i) => ({ ...h, score: 2 / (61 + i) })); return { hits, searched: { decks: inside.length, passages: rows.length }, missing: b.allowed.filter(d => !inside.includes(d)) }; },
+  "/check-answer": b => ({ verdict: b.typed.includes("partly") ? "partly" : "wrong", missing: "What the card says." }),
   "/answer": b => ({ found: true, answer: "A stand-in answer.", quotes: [{ passage: 1, quote: b.passages[0].slice(0, 46) }] }) };
 const stub = http.createServer((q, r) => { const chunks = []; q.on("data", c => chunks.push(c)); q.on("end", () => {
   const path = q.url.split("?")[0], body = (() => { try { return JSON.parse(Buffer.concat(chunks)); } catch { return {}; } })();
@@ -25,7 +26,7 @@ const start = (cmd, args, env) => { const p = spawn(cmd, args, { cwd: root, env:
 const up = async (url, tries = 80) => { for (let i = 0; i < tries; i++) { try { if ((await fetch(url)).status < 600) return; } catch { /* not yet */ } await new Promise(r => setTimeout(r, 250)); } throw new Error("did not start: " + url); };
 // What is real and what is not in this run, printed with the result so that a pass is not read as more than it is.
 const REAL = "sign-up, the state of the search index and its allow-list, upload and file store, MongoDB, cards and FSRS dates, marking, weak topics (analyst.js), both timetables (planner.js), account deletion";
-const STUBBED = "agents service (PDF text, summary, outline, cards, questions, topic tags, explanation, search and answer); no model, YouTube, Google or S3 is contacted";
+const STUBBED = "agents service (PDF text, summary, outline, cards, questions, topic tags, explanation, search, answer and the check of a typed card answer); no model, YouTube, Google or S3 is contacted";
 let code = 1;
 try {
   await new Promise(r => stub.listen(ports.agents, "127.0.0.1", r));

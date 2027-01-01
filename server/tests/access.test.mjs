@@ -7,7 +7,7 @@ process.env.UPLOAD_DIR = new URL("../.test-uploads-access", import.meta.url).pat
 import crypto from "node:crypto"; import test, { before, after } from "node:test"; import assert from "node:assert/strict"; import jwt from "jsonwebtoken"; import mongoose from "mongoose"; import fs from "node:fs/promises";
 import { io as connect } from "socket.io-client";
 
-const { app, server, io, known, User, Deck, Material, ChunkNote, AgentCall, Report, Result, Attempt, Score, Paper, Mistake, Study } = await import("../index.js");
+const { app, server, io, known, User, Deck, Material, ChunkNote, AgentCall, Report, Result, Attempt, Score, Paper, CardCheck, Mistake, Study } = await import("../index.js");
 Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true });
 const SECRET = process.env.JWT_SECRET, hex = () => new mongoose.Types.ObjectId().toHexString();
 
@@ -29,8 +29,8 @@ Deck.updateOne = async (f, upd) => { const d = decks.find(x => matches(x, f)); i
 Material.findOne = f => q(materials.find(m => same(m.user, f.user) && same(m.deck, f.deck)) ?? null);
 Result.exists = async () => null; Attempt.countDocuments = Result.countDocuments = async () => 0; Result.insertMany = async () => {}; Attempt.insertMany = async () => {}; Result.createIndexes = async () => {}; Score.updateOne = async () => {}; Score.exists = async () => null; Result.find = () => q([]); Attempt.find = () => q([]); Result.aggregate = async () => [];
 Paper.findOne = f => q(papers.find(x => same(x.user, f.user) && x.attempt === f.attempt) ?? null); Paper.updateOne = async () => { writes.push("Paper.updateOne"); }; Paper.updateMany = async () => ({}); const papers = [];
-for (const M of [Report, Material, ChunkNote, AgentCall, Result, Attempt, Paper, Mistake, Study]) M.deleteMany = async () => ({}); AgentCall.updateMany = async () => ({});
-for (const M of [Attempt, Study, Paper]) M.exists = async () => null; for (const M of [Attempt, Result, Score, Study, Paper]) M.distinct = async () => []; // no session was begun today
+for (const M of [Report, Material, ChunkNote, AgentCall, Result, Attempt, Paper, CardCheck, Mistake, Study]) M.deleteMany = async () => ({}); AgentCall.updateMany = async () => ({});
+for (const M of [Attempt, Study, Paper, CardCheck]) M.exists = async () => null; for (const M of [Attempt, Result, Score, Study, Paper, CardCheck]) M.distinct = async () => []; // no session was begun today
 AgentCall.find = () => q([]); Report.create = async () => { writes.push("Report.create"); }; Report.countDocuments = async () => 0;
 
 let base; before(async () => { await new Promise(r => server.listen(0, "127.0.0.1", r)); base = `http://127.0.0.1:${server.address().port}`; });

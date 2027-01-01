@@ -41,5 +41,5 @@ export function shortDay({ mistakes, cards, pool, minutes = 10 }) {
   const one = pool.length ? 1 : 0; let left = minutes - one * TASK_MINUTES.question;
   const first = mistakes.slice(0, Math.floor(left / TASK_MINUTES.question)); left -= first.length * TASK_MINUTES.question;
   const taken = new Set(first.map(m => `${m.deck}:${m.i}`)), last = pool.filter(m => !taken.has(`${m.deck}:${m.i}`)).slice(0, 1);
-  return { mistakes: first, recall: cards.slice(0, Math.floor(left / TASK_MINUTES.card + 1e-9)), mixed: last };
+  return { mistakes: first, recall: cards.filter(c => !first.some(m => m.id && m.id === c.id)).slice(0, Math.floor(left / TASK_MINUTES.card + 1e-9)), mixed: last };
 }

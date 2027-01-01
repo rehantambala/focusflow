@@ -56,6 +56,7 @@ async function main() {
   row("submit a mock test with one topic missed", res.s === 200 && res.d?.score?.rule === "GATE", res.s === 200 ? `${target}: 0 of ${missed}; marks ${res.d.score?.net} of ${res.d.score?.maxMarks}` : `${res.s} ${res.d?.error || ""}`);
   if (res.s === 200) await planAfterTest(res, before);
   if (res.s === 200) await notebook(paper, id);
+  await cardAnswers(id);
   const wk = (await api("/me/week")).d, day = wk?.days?.find(d => d.isToday), pref = await api("/me/preferences", { method: "PATCH", json: { restDay: "sunday" } });
   row("the week counts today's paper, and a rest day is kept", day?.state === "done" && day.tasks >= 1 && !!wk.lastQuiz && pref.d?.preferences?.restDay === "sunday", `today ${day?.state}, ${day?.tasks} finished`);
   await feasibility();
@@ -83,6 +84,16 @@ async function askNotes(id) {
   const none = await api("/ask", { method: "POST", json: { question: "Zyxgorp quandelfrith vumblesnatch?" } }); row("a question the notes do not answer is refused, and what was searched is said", none.s === 200 && none.d.found === false && none.d.citations.length === 0 && none.d.searched.passages > 0 && none.d.answer === "Your notes do not answer this.", none.s === 200 ? `${none.d.searched.decks} upload(s), ${none.d.searched.passages} passages searched` : `${none.s}`);
   if (!second) return;
   const other = await api("/ask", { method: "POST", json: { question: "What is entropy?", decks: [id] }, as: second.token }); row("another account cannot search this upload", other.s === 404, `status ${other.s}`);
+}
+// A typed answer to a card: the same words need no model, other words take one call, and a showing is checked once. A wrong one is in the mistake book at once.
+async function cardAnswers(id) {
+  const { recall } = must(await api("/session?minutes=25&mode=recall"), "session"), [a, b] = recall, ask = (c, n, typed, as) => api(`/cards/${c.deck}/${c.id}/check`, { method: "POST", json: { typed, id: `qa-cards:${n}`, level: 2 }, as });
+  const same = await ask(a, 0, a.a), used = must(await api("/allowance?attempt=qa-cards"), "allowance").checks, other = await ask(b, 1, "I do not know"), again = await ask(b, 1, "I do not know");
+  row("the same words as the card are right, without a model", same.d?.verdict === "right" && same.d.by === "app" && used === 10, `${same.s}, ${used} checks left`);
+  row("another answer is checked by the model, once", ["right", "partly", "wrong"].includes(other.d?.verdict) && other.d.by === "model" && other.d.left === 9 && again.d?.left === 9, `${other.d?.verdict}, ${again.d?.left} checks left`);
+  for (const [c, n, grade] of [[a, 0, 2], [b, 1, 0]]) must(await api("/review", { method: "POST", json: { deck: c.deck, card: c.id, grade, certainty: 2, id: `qa-cards:${n}` } }), "review");
+  const book = must(await api("/mistakes"), "mistake book"); row("a card that was not right is in the mistake book", other.d?.verdict === "right" || book.items.some(x => x.type === "card" && x.card === b.id), `${book.items.length} entries`);
+  if (second) { const s = (await ask(b, 2, "x", second.token)).s; row("another account cannot answer this card", s === 404, `status ${s}`); }
 }
 async function deletedDeck() {
   const name = "deleting a deck removes its answers and corrects the score";

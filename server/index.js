@@ -6,7 +6,7 @@ import { S3Client, GetObjectCommand, HeadObjectCommand, PutObjectCommand, Delete
 import helmet from "helmet"; import { rateLimit, ipKeyGenerator } from "express-rate-limit"; import { existsSync } from "fs";
 import { productionProblems, CSRF_HEADER, CSRF_VALUE, SAFE_METHODS, bearer, contentSecurityPolicy, cookie, dup, isPwned, isoDate, normEmail, oid, passwordProblem, plain, reserved, sameSecret, str, table, validEmail, whole, youtubeUrl } from "./core/security.js";
 import { youtubeFetch } from "./core/safefetch.js"; import { MongoStore } from "./core/ratestore.js"; import { headingTree } from "./study/headings.js"; import { places, rate } from "./core/limits.js"; import { SERVICE, counterKey, reserve, settle } from "./core/allowance.js"; import { DEFAULT_ROLLOVER, DEFAULT_STOP, calendarDate, dayBounds, studyDate, todayView, validZone } from "../shared/studyday.js"; import { withSources } from "./study/evidence.js"; import { MIN_SCORE, allowedFrom, answerFrom, notFound, readQuestion } from "./study/ask.js"; import { notesIndex } from "./intake/notes.js"; import { interleaveTopics } from "./study/order.js"; import { CHANGE, DAILY_GOALS, DEFAULT_GOAL, FOCUS_MINUTES, METHODS, REST_DAYS, STEPS, WORKED, prefsOf, readPreferences, shortDay, stepKept, weekView } from "./study/week.js"; import { KINDS, choose } from "./study/choose.js"; import { randomUUID } from "node:crypto"; import { Readable } from "node:stream"; import { pipeline as sendAll } from "node:stream/promises"; import { createRequire } from "node:module";
-const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, plainWhy, PICTURED, PAGE_CHARS, problemOf, correctedPage, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, VIDEO_ID, noCaptions, videoParts, videoLink, transcriptProblem, unreadReason } from "./intake/ingest.js"; import { DEFAULTS, MAX_DAYS_AHEAD, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { answerTotals, certaintyTotals, topicTotals } from "./study/tallies.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
+const VERSION = createRequire(import.meta.url)("./package.json").version; import { LIMITS, tooLarge, checkFile, plainWhy, PICTURED, PAGE_CHARS, problemOf, correctedPage, chunkPages, groupChunks, chaptersOf, estimateCalls, gapCost, groups, accountOf, middleOf, pagesIn, pieceOf, inChapters, partsOf, VIDEO_ID, noCaptions, videoParts, videoLink, transcriptProblem, unreadReason } from "./intake/ingest.js"; import { DEFAULTS, MAX_DAYS_AHEAD, PlannerError, masteryFrom, plan as buildPlan, resolveDeadline } from "./study/planner.js"; import { SYLLABUS_IDS, loadSyllabus } from "./study/syllabus.js"; import { analyse, unitsByName } from "./study/analyst.js"; import { CHECKS, SUGGESTED, TYPED_MAX, VERDICTS, cardAt, cardIdOf, cardIn, readShowing, readTyped, readVerdict, sameAnswer } from "./study/cards.js"; import { answerTotals, certaintyTotals, topicTotals } from "./study/tallies.js"; import { pipeline, runPipeline, saverFor, timeline } from "./intake/pipeline.js";
 
 const { MONGO_URL = "mongodb://localhost:27017/focusflow", AGENTS_URL = "http://127.0.0.1:8001", GOOGLE_CLIENT_ID, S3_BUCKET, S3_ENDPOINT, PORT = 4000, UPLOAD_DIR = "./uploads" } = process.env;
 const HOST = process.env.HOST || "127.0.0.1"; // the address to listen on: this machine only, unless the host sends its traffic to another one (docs/DEPLOY.md)
@@ -129,9 +129,17 @@ const Result = mongoose.model("Result", resultSchema);
 // The learner's own tag on a wrong answer. The last two are older tags still held in stored answers.
 const ERROR_TYPES = ["did-not-know", "misread", "slip", "guess", "formula", "misconception", "missing-knowledge"];
 const attemptSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, topic: String, deck: String, qIndex: Number,
-  chosen: mongoose.Schema.Types.Mixed, right: Boolean, certainty: Number, errorType: String, kind: String, outcome: String, marks: Number, penalty: Number, at: { type: Date, default: Date.now } });
+  chosen: mongoose.Schema.Types.Mixed, right: Boolean, certainty: Number, errorType: String, kind: String, outcome: String, marks: Number, penalty: Number, at: { type: Date, default: Date.now },
+  // A recall card: which one, what was typed, the verdict and what was missing, who gave it, the grade that went with it and the grade the learner chose.
+  card: { type: String, maxlength: 24 }, typed: { type: String, maxlength: TYPED_MAX }, verdict: { type: String, enum: VERDICTS }, missing: { type: String, maxlength: 400 }, by: { type: String, enum: ["app", "model", "you"] }, suggested: { type: Number, min: 0, max: 3 }, grade: { type: Number, min: 0, max: 3 } });
 attemptSchema.index({ user: 1, at: 1 }); attemptSchema.index({ user: 1, attempt: 1 }); attemptSchema.index({ user: 1, deck: 1, qIndex: 1 });
 const Attempt = mongoose.model("Attempt", attemptSchema);
+// What was typed for one showing of a card, and what came of checking it. The row is written before the model is asked, so that the same showing can never ask twice.
+const cardCheckSchema = new mongoose.Schema({ user: { type: mongoose.Types.ObjectId, required: true }, showing: { type: String, required: true, maxlength: 70 }, attempt: { type: String, required: true, maxlength: 64 }, deck: { type: String, required: true, maxlength: 24 }, card: { type: String, required: true, maxlength: 24 },
+  typed: { type: String, required: true, maxlength: TYPED_MAX }, asked: { type: Boolean, default: false }, verdict: { type: String, enum: VERDICTS }, missing: { type: String, maxlength: 400 }, by: { type: String, enum: ["app", "model"] }, why: { type: String, enum: ["session", "allowance", "failed"] }, at: { type: Date, default: Date.now } });
+cardCheckSchema.index({ user: 1, showing: 1 }, { unique: true }); cardCheckSchema.index({ user: 1, attempt: 1 }); cardCheckSchema.index({ user: 1, deck: 1 }); cardCheckSchema.index({ user: 1, at: 1 });
+cardCheckSchema.index({ at: 1 }, { expireAfterSeconds: 90 * 86400 }); // kept for 90 days; the answer itself stays with the others
+const CardCheck = mongoose.model("CardCheck", cardCheckSchema);
 // The marks of one paper under the learner's exam rule. One document per attempt; written with an upsert, so a repeat changes nothing.
 const scoreSchema = new mongoose.Schema({ user: mongoose.Types.ObjectId, attempt: String, rule: String, exam: String, marks: Number, penalty: Number, net: Number, maxMarks: Number,
   correct: Number, wrong: Number, unattempted: Number, seconds: Number, planned: { type: Boolean, default: false }, at: { type: Date, default: Date.now } });
@@ -167,8 +175,8 @@ const studySchema = new mongoose.Schema({ userId: { type: mongoose.Types.ObjectI
 studySchema.index({ userId: 1, attempt: 1 }, { unique: true }); studySchema.index({ userId: 1, at: 1 });
 const Study = mongoose.model("Study", studySchema);
 const CHOSEN_MAX = 500; // the chosen answer is kept as the place of one option, or as a short string: "0,2" for several options, "9.8" for a number
-const mistakeSchema = new mongoose.Schema({ userId: { type: mongoose.Types.ObjectId, required: true }, questionId: { type: String, required: true, maxlength: 40 }, materialId: { type: String, required: true, maxlength: 40 }, topic: { type: String, maxlength: 120 }, question: { type: String, maxlength: 600 },
-  chosenAnswer: { type: mongoose.Schema.Types.Mixed, validate: { validator: v => (typeof v === "string" ? v.length <= CHOSEN_MAX : Number.isInteger(v) && v >= 0), message: "chosenAnswer must be the place of an option or a short string" } }, certainty: { type: Number, enum: [0, 1, 2, 3], default: 0 }, cause: { type: String, enum: [...CAUSES, null], default: null }, note: { type: String, trim: true, maxlength: NOTE_MAX, default: "" }, retryAt: { type: Date, required: true },
+const mistakeSchema = new mongoose.Schema({ userId: { type: mongoose.Types.ObjectId, required: true }, questionId: { type: String, required: true, maxlength: 60 }, materialId: { type: String, required: true, maxlength: 40 }, topic: { type: String, maxlength: 120 }, question: { type: String, maxlength: 600 },
+  chosenAnswer: { type: mongoose.Schema.Types.Mixed, validate: { validator: v => (typeof v === "string" ? v.length <= CHOSEN_MAX : Number.isInteger(v) && v >= 0), message: "chosenAnswer must be the place of an option or a short string" } }, typed: { type: String, maxlength: TYPED_MAX }, missing: { type: String, maxlength: 400 }, /* the last two: an entry about a card */ certainty: { type: Number, enum: [0, 1, 2, 3], default: 0 }, cause: { type: String, enum: [...CAUSES, null], default: null }, note: { type: String, trim: true, maxlength: NOTE_MAX, default: "" }, retryAt: { type: Date, required: true },
   correctStreak: { type: Number, min: 0, max: 2, default: 0 }, clearedAt: { type: Date, default: null }, wrongAt: Date, lastTry: { type: String, maxlength: 80 }, createdAt: { type: Date, default: Date.now } });
 mistakeSchema.index({ userId: 1, clearedAt: 1, retryAt: 1 }); mistakeSchema.index({ userId: 1, questionId: 1 }, { unique: true });
 const Mistake = mongoose.model("Mistake", mistakeSchema);
@@ -178,7 +186,7 @@ const cleanResponse = a => {
   if (a.type === "nat") { const x = typeof a.chosen === "number" || (typeof a.chosen === "string" && a.chosen.trim()) ? Number(a.chosen) : NaN; return { type: "nat", chosen: Number.isFinite(x) ? x : null }; }
   return { type: "mcq", chosen: Number.isFinite(+a.chosen) ? Math.floor(+a.chosen) : -1 };
 };
-const cleanAnswers = list => (Array.isArray(list) ? list : []).slice(0, 200).filter(a => a && typeof a === "object").map(a => ({ topic: plain(a.topic, 120), deck: str(a.deck, 40),
+const cleanAnswers = list => (Array.isArray(list) ? list : []).slice(0, 200).filter(a => a && typeof a === "object").map(a => ({ topic: plain(a.topic, 120), deck: str(a.deck, 40), ...(a.kind === "recall" && typeof a.card === "string" && oid(a.card) && { card: a.card }),
   qIndex: Number.isFinite(+a.i) ? Math.floor(+a.i) : -1, ...cleanResponse(a), right: !!a.right,
   certainty: [1, 2, 3].includes(+a.level) ? +a.level : 0, errorType: ERROR_TYPES.includes(a.errorType) ? a.errorType : undefined, kind: a.kind === "recall" ? "recall" : "mixed" })).filter(a => a.topic && !reserved(a.topic)); // certainty 0 is kept: the learner chose not to say how sure they were
 const saveAnswers = (uid, attempt, list, extra = []) => Attempt.insertMany(cleanAnswers(list).map((a, i) => ({ ...a, ...(extra[i] || {}), user: uid, attempt })));
@@ -283,7 +291,7 @@ const DAILY_CALLS = whole(process.env.AGENTS_DAILY_CALLS, 1, 100000, 60), DAILY_
 const SERVICE_CALLS = whole(process.env.AI_DAILY_GLOBAL_LIMIT || undefined, 1, 1e9, 2000), keyOfPerson = email => counterKey(email, process.env.ALLOWANCE_SALT || "development");
 // A file is read page by page within the agents service's own limit (EXTRACT_SECONDS, 300 by default); the API waits a minute longer.
 // Writing from a long text may take the agents service 150 seconds for each call, and 90 for a busy model (gemini.py, service.py).
-const WRITE_MS = { "/summarise": 420_000, "/quiz": 270_000 };
+const WRITE_MS = { "/summarise": 420_000, "/quiz": 270_000, "/check-answer": 30_000 }; // the last: a learner is waiting for it, and can mark the card instead
 const READ_MS = (whole(process.env.EXTRACT_SECONDS, 10, 3600, 300) + 60) * 1000;
 const GEMINI_ZONE = "America/Los_Angeles"; // Gemini's per-day quotas reset at midnight Pacific time
 async function allowance(uid) {
@@ -542,11 +550,11 @@ const EXPORT_NOTES = ["The original files themselves are not in this JSON file. 
   "The records under \"agentCalls\" leave out the text that came back, because it is already in your materials. They are kept for 90 days."];
 app.get("/api/me/export", guard, exportLimit, async (q, r) => {
   const own = M => M.find({ user: q.uid }).select("-__v -user -fileKey -fileHash -failure.last -pausedModels").lean();
-  const [account, materials, texts, scores, reports, papers, mistakes, studyTimes, agentCalls, stored] = await Promise.all([
-    User.findById(q.uid).select("-_id -hash -__v -tokenVersion -googleId").lean(), own(Deck), own(Material), own(Score), own(Report), own(Paper), Mistake.find({ userId: q.uid }).select("-__v -userId -lastTry").lean(), Study.find({ userId: q.uid }).select("-_id -__v -userId").lean(),
+  const [account, materials, texts, scores, reports, papers, cardChecks, mistakes, studyTimes, agentCalls, stored] = await Promise.all([
+    User.findById(q.uid).select("-_id -hash -__v -tokenVersion -googleId").lean(), own(Deck), own(Material), own(Score), own(Report), own(Paper), own(CardCheck), Mistake.find({ userId: q.uid }).select("-__v -userId -lastTry").lean(), Study.find({ userId: q.uid }).select("-_id -__v -userId").lean(),
     AgentCall.find({ user: q.uid }).select("-_id -__v -user -hash -output").sort("at").lean(), Deck.find({ user: q.uid }).select("title ext fileKey fileHash").sort("_id").lean()]);
   const files = await Promise.all(stored.filter(d => d.fileKey).map(async d => ({ material: String(d._id), name: d.title, type: d.ext || null, size: await sizeOf(d.fileKey), sha256: d.fileHash || null, uploadedAt: d._id.getTimestamp() })));
-  const rest = { exportedAt: new Date().toISOString(), notes: EXPORT_NOTES, account, files, materials, extractedText: texts.map(x => ({ ...x, pages: x.pages?.map(p => (p.why ? { ...p, why: plainWhy(p.why) } : p)) })), scores, reports, papers, mistakes, studyTimes, agentCalls };
+  const rest = { exportedAt: new Date().toISOString(), notes: EXPORT_NOTES, account, files, materials, extractedText: texts.map(x => ({ ...x, pages: x.pages?.map(p => (p.why ? { ...p, why: plainWhy(p.why) } : p)) })), scores, reports, papers, cardChecks, mistakes, studyTimes, agentCalls };
   // The answers and results may be many thousands, so they are written one after another and never held together.
   async function* parts() { yield JSON.stringify(rest).slice(0, -1);
     for (const [name, M] of [["attempts", Attempt], ["results", Result]]) { yield `,"${name}":[`; let comma = ""; for await (const x of own(M).cursor()) { yield comma + JSON.stringify(x); comma = ","; } yield "]"; } yield "}"; }
@@ -560,9 +568,9 @@ app.delete("/api/me", guard, deleteLimit, async (q, r) => {
   try { await removeAccountFiles(storage, q.uid, decks); }
   catch (e) { fault("account kept; stored files not removed", e); return r.status(502).json({ error: "Your stored files could not be removed, so your account has been kept. Try again in a few minutes.", code: "files", deleted: false }); }
   for (const d of decks) await forget(d._id);
-  await Promise.all([Report.deleteMany({ user: q.uid }), Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid }), Deck.deleteMany({ user: q.uid }), Result.deleteMany({ user: q.uid }), Attempt.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), Score.deleteMany({ user: q.uid }), Paper.deleteMany({ user: q.uid }), Mistake.deleteMany({ userId: q.uid }), Study.deleteMany({ userId: q.uid })]);
+  await Promise.all([Report.deleteMany({ user: q.uid }), Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid }), Deck.deleteMany({ user: q.uid }), Result.deleteMany({ user: q.uid }), Attempt.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), Score.deleteMany({ user: q.uid }), Paper.deleteMany({ user: q.uid }), Mistake.deleteMany({ userId: q.uid }), CardCheck.deleteMany({ user: q.uid }), Study.deleteMany({ userId: q.uid })]);
   // A job that wrote between the steps above is swept up here; after this its own check stops it. Checkpoints (collections graph_checkpoints and graph_writes) are keyed by deck id, so each deck's thread is cleared again too.
-  await User.findByIdAndDelete(q.uid); await Promise.all([Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), Mistake.deleteMany({ userId: q.uid }), Study.deleteMany({ userId: q.uid }), ...decks.map(d => forget(d._id))]);
+  await User.findByIdAndDelete(q.uid); await Promise.all([Material.deleteMany({ user: q.uid }), ChunkNote.deleteMany({ user: q.uid }), AgentCall.deleteMany({ user: q.uid }), Mistake.deleteMany({ userId: q.uid }), CardCheck.deleteMany({ user: q.uid }), Study.deleteMany({ userId: q.uid }), ...decks.map(d => forget(d._id))]);
   if (INDEXED) await notes.removeAccount(q.uid).catch(e => fault("notes index not removed:", e)); // after the account, so that an indexing under way finds its upload gone
   io.in(String(q.uid)).disconnectSockets(true); r.clearCookie(COOKIE, COOKIE_OPTIONS);
   r.json({ deleted: true, filesNotRemoved: 0 }); });
@@ -1021,7 +1029,7 @@ async function removeDeck(d) {
   const user = d.user, deck = String(d._id);
   if (d.fileKey) await removeFile(d.fileKey).catch(e => fault("stored file not removed:", e));
   await forget(d._id);
-  await Promise.all([Report.deleteMany({ user, deck }), Material.deleteMany({ user, deck }), ChunkNote.deleteMany({ user, deck })]).catch(e => fault("file text not removed:", e));
+  await Promise.all([Report.deleteMany({ user, deck }), Material.deleteMany({ user, deck }), ChunkNote.deleteMany({ user, deck }), CardCheck.deleteMany({ user, deck })]).catch(e => fault("file text not removed:", e));
   if (INDEXED) await notes.remove(user, deck).catch(e => fault("notes index not removed:", e));
   await AgentCall.updateMany({ user, deck }, { $unset: { output: 1 } }).catch(e => fault("stored result not removed:", e));
   await removeAnswers(user, deck).catch(e => fault("answers not removed:", e));
@@ -1116,7 +1124,7 @@ app.get("/api/decks", guard, async (q, r) => { await resumePaused(q.uid).catch(e
   const decks = await Deck.find({ user: q.uid }).select("-cards.a -fileKey -fileHash").sort("-_id");
   r.json(decks.map(publicDeck).map(d => { const now = live.get(String(d._id)); return now ? { ...d, now: { ...now, began: undefined, seconds: Math.round((Date.now() - now.began) / 1000) } } : d; })); });
 // What is left of today's allowance for the study agents, from the same count the limit uses.
-app.get("/api/allowance", guard, async (q, r) => { const a = await allowance(q.uid); r.json({ left: a.left, total: a.total, used: a.used, tried: a.tried, cut: a.cut, resetAt: a.resetAt }); });
+app.get("/api/allowance", guard, async (q, r) => { const a = await allowance(q.uid), session = attemptId(q.query.attempt); r.json({ ...(session && { checks: await checksLeft(q.uid, session, a) }), left: a.left, total: a.total, used: a.used, tried: a.tried, cut: a.cut, resetAt: a.resetAt }); });
 
 // 7. Daily plan; 8. review and mock test
 const DUE_SHOWN = 40; // one day's worth: a long absence must not turn into a pile
@@ -1135,7 +1143,7 @@ app.post("/api/review", guard, async (q, r) => { const { deck, card, grade, cert
   try {
   const k = await Deck.findOne({ _id: deck, user: q.uid }), c = k?.cards.id(card); if (!c) return r.sendStatus(404);
   if (id && c.lastReview === id) return r.json({ due: c.due, confidentError: grade === 0 && certainty >= 2, repeat: true });
-  c.lastReview = id || undefined;
+  c.lastReview = id || undefined; const showing = readShowing(id);
   const now = Date.now(), wasRecheck = c.recheck && +c.recheck <= now, confidentError = grade === 0 && certainty >= 2;
   // FSRS keeps the memory state (stability and difficulty) of every card; the next date comes from the learner's own history.
   const state = c.memory ? { ...c.memory, due: new Date(c.memory.due), last_review: c.memory.last_review ? new Date(c.memory.last_review) : undefined } : createEmptyCard(new Date(c.due));
@@ -1147,7 +1155,63 @@ app.post("/api/review", guard, async (q, r) => { const { deck, card, grade, cert
   if (cap > now && +c.due > cap) { c.due = new Date(cap); c.interval = Math.max(1, Math.round((cap - now) / 864e5)); }
   // A confident error is replayed tomorrow and again in a week. The week-long recheck is kept until it has itself been reviewed.
   if (confidentError) c.recheck = new Date(now + 7 * 864e5); else if (wasRecheck) c.recheck = undefined;
-  await k.save(); r.json({ due: c.due, confidentError });
+  await k.save();
+  const book = showing ? await gradedCard(q.uid, { showing, deck, c, grade, certainty }).catch(e => { fault("card answer not kept:", e); return null; }) : null; // the review itself stands, and the end of the session sends the answer again
+  r.json({ due: c.due, confidentError, ...(book && { book }) });
+  } finally { release(); } });
+
+// ---- The answers to cards. A typed answer is compared here first; only one that is not the same words or the same number is shown to the model, and at most CHECKS of those in a session.
+const checksLeft = async (uid, attempt, a) => Math.max(0, Math.min(CHECKS - await CardCheck.countDocuments({ user: uid, attempt, asked: true }), (a || await allowance(uid)).left));
+const bookView = e => ({ retryAt: e.retryAt, streak: e.correctStreak, cleared: !!e.clearedAt });
+// One answer to a card, kept once for each session. insert: what is known when it is given; set: what the learner adds later.
+async function keepCard(uid, { attempt, deck, c, insert, set = {} }) {
+  const row = { user: uid, attempt, kind: "recall", deck: String(deck), card: String(c._id) };
+  if (!(await Attempt.exists(row)) && !(await roomForAnswers(uid, 1))) return;
+  await Attempt.updateOne(row, { $setOnInsert: { topic: plain(c.topic, 120) || "Other", qIndex: -1, at: new Date(), ...insert }, ...(Object.keys(set).length && { $set: set }) }, { upsert: true, runValidators: true });
+}
+// What an answer to a card does to the mistake book. It is the rule for questions: a wrong one enters or starts again, and two right ones in a row, each when the entry is due, clear it.
+async function bookCard(uid, { deck, c, right, typed, missing, certainty, tryId }) {
+  const questionId = cardIdOf(deck, c._id), [me, e] = await Promise.all([User.findById(uid).select("timezone rolloverHour stopHour").lean(), Mistake.findOne({ userId: uid, questionId }).lean()]);
+  if (e?.lastTry === tryId) return bookView(e); if (!me) return null; const now = Date.now();
+  if (!right) { const kept = await putMistake({ ...me, _id: uid }, questionId, { materialId: String(deck), topic: plain(c.topic, 120), question: String(c.q ?? "").slice(0, 600), typed: typed || "", missing: missing || "", certainty, wrongAt: new Date(now), correctStreak: 0, clearedAt: null, retryAt: retryAt(0, now, me), lastTry: tryId }); return kept ? bookView(kept) : { full: true }; }
+  if (!e || e.clearedAt || +e.retryAt > now) return null;
+  const next = await Mistake.findOneAndUpdate({ _id: e._id, userId: uid }, { $set: { ...afterAnswer(e, true, now, me), lastTry: tryId } }, { returnDocument: "after", runValidators: true }).lean(); return next && bookView(next);
+}
+const tryOf = showing => showing.id.replace(":", "-");
+// The learner's own grade. With a verdict it only changes when the card returns; without one it is also the mark, and the answer says that the learner gave it.
+async function gradedCard(uid, { showing, deck, c, grade, certainty }) {
+  if (!(await roomForAttempt(uid, showing.attempt))) return null;
+  const check = await CardCheck.findOne({ user: uid, showing: showing.id, card: String(c._id) }).lean(), marked = check?.verdict, right = marked ? marked === "right" : grade > 0;
+  await keepCard(uid, { attempt: showing.attempt, deck, c, insert: { right, certainty, by: marked ? check.by : "you", ...(check && { typed: check.typed }), ...(marked && { verdict: marked, missing: check.missing, suggested: SUGGESTED[marked] }) }, set: { grade } });
+  return bookCard(uid, { deck, c, right, typed: check?.typed, missing: check?.missing, certainty, tryId: tryOf(showing) });
+}
+const BUSY_CHECK = { error: "That answer is already being checked." };
+app.post("/api/cards/:deck/:card/check", guard, writeLimit, async (q, r) => {
+  const { deck, card } = q.params, showing = readShowing(q.body.id), typed = readTyped(q.body.typed), level = q.body.level ?? 0;
+  if (!oid(deck) || !oid(card)) return r.sendStatus(404);
+  if (!showing || !typed || ![0, 1, 2, 3].includes(level)) return r.status(400).json({ error: `Type an answer of up to ${TYPED_MAX.toLocaleString("en-GB")} characters.` });
+  const c = cardAt((await Deck.findOne({ _id: deck, user: q.uid }).select("cards._id cards.topic cards.q cards.a").lean())?.cards, card); if (!c) return r.sendStatus(404);
+  const release = claim("check", q.uid, showing.attempt); if (!release) return r.status(409).json(BUSY_CHECK); // one at a time in a session, so that the count holds
+  const answer = async (x, book) => r.json({ verdict: x.verdict || null, missing: x.missing || "", by: x.verdict ? x.by : "you", ...(x.verdict ? { suggested: SUGGESTED[x.verdict] } : { why: x.why || "failed" }), left: await checksLeft(q.uid, showing.attempt), ...(book && { book }) });
+  try {
+    const old = await CardCheck.findOne({ user: q.uid, showing: showing.id }).lean(); if (old) return old.card === String(c._id) ? await answer(old) : r.status(409).json(BUSY_CHECK);
+    if (!(await roomForAttempt(q.uid, showing.attempt))) return r.status(429).json(FULL_DAY); if (!(await roomForAnswers(q.uid, 1))) return r.status(409).json(FULL_ANSWERS);
+    const row = { user: q.uid, showing: showing.id, attempt: showing.attempt, deck, card: String(c._id), typed }; let got = null;
+    if (sameAnswer(typed, c.a)) got = { verdict: "right", missing: "", by: "app" };
+    const ask = !got && await CardCheck.countDocuments({ user: q.uid, attempt: showing.attempt, asked: true }) < CHECKS;
+    try { await CardCheck.create({ ...row, asked: ask, ...(got || { why: ask ? "failed" : "session" }) }); } catch (e) { if (dup(e)) return r.status(409).json(BUSY_CHECK); throw e; }
+    let why = "session";
+    if (ask) {
+      const me = await User.findById(q.uid).select("language").lean(); why = "failed";
+      try { const found = readVerdict(await agents("/check-answer", { question: String(c.q ?? "").slice(0, 4000), answer: String(c.a ?? "").slice(0, 4000), typed, language: me?.language || "English" }, { uid: q.uid, deck, unkept: true })); if (found) got = { ...found, by: "model" }; }
+      catch (e) { if (e instanceof LimitError) why = "allowance"; else if (!(e instanceof UserError)) fault("answer not checked:", e); }
+      // No call was made when the day's allowance was already spent, so it does not count towards the session's own.
+      await CardCheck.updateOne({ user: q.uid, showing: showing.id }, { $set: got || { why, asked: why !== "allowance" }, ...(got && { $unset: { why: 1 } }) });
+    }
+    if (!got) return await answer({ why });
+    // The answer has been marked, so it is kept now: leaving before the grade loses nothing.
+    await keepCard(q.uid, { attempt: showing.attempt, deck, c, insert: { right: got.verdict === "right", certainty: level, by: got.by, typed, verdict: got.verdict, missing: got.missing, suggested: SUGGESTED[got.verdict] } });
+    await answer(got, await bookCard(q.uid, { deck, c, right: got.verdict === "right", typed, missing: got.missing, certainty: level, tryId: tryOf(showing) }));
   } finally { release(); } });
 
 // A session is sized by the minutes the student chooses (10, 15, 25 or 40). Late cards come first, topics are mixed, and questions seen longest ago come back first.
@@ -1186,14 +1250,14 @@ async function storeAttempt(uid, attempt, topics, answers, extra) { // "stored",
   if (!(await roomForAnswers(uid, cleanAnswers(answers).length, cleanTopics(topics).length))) return "full";
   try { await Result.insertMany(cleanTopics(topics).map(t => ({ ...t, user: uid, attempt }))); } catch (e) { if (attempt && dup(e)) return "duplicate"; throw e; }
   // An answer kept as it was given (POST /api/answers) stays as it is; only the learner's tag can be newer.
-  const kept = new Set((attempt ? await Attempt.find({ user: uid, attempt, kind: "mixed" }).select("deck qIndex").lean() : []).map(a => `${a.deck}:${a.qIndex}`)), list = Array.isArray(answers) ? answers : [], is = a => a && a.kind !== "recall" && kept.has(`${a.deck}:${a.i}`);
-  for (const a of cleanAnswers(list.filter(is))) if (a.errorType) await Attempt.updateOne({ user: uid, attempt, deck: a.deck, qIndex: a.qIndex, kind: "mixed" }, { $set: { errorType: a.errorType } });
+  const kept = new Set((attempt ? await Attempt.find({ user: uid, attempt }).select("deck qIndex kind card").lean() : []).filter(a => a.kind === "mixed" || a.card).map(a => `${a.deck}:${a.kind === "mixed" ? a.qIndex : a.card}`)), list = Array.isArray(answers) ? answers : [], is = a => a && kept.has(`${a.deck}:${a.kind === "recall" ? a.card : a.i}`);
+  for (const a of cleanAnswers(list.filter(is)).filter(x => x.kind === "mixed")) if (a.errorType) await Attempt.updateOne({ user: uid, attempt, deck: a.deck, qIndex: a.qIndex, kind: "mixed" }, { $set: { errorType: a.errorType } });
   const rest = kept.size ? list.filter(a => !is(a)) : answers;
   await saveAnswers(uid, attempt, rest, extra); await noteWrong(uid, rest).catch(e => fault("notebook not updated:", e)); return "stored"; }
 // The id of a session or a paper is chosen by the browser, so it has one form, and an account may begin only so many in 24 hours. One that is already stored can go on.
 const ATTEMPT_ID = /^[A-Za-z0-9-]{1,64}$/, attemptId = v => (typeof v === "string" && ATTEMPT_ID.test(v) ? v : ""), BAD_ATTEMPT = { error: "That session could not be read." };
 const MAX_ATTEMPTS = whole(process.env.ATTEMPTS_PER_DAY, 1, 1e5, 200), FULL_DAY = { error: `Your account has reached the limit of ${MAX_ATTEMPTS} sessions in 24 hours. Try again later.`, code: "full" };
-const HELD_IN = [[Attempt, "user"], [Result, "user"], [Score, "user"], [Study, "userId"], [Paper, "user"]];
+const HELD_IN = [[Attempt, "user"], [Result, "user"], [Score, "user"], [Study, "userId"], [Paper, "user"], [CardCheck, "user"]];
 async function roomForAttempt(uid, attempt) {
   if ((await Promise.all(HELD_IN.map(([M, who]) => M.exists({ [who]: uid, attempt })))).some(Boolean)) return true;
   const since = new Date(Date.now() - 864e5); return new Set((await Promise.all(HELD_IN.map(([M, who]) => M.distinct("attempt", { [who]: uid, at: mongoose.trusted({ $gte: since }) })))).flat().filter(Boolean)).size < MAX_ATTEMPTS;
@@ -1292,8 +1356,12 @@ const MAX_MISTAKES = whole(process.env.MAX_MISTAKES, 1, 1e6, 5000), FULL_BOOK = 
 // Adds an entry, or starts an old one again; null when the notebook is full. A cause or note the learner gave stays unless a new one comes with the answer.
 async function keepWrong(me, { deck, i, m, chosen, certainty, wrongAt, cause, note }) {
   const answer = readAnswer(m, chosen); if (answer === undefined) return null; // no answer to this question: nothing to keep
-  const entry = { userId: me._id, questionId: questionIdOf(deck, i) }, given = { ...(cause && { cause }), ...(note !== undefined && { note }) };
+  const given = { ...(cause && { cause }), ...(note !== undefined && { note }) };
   const set = { materialId: deck, topic: plain(m.topic, 120), question: String(m.q ?? "").slice(0, 600), chosenAnswer: toKeep(m, answer), certainty, wrongAt, correctStreak: 0, clearedAt: null, retryAt: retryAt(0, Date.now(), me), ...given };
+  return putMistake(me, questionIdOf(deck, i), set);
+}
+async function putMistake(me, questionId, set) {
+  const entry = { userId: me._id, questionId };
   if (!(await Mistake.exists(entry)) && await Mistake.countDocuments({ userId: me._id }, { limit: MAX_MISTAKES }) >= MAX_MISTAKES) return null;
   const write = () => Mistake.findOneAndUpdate(entry, { $set: set, $setOnInsert: { createdAt: new Date() } }, { upsert: true, returnDocument: "after", runValidators: true }).lean();
   try { return await write(); } catch (e) { if (dup(e)) return write(); throw e; } // two requests made the same entry at once: the second updates it
@@ -1308,23 +1376,24 @@ async function noteWrong(uid, answers) { // every wrong answer of a stored sessi
 async function openMistakes(uid, decks) {
   const open = { userId: uid, clearedAt: null }, total = await Mistake.countDocuments(open), by = new Map(decks.filter(k => (k.mcqs || []).some(m => m.hidden)).map(k => [String(k._id), k.mcqs])); if (!total || !by.size) return total;
   const rows = await Mistake.find({ ...open, materialId: mongoose.trusted({ $in: [...by.keys()] }) }).select("materialId questionId question").lean();
-  return total - rows.filter(e => { const list = by.get(e.materialId), i = questionAt(list, Number(e.questionId.split(":")[1]), e.question); return i !== null && list[i].hidden; }).length;
+  return total - rows.filter(e => { if (cardIn(e.questionId)) return false; const list = by.get(e.materialId), i = questionAt(list, Number(e.questionId.split(":")[1]), e.question); return i !== null && list[i].hidden; }).length;
 }
 // The learner's entries with the question each is about. One whose question is gone, or has been reported, is left out.
 async function notebookOf(uid) {
   const [me, rows] = await Promise.all([User.findById(uid).select("timezone rolloverHour stopHour").lean(), Mistake.find({ userId: uid }).sort({ clearedAt: 1, retryAt: 1 }).lean()]);
-  const named = [...new Set(rows.map(e => e.materialId))].filter(oid), decks = named.length ? await Deck.find({ user: uid, _id: mongoose.trusted({ $in: named }) }).select("mcqs").lean() : []; // only the materials the entries are about
-  const by = new Map(decks.map(d => [String(d._id), d.mcqs || []])), now = Date.now();
-  const entries = rows.flatMap(e => { const list = by.get(e.materialId), i = questionAt(list, Number(e.questionId.split(":")[1]), e.question); return i === null || list[i].hidden ? [] : [{ e, m: list[i], i, due: isDue(e, now, me) }]; });
+  const named = [...new Set(rows.map(e => e.materialId))].filter(oid), decks = named.length ? await Deck.find({ user: uid, _id: mongoose.trusted({ $in: named }) }).select(rows.some(e => cardIn(e.questionId)) ? "mcqs cards._id cards.topic cards.q cards.a cards.src" : "mcqs").lean() : []; // only the materials the entries are about
+  const by = new Map(decks.map(d => [String(d._id), d.mcqs || []])), cards = new Map(decks.map(d => [String(d._id), d.cards || []])), now = Date.now();
+  const entries = rows.flatMap(e => { const id = cardIn(e.questionId); if (id) { const c = cardAt(cards.get(e.materialId), id, e.question); return c ? [{ e, c, due: isDue(e, now, me) }] : []; }
+    const list = by.get(e.materialId), i = questionAt(list, Number(e.questionId.split(":")[1]), e.question); return i === null || list[i].hidden ? [] : [{ e, m: list[i], i, due: isDue(e, now, me) }]; });
   return { me, entries };
 }
 const shownMistake = (e, due, m) => ({ id: String(e._id), questionId: e.questionId, topic: e.topic, question: e.question, chosenAnswer: toShow(m, e.chosenAnswer), certainty: e.certainty, cause: e.cause || null, note: e.note || "", retryAt: e.retryAt, correctStreak: e.correctStreak, clearedAt: e.clearedAt || null, createdAt: e.createdAt, due: !!due });
 // Questions from the notebook for the session player: one entry, or every open one, the soonest first.
-const redoItems = list => list.map(({ e, m, i }) => { const { seenAt: _seen, ...rest } = m; return { deck: e.materialId, i, ...rest, mistake: String(e._id) }; });
+const redoItems = list => list.map(({ e, m, i, c }) => { if (c) return { kind: "recall", deck: e.materialId, id: String(c._id), q: c.q, a: c.a, topic: c.topic, src: c.src, mistake: String(e._id) }; const { seenAt: _seen, ...rest } = m; return { deck: e.materialId, i, ...rest, mistake: String(e._id) }; });
 async function redoSession(uid, id) {
   const { entries } = await notebookOf(uid), open = entries.filter(x => !x.e.clearedAt), chosen = id === undefined ? open : open.filter(x => String(x.e._id) === id);
-  const mixed = redoItems(chosen);
-  return { recall: [], mixed, dueCount: 0, returning: 0, minutes: Math.max(1, mixed.length * 2) };
+  const items = redoItems(chosen), recall = items.filter(x => x.kind === "recall"), mixed = items.filter(x => x.kind !== "recall");
+  return { recall, mixed, dueCount: 0, returning: 0, minutes: Math.max(1, Math.round(recall.length * .8 + mixed.length * 2)) };
 }
 const NOT_WRONG = { error: "There is no wrong answer to that question on record." }, BAD_MISTAKE = { error: "That entry of the mistake book could not be read." };
 app.post("/api/mistakes", guard, writeLimit, async (q, r) => { const id = readQuestionId(q.body.questionId), { cause } = q.body, note = readNote(q.body.note);
@@ -1344,7 +1413,7 @@ app.get("/api/mistakes", guard, async (q, r) => { const { cause, status } = q.qu
   const { me, entries } = await notebookOf(q.uid), week = weekStart(Date.now(), me), n = f => entries.filter(f).length;
   // The counts are of the whole notebook, whatever the filter.
   const counts = { total: entries.length, open: n(x => !x.e.clearedAt), due: n(x => x.due), clearedThisWeek: n(x => x.e.clearedAt && x.e.clearedAt >= week), byCause: Object.fromEntries(CAUSES.map(c => [c, n(x => x.e.cause === c)])) };
-  r.json({ counts, items: entries.filter(({ e }) => (!cause || e.cause === cause) && (!status || !!e.clearedAt === (status === "cleared"))).map(({ e, m, i, due }) => ({ ...shownMistake(e, due, m), deck: e.materialId, i, type: m.type || "mcq", options: m.options, answer: m.answer, src: m.src })) }); });
+  r.json({ counts, items: entries.filter(({ e }) => (!cause || e.cause === cause) && (!status || !!e.clearedAt === (status === "cleared"))).map(({ e, m, i, c, due }) => (c ? { ...shownMistake(e, due), type: "card", deck: e.materialId, card: String(c._id), typed: e.typed || "", missing: e.missing || "", answer: c.a, src: c.src } : { ...shownMistake(e, due, m), deck: e.materialId, i, type: m.type || "mcq", options: m.options, answer: m.answer, src: m.src })) }); });
 // One redo. It is marked here from the stored key, as a first answer is. Nothing else in the body is accepted, so the browser cannot say that it was right,
 // and an entry that has not come back yet, or is cleared, stays as it is.
 const TRY_ID = /^[A-Za-z0-9-]{1,80}$/, EARLY = { error: "This question is not due yet, so this answer does not count towards clearing it.", code: "early" };
@@ -1352,7 +1421,7 @@ app.post("/api/mistakes/:id/attempt", guard, writeLimit, async (q, r) => { const
   if (!oid(q.params.id)) return r.sendStatus(404); if (Object.keys(q.body).some(k => k !== "id" && k !== "chosen") || typeof tryId !== "string" || !TRY_ID.test(tryId)) return r.status(400).json(BAD_MISTAKE);
   const release = claim("mistake", q.uid, q.params.id); if (!release) return r.status(409).json({ error: "That answer is already being saved." });
   try {
-    const [me, e] = await Promise.all([User.findById(q.uid).select("timezone rolloverHour stopHour").lean(), Mistake.findOne({ _id: q.params.id, userId: q.uid }).lean()]); if (!e) return r.sendStatus(404);
+    const [me, e] = await Promise.all([User.findById(q.uid).select("timezone rolloverHour stopHour").lean(), Mistake.findOne({ _id: q.params.id, userId: q.uid }).lean()]); if (!e) return r.sendStatus(404); if (cardIn(e.questionId)) return r.status(400).json(BAD_MISTAKE); // a card is answered in a session
     const list = (await Deck.findOne({ _id: e.materialId, user: q.uid }).select("mcqs").lean())?.mcqs, i = questionAt(list, Number(e.questionId.split(":")[1]), e.question); if (!list || i === null) return r.sendStatus(404);
     if (e.lastTry === tryId) return r.json({ mistake: shownMistake(e, isDue(e, Date.now(), me), list[i]), right: e.correctStreak > 0, repeat: true });
     const given = readAnswer(list[i], chosen); if (given === undefined) return r.status(400).json(BAD_MISTAKE);
@@ -1597,7 +1666,7 @@ async function housekeeping() {
   } catch (e) { fault("Upload clean-up skipped:", e, "warn"); }
 }
 
-export { SESSION_MAX, app, server, io, known, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, Paper, Mistake, Study, AgentCall, Allowance, Passage, Removal, notes, accountKey, keyOfPerson, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeAnswers, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
+export { SESSION_MAX, app, server, io, known, User, Deck, Material, ChunkNote, Report, Result, Attempt, Score, Paper, CardCheck, Mistake, Study, AgentCall, Allowance, Passage, Removal, notes, accountKey, keyOfPerson, agents, who, issue, housekeeping, requeueRunning, removeDeck, removeAnswers, removeUnderPrefix, storage, sweepStuck, headingTree, allowance, resumePaused, LimitError, PAUSED, running };
 if (!TEST) {
   if (prod) { const bad = productionProblems(process.env); if (bad.length) { console.error("Production start-up refused:\n - " + bad.join("\n - ")); process.exit(1); } }
   server.listen(PORT, HOST, () => console.log(`API on ${HOST}:${PORT}`));
