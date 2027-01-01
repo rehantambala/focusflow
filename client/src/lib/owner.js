@@ -2,7 +2,8 @@
 // A region that is not chosen yet is left blank. The pages then say nothing about it, and a production build is refused (tests/owner.test.js).
 export const OWNER = { name: "Rehan", email: "24071a1258@vnrvjiet.in" };
 export const HOSTS = {
-  server: { company: "Microsoft Azure", region: "" },   // one virtual machine: the app, and the uploaded files
+  server: { company: "Amazon Web Services", region: "" },   // one virtual machine: the app, and the search index of the notes
+  files: { company: "Amazon S3", region: "" },   // the uploaded files
   database: { company: "MongoDB Atlas", region: "" },   // everything else that is kept
 };
 // What has still to be filled in, by name.

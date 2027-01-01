@@ -4,7 +4,7 @@ import { Screen } from "../ui/screen.jsx"; import { Rich } from "../ui/ui.jsx"; 
 import { ruleLine } from "../lib/examrules.js"; import { useOpenExams } from "../lib/openexams.js"; import { Fail } from "../ui/parts.jsx"; import { PROBLEM } from "../landing/problem.js"; import { STEPS } from "../landing/story.js"; import { MADE } from "../lib/made.js"; import { CERTAINTY, MARKS, signed } from "../lib/session.js";
 
 const to = (href, words) => <a href={href}>{words}</a>;
-const parts = () => ({ name: OWNER.name, email: to(`mailto:${OWNER.email}`, OWNER.email), server: HOSTS.server.company, database: HOSTS.database.company, serverRegion: HOSTS.server.region, databaseRegion: HOSTS.database.region,
+const parts = () => ({ name: OWNER.name, email: to(`mailto:${OWNER.email}`, OWNER.email), server: HOSTS.server.company, files: HOSTS.files.company, database: HOSTS.database.company, serverRegion: HOSTS.server.region, filesRegion: HOSTS.files.region, databaseRegion: HOSTS.database.region,
   privacy: to("#privacy", t("Privacy")), terms: to("#terms", t("Terms")), file: to("/.well-known/security.txt", "/.well-known/security.txt") });
 const Words = ({ k }) => <Rich text={t(k)} parts={parts()} />;
 // The parts that are drawn from the same data as the rest of the app.

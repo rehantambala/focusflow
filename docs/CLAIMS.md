@@ -10,7 +10,7 @@ OWNER means `client/src/lib/owner.js`: a fact the owner gave, which code cannot 
 |---|---|---|
 | short | Keeps the email address, notes and answers | `server/index.js`: `userSchema`, `Deck`, `Material`, `Attempt` |
 | short | No advertising and no analytics service | `client/package.json`, `client/index.html` and the content security policy in `server/index.js` name none; telemetry is turned off in `agents/` |
-| short, who, where | Azure holds the app and files, Atlas the rest | OWNER |
+| short, who, where | Amazon Web Services holds the app and the search index, Amazon S3 the files, Atlas the rest | OWNER |
 | kept | Email, one-way hash, Google name and number | `server/index.js`: `userSchema`, `POST /api/auth/google` |
 | kept | The acceptance, its version and time | `server/index.js`: `acceptance`, `POST /api/auth/register`, `POST /api/auth/google`, `POST /api/me/accept` |
 | kept | Files, text, video addresses, summaries, cards, questions | `server/index.js`: `Deck`, `Material`, `Passage` |
@@ -55,7 +55,7 @@ OWNER means `client/src/lib/owner.js`: a fact the owner gave, which code cannot 
 | Part | Statement | Proof |
 |---|---|---|
 | Where study goes wrong | What FocusFlow does about each | as About, below; the steps of `client/src/landing/story.js` |
-| Where your notes go | Gemini, the two hosts, download and deletion | the same sentences as Privacy, above |
+| Where your notes go | Gemini, the hosts of the files and the database, download and deletion | the same sentences as Privacy, above |
 | hero | The exams named | `server/index.js`: `OPEN_EXAMS`, through `client/src/lib/openexams.js` |
 
 ## Terms

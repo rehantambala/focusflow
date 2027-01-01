@@ -53,7 +53,7 @@ function Question({ dlg, onAccount }) {
 }
 
 // Where the notes go and how to remove them, in the words of the Privacy page, with a link to each page.
-const TRUST = ["Your notes are sent to Google’s Gemini, which writes the cards and questions.", "Your files are kept on {server}, and the rest in {database}.", "You can download your data, or delete your account, in Settings."];
+const TRUST = ["Your notes are sent to Google’s Gemini, which writes the cards and questions.", "Your files are kept in {files}, and your other data in {database}.", "You can download your data, or delete your account, in Settings."];
 const PAGES = [["#privacy", "Privacy"], ["#terms", "Terms"], ["#security", "Security"], ["#help", "Help"], ["#about", "About"]];
 export default function Landing({ onDone, signIn }) {
   const [mode, setMode] = useState(signIn ? "login" : "register"), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [show, setShow] = useState(false), [f, setF] = useState({ email: "", password: "" }), [accept, setAccept] = useState(false), { rows } = useOpenExams(), said = useRef();
@@ -95,7 +95,7 @@ export default function Landing({ onDone, signIn }) {
         <div className="box"><h4>{t("What FocusFlow does")}</h4><p>{t(does)}</p><a className="lk" href={to}>{t(see)}</a></div></li>)}</ul></section>
       <section className="deck" id="how"><h2 className="cap">{t("From a lecture page to a daily plan")}</h2><ol className="stp">{STEPS.map(([k, head, text], i) => <li key={k} id={`step-${k}`} style={{ "--i": i }}><div><b className="cap" aria-hidden="true">{i + 1}</b><h3 className="ser">{t(head)}</h3><p>{t(text)}</p></div><Art k={k} />{i < STEPS.length - 1 && <Scratch />}</li>)}</ol></section>
       <When />
-      <section className="trust" aria-labelledby="trust-h"><h2 className="ser" id="trust-h">{t("Where your notes go")}</h2><ul className="kp">{TRUST.map(x => <li key={x}>{t(x, { server: HOSTS.server.company, database: HOSTS.database.company })}</li>)}</ul>
+      <section className="trust" aria-labelledby="trust-h"><h2 className="ser" id="trust-h">{t("Where your notes go")}</h2><ul className="kp">{TRUST.map(x => <li key={x}>{t(x, { files: HOSTS.files.company, database: HOSTS.database.company })}</li>)}</ul>
         <nav className="row" aria-labelledby="trust-h">{PAGES.map(([to, words]) => <a className="lk" key={to} href={to}>{t(words)}</a>)}</nav></section>
       <section className="gate dk" id="signin" aria-labelledby="mode"><div className="gate-t"><h2 className="cap" id="mode">{reg ? t("Begin") : t("Welcome back")}</h2>
         <p className="ser">{reg ? t("Add your own notes and your exam date. FocusFlow plans each day from there.") : t("Your plan, your cards and your mistake book are where you left them.")}</p>

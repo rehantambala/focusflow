@@ -1,6 +1,6 @@
 // The words of the public pages, as data. Public.jsx draws them, and docs/CLAIMS.md names the code behind each statement.
 // A section: [id, heading, ...blocks]. A block is a paragraph, a list (an array), or { show } for a part that is drawn from data.
-// {name}, {email}, {server}, {database} and the regions come from lib/owner.js; {privacy}, {terms}, {settings} and {file} are links.
+// {name}, {email}, {server}, {files}, {database} and the regions come from lib/owner.js; {privacy}, {terms}, {settings} and {file} are links.
 import { NOTICE } from "../../../shared/notice.js"; import { HOSTS } from "../lib/owner.js";
 
 const COUNTS = "The English text of this page is the one that counts. The Hindi and Telugu texts are translations.";
@@ -10,7 +10,7 @@ export const PAGES = {
     ["short", "In short", [
       "FocusFlow keeps your email address, your notes, and your answers to the questions made from them.",
       "Your notes are sent to Google’s Gemini, which writes the cards and questions.",
-      "Your files are kept on {server}, and the rest in {database}.",
+      "Your files are kept in {files}, and your other data in {database}.",
       "FocusFlow uses no advertising and no analytics service.",
       "You can download your data, or delete your account, in Settings.",
       "FocusFlow is for people who are 18 or over."]],
@@ -27,11 +27,11 @@ export const PAGES = {
       "Gemini also receives a question you ask your notes, with the passages found; a typed answer you ask to have checked, with its card; and your weak topics and next seven days, after a mock test or when you ask the Analyst and the Planner.",
       "YouTube is asked by our server for the captions when you add a video address.",
       "Google sign-in, where it is offered, loads a button from Google on the first page. Google then sees your network address. If you use the button, Google learns that you signed in.",
-      "{server} holds the app and your files. {database} holds the rest."],
+      "{server} holds the app and the search index of your notes. {files} holds your files. {database} holds the rest."],
       "FocusFlow does not add your name or your email address to what it sends to Gemini. Your notes are sent as they are, with any names in them.",
       "What Google does with what it receives is set by Google’s own terms. This notice makes no promise about that."],
-    ["where", "Where it is kept", "The app, your uploaded files and the search index of your notes are on one virtual machine on {server}. The database is {database}.",
-      ...region(HOSTS.server, "The virtual machine is in this region: {serverRegion}."), ...region(HOSTS.database, "The database is in this region: {databaseRegion}.")],
+    ["where", "Where it is kept", "The app and the search index of your notes are on one virtual machine on {server}. Your uploaded files are in {files}. The database is {database}.",
+      ...region(HOSTS.server, "The virtual machine is in this region: {serverRegion}."), ...region(HOSTS.files, "Your uploaded files are in this region: {filesRegion}."), ...region(HOSTS.database, "The database is in this region: {databaseRegion}.")],
     ["long", "How long it is kept", [
       "Your account and your work are kept until you delete them. An unused account is not deleted by itself.",
       "When you delete an upload, its file, its text, its cards and your answers to it are removed.",

@@ -941,11 +941,17 @@ app.post("/api/upload", uploadByIp, guard, uploadLimit, sizeDeclared, uploadPlac
   await runJob(deck, job, release, async () => {
     const me = await User.findById(q.uid); let source;
     if (q.file) {
-      const safe = q.file.originalname.replace(/[^\w.\- ]/g, "_").slice(0, 120); deck.fileKey = `${q.uid}/${deck.id}-${safe}`;
+      const safe = q.file.originalname.replace(/[^\w.\- ]/g, "_").slice(0, 120), key = `${q.uid}/${deck.id}-${safe}`;
       Object.assign(deck, { ext: file.ext, fileHash: sha(q.file.buffer), everyPage: byHand || q.body.every === "1" || q.body.formulas === "1", ...(byHand && { handwritten: true }) });
-      if (s3) await s3.send(new PutObjectCommand({ Bucket: S3_BUCKET, Key: deck.fileKey, Body: q.file.buffer }));
-      else { const f = path.join(UPLOAD_DIR, deck.fileKey); await fs.mkdir(path.dirname(f), { recursive: true }); await fs.writeFile(f, q.file.buffer); }
-      await deck.save();
+      // The record names the file only once the file is there. If either cannot be written, neither is left behind.
+      try {
+        if (s3) await s3.send(new PutObjectCommand({ Bucket: S3_BUCKET, Key: key, Body: q.file.buffer }));
+        else { const f = path.join(UPLOAD_DIR, key); await fs.mkdir(path.dirname(f), { recursive: true }); await fs.writeFile(f, q.file.buffer); }
+        deck.fileKey = key; await deck.save();
+      } catch (e) {
+        fault("upload not stored:", e); Object.assign(deck, { fileKey: undefined, fileHash: undefined }); await removeFile(key).catch(x => fault("stored file not removed:", x));
+        throw new UserError("Your file could not be stored. Delete this upload, then add the file again.");
+      }
       source = await fileSource(deck, q.file.buffer, job, me.language);
     } else if (url) {
       const rows = await withTimeout(YoutubeTranscript.fetchTranscript(url, { fetch: youtubeFetch }), 60_000, "Reading that transcript took too long.").catch(e => { if (noCaptions(e)) throw new CaptionsError(transcriptProblem(e)); throw new UserError(e instanceof UserError ? e.message : transcriptProblem(e)); });

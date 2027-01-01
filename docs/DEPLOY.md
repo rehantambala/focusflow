@@ -1,5 +1,7 @@
 # Deployment to one staging host
 
+Hosting is now one virtual machine on Amazon Web Services, with uploaded files in Amazon S3 and the database on MongoDB Atlas. The regions are not chosen yet. The steps below for Render, and `render.yaml`, describe the earlier plan; the settings, the S3 steps and the Atlas steps still apply.
+
 This is a checklist, not a record: nothing here has been carried out. What depends on Render, Atlas, Amazon or Cloudflare is UNVERIFIED.
 
 ## Design
